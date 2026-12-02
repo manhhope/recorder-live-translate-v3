@@ -9,6 +9,8 @@ pub struct NewSession {
     /// Mang JSON ma ngon ngu nghe, vd `["en"]`; `[]` = Tu nhan.
     pub listen_langs: String,
     pub audio_source_mode: String,
+    /// Ban chup cai dat "nhan nguoi noi" luc mo phien (ADR-20); cai dat doi sau khong doi phien cu.
+    pub speaker_labels: bool,
 }
 
 impl NewSession {
@@ -20,6 +22,7 @@ impl NewSession {
             target_lang: target_lang.into(),
             listen_langs: "[]".into(),
             audio_source_mode: "mixed".into(),
+            speaker_labels: false,
         }
     }
 }
@@ -35,6 +38,7 @@ pub struct Session {
     pub audio_source_mode: String,
     pub target_lang: String,
     pub listen_langs: String,
+    pub speaker_labels: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,9 +56,21 @@ pub struct NewCaptionLine {
     pub translated_text: Option<String>,
     pub target_lang: Option<String>,
     pub line_group_seq: Option<i64>,
+    /// Khoa nguoi noi (ADR-20), NULL voi dong gap va phien khong bat nhan. Phai co hang `session_speakers`
+    /// tuong ung TRUOC khi ghi dong (trigger `speaker_key_unknown`).
+    pub speaker_key: Option<String>,
+    /// Nhan tho theo token dang JSON, toi da 2048 ky tu (CHECK o schema).
+    pub speaker_spans_json: Option<String>,
 }
 
 impl NewCaptionLine {
+    /// Gan nguoi noi cho dong (giu nguyen chu ky `speech` de khong pha cho goi).
+    pub fn with_speaker(mut self, speaker_key: Option<String>, speaker_spans_json: Option<String>) -> Self {
+        self.speaker_key = speaker_key;
+        self.speaker_spans_json = speaker_spans_json;
+        self
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn speech(
         session_id: &str,
@@ -78,6 +94,8 @@ impl NewCaptionLine {
             translated_text: translated_text.map(Into::into),
             target_lang: Some(target_lang.into()),
             line_group_seq: None,
+            speaker_key: None,
+            speaker_spans_json: None,
         }
     }
 }
@@ -96,6 +114,8 @@ pub struct CaptionLine {
     pub translated_text: Option<String>,
     pub target_lang: Option<String>,
     pub translation_status: Option<String>,
+    pub speaker_key: Option<String>,
+    pub speaker_spans_json: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,4 +165,29 @@ pub struct SearchHit {
     pub translated_text: Option<String>,
     /// Doan trich co danh dau `[` `]` quanh chu khop.
     pub snippet: String,
+}
+
+/// Nguoi noi cua mot phien (ADR-20). `display_name` la DU LIEU CA NHAN do chu nhap; xoa theo phien.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NewSessionSpeaker {
+    pub session_id: String,
+    /// `{stream_tag}:{stream_epoch}:{soniox_label}`, vd `mix:0:1`.
+    pub speaker_key: String,
+    /// `mic`, `system` hoac `mix`.
+    pub stream_tag: String,
+    pub stream_epoch: i64,
+    pub soniox_label: String,
+    /// Thu tu xuat hien dau tien trong phien, tu 1.
+    pub ordinal: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SessionSpeaker {
+    pub session_id: String,
+    pub speaker_key: String,
+    pub stream_tag: String,
+    pub stream_epoch: i64,
+    pub soniox_label: String,
+    pub ordinal: i64,
+    pub display_name: Option<String>,
 }

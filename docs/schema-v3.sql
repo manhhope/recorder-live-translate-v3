@@ -1305,3 +1305,71 @@ VALUES (14, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'Đăng nhập
 
 PRAGMA user_version = 14;
 -- @@MIGRATION 14 END
+
+-- @@MIGRATION 15 BEGIN
+-- ADR-20 (docs/adr-popup-ask-ai-speaker-labels.md mục 2.5): nhãn người nói (diarization) cho phiên ghi.
+-- Khối CHỈ THÊM, không dựng lại bảng nào, không đụng khối 10..13 đã phát hành, KHÔNG đổi
+-- session_events.event_type (CHECK đóng, ADR 2.5 dòng 8), KHÔNG đổi caption_lines_fts (dòng 9).
+-- Phiên cũ: speaker_labels = 0, dòng cũ: speaker_key = NULL. Xuất file và UI coi NULL như hiện nay.
+--
+-- 1) Cờ tính năng, mặc định TẮT. settings.* là giá trị cho phiên kế tiếp; sessions.* là bản chụp lúc mở phiên.
+ALTER TABLE settings ADD COLUMN speaker_labels_default INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels_default IN (0, 1));
+ALTER TABLE sessions ADD COLUMN speaker_labels INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels IN (0, 1));
+
+-- 2) Nhãn người nói trên từng dòng phụ đề. NULL với dòng gap và với phiên không bật nhãn.
+ALTER TABLE caption_lines ADD COLUMN speaker_key TEXT
+    CHECK (speaker_key IS NULL OR length(speaker_key) BETWEEN 1 AND 64);
+-- Nhãn thô theo token (nhãn, start_ms, end_ms) dạng JSON, tối đa 2048 ký tự.
+ALTER TABLE caption_lines ADD COLUMN speaker_spans_json TEXT
+    CHECK (speaker_spans_json IS NULL OR (json_valid(speaker_spans_json) AND length(speaker_spans_json) <= 2048));
+
+-- 3) Người nói của một phiên. Xóa phiên xóa luôn các dòng này (ON DELETE CASCADE), kể cả display_name.
+CREATE TABLE session_speakers (
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    speaker_key         TEXT    NOT NULL
+                        CHECK (length(speaker_key) BETWEEN 1 AND 64),
+    stream_tag          TEXT    NOT NULL
+                        CHECK (stream_tag IN ('mic', 'system', 'mix')),
+    stream_epoch        INTEGER NOT NULL
+                        CHECK (stream_epoch >= 0),
+    soniox_label        TEXT    NOT NULL
+                        CHECK (length(soniox_label) BETWEEN 1 AND 64),
+    ordinal             INTEGER NOT NULL
+                        CHECK (ordinal >= 1),
+    display_name        TEXT                                     -- [NHẠY CẢM - PII] tên do chủ nhập, tối đa 60 ký tự; NULL = chưa đặt tên
+                        CHECK (display_name IS NULL OR length(trim(display_name)) BETWEEN 1 AND 60),
+    created_at          TEXT    NOT NULL,
+    PRIMARY KEY (session_id, speaker_key)
+);
+CREATE UNIQUE INDEX uq_session_speakers_ordinal ON session_speakers (session_id, ordinal);
+
+-- 4) Toàn vẹn caption_lines.speaker_key -> session_speakers (ADR 2.5 dòng 7).
+-- Chọn TRIGGER thay cho FK phức hợp: ALTER ADD COLUMN không thêm được FK nhiều cột, còn dựng lại
+-- caption_lines kéo theo FTS và 3 trigger. HỆ QUẢ cho Rust: ghi session_speakers TRƯỚC khi ghi dòng
+-- dùng khóa đó (cùng transaction được). Không có trigger khi xóa: xóa phiên xóa cả hai bảng theo CASCADE,
+-- thứ tự nội bộ không xác định nên một guard khi xóa sẽ làm hỏng CASCADE.
+CREATE TRIGGER trg_caption_lines_speaker_bi
+BEFORE INSERT ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+CREATE TRIGGER trg_caption_lines_speaker_bu
+BEFORE UPDATE OF speaker_key, session_id ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (15, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'ADR-20: nhãn người nói (session_speakers, speaker_key, stream_tag, display_name PII)');
+
+PRAGMA user_version = 15;
+-- @@MIGRATION 15 END
