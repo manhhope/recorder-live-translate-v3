@@ -13,7 +13,7 @@
   import { openPermWelcome, remindMissingOnStart } from "../lib/perm-welcome.svelte.ts";
   import type { LineDto, SessionStateName, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { afterFinal, fromPartial, type LiveText } from "../lib/live.ts";
+  import { afterLine, fromPartial, type LiveText } from "../lib/live.ts";
 
   let state = $state<SessionStateName>("idle");
   let lines = $state<LineDto[]>([]);
@@ -79,7 +79,7 @@
     } else if (e.kind === "line") {
       const i = lines.findIndex(l => l.captionLineId === e.line.captionLineId);
       if (i >= 0) lines[i] = e.line; else lines.push(e.line);
-      live = afterFinal(live, e.line.sourceText, e.line.translatedText);
+      live = afterLine(live, e.line);
     } else if (e.kind === "level") level = e.level;
     else if (e.kind === "status") status = e.code;
     else if (e.kind === "notice") { if (!notices.includes(e.code)) notices.push(e.code); }

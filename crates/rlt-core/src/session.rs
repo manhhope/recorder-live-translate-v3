@@ -65,6 +65,8 @@ impl From<InvalidTransition> for CoreError {
 pub struct StoredLine {
     pub caption_line_id: i64,
     pub seq: i64,
+    /// `mic` hoặc `system`: nguồn của dòng (bước gộp dòng hiển thị chỉ nối các dòng cùng nguồn).
+    pub source: &'static str,
     pub offset_ms: i64,
     pub end_offset_ms: Option<i64>,
     pub source_lang: String,
@@ -601,6 +603,7 @@ impl Actor {
                 self.emit(CoreEvent::Line(StoredLine {
                     caption_line_id: id,
                     seq,
+                    source,
                     offset_ms: start,
                     end_offset_ms: end,
                     source_lang: lang,

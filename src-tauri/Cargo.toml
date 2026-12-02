@@ -24,6 +24,7 @@ rlt-ai = { path = "../crates/rlt-ai" }
 rlt-secrets = { path = "../crates/rlt-secrets" }
 rlt-quick = { path = "../crates/rlt-quick" }
 rlt-soniox = { path = "../crates/rlt-soniox" }
+rlt-segment = { path = "../crates/rlt-segment" }
 rlt-features = { path = "../crates/rlt-features" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 rusqlite = { version = "0.32", features = ["bundled"] }

@@ -7,6 +7,7 @@ use rlt_core::{
     start_session, ActivityLog, ActivitySource, AudioError, AudioSource, AudioSourceKind, AudioSourceProvider, CoreError, CoreEvent,
     DeviceEvent, LineSource, PartialLine, SessionConfig, SessionHandle, SessionState,
 };
+use super::display_merge::{DisplayMergeCfg, DisplayMerger};
 use rlt_features::glossary;
 use rlt_features::usage::{local_date_now, record_usage, UsageRecord};
 use rlt_platform::mix::{LevelFn, MixedSource, TappedSource};
@@ -51,6 +52,11 @@ pub struct LineDto {
     pub source_lang: String,
     pub source_text: String,
     pub translated_text: Option<String>,
+    /// Chu cua CHINH mau vua chot (dong hien thi co the gom nhieu mau): giao dien cat phan nay khoi chu tam dang noi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_translation: Option<String>,
 }
 
 /// Chu dang noi do (token non-final cua Soniox): chua ghi store, moi lan la ban THAY THE day du cua chu tam truoc.
@@ -526,7 +532,8 @@ impl SessionService {
         if let Some(code) = notice {
             sink(UiEvent::Notice { code });
         }
-        tokio::spawn(pump(rx, sink, id.clone(), self.store.clone(), self.active.clone()));
+        let merge_cfg = self.store.lock().map(|s| DisplayMergeCfg::from_settings(&s)).unwrap_or_default();
+        tokio::spawn(pump(rx, sink, id.clone(), self.store.clone(), self.active.clone(), merge_cfg));
         Ok(id)
     }
 
@@ -558,7 +565,10 @@ async fn pump(
     session_id: String,
     store: Arc<Mutex<Store>>,
     active: Arc<Mutex<Option<Active>>>,
+    merge_cfg: DisplayMergeCfg,
 ) {
+    // Dong hien thi dai hon (gop cac cau chot lien nhau); store van mot hang moi cau.
+    let mut display = DisplayMerger::new(merge_cfg);
     let mut errs = ErrorTracker::default();
     let mut shown: Option<ErrKind> = None;
     let mut audio_ms: i64 = 0;
@@ -576,16 +586,20 @@ async fn pump(
                 if errs.recovered() {
                     update(&sink, &mut shown, errs.current());
                 }
-                sink(UiEvent::Line {
-                    line: LineDto {
-                        caption_line_id: l.caption_line_id,
-                        seq: l.seq,
-                        offset_ms: l.offset_ms,
-                        source_lang: l.source_lang,
-                        source_text: l.source_text,
-                        translated_text: l.translated_text,
-                    },
-                });
+                for d in display.push(&l) {
+                    sink(UiEvent::Line {
+                        line: LineDto {
+                            caption_line_id: d.caption_line_id,
+                            seq: d.seq,
+                            offset_ms: d.offset_ms,
+                            source_lang: d.source_lang,
+                            source_text: d.source_text,
+                            translated_text: d.translated_text,
+                            fragment_source: Some(d.fragment_source),
+                            fragment_translation: d.fragment_translation,
+                        },
+                    });
+                }
             }
             CoreEvent::Partial(p) => sink(UiEvent::Partial { partial: p.map(PartialDto::from) }),
             CoreEvent::Reconnecting { error, .. } => {
