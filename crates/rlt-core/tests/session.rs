@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
 use rlt_core::{
-    start_session, AudioError, AudioMessage, AudioSink, AudioSource, CoreError, CoreEvent,
+    start_session, ActivityLog, AudioError, AudioMessage, AudioSink, AudioSource, CoreError, CoreEvent,
     DeviceEvent, PcmFrame, SessionConfig, SessionHandle, SessionState,
 };
 use rlt_soniox::{Auth, ReconnectPolicy, SessionSettings, SonioxConfig, SonioxError};
@@ -77,6 +77,8 @@ enum Script {
     Tokens { after: usize, start_ms: i64 },
     /// Chỉ đợi khung TEXT rỗng, rồi gửi một đoạn dở và `finished` (đoạn đến TRONG lúc drain).
     TokensOnlyAtEnd,
+    /// Sau `after` khung gửi ba câu chốt, nhãn người nói "1", "2", "1" (token gốc; token dịch mang nhãn lạ "9").
+    Speakers { after: usize },
     /// Không bao giờ trả `finished`.
     Hang,
     /// Gửi lỗi JSON rồi đóng.
@@ -117,13 +119,34 @@ async fn spawn_server(scripts: Vec<Script>) -> Server {
                         ws.send(Message::Text(m.into())).await.ok();
                         ws.close(None).await.ok();
                     }
-                    Script::Tokens { .. } | Script::TokensOnlyAtEnd | Script::Hang => {
+                    Script::Tokens { .. } | Script::Speakers { .. } | Script::TokensOnlyAtEnd | Script::Hang => {
                         let mut frames = 0usize;
                         while let Some(Ok(msg)) = ws.next().await {
                             match msg {
                                 Message::Binary(_) => {
                                     frames += 1;
                                     seen.lock().unwrap().binary_frames += 1;
+                                    if let Script::Speakers { after } = script {
+                                        if frames == after {
+                                            let mut toks = String::new();
+                                            for (i, (spk, text)) in
+                                                [("1", "Hello everyone here."), ("2", "Good morning to you all."), ("1", "Let us begin the meeting.")]
+                                                    .iter()
+                                                    .enumerate()
+                                            {
+                                                let st = i as i64 * 3000;
+                                                toks.push_str(&format!(
+                                                    r#"{{"text":"{text}","start_ms":{st},"end_ms":{},"is_final":true,"language":"en","translation_status":"original","speaker":"{spk}"}},
+ {{"text":"Traduzido.","is_final":true,"language":"pt","translation_status":"translation","speaker":"9"}},
+ {{"text":"<end>","is_final":true}},"#,
+                                                    st + 2000
+                                                ));
+                                            }
+                                            toks.pop();
+                                            let m = format!(r#"{{"tokens":[{toks}]}}"#);
+                                            ws.send(Message::Text(m.into())).await.ok();
+                                        }
+                                    }
                                     if let Script::Tokens { after, start_ms } = script {
                                         if frames == after {
                                             let m = format!(
@@ -187,11 +210,16 @@ fn settings(url: &str) -> SessionSettings {
 }
 
 async fn rig(url: &str, drain: Duration) -> Rig {
+    rig_with(url, drain, |_| {}).await
+}
+
+async fn rig_with(url: &str, drain: Duration, tweak: impl FnOnce(&mut SessionConfig)) -> Rig {
     let store = Arc::new(Mutex::new(Store::open_in_memory().unwrap()));
     let source = FakeSource::default();
     let (tx, events) = mpsc::channel(64);
     let mut cfg = SessionConfig::new(SID, "Reunião", "pt-PT", settings(url), Auth::new(FAKE_KEY));
     cfg.drain_timeout = drain;
+    tweak(&mut cfg);
     let handle = start_session(cfg, Box::new(source.clone()), store.clone(), tx).await.unwrap();
     Rig { handle, events, source, store }
 }
@@ -417,4 +445,117 @@ async fn source_start_failure_marks_session_interrupted_and_returns_error() {
     assert!(matches!(err, CoreError::Audio(AudioError::Device(_))));
     let s = store.lock().unwrap().get_session(SID).unwrap().unwrap();
     assert_eq!(s.status, "interrupted");
+}
+
+// ---------------------------------------------------------------- nhãn người nói (ADR-20)
+
+/// Đọc tới khi có `n` dòng, trả (sự kiện theo thứ tự, các dòng).
+async fn collect_lines(r: &mut Rig, n: usize) -> Vec<CoreEvent> {
+    let mut all = Vec::new();
+    let mut lines = 0;
+    while lines < n {
+        let e = next(r).await;
+        if matches!(e, CoreEvent::Line(_)) {
+            lines += 1;
+        }
+        all.push(e);
+    }
+    all
+}
+
+fn speaker_tweak(c: &mut SessionConfig) {
+    c.speaker_labels = true;
+    c.soniox.config.speaker_diarization = true;
+}
+
+#[tokio::test]
+async fn speaker_labels_on_single_source_writes_keys_speakers_and_emits_speaker_seen_before_line() {
+    let server = spawn_server(vec![Script::Speakers { after: 1 }]).await;
+    let mut r = rig_with(&server.url, Duration::from_secs(3), speaker_tweak).await;
+    r.source.push();
+    let evs = collect_lines(&mut r, 3).await;
+
+    let seen: Vec<_> = evs
+        .iter()
+        .filter_map(|e| if let CoreEvent::SpeakerSeen(i) = e { Some(i.clone()) } else { None })
+        .collect();
+    assert_eq!(seen.iter().map(|i| (i.speaker_key.as_str(), i.ordinal)).collect::<Vec<_>>(), [("mic:0:1", 1), ("mic:0:2", 2)]);
+    assert_eq!((seen[0].stream_tag.as_str(), seen[0].stream_epoch, seen[0].soniox_label.as_str()), ("mic", 0, "1"));
+    // SpeakerSeen luôn đến TRƯỚC dòng đầu tiên mang khoá đó.
+    let pos = |pred: &dyn Fn(&CoreEvent) -> bool| evs.iter().position(pred).unwrap();
+    let seen1 = pos(&|e| matches!(e, CoreEvent::SpeakerSeen(i) if i.speaker_key == "mic:0:1"));
+    let line1 = pos(&|e| matches!(e, CoreEvent::Line(l) if l.speaker_key.as_deref() == Some("mic:0:1")));
+    let seen2 = pos(&|e| matches!(e, CoreEvent::SpeakerSeen(i) if i.speaker_key == "mic:0:2"));
+    let line2 = pos(&|e| matches!(e, CoreEvent::Line(l) if l.speaker_key.as_deref() == Some("mic:0:2")));
+    assert!(seen1 < line1 && seen2 < line2);
+
+    let st = r.store.lock().unwrap();
+    assert!(st.get_session(SID).unwrap().unwrap().speaker_labels);
+    let rows = st.list_caption_lines(SID).unwrap();
+    assert_eq!(rows.iter().map(|x| x.speaker_key.clone().unwrap()).collect::<Vec<_>>(), ["mic:0:1", "mic:0:2", "mic:0:1"]);
+    let spans = rows[0].speaker_spans_json.as_deref().unwrap();
+    assert!(spans.contains("\"l\":\"1\""), "{spans}");
+    let sp = st.list_session_speakers(SID).unwrap();
+    assert_eq!(sp.len(), 2, "khoá lặp không thêm hàng");
+    assert_eq!((sp[0].stream_tag.as_str(), sp[0].ordinal, sp[0].display_name.clone()), ("mic", 1, None));
+    drop(st);
+    r.handle.stop().unwrap();
+    until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
+}
+
+#[tokio::test]
+async fn speaker_key_uses_mix_tag_for_mixed_sessions_and_not_the_line_source() {
+    let server = spawn_server(vec![Script::Speakers { after: 1 }]).await;
+    let mut r = rig_with(&server.url, Duration::from_secs(3), |c| {
+        speaker_tweak(c);
+        c.activity = Some(ActivityLog::new());
+        c.audio_mode = Some("mixed");
+    })
+    .await;
+    r.source.push();
+    let evs = collect_lines(&mut r, 3).await;
+    let keys: Vec<_> = evs
+        .iter()
+        .filter_map(|e| if let CoreEvent::SpeakerSeen(i) = e { Some(i.speaker_key.clone()) } else { None })
+        .collect();
+    assert_eq!(keys, ["mix:0:1", "mix:0:2"], "khoá theo luồng trộn, không theo mic/system của dòng");
+    let st = r.store.lock().unwrap();
+    assert_eq!(st.list_session_speakers(SID).unwrap()[0].stream_tag, "mix");
+    drop(st);
+    r.handle.stop().unwrap();
+    until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
+}
+
+#[tokio::test]
+async fn speaker_labels_off_ignores_labels_even_when_tokens_carry_them() {
+    let server = spawn_server(vec![Script::Speakers { after: 1 }]).await;
+    let mut r = rig(&server.url, Duration::from_secs(3)).await;
+    r.source.push();
+    let evs = collect_lines(&mut r, 3).await;
+    assert!(!evs.iter().any(|e| matches!(e, CoreEvent::SpeakerSeen(_))));
+    assert!(evs.iter().all(|e| !matches!(e, CoreEvent::Line(l) if l.speaker_key.is_some())));
+    let st = r.store.lock().unwrap();
+    assert!(!st.get_session(SID).unwrap().unwrap().speaker_labels);
+    assert!(st.list_session_speakers(SID).unwrap().is_empty());
+    assert!(st.list_caption_lines(SID).unwrap().iter().all(|x| x.speaker_key.is_none() && x.speaker_spans_json.is_none()));
+    drop(st);
+    r.handle.stop().unwrap();
+    until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
+}
+
+#[tokio::test]
+async fn reconnect_bumps_the_epoch_so_the_same_label_becomes_a_new_speaker() {
+    let server = spawn_server(vec![Script::Error(408, ""), Script::Speakers { after: 1 }]).await;
+    let mut r = rig_with(&server.url, Duration::from_secs(3), speaker_tweak).await;
+    until(&mut r, |e| matches!(e, CoreEvent::Reconnecting { .. }).then_some(())).await;
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    r.source.push();
+    let evs = collect_lines(&mut r, 3).await;
+    let keys: Vec<_> = evs
+        .iter()
+        .filter_map(|e| if let CoreEvent::SpeakerSeen(i) = e { Some(i.speaker_key.clone()) } else { None })
+        .collect();
+    assert_eq!(keys, ["mic:1:1", "mic:1:2"], "luồng thứ hai = epoch 1");
+    r.handle.stop().unwrap();
+    until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
 }

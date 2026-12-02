@@ -9,6 +9,7 @@ description = "Loi thuan Rust: trait AudioSource, may trang thai phien ghi dieu 
 rlt-soniox = { path = "../rlt-soniox" }
 rlt-segment = { path = "../rlt-segment" }
 rlt-store = { path = "../rlt-store" }
+serde_json = "1"
 tokio = { version = "1", features = ["rt", "macros", "sync", "time"] }
 
 [dev-dependencies]
