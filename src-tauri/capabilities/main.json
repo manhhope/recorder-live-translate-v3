@@ -78,6 +78,8 @@
     "allow-session-pause",
     "allow-session-resume",
     "allow-session-stop",
+    "allow-speaker-rename",
+    "allow-speakers-list",
     "allow-session-new",
     "allow-session-lines",
     "allow-session-state",

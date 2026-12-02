@@ -48,6 +48,8 @@ pub struct SessionRow {
     /// So anh chup vung DA dinh kem (cung nguon voi ban xuat Word).
     pub attached_images: i64,
     pub sync_status: String,
+    /// Phien nay co bat nhan nguoi noi luc mo (ADR-20).
+    pub speaker_labels: bool,
 }
 
 fn sync_of(store: &Store, id: &str) -> String {
@@ -70,6 +72,7 @@ pub fn list_sessions(store: &Store, limit: i64, offset: i64) -> Res<Vec<SessionR
                 status: s.status,
                 audio_source_mode: s.audio_source_mode,
                 target_lang: s.target_lang,
+                speaker_labels: s.speaker_labels,
             })
         })
         .collect()
@@ -86,6 +89,7 @@ pub struct LineRow {
     pub source_lang: Option<String>,
     pub source_text: Option<String>,
     pub translated_text: Option<String>,
+    pub speaker_key: Option<String>,
     pub highlighted: bool,
     pub note: Option<String>,
 }
@@ -96,6 +100,39 @@ pub struct SessionDetail {
     pub session: SessionRow,
     pub lines: Vec<LineRow>,
     pub sync_last_at: Option<String>,
+    /// Nguoi noi cua phien theo thu tu xuat hien (rong khi phien khong bat nhan).
+    pub speakers: Vec<SpeakerRow>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerRow {
+    pub speaker_key: String,
+    pub stream_tag: String,
+    pub ordinal: i64,
+    /// Ten do chu nhap (du lieu ca nhan); `None` = hien `Speaker N`.
+    pub display_name: Option<String>,
+}
+
+pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
+    Ok(store
+        .list_session_speakers(session_id)
+        .map_err(se)?
+        .into_iter()
+        .map(|s| SpeakerRow { speaker_key: s.speaker_key, stream_tag: s.stream_tag, ordinal: s.ordinal, display_name: s.display_name })
+        .collect())
+}
+
+/// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 60 ky tu.
+/// Ten khong duoc chua ky tu dieu khien (de khoi lam hong ban xuat .srt/.md).
+pub fn rename_speaker(store: &Store, session_id: &str, speaker_key: &str, display_name: &str) -> Res<()> {
+    let name = display_name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > 60 || name.chars().any(char::is_control) {
+        return Err("speaker_name_invalid".into());
+    }
+    store
+        .rename_session_speaker(session_id, speaker_key, Some(name.as_str()))
+        .map_err(|e| if matches!(e, rlt_store::StoreError::NotFound(_)) { "not_found".to_string() } else { "store_error".to_string() })
 }
 
 pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
@@ -121,6 +158,7 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             source_lang: l.source_lang,
             source_text: l.source_text,
             translated_text: l.translated_text,
+            speaker_key: l.speaker_key,
         })
         .collect::<Vec<_>>();
     let (sync_status, sync_last_at) = drive::sync_status(store, id).unwrap_or(("not_connected".into(), None));
@@ -136,9 +174,11 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             status: s.status,
             audio_source_mode: s.audio_source_mode,
             target_lang: s.target_lang,
+            speaker_labels: s.speaker_labels,
         },
         lines,
         sync_last_at,
+        speakers: list_speakers(store, id)?,
     })
 }
 
@@ -561,15 +601,18 @@ pub struct RecordPrefs {
     pub listen_langs: Vec<String>,
     pub mode: String,
     pub ui_language: String,
+    /// "Speaker labels (experimental)" (ADR-20), mac dinh TAT; ap cho phien KE TIEP.
+    #[serde(default)]
+    pub speaker_labels: bool,
 }
 
 pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
-    let (t, l, m, u): (String, String, String, String) = store
+    let (t, l, m, u, sp): (String, String, String, String, i64) = store
         .conn()
         .query_row(
-            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language FROM settings WHERE settings_id = 1",
+            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language, speaker_labels_default FROM settings WHERE settings_id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .map_err(|_| "store_error".to_string())?;
     let listen: Vec<String> = serde_json::from_str(&l).unwrap_or_default();
@@ -578,7 +621,7 @@ pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
         "mic_only" => "mic",
         _ => "mixed",
     };
-    Ok(RecordPrefs { target_lang: t, listen_langs: listen, mode: mode.into(), ui_language: u })
+    Ok(RecordPrefs { target_lang: t, listen_langs: listen, mode: mode.into(), ui_language: u, speaker_labels: sp != 0 })
 }
 
 pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
@@ -596,11 +639,19 @@ pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
         .conn()
         .execute(
             "UPDATE settings SET record_target_lang = ?1, record_listen_langs = ?2, audio_source_mode = ?3, ui_language = ?4,
-                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
-            rusqlite::params![p.target_lang, listen, mode, p.ui_language],
+                    speaker_labels_default = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
+            rusqlite::params![p.target_lang, listen, mode, p.ui_language, p.speaker_labels as i64],
         )
         .map_err(|_| "prefs_invalid".to_string())?;
     Ok(())
+}
+
+/// Nhu `set_prefs` nhung "Speaker labels (experimental)" bi KHOA khi dang ghi (ADR-20): chan o day, khong chi o giao dien.
+pub fn set_prefs_checked(store: &Store, recording: bool, p: &RecordPrefs) -> Res<()> {
+    if recording && get_prefs(store)?.speaker_labels != p.speaker_labels {
+        return Err("recording_locked".into());
+    }
+    set_prefs(store, p)
 }
 
 #[cfg(test)]

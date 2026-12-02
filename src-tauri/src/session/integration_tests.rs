@@ -935,3 +935,122 @@ async fn active_lines_is_empty_when_idle() {
     let svc = service(&url, true, true);
     assert!(svc.active_lines().is_empty());
 }
+
+// ---------------------------------------------------------------- nhan nguoi noi (ADR-20)
+
+/// Soniox gia co nhan: gui tin dau tien len `first`, sau 5 khung gui hai cau, nguoi "1" roi "2".
+async fn fake_soniox_speakers(first: Arc<Mutex<Option<String>>>) -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("ws://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((tcp, _)) = listener.accept().await {
+            let first = first.clone();
+            tokio::spawn(async move {
+                #[allow(clippy::result_large_err)]
+                let cb = |_: &Request, r: Response| -> Result<Response, ErrorResponse> { Ok(r) };
+                let Ok(mut ws) = accept_hdr_async(tcp, cb).await else { return };
+                if let Some(Ok(Message::Text(t))) = ws.next().await {
+                    *first.lock().unwrap() = Some(t.to_string());
+                }
+                let mut frames = 0;
+                while let Some(Ok(msg)) = ws.next().await {
+                    match msg {
+                        Message::Binary(_) => {
+                            frames += 1;
+                            if frames == 5 {
+                                let m = r#"{"tokens":[
+ {"text":"Good morning everyone.","start_ms":0,"end_ms":2000,"is_final":true,"language":"en","translation_status":"original","speaker":"1"},
+ {"text":"Bom dia a todos.","is_final":true,"language":"pt","translation_status":"translation"},
+ {"text":"<end>","is_final":true},
+ {"text":"Thank you very much.","start_ms":3000,"end_ms":5000,"is_final":true,"language":"en","translation_status":"original","speaker":"2"},
+ {"text":"Muito obrigado.","is_final":true,"language":"pt","translation_status":"translation"},
+ {"text":"<end>","is_final":true}]}"#;
+                                ws.send(Message::Text(m.into())).await.ok();
+                            }
+                        }
+                        Message::Text(t) if t.as_str().is_empty() => {
+                            ws.send(Message::Text(r#"{"tokens":[],"finished":true}"#.into())).await.ok();
+                            ws.close(None).await.ok();
+                            return;
+                        }
+                        _ => {}
+                    }
+                }
+            });
+        }
+    });
+    url
+}
+
+fn prefs_with(speaker_labels: bool) -> records::RecordPrefs {
+    records::RecordPrefs { target_lang: "pt-PT".into(), listen_langs: vec![], mode: "mic".into(), ui_language: "en".into(), speaker_labels }
+}
+
+#[tokio::test]
+async fn speaker_labels_toggle_on_records_speakers_renames_and_sends_the_flag() {
+    let first = Arc::new(Mutex::new(None));
+    let url = fake_soniox_speakers(first.clone()).await;
+    let svc = service(&url, true, true);
+    // Mac dinh TAT, doi qua RecordPrefs, giu qua lan doc lai.
+    assert!(!records::get_prefs(&svc.store.lock().unwrap()).unwrap().speaker_labels);
+    records::set_prefs(&svc.store.lock().unwrap(), &prefs_with(true)).unwrap();
+    assert!(records::get_prefs(&svc.store.lock().unwrap()).unwrap().speaker_labels);
+
+    let (sink, events) = collector();
+    let id = svc.start(params(RecordMode::Mic), sink).await.unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Speaker { speaker_key, .. } if speaker_key == "mic:0:2")).await, "{:?}", events.lock().unwrap());
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Line { line } if line.source_text == "Thank you very much.")).await);
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+
+    assert!(first.lock().unwrap().as_deref().unwrap().contains("enable_speaker_diarization"), "bat cap thi gui co len Soniox");
+    {
+        // Thu tu: SpeakerSeen den truoc dong dau tien cua nguoi do; dong mang khoa.
+        let ev = events.lock().unwrap();
+        let spk1 = ev.iter().position(|e| matches!(e, UiEvent::Speaker { ordinal: 1, .. })).unwrap();
+        let line1 = ev.iter().position(|e| matches!(e, UiEvent::Line { line } if line.speaker_key.as_deref() == Some("mic:0:1"))).unwrap();
+        assert!(spk1 < line1);
+    }
+    let store = svc.store.lock().unwrap();
+    let d = records::get_session(&store, &id).unwrap();
+    assert!(d.session.speaker_labels);
+    assert_eq!(d.speakers.iter().map(|s| (s.speaker_key.as_str(), s.ordinal)).collect::<Vec<_>>(), [("mic:0:1", 1), ("mic:0:2", 2)]);
+    assert_eq!(d.lines.iter().map(|l| l.speaker_key.clone().unwrap()).collect::<Vec<_>>(), ["mic:0:1", "mic:0:2"]);
+
+    // Doi ten: cat/gop khoang trang, chuoi rong xoa ten, qua dai hoac co ky tu dieu khien bi tu choi, khoa la bao not_found.
+    records::rename_speaker(&store, &id, "mic:0:1", "  Ana   Silva ").unwrap();
+    assert_eq!(records::list_speakers(&store, &id).unwrap()[0].display_name.as_deref(), Some("Ana Silva"));
+    records::rename_speaker(&store, &id, "mic:0:1", "   ").unwrap();
+    assert_eq!(records::list_speakers(&store, &id).unwrap()[0].display_name, None);
+    assert_eq!(records::rename_speaker(&store, &id, "mic:0:1", &"x".repeat(61)).unwrap_err(), "speaker_name_invalid");
+    assert_eq!(records::rename_speaker(&store, &id, "mic:0:1", "a\u{7}b").unwrap_err(), "speaker_name_invalid");
+    assert_eq!(records::rename_speaker(&store, &id, "mic:0:9", "Bo").unwrap_err(), "not_found");
+}
+
+#[tokio::test]
+async fn speaker_labels_default_off_sends_the_old_first_message_and_stores_no_speakers() {
+    let first = Arc::new(Mutex::new(None));
+    let url = fake_soniox_speakers(first.clone()).await;
+    let svc = service(&url, true, true);
+    let (sink, events) = collector();
+    let id = svc.start(params(RecordMode::Mic), sink).await.unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Line { .. })).await);
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+    assert!(!first.lock().unwrap().as_deref().unwrap().contains("diarization"));
+    assert!(!events.lock().unwrap().iter().any(|e| matches!(e, UiEvent::Speaker { .. })));
+    let d = records::get_session(&svc.store.lock().unwrap(), &id).unwrap();
+    assert!(!d.session.speaker_labels && d.speakers.is_empty());
+    assert!(d.lines.iter().all(|l| l.speaker_key.is_none()));
+}
+
+#[test]
+fn speaker_labels_toggle_is_locked_while_recording() {
+    let store = Store::open_in_memory().unwrap();
+    assert_eq!(records::set_prefs_checked(&store, true, &prefs_with(true)).unwrap_err(), "recording_locked");
+    assert!(!records::get_prefs(&store).unwrap().speaker_labels, "khong doi gi khi bi khoa");
+    // Khi ghi, doi cac lua chon khac van duoc neu cong tac khong doi.
+    records::set_prefs_checked(&store, true, &prefs_with(false)).unwrap();
+    records::set_prefs_checked(&store, false, &prefs_with(true)).unwrap();
+    assert_eq!(records::set_prefs_checked(&store, true, &prefs_with(false)).unwrap_err(), "recording_locked");
+}

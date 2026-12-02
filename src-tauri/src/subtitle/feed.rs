@@ -46,7 +46,7 @@ mod tests {
     use super::*;
 
     fn line(id: i64, text: &str) -> LineDto {
-        LineDto { caption_line_id: id, seq: id, offset_ms: 0, source_lang: "en".into(), source_text: text.into(), translated_text: None }
+        LineDto { caption_line_id: id, seq: id, offset_ms: 0, source_lang: "en".into(), source_text: text.into(), translated_text: None, speaker_key: None }
     }
 
     #[test]

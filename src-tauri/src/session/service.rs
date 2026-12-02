@@ -51,6 +51,8 @@ pub struct LineDto {
     pub source_lang: String,
     pub source_text: String,
     pub translated_text: Option<String>,
+    /// Khoa nguoi noi (ADR-20); `None` khi phien khong bat nhan. Ten hien thi doc qua `speakers_list`.
+    pub speaker_key: Option<String>,
 }
 
 /// Chu dang noi do (token non-final cua Soniox): chua ghi store, moi lan la ban THAY THE day du cua chu tam truoc.
@@ -109,6 +111,14 @@ pub enum UiEvent {
         detail: Option<String>,
     },
     Stopped { session_id: String, lines: i64, duration_ms: i64, drained: bool },
+    /// Nguoi noi moi (ADR-20), den TRUOC `Line` dau tien cua nguoi do. Giao dien dung de ve chip `Speaker N`.
+    Speaker {
+        #[serde(rename = "speakerKey")]
+        speaker_key: String,
+        ordinal: i64,
+        #[serde(rename = "streamTag")]
+        stream_tag: String,
+    },
     /// Thong bao cho nguoi dung ma phien van chay. `code`: `mixed_no_mic` (che do tron ha xuong chi he thong vi
     /// khong co micro), `translation_quota` (het quota Soniox: van ghi am cuc bo, khong co ban dich).
     Notice { code: &'static str },
@@ -448,8 +458,8 @@ impl SessionService {
     }
 
     /// `context` la anh chup thuat ngu luc mo phien (xem `glossary_context`); `None` cho thu ket noi.
-    /// `speaker_diarization` (ADR-20): hiện luôn `false` ở chỗ mở phiên vì cột cài đặt `speaker_labels_default`
-    /// chưa có (T-S6 thêm, T-S7 nối vào đây). Mặc định TẮT nên tin nhắn Soniox đầu không đổi.
+    /// `speaker_diarization` (ADR-20): lấy từ cài đặt `speaker_labels_default` lúc mở phiên. Mặc định TẮT nên tin nhắn
+    /// Soniox đầu không đổi.
     fn soniox_settings(&self, target: &str, listen: &[String], context: Option<serde_json::Value>, speaker_diarization: bool) -> SessionSettings {
         build_soniox_settings(self.soniox_url.as_deref(), target, listen, context, speaker_diarization)
     }
@@ -557,6 +567,7 @@ impl SessionService {
                 source_lang: l.source_lang.unwrap_or_default(),
                 source_text: l.source_text.unwrap_or_default(),
                 translated_text: l.translated_text,
+                speaker_key: l.speaker_key,
             })
             .collect()
     }
@@ -613,8 +624,11 @@ impl SessionService {
             code.to_string()
         })?;
         let id = new_uuid();
+        // Anh chup cai dat "nhan nguoi noi" luc mo phien (ADR-20): doi sau do khong ap cho phien dang chay.
+        let speaker_labels = self.store.lock().unwrap_or_else(|e| e.into_inner()).speaker_labels_default().unwrap_or(false);
         let title = p.title.unwrap_or_else(|| format!("Session {}", rlt_core::session::iso_now()[..16].replace('T', " ")));
-        let mut cfg = SessionConfig::new(&id, title, &p.target_lang, self.soniox_settings(&p.target_lang, &p.listen_langs, self.glossary_context(&p.target_lang, &p.listen_langs), false), auth);
+        let mut cfg = SessionConfig::new(&id, title, &p.target_lang, self.soniox_settings(&p.target_lang, &p.listen_langs, self.glossary_context(&p.target_lang, &p.listen_langs), speaker_labels), auth);
+        cfg.speaker_labels = speaker_labels;
         cfg.listen_langs = p.listen_langs.clone();
         cfg.source_kind = kind;
         cfg.audio_mode = label;
@@ -701,9 +715,11 @@ async fn pump(
                         source_lang: l.source_lang,
                         source_text: l.source_text,
                         translated_text: l.translated_text,
+                        speaker_key: l.speaker_key,
                     },
                 });
             }
+            CoreEvent::SpeakerSeen(i) => sink(UiEvent::Speaker { speaker_key: i.speaker_key, ordinal: i.ordinal, stream_tag: i.stream_tag }),
             CoreEvent::Partial(p) => sink(UiEvent::Partial { partial: p.map(PartialDto::from) }),
             CoreEvent::Reconnecting { error, failures, .. } => {
                 let k = classify_soniox(&error);

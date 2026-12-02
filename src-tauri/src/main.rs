@@ -166,6 +166,8 @@ fn main() {
             session::screen_permission_check,
             session::record_prefs_get,
             session::record_prefs_set,
+            session::speaker_rename,
+            session::speakers_list,
             session::sessions_list,
             session::session_get,
             session::session_rename,

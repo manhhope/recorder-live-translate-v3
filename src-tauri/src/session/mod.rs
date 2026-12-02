@@ -38,6 +38,8 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "screen_permission_check",
     "record_prefs_get",
     "record_prefs_set",
+    "speaker_rename",
+    "speakers_list",
     "sessions_list",
     "session_get",
     "session_rename",
@@ -248,7 +250,20 @@ pub fn record_prefs_get(s: State<'_, SessionState>) -> Res<RecordPrefs> {
 
 #[tauri::command]
 pub fn record_prefs_set(s: State<'_, SessionState>, prefs: RecordPrefs) -> Res<()> {
-    s.with_store(|st| set_prefs(st, &prefs))
+    let recording = s.svc.active_session_id().is_some();
+    s.with_store(|st| set_prefs_checked(st, recording, &prefs))
+}
+
+/// Nguoi noi cua mot phien (ADR-20), theo thu tu xuat hien.
+#[tauri::command]
+pub fn speakers_list(s: State<'_, SessionState>, session_id: String) -> Res<Vec<SpeakerRow>> {
+    s.with_store(|st| list_speakers(st, &session_id))
+}
+
+/// Doi ten nguoi noi; ten rong = ve `Speaker N`. Ap cho moi dong cung khoa, khong sua dong da luu.
+#[tauri::command]
+pub fn speaker_rename(s: State<'_, SessionState>, session_id: String, speaker_key: String, display_name: String) -> Res<()> {
+    s.with_store(|st| rename_speaker(st, &session_id, &speaker_key, &display_name))
 }
 
 // ---------------------------------------------------------------- bien ban

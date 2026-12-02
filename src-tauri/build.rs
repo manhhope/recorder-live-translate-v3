@@ -101,6 +101,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "screen_permission_check",
     "record_prefs_get",
     "record_prefs_set",
+    "speaker_rename",
+    "speakers_list",
     "sessions_list",
     "session_get",
     "session_rename",

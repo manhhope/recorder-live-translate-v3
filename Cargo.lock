@@ -3727,6 +3727,7 @@ dependencies = [
  "rlt-segment",
  "rlt-soniox",
  "rlt-store",
+ "serde_json",
  "tokio",
  "tokio-tungstenite",
 ]
