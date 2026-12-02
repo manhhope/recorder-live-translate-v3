@@ -27,6 +27,8 @@
   let compatList = $state<"idle" | "running" | "ok" | "manual">("idle");
   let chars = $state(60000);
   let turns = $state(10);
+  let docChars = $state(40000);
+  let docStats = $state<api.DocStats | null>(null);
   let prompts = $state<Record<string, string>>({});
   let keyInput = $state<Record<string, string>>({ gemini: "", openai: "", compat: "" });
   let show = $state<Record<string, boolean>>({});
@@ -55,14 +57,19 @@
   const defPrompt = (k: ChipKind) => $_(CHIPS.find(c => c.kind === k)!.def);
 
   function load(v: AiSettings) {
-    s = v; defaultProvider = v.default_provider; chars = v.context_max_chars; turns = v.context_max_turns;
+    s = v; defaultProvider = v.default_provider; chars = v.context_max_chars; turns = v.context_max_turns; docChars = v.doc_context_max_chars;
     for (const p of v.providers) models[p.provider] = p.model_name;
     ollamaUrl = v.providers.find(p => p.provider === "ollama")?.base_url ?? "";
     compatUrl = v.providers.find(p => p.provider === "compat")?.base_url ?? api.COMPAT_DEFAULT_URL;
     for (const p of api.CLI_PROVIDERS) cliPaths[p] = v.providers.find(x => x.provider === p)?.base_url ?? "";
     for (const c of v.chip_prompts) prompts[c.chip] = c.prompt ?? defPrompt(c.chip);
   }
-  async function refresh() { load(await withTimeout(api.getSettings())); }
+  async function refresh() { load(await withTimeout(api.getSettings())); docStats = await api.docStats().catch(() => null); }
+  // Ollama / endpoint tuong thich o chinh may nay khong can dong y gui tai lieu, nen khong co gi de thu hoi.
+  const LOOPBACK = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
+  const docConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.doc_consented ?? false }))
+    .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl)) || (r.p === "compat" && LOOPBACK.test(compatUrl)) })));
+  async function revokeDocs(p: Provider) { try { await api.docRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
   async function firstLoad() {
     loading = true; loadErr = null;
     try { await refresh(); } catch (e) { loadErr = e === "ipc_timeout" ? "set.load.timeout" : "set.load.err"; }
@@ -176,7 +183,7 @@
   async function persist() {
     const input: api.AiSettingsInput = {
       default_provider: defaultProvider,
-      context_max_chars: Number(chars), context_max_turns: Number(turns),
+      context_max_chars: Number(chars), doc_context_max_chars: Number(docChars), context_max_turns: Number(turns),
       providers: provs.map(p => ({
         provider: p,
         model_name: models[p]?.trim() && models[p].trim() !== defModel(p) ? models[p].trim() : null,
@@ -191,7 +198,7 @@
     try { await persist(); await refresh(); saved = true; } catch (e) { error = String(e); }
   }
   function resetTab() {
-    defaultProvider = null; chars = 60000; turns = 10;
+    defaultProvider = null; chars = 60000; docChars = 40000; turns = 10;
     for (const p of provs) models[p] = defModel(p);
     ollamaUrl = "http://localhost:11434";
     compatUrl = api.COMPAT_DEFAULT_URL; compatModels = []; compatList = "idle";
@@ -438,6 +445,18 @@
   <h4>{$_("set.ai.ctx")}</h4>
   <div class="rw"><b>{$_("set.ai.chars")}</b><div class="rr"><label class="fld"><input type="number" min="2000" max="200000" step="1000" aria-label={$_("set.ai.chars")} bind:value={chars} /></label><span class="hint">{$_("set.ai.chars.range")}</span></div></div>
   <div class="rw"><b>{$_("set.ai.turns")}</b><div class="rr"><label class="fld"><input type="number" min="0" max="20" aria-label={$_("set.ai.turns")} bind:value={turns} /></label><span class="hint">{$_("set.ai.turns.range")}</span></div></div>
+</div>
+
+<div class="card" data-testid="doc-settings">
+  <h4>{$_("set.doc.title")}</h4>
+  <p class="hint">{$_("set.doc.hint")}</p>
+  <div class="rw"><b>{$_("set.doc.chars")}</b><div class="rr"><label class="fld"><input type="number" min="5000" max="200000" step="1000" aria-label={$_("set.doc.chars")} bind:value={docChars} /></label><span class="hint">{$_("set.doc.chars.hint")}</span></div></div>
+  {#if docStats}<p class="hint" data-testid="doc-stats">{$_("set.doc.stats", { values: { n: docStats.count, chars: docStats.total_md_chars.toLocaleString($locale === "pt-PT" ? "pt-PT" : "en") } })}</p>{/if}
+  {#each docConsentRows as r (r.p)}
+    <div class="rw"><b>{$_("set.doc.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
+      <div class="rr"><span class="hint">{$_(r.on ? "set.doc.consent.on" : "set.doc.consent.off")}</span>
+        {#if r.on && !r.local}<button type="button" class="btn sm" onclick={() => revokeDocs(r.p)}>{$_("set.doc.revoke")}</button>{/if}</div></div>
+  {/each}
 </div>
 
 <div class="tl2">

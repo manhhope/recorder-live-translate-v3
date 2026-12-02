@@ -5,14 +5,15 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 export type Provider = "gemini" | "openai" | "ollama" | "compat" | "claude_cli" | "codex_cli" | "antigravity_cli";
 export type ChipKind = "summary" | "explain" | "action_items";
 
-export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean }
+// `doc_consented`: dong y gui TAI LIEU toi nha cung cap nay (rieng voi `consented` cho ban ghi). Ollama o may nay khong can.
+export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean }
 export interface ChipPrompt { chip: ChipKind; prompt: string | null }
 export interface AiSettings {
-  default_provider: Provider | null; context_max_chars: number; context_max_turns: number;
+  default_provider: Provider | null; context_max_chars: number; doc_context_max_chars: number; context_max_turns: number;
   providers: ProviderSettings[]; chip_prompts: ChipPrompt[];
 }
 export interface AiSettingsInput {
-  default_provider: Provider | null; context_max_chars: number; context_max_turns: number;
+  default_provider: Provider | null; context_max_chars: number; doc_context_max_chars?: number | null; context_max_turns: number;
   providers: { provider: Provider; model_name: string | null; base_url: string | null }[];
   chip_prompts: ChipPrompt[];
 }
@@ -21,10 +22,16 @@ export interface Message {
   message_id: number; conversation_id: number; role: "user" | "assistant"; reply_to_message_id: number | null;
   chip_kind: ChipKind | null; content: string; status: "streaming" | "completed" | "failed";
   model_name: string | null; error_code: string | null; context_truncated: boolean | null;
+  // Tai lieu (ADR-21): chi co o tin tra loi sau khi hoi kem tai lieu.
+  context_doc_truncated?: boolean | null; docs_used?: MessageDocument[]; doc_refs?: string[];
 }
+export interface MessageDocument { label: string; document_id: number | null; document_name: string; chars_sent: number; chunks_used: number; chunks_total: number }
 export interface StreamUpdate { assistant_message_id: number; text: string }
-export interface AskOutcome { conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string }
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string }
+export interface AskOutcome {
+  conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string;
+  doc_refs?: string[]; context_doc_truncated?: boolean;
+}
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[] }
 
 // Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
 // `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
@@ -95,6 +102,15 @@ const ERR_KEY: Record<string, string> = {
   cli_quota_exhausted: "ai.err.cli.quota",
   cli_timeout: "ai.err.cli.timeout",
   cli_unknown: "ai.err.cli.unknown",
+  doc_unsupported: "ai.err.doc.unsupported",
+  doc_too_large: "ai.err.doc.toolarge",
+  doc_empty_text: "ai.err.doc.empty",
+  doc_encrypted: "ai.err.doc.encrypted",
+  doc_corrupt: "ai.err.doc.corrupt",
+  doc_timeout: "ai.err.doc.timeout",
+  doc_limit_reached: "ai.err.doc.limit",
+  doc_missing: "ai.err.doc.missing",
+  doc_consent_required: "ai.err.doc.consent",
 };
 // Loi cua CLI: ban Codex co chuoi rieng (".codex"), de thong bao goi dung ten chuong trinh.
 export const errKey = (code: string | null | undefined, provider?: Provider | null): string => {
@@ -162,3 +178,49 @@ const INSTALL_ERR: Record<string, string> = {
   install_spawn_failed: "set.install.err.spawn", install_already_running: "set.install.err.busy",
 };
 export const installErrKey = (code: string | null | undefined): string => (code && INSTALL_ERR[code]) || "set.install.err.unknown";
+
+// ---------- Tai lieu trong Hoi AI (ADR-21) ----------
+// Tai lieu la DU LIEU KHONG TIN CAY. Tep duoc chuyen sang .md NGAY TREN MAY; app khong giu tep goc va khong gui di dau de chuyen doi.
+// Giao dien khong bao gio nhan duong dan hay ma bam: chi `document_id` va so lieu hien thi. Loi chi la ma `doc_*`.
+export type DocFormat = "pdf" | "docx" | "pptx";
+export interface DocumentDto {
+  document_id: number; display_name: string; format: DocFormat; page_count: number | null; md_chars: number; est_tokens: number;
+  original_bytes: number; warnings: string[]; created_at: string; last_used_at: string | null;
+  /** Chi co sau khi nhap: true = tep da co trong thu vien nen khong chuyen doi lai. */
+  reused?: boolean;
+}
+export interface DocPreview { text: string; total_chars: number; offset: number; anchor_offset: number | null }
+export interface DocStats { count: number; total_md_chars: number; total_original_bytes: number }
+export interface DocDeleteOutcome { deleted: boolean; detached_from: number }
+
+/** So tai lieu toi da moi cuoc chat, tep toi da (byte) va dinh dang nhan: khop `rlt-docs` / bang `ai_conversation_documents`. */
+export const DOC_MAX_PER_CHAT = 5;
+export const DOC_MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const DOC_ACCEPT = ".pdf,.docx,.pptx";
+export const DOC_PREVIEW_PAGE = 20_000;
+
+/** Dinh dang theo duoi tep (chi de bao loi som, khong phai quyet dinh: backend doc byte dau that). */
+export const docFormatOfName = (name: string): DocFormat | null => {
+  const m = /\.(pdf|docx|pptx)$/i.exec(name.trim());
+  return m ? (m[1].toLowerCase() as DocFormat) : null;
+};
+
+/** Nhap mot tep: gui THAN NHI PHAN tho (khong JSON, khong base64). Ten tep di bang header (percent-encoded). */
+export async function docImport(file: File, conversationId: number | null): Promise<DocumentDto> {
+  const headers: Record<string, string> = { "x-file-name": encodeURIComponent(file.name) };
+  if (conversationId !== null) headers["x-conversation-id"] = String(conversationId);
+  return invoke<DocumentDto>("ai_doc_import", new Uint8Array(await file.arrayBuffer()), { headers });
+}
+export const docList = () => invoke<DocumentDto[]>("ai_doc_list");
+export const docListAttached = (conversationId: number) => invoke<DocumentDto[]>("ai_doc_list_attached", { conversationId });
+export const docAttach = (conversationId: number, documentId: number) => invoke<void>("ai_doc_attach", { conversationId, documentId });
+export const docDetach = (conversationId: number, documentId: number) => invoke<void>("ai_doc_detach", { conversationId, documentId });
+export const docDelete = (documentId: number) => invoke<DocDeleteOutcome>("ai_doc_delete", { documentId });
+export const docPreview = (documentId: number, anchor: string | null, offset = 0, limit = DOC_PREVIEW_PAGE) =>
+  invoke<DocPreview>("ai_doc_preview", { documentId, anchor, offset, limit });
+export const docAcceptConsent = (provider: Provider) => invoke<void>("ai_doc_accept_consent", { provider });
+export const docRevokeConsent = (provider: Provider) => invoke<void>("ai_doc_revoke_consent", { provider });
+export const docStats = () => invoke<DocStats>("ai_doc_stats");
+
+/** Uoc tinh token theo cung cong thuc voi phia Rust (ky tu / 3), dung cho thanh ngan sach. */
+export const docBudgetTokens = (chars: number): number => Math.round(chars / 3);
