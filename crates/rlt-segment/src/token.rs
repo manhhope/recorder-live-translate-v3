@@ -18,6 +18,9 @@ pub struct SttToken {
     pub is_final: bool,
     pub language: Option<String>,
     pub translation_status: TranslationStatus,
+    /// Nhãn người nói Soniox (`enable_speaker_diarization`), chỉ có ý nghĩa trong một luồng. `None` khi cờ tắt
+    /// hoặc token không mang nhãn. Chỉ tin nhãn trên token nguồn (xem `tracker`), không tin trên token dịch.
+    pub speaker: Option<String>,
 }
 
 impl SttToken {

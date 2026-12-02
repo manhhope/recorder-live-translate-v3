@@ -537,7 +537,7 @@ impl Actor {
 
     async fn on_soniox_event(&mut self, ev: Event) {
         match ev {
-            Event::Segment { segment, offset_ms } => self.persist(segment, offset_ms).await,
+            Event::Segment { segment, offset_ms, .. } => self.persist(segment, offset_ms).await,
             Event::Partial { live, offset_ms } => self.partial(live, offset_ms).await,
             Event::Reconnecting { error, failures, delay } => {
                 self.emit(CoreEvent::Reconnecting { error, failures, delay }).await;

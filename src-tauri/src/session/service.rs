@@ -372,23 +372,17 @@ impl SessionService {
     }
 
     /// `context` la anh chup thuat ngu luc mo phien (xem `glossary_context`); `None` cho thu ket noi.
-    fn soniox_settings(&self, target: &str, listen: &[String], context: Option<serde_json::Value>) -> SessionSettings {
-        let mut cfg = SonioxConfig::new(target);
-        cfg.listen_languages = listen.to_vec();
-        if let Some(c) = context {
-            cfg.set_context(c);
-        }
-        if let Some(u) = &self.soniox_url {
-            cfg.url = u.clone();
-        }
-        SessionSettings::new(cfg)
+    /// `speaker_diarization` (ADR-20): hiện luôn `false` ở chỗ mở phiên vì cột cài đặt `speaker_labels_default`
+    /// chưa có (T-S6 thêm, T-S7 nối vào đây). Mặc định TẮT nên tin nhắn Soniox đầu không đổi.
+    fn soniox_settings(&self, target: &str, listen: &[String], context: Option<serde_json::Value>, speaker_diarization: bool) -> SessionSettings {
+        build_soniox_settings(self.soniox_url.as_deref(), target, listen, context, speaker_diarization)
     }
 
     /// Thu ket noi: mo mot luong Soniox, doi `Connected`, roi cho ngan xem co loi xac thuc khong.
     /// Tra Ok(()) hoac ma loi (`auth`, `quota`, `network`, `timeout`, `key_missing`).
     pub async fn test_connection(&self) -> Result<(), String> {
         let auth = self.read_key()?;
-        let settings = self.soniox_settings("en", &[], None);
+        let settings = connection_test_settings(self.soniox_url.as_deref());
         let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(1);
         let (ev_tx, mut ev_rx) = mpsc::channel(8);
         let task = tokio::spawn(rlt_soniox::run_session(settings, auth, audio_rx, ev_tx));
@@ -502,7 +496,7 @@ impl SessionService {
         })?;
         let id = new_uuid();
         let title = p.title.unwrap_or_else(|| format!("Session {}", rlt_core::session::iso_now()[..16].replace('T', " ")));
-        let mut cfg = SessionConfig::new(&id, title, &p.target_lang, self.soniox_settings(&p.target_lang, &p.listen_langs, self.glossary_context(&p.target_lang, &p.listen_langs)), auth);
+        let mut cfg = SessionConfig::new(&id, title, &p.target_lang, self.soniox_settings(&p.target_lang, &p.listen_langs, self.glossary_context(&p.target_lang, &p.listen_langs), false), auth);
         cfg.listen_langs = p.listen_langs.clone();
         cfg.source_kind = kind;
         cfg.audio_mode = label;
@@ -648,9 +642,45 @@ async fn pump(
     }
 }
 
+fn build_soniox_settings(url: Option<&str>, target: &str, listen: &[String], context: Option<serde_json::Value>, speaker_diarization: bool) -> SessionSettings {
+    let mut cfg = SonioxConfig::new(target);
+    cfg.listen_languages = listen.to_vec();
+    if let Some(c) = context {
+        cfg.set_context(c);
+    }
+    if let Some(u) = url {
+        cfg.url = u.to_string();
+    }
+    cfg.speaker_diarization = speaker_diarization;
+    SessionSettings::new(cfg)
+}
+
+/// Cấu hình của `test_connection`: KHÔNG bao giờ bật nhãn người nói (thử kết nối không cần nhãn, tránh phát sinh chi phí).
+fn connection_test_settings(url: Option<&str>) -> SessionSettings {
+    build_soniox_settings(url, "en", &[], None, false)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_connection_never_enables_speaker_diarization() {
+        let s = connection_test_settings(None);
+        assert!(!s.config.speaker_diarization);
+        assert!(!s.config.start_message().contains("enable_speaker_diarization"));
+        let s = connection_test_settings(Some("ws://127.0.0.1:1"));
+        assert_eq!(s.config.url, "ws://127.0.0.1:1");
+        assert!(!s.config.speaker_diarization);
+    }
+
+    #[test]
+    fn session_settings_pass_the_diarization_flag_through_and_default_to_the_old_message() {
+        let off = build_soniox_settings(None, "pt", &["en".into()], None, false);
+        let on = build_soniox_settings(None, "pt", &["en".into()], None, true);
+        assert!(!off.config.start_message().contains("enable_speaker_diarization"));
+        assert!(on.config.start_message().contains(r#""enable_speaker_diarization":true"#));
+    }
 
     #[test]
     fn priority_order_is_permission_auth_quota_network_timeout() {

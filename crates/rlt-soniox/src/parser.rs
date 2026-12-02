@@ -49,6 +49,16 @@ fn token(t: &Value) -> SttToken {
             Some("translation") => TranslationStatus::Translation,
             _ => TranslationStatus::None,
         },
+        speaker: speaker(t),
+    }
+}
+
+/// Tài liệu Soniox ghi `speaker` là chuỗi ("1"); nhận cả số cho chắc. Rỗng hoặc thiếu hoặc kiểu khác = `None`.
+fn speaker(t: &Value) -> Option<String> {
+    match t.get("speaker")? {
+        Value::String(s) if !s.is_empty() => Some(s.clone()),
+        Value::Number(n) => Some(n.to_string()),
+        _ => None,
     }
 }
 
@@ -71,6 +81,17 @@ mod tests {
             r.tokens[1].translation_status,
             TranslationStatus::Translation
         );
+    }
+
+    #[test]
+    fn parses_speaker_as_string_or_number_and_ignores_empty_or_missing() {
+        let r = parse_response(
+            r#"{"tokens":[{"text":"a","speaker":"2"},{"text":"b","speaker":3},{"text":"c","speaker":""},
+            {"text":"d"},{"text":"e","speaker":null},{"text":"f","speaker":true}]}"#,
+        )
+        .unwrap();
+        let got: Vec<Option<&str>> = r.tokens.iter().map(|t| t.speaker.as_deref()).collect();
+        assert_eq!(got, vec![Some("2"), Some("3"), None, None, None, None]);
     }
 
     #[test]

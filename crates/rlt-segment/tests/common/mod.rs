@@ -38,6 +38,7 @@ fn token(v: &Value) -> SttToken {
             "original" => TranslationStatus::Original,
             _ => TranslationStatus::None,
         },
+        speaker: None,
     }
 }
 
@@ -76,6 +77,7 @@ fn frag(v: &Value) -> TranscriptFragment {
         source_lang: s(&v["source_lang"]),
         source_text: s(&v["source_text"]),
         translated_text: s(&v["translated_text"]),
+        speaker_key: None,
     }
 }
 

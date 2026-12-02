@@ -97,9 +97,12 @@ pub enum Event {
     /// Đã nối và gửi cấu hình. `stream_offset_ms` là mốc đầu luồng trên dòng thời gian thật của phiên.
     Connected { stream_offset_ms: i64 },
     /// Đoạn hoàn chỉnh; `offset_ms` = mốc thật của token nguồn đầu đoạn (đã bù khung bỏ và luồng trước).
+    /// `stream_epoch` = số thứ tự luồng Soniox sinh ra đoạn này (0 là luồng đầu, tăng 1 mỗi lần mở luồng mới).
+    /// Nhãn người nói `segment.speaker_label` chỉ có nghĩa trong cùng một `stream_epoch` (ADR-20).
     Segment {
         segment: CompletedSegment,
         offset_ms: Option<i64>,
+        stream_epoch: u32,
     },
     /// Chữ đang nói dở (token non-final): thay thế chữ tạm trước đó. `live: None` = xoá chữ tạm.
     /// Luôn đến SAU các `Segment` sinh ra từ cùng lô token. `offset_ms` đã bù như `Segment`.
@@ -140,6 +143,8 @@ pub async fn run_session(
     let mut comp = DropCompensator::new(SAMPLE_RATE, 0);
     let mut audio_closed = false;
     let mut failures: u32 = 0;
+    // Đếm luồng Soniox: tăng mỗi lần `next_stream()`. Luồng mới đánh nhãn người nói lại từ đầu, không liên hệ luồng cũ.
+    let mut stream_epoch: u32 = 0;
 
     loop {
         let outcome = stream_once(
@@ -152,9 +157,10 @@ pub async fn run_session(
             &mut comp,
             start,
             &mut failures,
+            stream_epoch,
         )
         .await;
-        if !emit_flushed(&mut tracker, &comp, &events).await {
+        if !emit_flushed(&mut tracker, &comp, &events, stream_epoch).await {
             return Ok(());
         }
         let err = match outcome {
@@ -170,6 +176,7 @@ pub async fn run_session(
             return Err(err);
         }
         comp = comp.next_stream();
+        stream_epoch = stream_epoch.saturating_add(1);
         if audio_closed {
             // Hết audio mà luồng đứt trước finished: không còn gì để gửi lại.
             let _ = events.send(Event::Finished).await;
@@ -222,9 +229,10 @@ async fn emit_flushed(
     tracker: &mut SegmentTracker,
     comp: &DropCompensator,
     events: &mpsc::Sender<Event>,
+    stream_epoch: u32,
 ) -> bool {
     for segment in tracker.flush() {
-        if !emit_segment(events, comp, segment).await {
+        if !emit_segment(events, comp, segment, stream_epoch).await {
             return false;
         }
     }
@@ -248,10 +256,11 @@ async fn emit_segment(
     events: &mpsc::Sender<Event>,
     comp: &DropCompensator,
     segment: CompletedSegment,
+    stream_epoch: u32,
 ) -> bool {
     let offset_ms = segment.stream_start_ms.map(|s| comp.offset_ms(s));
     events
-        .send(Event::Segment { segment, offset_ms })
+        .send(Event::Segment { segment, offset_ms, stream_epoch })
         .await
         .is_ok()
 }
@@ -274,6 +283,7 @@ async fn stream_once(
     comp: &mut DropCompensator,
     start: Instant,
     failures: &mut u32,
+    stream_epoch: u32,
 ) -> Outcome {
     let net = |m: &str| Outcome::Error(SonioxError::Network(m.to_string()));
 
@@ -358,7 +368,7 @@ async fn stream_once(
                     *failures = 0; // nhận được tin hợp lệ: luồng khoẻ
                     let now_ms = start.elapsed().as_millis() as i64;
                     for segment in tracker.on_tokens(&resp.tokens, now_ms) {
-                        if !emit_segment(events, comp, segment).await {
+                        if !emit_segment(events, comp, segment, stream_epoch).await {
                             return Outcome::Cancelled;
                         }
                     }
