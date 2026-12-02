@@ -1,0 +1,15 @@
+[package]
+name = "rlt-docs"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Chuyen PDF, DOCX, PPTX sang markdown hoan toan tren may (ADR-21, T-D1..T-D5). Khong OCR, khong mang, khong phu thuoc Tauri hay rlt-ai"
+
+[dependencies]
+pdf-extract = "0.12"
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+quick-xml = "0.42"
+unicode-normalization = "0.1"
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
