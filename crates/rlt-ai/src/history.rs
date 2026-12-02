@@ -33,6 +33,23 @@ pub struct Message {
     pub input_tokens: Option<i64>,
     pub output_tokens: Option<i64>,
     pub context_truncated: Option<bool>,
+    /// Luot hoi co tai lieu bi cat bot (chi co khi luot do dung tai lieu). Tin tra loi lay gia tri cua tin hoi.
+    pub context_doc_truncated: Option<bool>,
+    /// Tai lieu da dung cho tin tra loi nay (D1, D2... theo thu tu); rong khi khong dung tai lieu.
+    pub docs_used: Vec<MessageDocument>,
+    /// Nhan trich dan hop le trong cau tra loi (`D1 p.3`); giao dien doi thanh chip.
+    pub doc_refs: Vec<String>,
+}
+
+/// Mot tai lieu da dung cho mot luot (`ai_message_documents`). `document_id` rong khi tai lieu da bi xoa.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MessageDocument {
+    pub label: String,
+    pub document_id: Option<i64>,
+    pub document_name: String,
+    pub chars_sent: i64,
+    pub chunks_used: i64,
+    pub chunks_total: i64,
 }
 
 fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
@@ -49,11 +66,14 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         input_tokens: r.get("input_tokens")?,
         output_tokens: r.get("output_tokens")?,
         context_truncated: r.get::<_, Option<i64>>("context_truncated")?.map(|v| v == 1),
+        context_doc_truncated: r.get::<_, Option<i64>>("context_doc_truncated")?.map(|v| v == 1),
+        docs_used: Vec::new(),
+        doc_refs: Vec::new(),
     })
 }
 
 const MSG_COLS: &str = "ai_message_id, ai_conversation_id, role, reply_to_message_id, chip_kind, content, \
-     message_status, model_name, error_code, input_tokens, output_tokens, context_truncated";
+     message_status, model_name, error_code, input_tokens, output_tokens, context_truncated, context_doc_truncated";
 
 pub fn create_conversation(st: &Store, session_id: &str, provider: &str, model: &str, title: &str) -> Result<i64> {
     let title: String = title.chars().take(60).collect();
@@ -127,6 +147,8 @@ pub struct UserTurn<'a> {
     pub context_line_count: i64,
     pub context_total_line_count: i64,
     pub context_truncated: bool,
+    /// `None` = luot hoi khong dung tai lieu.
+    pub context_doc_truncated: Option<bool>,
 }
 
 pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn) -> Result<i64> {
@@ -140,8 +162,8 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
         &format!(
             "INSERT INTO ai_messages (ai_conversation_id, session_id, role, chip_kind, content, message_status, \
              context_from_offset_ms, context_until_offset_ms, context_line_count, context_total_line_count, \
-             context_truncated, created_at, completed_at) \
-             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, {NOW}, {NOW})"
+             context_truncated, context_doc_truncated, created_at, completed_at) \
+             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, ?10, {NOW}, {NOW})"
         ),
         params![
             conv,
@@ -152,7 +174,8 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
             t.context_until_offset_ms,
             t.context_line_count,
             t.context_total_line_count,
-            t.context_truncated as i64
+            t.context_truncated as i64,
+            t.context_doc_truncated.map(|v| v as i64)
         ],
     )?;
     touch(st, conv)?;
@@ -232,4 +255,13 @@ pub fn recent_completed(st: &Store, conv: i64, before_message_id: i64, max_turns
         .collect::<rusqlite::Result<Vec<_>>>()?;
     rows.reverse();
     Ok(rows)
+}
+
+/// Ghi lai co tai lieu bi cat cua mot tin hoi (dung khi "Thu lai" dung lai ngu canh moi).
+pub fn set_doc_truncated(st: &Store, user_message_id: i64, truncated: Option<bool>) -> Result<()> {
+    st.conn().execute(
+        "UPDATE ai_messages SET context_doc_truncated = ?2 WHERE ai_message_id = ?1 AND role = 'user'",
+        params![user_message_id, truncated.map(|v| v as i64)],
+    )?;
+    Ok(())
 }

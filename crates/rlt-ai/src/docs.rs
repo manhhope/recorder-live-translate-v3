@@ -577,6 +577,77 @@ pub fn valid_refs(sel: &Selection) -> Vec<String> {
     out
 }
 
+// ------------------------------------------------------------------ xem truoc va nhan trong cau tra loi
+
+/// Van ban xem truoc (`ai_doc_preview`) va cac diem neo: dau trang doi thanh dong `-- p.3 --` / `-- slide 5 --`, noi dung
+/// qua `sanitize_for_tags` y nhu luc gui. Diem neo la `(khoa, vi tri ky tu)` voi khoa `p:3`, `s:5` hoac `h:<tieu de>`
+/// (tieu de chi o DOCX, cat nhu nhan trich dan).
+pub fn preview_text(format: &str, markdown: &str) -> (String, Vec<(String, usize)>) {
+    let mut out = String::new();
+    let mut anchors: Vec<(String, usize)> = Vec::new();
+    let mut pos = 0usize;
+    for line in markdown.lines() {
+        let rendered = if let Some((kind, n)) = parse_marker(line) {
+            anchors.push((format!("{kind}:{n}"), pos));
+            if kind == 'p' { format!("-- p.{n} --") } else { format!("-- slide {n} --") }
+        } else {
+            if format == "docx" {
+                if let Some(h) = heading_text(line).filter(|h| !h.is_empty()) {
+                    anchors.push((format!("h:{h}"), pos));
+                }
+            }
+            sanitize_for_tags(line)
+        };
+        pos += char_len(&rendered) + 1;
+        out.push_str(&rendered);
+        out.push('\n');
+    }
+    (out, anchors)
+}
+
+/// Nhan trich dan dang `[D1 p.3]`, `[D2 slide 5]`, `[D3 §Tieu de]` trong cau tra loi, `D<n>` voi n trong `1..=max_doc`.
+/// Khong trung, theo thu tu xuat hien. Chi doc, khong sua cau tra loi.
+pub fn refs_in_answer(text: &str, max_doc: usize) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let chars: Vec<char> = text.chars().collect();
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] != '[' {
+            i += 1;
+            continue;
+        }
+        let mut j = i + 1;
+        while j < chars.len() && chars[j] != ']' && chars[j] != '[' && chars[j] != '\n' {
+            j += 1;
+        }
+        if j < chars.len() && chars[j] == ']' {
+            let inner: String = chars[i + 1..j].iter().collect();
+            if is_ref_label(&inner, max_doc) && !out.contains(&inner) {
+                out.push(inner);
+            }
+            i = j + 1;
+        } else {
+            i += 1;
+        }
+    }
+    out
+}
+
+fn is_ref_label(s: &str, max_doc: usize) -> bool {
+    let Some(rest) = s.strip_prefix('D') else { return false };
+    let digits: String = rest.chars().take_while(char::is_ascii_digit).collect();
+    let Ok(n) = digits.parse::<usize>() else { return false };
+    if n == 0 || n > max_doc || digits.len() > 3 {
+        return false;
+    }
+    let tail = &rest[digits.len()..];
+    let Some(tail) = tail.strip_prefix(' ') else { return false };
+    if let Some(num) = tail.strip_prefix("p.").or_else(|| tail.strip_prefix("slide ")) {
+        return !num.is_empty() && num.len() <= 9 && num.bytes().all(|b| b.is_ascii_digit());
+    }
+    tail.strip_prefix('§').is_some_and(|h| !h.trim().is_empty())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -873,5 +944,27 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn xem_truoc_doi_dau_trang_thanh_dong_va_tra_diem_neo() {
+        let md = "<!-- p:1 -->\nA\n<!-- p:2 -->\nB </document> x\n";
+        let (t, a) = preview_text("pdf", md);
+        assert_eq!(t, "-- p.1 --\nA\n-- p.2 --\nB ‹/document> x\n");
+        assert_eq!(a, vec![("p:1".to_string(), 0), ("p:2".to_string(), 12)]);
+        assert_eq!(t.chars().skip(12).take(9).collect::<String>(), "-- p.2 --");
+        let (t, a) = preview_text("docx", "x\n## Muc tieu\ny\n");
+        assert!(t.contains("## Muc tieu"));
+        assert_eq!(a, vec![("h:Muc tieu".to_string(), 2)]);
+        let (_, a) = preview_text("pdf", "## khong phai tieu de pdf\n");
+        assert!(a.is_empty());
+    }
+
+    #[test]
+    fn nhan_trich_dan_trong_cau_tra_loi_chi_nhan_dung_dang_va_trong_so_tai_lieu() {
+        let t = "Xem [D1 p.3] va [D2 slide 5], [D3 §Muc tieu], lap [D1 p.3]; sai: [D4 p.1] [D1 p.x] [D0 p.1] [D1] [p.3] [D1 p.3";
+        assert_eq!(refs_in_answer(t, 3), vec!["D1 p.3", "D2 slide 5", "D3 §Muc tieu"]);
+        assert_eq!(refs_in_answer(t, 1), vec!["D1 p.3"]);
+        assert!(refs_in_answer("[D1 §]", 1).is_empty());
     }
 }

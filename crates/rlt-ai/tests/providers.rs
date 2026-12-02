@@ -315,6 +315,7 @@ fn params(chip: Option<Chip>, text: Option<&str>, conv: Option<i64>) -> AskParam
         chip,
         provider: Some(ProviderKind::OpenAi),
         ui_lang: Some("en".into()),
+        attach_document_ids: vec![],
     }
 }
 
@@ -648,6 +649,7 @@ fn set_compat(svc: &AiService, model: &str, url: Option<&str>) {
         let s = svc.get_settings().unwrap();
         AiSettingsInput {
             default_provider: s.default_provider,
+            doc_context_max_chars: None,
             context_max_chars: s.context_max_chars,
             context_max_turns: s.context_max_turns,
             providers: vec![],
@@ -757,6 +759,7 @@ async fn compat_luu_url_hop_le_va_tu_choi_url_xau() {
     for bad in ["ftp://x/v1", "localhost:1234", "http://user:pw@localhost:1234/v1", "http://a b/v1", "http://localhost:1234/v1?key=abc"] {
         let input = AiSettingsInput {
             default_provider: None,
+            doc_context_max_chars: None,
             context_max_chars: 20_000,
             context_max_turns: 6,
             providers: vec![ProviderInput { provider: ProviderKind::Compat, model_name: None, base_url: Some(bad.into()) }],
@@ -836,6 +839,7 @@ async fn compat_khong_dung_cho_ocr_anh() {
     let (svc, _) = service(Endpoints::default());
     let mut input = AiSettingsInput {
         default_provider: Some(ProviderKind::Compat),
+        doc_context_max_chars: None,
         context_max_chars: 20_000,
         context_max_turns: 6,
         providers: vec![],
@@ -867,6 +871,7 @@ fn codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc() {
     let abs = if cfg!(windows) { "C:\\tools\\codex.exe" } else { "/usr/local/bin/codex" };
     let mut input = AiSettingsInput {
         default_provider: Some(ProviderKind::CodexCli),
+        doc_context_max_chars: None,
         context_max_chars: s.context_max_chars,
         context_max_turns: s.context_max_turns,
         providers: vec![ProviderInput { provider: ProviderKind::CodexCli, model_name: None, base_url: Some(abs.into()) }],
@@ -907,6 +912,7 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
     // Khong chon lam mac dinh, khong luu cau hinh, khong dong y, khong thu ket noi.
     let mut input = AiSettingsInput {
         default_provider: Some(ProviderKind::CodexCli),
+        doc_context_max_chars: None,
         context_max_chars: s.context_max_chars,
         context_max_turns: s.context_max_turns,
         providers: vec![],
