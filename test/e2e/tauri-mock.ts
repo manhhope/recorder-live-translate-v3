@@ -280,7 +280,7 @@ export function installTauriMock(seed: MockSeed): void {
       c.isAttached = a.attached;
       return a.attached;
     },
-    // Hop dong: Rust `session_export(session_id, format, content, ui_lang, dir) -> Result<Option<{path, missingImages, warning}>, String>`.
+    // Hop dong: Rust `session_export(session_id, format, content, ui_lang, dir, with_speakers?) -> Result<Option<{path, missingImages, warning}>, String>`.
     // `dir` = thu muc khoi dau cua hop thoai luu (null = Documents). Hop thoai luu gia: state.savePick = thu muc nguoi dung chon
     // (khong dat = giu thu muc khoi dau), null = nguoi dung huy -> lenh tra null (khong ghi). Mock ghi lai ten goi y trong state.lastSuggest.
     session_export: (a) => {

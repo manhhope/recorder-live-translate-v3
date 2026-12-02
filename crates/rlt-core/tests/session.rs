@@ -489,16 +489,17 @@ async fn speaker_labels_on_single_source_writes_keys_speakers_and_emits_speaker_
     let line2 = pos(&|e| matches!(e, CoreEvent::Line(l) if l.speaker_key.as_deref() == Some("mic:0:2")));
     assert!(seen1 < line1 && seen2 < line2);
 
-    let st = r.store.lock().unwrap();
-    assert!(st.get_session(SID).unwrap().unwrap().speaker_labels);
-    let rows = st.list_caption_lines(SID).unwrap();
-    assert_eq!(rows.iter().map(|x| x.speaker_key.clone().unwrap()).collect::<Vec<_>>(), ["mic:0:1", "mic:0:2", "mic:0:1"]);
-    let spans = rows[0].speaker_spans_json.as_deref().unwrap();
-    assert!(spans.contains("\"l\":\"1\""), "{spans}");
-    let sp = st.list_session_speakers(SID).unwrap();
-    assert_eq!(sp.len(), 2, "khoá lặp không thêm hàng");
-    assert_eq!((sp[0].stream_tag.as_str(), sp[0].ordinal, sp[0].display_name.clone()), ("mic", 1, None));
-    drop(st);
+    {
+        let st = r.store.lock().unwrap();
+        assert!(st.get_session(SID).unwrap().unwrap().speaker_labels);
+        let rows = st.list_caption_lines(SID).unwrap();
+        assert_eq!(rows.iter().map(|x| x.speaker_key.clone().unwrap()).collect::<Vec<_>>(), ["mic:0:1", "mic:0:2", "mic:0:1"]);
+        let spans = rows[0].speaker_spans_json.as_deref().unwrap();
+        assert!(spans.contains("\"l\":\"1\""), "{spans}");
+        let sp = st.list_session_speakers(SID).unwrap();
+        assert_eq!(sp.len(), 2, "khoá lặp không thêm hàng");
+        assert_eq!((sp[0].stream_tag.as_str(), sp[0].ordinal, sp[0].display_name.clone()), ("mic", 1, None));
+    }
     r.handle.stop().unwrap();
     until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
 }
@@ -519,9 +520,10 @@ async fn speaker_key_uses_mix_tag_for_mixed_sessions_and_not_the_line_source() {
         .filter_map(|e| if let CoreEvent::SpeakerSeen(i) = e { Some(i.speaker_key.clone()) } else { None })
         .collect();
     assert_eq!(keys, ["mix:0:1", "mix:0:2"], "khoá theo luồng trộn, không theo mic/system của dòng");
-    let st = r.store.lock().unwrap();
-    assert_eq!(st.list_session_speakers(SID).unwrap()[0].stream_tag, "mix");
-    drop(st);
+    {
+        let st = r.store.lock().unwrap();
+        assert_eq!(st.list_session_speakers(SID).unwrap()[0].stream_tag, "mix");
+    }
     r.handle.stop().unwrap();
     until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
 }
@@ -534,11 +536,12 @@ async fn speaker_labels_off_ignores_labels_even_when_tokens_carry_them() {
     let evs = collect_lines(&mut r, 3).await;
     assert!(!evs.iter().any(|e| matches!(e, CoreEvent::SpeakerSeen(_))));
     assert!(evs.iter().all(|e| !matches!(e, CoreEvent::Line(l) if l.speaker_key.is_some())));
-    let st = r.store.lock().unwrap();
-    assert!(!st.get_session(SID).unwrap().unwrap().speaker_labels);
-    assert!(st.list_session_speakers(SID).unwrap().is_empty());
-    assert!(st.list_caption_lines(SID).unwrap().iter().all(|x| x.speaker_key.is_none() && x.speaker_spans_json.is_none()));
-    drop(st);
+    {
+        let st = r.store.lock().unwrap();
+        assert!(!st.get_session(SID).unwrap().unwrap().speaker_labels);
+        assert!(st.list_session_speakers(SID).unwrap().is_empty());
+        assert!(st.list_caption_lines(SID).unwrap().iter().all(|x| x.speaker_key.is_none() && x.speaker_spans_json.is_none()));
+    }
     r.handle.stop().unwrap();
     until(&mut r, |e| matches!(e, CoreEvent::Stopped { .. }).then_some(())).await;
 }

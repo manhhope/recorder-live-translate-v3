@@ -138,7 +138,7 @@
     </div>
   </div>
   {#if exportOpen}
-    <ExportDialog sessionId={d.session.sessionId} uiLang={loc} onClose={() => (exportOpen = false)} onDone={onExported} onError={c => (error = c)} />
+    <ExportDialog sessionId={d.session.sessionId} uiLang={loc} hasSpeakers={(d.speakers?.length ?? 0) > 0} onClose={() => (exportOpen = false)} onDone={onExported} onError={c => (error = c)} />
   {/if}
   {#if error}<div class="card" role="alert" style="margin:8px 18px"><span class="bd rec"><Icon name="warn" />{$_(errKey(error))}</span></div>{/if}
   {#if notice}<div class="hint" style="padding:0 18px">{notice}</div>{/if}

@@ -185,3 +185,33 @@ test.describe("Nhan nguoi noi: Lich su", () => {
     await expect(chips(page)).toHaveCount(0);
   });
 });
+
+test.describe("Nhan nguoi noi: xuat file", () => {
+  const openExport = async (page: Page, rlt: Rlt, title: string) => {
+    await rlt.open(seed);
+    await rlt.nav("nav.sessions").click();
+    await page.locator(".sesrow", { hasText: title }).getByRole("button", { name: new RegExp(title) }).click();
+    await page.getByRole("button", { name: rlt.t("exp.open") }).click();
+  };
+
+  test("phien co nhan: o 'Bao gom ten nguoi noi' mac dinh bat, bo chon thi goi lenh voi withSpeakers=false", async ({ page, rlt }) => {
+    await openExport(page, rlt, "Labelled call");
+    const box = page.getByRole("checkbox", { name: rlt.t("exp.speakers") });
+    await expect(box).toBeChecked();
+    await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
+    await expect(page.getByText(rlt.t("exp.saved", { path: "/Users/test/Documents/s-labelled.md" }))).toBeVisible();
+    await page.getByRole("button", { name: rlt.t("exp.open") }).click();
+    await page.getByRole("checkbox", { name: rlt.t("exp.speakers") }).uncheck();
+    await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
+    await expect.poll(async () => (await rlt.calls("session_export")).length).toBe(2);
+    const calls = await rlt.calls("session_export");
+    expect(calls[0].args.withSpeakers).toBe(true);
+    expect(calls[1].args.withSpeakers).toBe(false);
+  });
+
+  test("phien khong co nhan: khong hien o chon ten nguoi noi", async ({ page, rlt }) => {
+    await openExport(page, rlt, "Weekly product meeting");
+    await expect(page.getByRole("dialog", { name: rlt.t("exp.title") })).toBeVisible();
+    await expect(page.getByRole("checkbox", { name: rlt.t("exp.speakers") })).toHaveCount(0);
+  });
+});

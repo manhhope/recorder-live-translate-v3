@@ -72,7 +72,7 @@ test.describe("Danh sach phien, tim kiem, xuat", () => {
         await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
         await expect(page.getByText(rlt.t("exp.saved", { path: `/Users/test/Documents/s-weekly.${fmt}` }))).toBeVisible();
         const [call] = await rlt.calls("session_export");
-        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null });
+        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null, withSpeakers: true });
       });
     }
   }

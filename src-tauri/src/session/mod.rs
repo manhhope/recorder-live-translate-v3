@@ -350,6 +350,7 @@ pub fn start_dir(remembered: Option<&str>, documents: Option<std::path::PathBuf>
 /// Xuat phien: mo hop thoai luu cua macOS (ten goi y theo phien + duoi dung dinh dang, thu muc khoi dau = `dir` da nho hoac
 /// Documents). `Ok(None)` neu nguoi dung huy (khong ghi gi, khong loi). Dinh dang md/txt/srt/docx, noi dung both/translation/source.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn session_export(
     app: tauri::AppHandle,
     s: State<'_, SessionState>,
@@ -358,10 +359,11 @@ pub async fn session_export(
     content: String,
     ui_lang: String,
     dir: Option<String>,
+    with_speakers: Option<bool>,
 ) -> Res<Option<ExportOut>> {
     use tauri::Manager;
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
-    let (name, bytes, missing) = s.with_store(|st| export_bytes(st, &session_id, &format, &content, &ui_lang, &data_dir))?;
+    let (name, bytes, missing) = s.with_store(|st| export_bytes(st, &session_id, &format, &content, &ui_lang, with_speakers.unwrap_or(true), &data_dir))?;
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
     let mut dlg = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]);
     if let Some(d) = start_dir(dir.as_deref(), app.path().document_dir().ok()) {

@@ -3,7 +3,7 @@
 
 use rlt_features::drive::{self, DriveClient, Sleeper, SyncOutcome};
 use rlt_features::drive_google::GoogleDrive;
-use rlt_features::export::{export_session_mode, ExportFormat, Labels};
+use rlt_features::export::{export_session_opts, ExportFormat, Labels};
 use rlt_features::{glossary, highlights, import_dotnet, search, usage, FeatureError};
 use rlt_store::Store;
 use serde::{Deserialize, Serialize};
@@ -296,15 +296,15 @@ pub fn safe_name(title: &str) -> String {
 
 /// Xuat ra byte (van ban UTF-8 hoac goi .docx) + so anh docx khong doc duoc (ma `export_image_missing` o UI khi > 0).
 /// `data_dir` chi can cho docx (doc anh da dinh kem).
-pub fn export_bytes(store: &Store, id: &str, format: &str, content: &str, ui_lang: &str, data_dir: &std::path::Path) -> Res<(String, Vec<u8>, usize)> {
+pub fn export_bytes(store: &Store, id: &str, format: &str, content: &str, ui_lang: &str, with_speakers: bool, data_dir: &std::path::Path) -> Res<(String, Vec<u8>, usize)> {
     let fmt = parse_format(format)?;
     let mode = parse_content(content)?;
     let s = store.get_session(id).map_err(se)?.ok_or("not_found")?;
     let lb = labels(ui_lang);
     let (bytes, missing) = if fmt == ExportFormat::Docx {
-        rlt_features::docx::export_docx_report(store, id, &lb, mode, data_dir).map_err(err)?
+        rlt_features::docx::export_docx_opts(store, id, &lb, mode, data_dir, with_speakers).map_err(err)?
     } else {
-        (export_session_mode(store, id, fmt, &lb, mode).map_err(err)?.into_bytes(), 0)
+        (export_session_opts(store, id, fmt, &lb, mode, with_speakers).map_err(err)?.into_bytes(), 0)
     };
     Ok((format!("{}.{}", safe_name(&s.title), fmt.extension()), bytes, missing))
 }
