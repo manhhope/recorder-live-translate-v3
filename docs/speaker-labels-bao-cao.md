@@ -30,10 +30,10 @@ Nhánh `feat/speaker-core`, CHƯA gộp vào main. T-S1 đến T-S5 đã xong t�
 - Công tắc lưu qua `RecordPrefs.speakerLabels`, không thêm lệnh mới cho cờ.
 
 ## Bằng chứng (chạy trên nhánh, macOS)
-- `cargo test --workspace`: toàn bộ xanh (rlt-features 84 + 49, rlt-app 219, rlt-core 93, ...). Có 6 test snapshot mới ở `crates/rlt-features/tests/export_speakers.rs`: TXT, MD, SRT, DOCX, mỗi định dạng có và không nhãn, cộng SRT chỉ-dịch và phiên cũ không đổi.
+- `cargo test --workspace --no-fail-fast`: 974 pass, 0 fail (dòng `fatal runtime error: Rust cannot catch foreign exceptions` trong log là tiến trình con cố ý của `panel_real_window`, không phải lỗi). Test `rlt-soniox` `start_message_is_byte_identical...` có kỳ vọng `language_hints` cũ (`["pt","en"]`) lệch với quy tắc hint của main sau khi gộp (giữ thứ tự ngôn ngữ nghe, không chèn đích); đã sửa kỳ vọng thành `["en","pt"]`, vẫn khoá việc cờ diarization tắt không thêm khoá mới. Chi tiết: (rlt-features 84 + 49, rlt-app 219, rlt-core 93, ...). Có 6 test snapshot mới ở `crates/rlt-features/tests/export_speakers.rs`: TXT, MD, SRT, DOCX, mỗi định dạng có và không nhãn, cộng SRT chỉ-dịch và phiên cũ không đổi.
 - `cargo clippy --workspace --all-targets -- -D warnings`: sạch. (Sửa luôn 3 chỗ `await_holding_lock` trong test T-S7 của chính tôi và thêm `allow(too_many_arguments)` cho `session_export`.)
 - `npm run test:unit` 117 pass; `npm run test:i18n` 12 pass; `npm run scan:i18n` 0 chuỗi cứng; `npm run check:caps` OK; `vite build` OK.
-- Playwright (`npx playwright test`): 370 pass, 204 skipped, 1 fail. Lỗi duy nhất là `ask-ai.spec.ts:29` "man Ghi: sau khi ghi xong nut Hoi AI ... mo dung phien vua ghi" (nhận `s-weekly`, mong `sess-live`). Đây KHÔNG do nhánh này: `app.lastSession` không được gán ở đâu trong `src/` ngay cả ở commit d06b957 (trước T-S9); lỗi đến từ nhánh ask-bubble đã gộp (T-P6 chưa làm). Chưa sửa vì ngoài phạm vi.
+- Playwright (`npx playwright test`): 371 pass, 204 skipped, 0 fail. Lỗi `ask-ai.spec.ts:29` trước đó (nhận `s-weekly`, mong `sess-live`) đã sửa: `src/lib/rec.svelte.ts` không gán `app.lastSession` (bản ask-bubble gán trong `record-store.svelte.ts`, file này không còn sau khi gộp), nay gán ở ba chỗ có session id (sự kiện `state`, `stopped`, `sync`).
 - Migration: test nâng cấp 14 -> 15 trong `rlt-store`.
 
 ## CHƯA KIỂM

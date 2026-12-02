@@ -53,7 +53,7 @@ export function onEvent(e: api.UiEvent) {
     if (e.state === "idle") rec.live = null;
     if (e.state === "recording" && rec.state === "idle") { app.seconds = 0; rec.level = 0; }
     setState(e.state);
-    void api.sessionState().then(st => { rec.sessionId = st[1]; if (st[1]) rec.shownSessionId = st[1]; }).catch(() => {});
+    void api.sessionState().then(st => { rec.sessionId = st[1]; if (st[1]) { rec.shownSessionId = st[1]; app.lastSession = st[1]; } }).catch(() => {});
   } else if (e.kind === "line") {
     upsertLine(e.line);
     rec.live = afterFinal(rec.live, e.line.sourceText, e.line.translatedText);
@@ -62,7 +62,7 @@ export function onEvent(e: api.UiEvent) {
   } else if (e.kind === "level") rec.level = e.level;
   else if (e.kind === "status") { rec.status = e.code; rec.statusDetail = e.code === "rejected" || e.code === "network" ? (e.detail ?? null) : null; }
   else if (e.kind === "notice") { if (!rec.notices.includes(e.code)) rec.notices.push(e.code); }
-  else if (e.kind === "stopped") { rec.lastStop = { lines: e.lines, drained: e.drained }; rec.shownSessionId = e.sessionId; }
+  else if (e.kind === "stopped") { rec.lastStop = { lines: e.lines, drained: e.drained }; rec.shownSessionId = e.sessionId; app.lastSession = e.sessionId; }
 }
 
 /** Nap lai nguoi noi (va ten da dat) tu backend; giu nguoi noi vua den chua kip luu. */
@@ -93,7 +93,7 @@ export function openChannel() {
 export async function sync() {
   const [name, id] = await api.sessionState();
   rec.sessionId = id;
-  if (id) rec.shownSessionId = id;
+  if (id) { rec.shownSessionId = id; app.lastSession = id; }
   if (name === "idle") {
     if (rec.state !== "idle") { rec.live = null; setState("idle"); }
     return;

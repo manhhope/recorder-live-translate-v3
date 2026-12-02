@@ -174,7 +174,7 @@ mod tests {
         c.listen_languages = vec!["en".into(), "pt".into()];
         let ctx = json!({"terms": ["latency"]});
         assert!(c.set_context(ctx));
-        let expected = r#"{"audio_format":"pcm_s16le","context":{"terms":["latency"]},"enable_endpoint_detection":true,"enable_language_identification":true,"language_hints":["pt","en"],"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
+        let expected = r#"{"audio_format":"pcm_s16le","context":{"terms":["latency"]},"enable_endpoint_detection":true,"enable_language_identification":true,"language_hints":["en","pt"],"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
         assert_eq!(c.start_message(), expected);
         // Cấu hình tối thiểu (không hint, không context) cũng không đổi.
         let minimal = r#"{"audio_format":"pcm_s16le","enable_endpoint_detection":true,"enable_language_identification":true,"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
