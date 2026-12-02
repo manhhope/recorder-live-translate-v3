@@ -7,6 +7,7 @@
   import * as api from "./api.ts";
   import { isAllowed, type PermKey } from "./perm-welcome.ts";
   import { permWelcome, closePermWelcome, refreshPerms, allowMic, openPane, restartNow } from "./perm-welcome.svelte.ts";
+  import { pushLayer } from "./layers.svelte.ts";
 
   let root = $state<HTMLElement>();
   let okBtn = $state<HTMLButtonElement>();
@@ -21,14 +22,15 @@
     const onVis = () => { if (document.visibilityState === "visible") onFocus(); };
     window.addEventListener("focus", onFocus);
     document.addEventListener("visibilitychange", onVis);
+    const popLayer = pushLayer("perm-welcome", closePermWelcome); // Esc dong lop tren cung (so lop Esc, ADR-19)
     return () => {
+      popLayer();
       window.removeEventListener("focus", onFocus);
       document.removeEventListener("visibilitychange", onVis);
       try { prev?.focus?.(); } catch { /* bo qua */ }
     };
   });
   function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") { e.preventDefault(); closePermWelcome(); return; }
     if (e.key === "Tab" && root) { // xoay vong trong hop thoai
       const f = [...root.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
       if (!f.length) return;

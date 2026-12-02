@@ -7,7 +7,7 @@
   import Record from "./screens/Record.svelte";
   import Sessions from "./screens/Sessions.svelte";
   import Settings from "./screens/Settings.svelte";
-  import AskAi from "./screens/AskAi.svelte";
+  import AskBubble from "./lib/AskBubble.svelte";
   import WhatsNew from "./lib/WhatsNew.svelte";
   import PermWelcome from "./lib/PermWelcome.svelte";
   import { permWelcome, evaluatePermWelcome } from "./lib/perm-welcome.svelte.ts";
@@ -15,7 +15,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
   import { displayAccel } from "./lib/accel.ts";
-  import { app, applyTheme, openAsk, type Screen } from "./lib/app.svelte.ts";
+  import { app, applyTheme, openAskPopup, toggleAskPopup, type Screen } from "./lib/app.svelte.ts";
 
   const items: { id: Screen; icon: string; key: string; kbd: string }[] = [
     { id: "rec", icon: "mic", key: "nav.record", kbd: platformize("⌘1") },
@@ -40,7 +40,7 @@
     // Thu tu: Welcome cap quyen truoc (chi khi con quyen bat buoc chua cap), What's New sau; Welcome dong xong thi tu goi What's New.
     requestAnimationFrame(() => { void evaluatePermWelcome().then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew()); });
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const un = listen<{ action?: string }>("shell://deeplink", e => { if (e.payload?.action === "ask_ai") openAsk(); });
+    const un = listen<{ action?: string }>("shell://deeplink", e => { if (e.payload?.action === "ask_ai") void openAskPopup(); });
     return () => { stopUpd(); void un.then(f => f()).catch(() => {}); };
   });
   const bannerText = $derived($_("set.upd.banner", { values: { version: upd.info?.version ?? "" } }));
@@ -51,9 +51,16 @@
 <div class="app">
   <nav class="nav" aria-label={$_("nav.tools")}>
     {#each items as n (n.id)}
+      {#if n.id === "ask"}
+        <!-- Hoi AI khong la man hinh nua (ADR-19): muc nay bat/tat popup o goc cua so, man dang xem giu nguyen. -->
+        <button type="button" class="ni {app.askOpen ? 'on' : ''}" aria-expanded={app.askOpen} data-ask-trigger onclick={toggleAskPopup}>
+          <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if askKbd}<kbd>{askKbd}</kbd>{/if}
+        </button>
+      {:else}
       <button type="button" class="ni {app.screen === n.id ? 'on' : ''}" aria-current={app.screen === n.id ? "page" : undefined} onclick={() => (app.screen = n.id)}>
         <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if (n.id === "ask" ? askKbd : n.kbd)}<kbd>{n.id === "ask" ? askKbd : n.kbd}</kbd>{/if}
       </button>
+      {/if}
     {/each}
     <div class="nsp"></div>
     <button type="button" class="ni {app.screen === 'set' ? 'on' : ''}" aria-current={app.screen === "set" ? "page" : undefined} onclick={() => (app.screen = "set")}>
@@ -70,7 +77,7 @@
     </div>
   </nav>
   <main class="main">
-    {#if app.screen === "rec"}<Record />{:else if app.screen === "ses"}<Sessions />{:else if app.screen === "ask"}<AskAi />{:else}<Settings bind:tab={app.settingsTab} />{/if}
+    {#if app.screen === "rec"}<Record />{:else if app.screen === "ses"}<Sessions />{:else}<Settings bind:tab={app.settingsTab} />{/if}
   </main>
 </div>
 {#if upd.phase === "ready" && !upd.dismissed && app.screen !== "set"}
@@ -80,5 +87,6 @@
     <button type="button" class="btn sm" data-testid="update-banner-later" onclick={() => (upd.dismissed = true)}>{$_("set.upd.bannerlater")}</button>
   </div>
 {/if}
+<AskBubble />
 {#if permWelcome.open}<PermWelcome />{/if}
 {#if whatsNew.open}<WhatsNew />{/if}

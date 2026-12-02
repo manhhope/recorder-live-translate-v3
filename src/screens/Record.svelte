@@ -8,7 +8,7 @@
   import TermContext from "../lib/TermContext.svelte";
   import TranscriptPrefs from "../lib/TranscriptPrefs.svelte";
   import { cssVars, loadPrefs, savePrefs } from "../lib/transcript-prefs.ts";
-  import { app, fmtClock, openAsk, type Level } from "../lib/app.svelte.ts";
+  import { app, fmtClock, openAskPopup, type Level } from "../lib/app.svelte.ts";
   import { AUTO } from "../lib/langs.ts";
   import * as api from "../lib/api.ts";
   import { openPermWelcome, remindMissingOnStart, openPane, permWelcome, refreshPerms } from "../lib/perm-welcome.svelte.ts";
@@ -141,8 +141,7 @@
     await act(api.captureBegin);
   }
   // Hoi AI: dang ghi thi hoi ve phien dang chay, ghi xong thi ve phien vua ghi (hoac phien moi nhat neu chua co).
-  $effect(() => { if (sessionId) app.lastSession = sessionId; });
-  const askAi = () => openAsk(sessionId);
+  const askAi = () => void openAskPopup(sessionId);
   const openSubtitle = () => act(api.subtitleOpen);
   function toggle() { if (active) void stop(); else void start(); }
   const stoppedLbl = (n: number) => $_("rec.stopped", { values: { n } });

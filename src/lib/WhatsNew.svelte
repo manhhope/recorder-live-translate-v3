@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { _ } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
+  import { pushLayer } from "./layers.svelte.ts";
   import { whatsNew, closeWhatsNew } from "./whats-new.svelte.ts";
 
   let okBtn = $state<HTMLButtonElement>();
@@ -11,10 +12,10 @@
   onMount(() => {
     const prev = document.activeElement as HTMLElement | null;
     okBtn?.focus();
-    return () => { try { prev?.focus?.(); } catch { /* bo qua */ } };
+    const popLayer = pushLayer("whats-new", closeWhatsNew); // Esc dong lop tren cung (so lop Esc, ADR-19)
+    return () => { popLayer(); try { prev?.focus?.(); } catch { /* bo qua */ } };
   });
   function onKey(e: KeyboardEvent) {
-    if (e.key === "Escape") { e.preventDefault(); closeWhatsNew(); return; }
     if (e.key === "Tab") { // xoay vong trong hop thoai: X <-> Got it
       const first = xBtn, last = okBtn;
       if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last?.focus(); }

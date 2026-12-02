@@ -4,10 +4,17 @@
   import { _ } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
   import { dismiss } from "./dismiss.ts";
+  import { pushLayer } from "./layers.svelte.ts";
   import { COLOR_IDS, DEFAULTS, SIZES, resolveColor, showsSource, stepSize, withShowSource, type ColorId, type TranscriptPrefs, type View } from "./transcript-prefs.ts";
 
   let { prefs = $bindable(), view = $bindable(), dark }: { prefs: TranscriptPrefs; view: View; dark: boolean } = $props();
   let open = $state(false);
+
+  // Esc dong qua so lop Esc (ADR-19) va tra tieu diem ve nut "Aa"; click ngoai do `dismiss` lo.
+  $effect(() => {
+    if (!open) return;
+    return pushLayer("transcript-prefs", () => { open = false; (document.querySelector(".tp-aa") as HTMLElement | null)?.focus(); });
+  });
 
   const colorRows = [["srcColor", "tp.color.src", "tp.short.src"], ["dstColor", "tp.color.dst", "tp.short.dst"]] as const;
   const sizeLbl = $derived($_("tp.size.value", { values: { n: SIZES[prefs.size] } }));

@@ -6,6 +6,7 @@
   import * as api from "../lib/api.ts";
   import type { ShortcutAction, ShortcutStatus } from "../lib/api.ts";
   import { acceleratorFromEvent, canonicalAccel, displayAccel, hasMainModifier } from "../lib/accel.ts";
+  import { pushLayer } from "../lib/layers.svelte.ts";
 
   let list = $state<ShortcutStatus[]>([]);
   let capturing = $state<ShortcutAction | null>(null);
@@ -13,6 +14,8 @@
   let loadErr = $state(false);
 
   onMount(async () => { try { list = await api.shortcutsStatus(); } catch { loadErr = true; } });
+  // Dang gan phim: Esc huy viec gan truoc, khong dong popup Hoi AI dang mo (so lop Esc, ADR-19). Phim van duoc onKey bat o duoi.
+  $effect(() => (capturing ? pushLayer("shortcut-capture", () => (capturing = null)) : undefined));
 
   async function apply(action: ShortcutAction, accel: string) {
     msg = null;
