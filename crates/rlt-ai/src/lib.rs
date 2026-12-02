@@ -8,6 +8,7 @@
 mod b64;
 pub mod cli;
 pub mod compat;
+pub mod docs;
 pub mod error;
 pub mod gemini;
 pub mod history;

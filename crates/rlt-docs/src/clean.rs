@@ -83,10 +83,8 @@ mod tests {
 
     #[test]
     fn strips_tag_chars_bidi_zero_width_and_controls() {
-        let evil = format!(
-            "a\u{E0049}\u{E0067}\u{E006E}b\u{202E}c\u{200B}d\u{FEFF}e\u{0007}f\u{0085}g\u{00AD}h\u{2066}i"
-        );
-        assert_eq!(clean_text(&evil), "abcdefghi");
+        let evil = "a\u{E0049}\u{E0067}\u{E006E}b\u{202E}c\u{200B}d\u{FEFF}e\u{0007}f\u{0085}g\u{00AD}h\u{2066}i";
+        assert_eq!(clean_text(evil), "abcdefghi");
     }
 
     #[test]

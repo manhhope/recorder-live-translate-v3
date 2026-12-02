@@ -7,7 +7,7 @@ pub const MAX_OUTPUT_CHARS: usize = 100_000;
 
 const BLOCK_TAGS: [&str; 6] = ["script", "style", "iframe", "object", "embed", "template"];
 
-fn is_bad_char(c: char) -> bool {
+pub(crate) fn is_bad_char(c: char) -> bool {
     match c {
         '\n' | '\t' => false,
         c if (c as u32) < 0x20 || c == '\u{7f}' => true,

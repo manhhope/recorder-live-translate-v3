@@ -3795,12 +3795,14 @@ version = "3.0.2"
 dependencies = [
  "async-trait",
  "reqwest",
+ "rlt-docs",
  "rlt-secrets",
  "rlt-store",
  "rusqlite",
  "serde",
  "serde_json",
  "tokio",
+ "unicode-normalization",
 ]
 
 [[package]]
