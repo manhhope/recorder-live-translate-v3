@@ -6,7 +6,8 @@ export type RecordMode = "system" | "mic" | "mixed";
 export type SessionStateName = "idle" | "recording" | "paused" | "stopping";
 export type StatusCode = "permission" | "audio_device" | "auth" | "rejected" | "quota" | "network" | "timeout" | "storage" | "internal";
 
-export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null }
+/** `speakerKey`: khoa nguoi noi (ADR-20) khi phien bat "nhan nguoi noi", nguoc lai `null`/vang. Ten doc qua `speakersList`. */
+export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null; speakerKey?: string | null }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
 export type UiEvent =
@@ -14,6 +15,8 @@ export type UiEvent =
   | { kind: "line"; line: LineDto }
   | { kind: "partial"; partial: PartialDto | null }
   | { kind: "level"; level: number }
+  /** Nguoi noi moi cua phien (ADR-20), den TRUOC dong dau tien cua nguoi do. */
+  | { kind: "speaker"; speakerKey: string; ordinal: number; streamTag: string }
   /** `detail`: ly do ky thuat, chi khi `code` = `rejected` (Soniox gui kem) hoac `network` (giai doan/loai/nguyen nhan). */
   | { kind: "status"; code: StatusCode | null; detail?: string }
   | { kind: "stopped"; sessionId: string; lines: number; durationMs: number; drained: boolean }
@@ -21,7 +24,8 @@ export type UiEvent =
   | { kind: "notice"; code: "mixed_no_mic" | "translation_quota" };
 
 export interface StartParams { targetLang: string; listenLangs: string[]; mode: RecordMode; title?: string | null }
-export interface RecordPrefs { targetLang: string; listenLangs: string[]; mode: RecordMode; uiLanguage: string }
+/** `speakerLabels`: cong tac "Speaker labels (experimental)", mac dinh tat; bi khoa khi dang ghi (Rust tra `recording_locked`). */
+export interface RecordPrefs { targetLang: string; listenLangs: string[]; mode: RecordMode; uiLanguage: string; speakerLabels: boolean }
 /** `mic`: notDetermined | denied | restricted | authorized. */
 export interface PermissionsOut { mic: string; screen: string; platform?: string }
 export type DriveConnState = "not_configured" | "disconnected" | "connected";
@@ -32,12 +36,17 @@ export interface DriveDisconnectOut { revoked: boolean }
 export interface SessionRow {
   sessionId: string; title: string; startedAt: string; durationMs: number | null; status: string;
   audioSourceMode: string; targetLang: string; lines: number; attachedImages: number; syncStatus: string;
+  /** Phien nay da bat nhan nguoi noi luc mo (ban chup cai dat). */
+  speakerLabels?: boolean;
 }
 export interface LineRow {
   captionLineId: number; seq: number; lineType: string; source: string; offsetMs: number;
   sourceLang: string | null; sourceText: string | null; translatedText: string | null; highlighted: boolean; note: string | null;
+  speakerKey?: string | null;
 }
-export interface SessionDetail { session: SessionRow; lines: LineRow[]; syncLastAt: string | null }
+/** `displayName` = ten do chu dat (du lieu ca nhan, chi nam trong phien); `null` = hien `Speaker N`. */
+export interface SpeakerRow { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null }
+export interface SessionDetail { session: SessionRow; lines: LineRow[]; syncLastAt: string | null; speakers?: SpeakerRow[] }
 export interface HitRow { captionLineId: number; sessionId: string; offsetMs: number; snippet: string }
 export interface NoteRow { sessionId: string; captionLineId: number | null; note: string | null }
 export interface TermRow { id: number; termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
@@ -91,6 +100,12 @@ export const updateAutoGet = () => invoke<boolean>("update_auto_get");
 export const updateAutoSet = (on: boolean) => invoke<void>("update_auto_set", { on });
 export const prefsGet = () => invoke<RecordPrefs>("record_prefs_get");
 export const prefsSet = (prefs: RecordPrefs) => invoke<void>("record_prefs_set", { prefs });
+
+/** Nguoi noi cua mot phien theo thu tu xuat hien. */
+export const speakersList = (sessionId: string) => invoke<SpeakerRow[]>("speakers_list", { sessionId });
+/** Doi ten nguoi noi; ten rong = ve ten mac dinh. Loi: `speaker_name_invalid`, `speaker_name_duplicate`, `not_found`. */
+export const speakerRename = (sessionId: string, speakerKey: string, displayName: string) =>
+  invoke<void>("speaker_rename", { sessionId, speakerKey, displayName });
 
 export const sessionsList = (limit = 100, offset = 0) => invoke<SessionRow[]>("sessions_list", { limit, offset });
 export const sessionGet = (sessionId: string) => invoke<SessionDetail>("session_get", { sessionId });

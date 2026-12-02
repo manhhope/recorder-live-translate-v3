@@ -123,12 +123,22 @@ pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
         .collect())
 }
 
-/// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 60 ky tu.
-/// Ten khong duoc chua ky tu dieu khien (de khoi lam hong ban xuat .srt/.md).
+/// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 24 ky tu (thiet ke SP-09),
+/// khong trung ten nguoi khac trong cung phien (khong phan biet hoa thuong, SP-10).
 pub fn rename_speaker(store: &Store, session_id: &str, speaker_key: &str, display_name: &str) -> Res<()> {
     let name = display_name.split_whitespace().collect::<Vec<_>>().join(" ");
-    if name.chars().count() > 60 || name.chars().any(char::is_control) {
+    if name.chars().count() > 24 || name.chars().any(char::is_control) {
         return Err("speaker_name_invalid".into());
+    }
+    if !name.is_empty() {
+        let dup = store
+            .list_session_speakers(session_id)
+            .map_err(se)?
+            .iter()
+            .any(|x| x.speaker_key != speaker_key && x.display_name.as_deref().is_some_and(|n| n.to_lowercase() == name.to_lowercase()));
+        if dup {
+            return Err("speaker_name_duplicate".into());
+        }
     }
     store
         .rename_session_speaker(session_id, speaker_key, Some(name.as_str()))

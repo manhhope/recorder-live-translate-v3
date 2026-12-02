@@ -24,6 +24,8 @@ export interface MockSeed {
   captures?: Record<string, unknown[]>;
   // So anh docx khong doc duoc ma session_export bao ve (mac dinh 0: khong canh bao).
   exportMissing?: number;
+  // Cong tac "Speaker labels (experimental)" luc dau (record_prefs_get); mac dinh tat.
+  speakerLabels?: boolean;
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
   // installNpmMissing = may khong co npm; installFail = lan cai gia thoat loi; installSteps = so lan poll truoc khi xong.
   cli?: Record<string, { path: string | null; version: string | null; status: string }>;
@@ -103,6 +105,8 @@ export function installTauriMock(seed: MockSeed): void {
     nextConv: 1,
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
+    speakerLabels: seed.speakerLabels ?? false,
+    liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
   };
@@ -120,6 +124,10 @@ export function installTauriMock(seed: MockSeed): void {
       state.lineIds.add(ev.line.captionLineId); state.lineCount = state.lineIds.size;
       // Backend that luu dong chot vao store: `session_lines` doc lai tu day.
       state.lines = (state.lines ?? []).filter((l: any) => l.captionLineId !== ev.line.captionLineId).concat([ev.line]);
+    }
+    if (ev && ev.kind === "speaker") {
+      const l = (state.liveSpeakers["sess-live"] ??= []);
+      if (!l.some((x: any) => x.speakerKey === ev.speakerKey)) l.push({ speakerKey: ev.speakerKey, streamTag: ev.streamTag, ordinal: ev.ordinal, displayName: null });
     }
     const cb = callbacks.get(state.channelId);
     if (!cb) throw new Error("khong co Channel dang mo");
@@ -192,8 +200,24 @@ export function installTauriMock(seed: MockSeed): void {
     // settings.auto_update_enabled (cot DB that); mac dinh 1.
     update_auto_get: () => localStorage.getItem("__mock.autoUpdateDb") !== "0", // song qua reload nhu mot cot DB
     update_auto_set: (a) => { localStorage.setItem("__mock.autoUpdateDb", a.on ? "1" : "0"); },
-    record_prefs_get: () => ({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", uiLanguage: "pt-PT" }),
-    record_prefs_set: () => undefined,
+    // Hop dong: Rust `RecordPrefs` co `speakerLabels` (mac dinh false); `record_prefs_set` tra `recording_locked` neu dang ghi va cong tac doi (records::set_prefs_checked).
+    record_prefs_get: () => ({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", uiLanguage: "pt-PT", speakerLabels: state.speakerLabels }),
+    record_prefs_set: (a) => {
+      if (state.run !== "idle" && a.prefs.speakerLabels !== state.speakerLabels) throw "recording_locked";
+      state.speakerLabels = a.prefs.speakerLabels === true;
+    },
+    // Hop dong: Rust `speakers_list(session_id) -> Vec<SpeakerRow>` va `speaker_rename(session_id, speaker_key, display_name)`:
+    // cat/gop khoang trang, rong = xoa ten, > 24 ky tu = speaker_name_invalid, trung ten nguoi khac (khong phan biet hoa thuong) = speaker_name_duplicate.
+    speakers_list: (a) => clone(state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []),
+    speaker_rename: (a) => {
+      const list: any[] | undefined = state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId];
+      const sp = list?.find((x: any) => x.speakerKey === a.speakerKey);
+      if (!sp) throw "not_found";
+      const name = String(a.displayName).split(/\s+/).filter(Boolean).join(" ");
+      if ([...name].length > 24) throw "speaker_name_invalid";
+      if (name && list!.some((x: any) => x.speakerKey !== a.speakerKey && (x.displayName ?? "").toLowerCase() === name.toLowerCase())) throw "speaker_name_duplicate";
+      sp.displayName = name || null;
+    },
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
     session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
@@ -201,7 +225,7 @@ export function installTauriMock(seed: MockSeed): void {
       if (!state.consent) throw "consent_required";
       if (state.run !== "idle") throw "already_recording";
       state.channelId = Number(String(a.onEvent.id ?? a.onEvent));
-      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = [];
+      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = []; state.liveSpeakers = {};
       // Rust phat su kien sau khi lenh tra ve; hoan lai de giong thu tu that.
       queueMicrotask(() => emitState("recording"));
       return "sess-live";

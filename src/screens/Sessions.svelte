@@ -5,6 +5,7 @@
   import Icon from "../lib/Icon.svelte";
   import AskAiPopup from "../ai/AskAiPopup.svelte";
   import TermContext from "../lib/TermContext.svelte";
+  import SpeakerChip from "../lib/SpeakerChip.svelte";
   import ExportDialog from "../lib/ExportDialog.svelte";
   import { DEFAULT_DST } from "../lib/langs.ts";
   import { app, fmtClock, openAiSettings } from "../lib/app.svelte.ts";
@@ -94,6 +95,12 @@
     const r = rows.find(x => x.sessionId === detail?.session.sessionId);
     if (r) r.attachedImages = n;
   });
+  const spkOf = (key: string | null | undefined) => (key ? detail?.speakers?.find(x => x.speakerKey === key) : undefined);
+  const renameSpeaker = async (key: string, name: string) => {
+    if (!detail) return;
+    await api.speakerRename(detail.session.sessionId, key, name); // loi (trung ten...) quay lai hop doi ten, khong len banner
+    detail = await api.sessionGet(detail.session.sessionId);
+  };
   const star = (lineId: number) => guard(async () => {
     if (!detail) return;
     await api.highlightToggle(detail.session.sessionId, lineId);
@@ -170,6 +177,7 @@
             {#if l.lineType === "gap"}<div class="meta"><span class="pv">{$_("ses.gap")}</span></div>
             {:else}
               <div class="meta"><b>{$_(l.source === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang ?? ""}</span>
+                {#if spkOf(l.speakerKey)}<SpeakerChip speaker={spkOf(l.speakerKey)!} all={d.speakers ?? []} onSave={renameSpeaker} />{/if}
                 <button type="button" class="btn sm icon" aria-pressed={l.highlighted} aria-label={$_("ses.highlight")} title={$_("ses.highlight")} onclick={() => star(l.captionLineId)}><Icon name={l.highlighted ? "check" : "star"} /></button></div>
               <div class="src">{l.sourceText ?? ""}</div>
               {#if l.translatedText}<div class="dst">{l.translatedText}</div>{/if}

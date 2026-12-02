@@ -1022,9 +1022,13 @@ async fn speaker_labels_toggle_on_records_speakers_renames_and_sends_the_flag() 
     assert_eq!(records::list_speakers(&store, &id).unwrap()[0].display_name.as_deref(), Some("Ana Silva"));
     records::rename_speaker(&store, &id, "mic:0:1", "   ").unwrap();
     assert_eq!(records::list_speakers(&store, &id).unwrap()[0].display_name, None);
-    assert_eq!(records::rename_speaker(&store, &id, "mic:0:1", &"x".repeat(61)).unwrap_err(), "speaker_name_invalid");
+    assert_eq!(records::rename_speaker(&store, &id, "mic:0:1", &"x".repeat(25)).unwrap_err(), "speaker_name_invalid");
     assert_eq!(records::rename_speaker(&store, &id, "mic:0:1", "a\u{7}b").unwrap_err(), "speaker_name_invalid");
     assert_eq!(records::rename_speaker(&store, &id, "mic:0:9", "Bo").unwrap_err(), "not_found");
+    // Trung ten nguoi khac (khong phan biet hoa thuong) bi chan; giu ten cua chinh minh thi khong.
+    records::rename_speaker(&store, &id, "mic:0:1", "Ana").unwrap();
+    assert_eq!(records::rename_speaker(&store, &id, "mic:0:2", " ana ").unwrap_err(), "speaker_name_duplicate");
+    records::rename_speaker(&store, &id, "mic:0:1", "ANA").unwrap();
 }
 
 #[tokio::test]
