@@ -856,7 +856,7 @@ mod tests {
     use crate::provider::ChatMessage;
 
     fn req(system: Option<&str>, q: &str) -> ChatRequest {
-        ChatRequest { model: String::new(), system: system.map(str::to_string), messages: vec![ChatMessage::user(q)], max_output_tokens: None }
+        ChatRequest { model: String::new(), system: system.map(str::to_string), messages: vec![ChatMessage::user(q)], max_output_tokens: None, num_ctx: None }
     }
 
     #[test]

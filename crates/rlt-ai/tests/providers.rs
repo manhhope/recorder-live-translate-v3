@@ -127,7 +127,7 @@ fn ollama_stream() -> Reply {
 }
 
 fn req() -> ChatRequest {
-    ChatRequest { model: "m".into(), system: Some("sys".into()), messages: vec![ChatMessage::user("hi")], max_output_tokens: None }
+    ChatRequest { model: "m".into(), system: Some("sys".into()), messages: vec![ChatMessage::user("hi")], max_output_tokens: None, num_ctx: None }
 }
 
 async fn run(kind: ProviderKind, url: &str, key: Option<&str>, timeout_ms: u64) -> (Result<Usage>, Vec<String>) {
@@ -458,6 +458,7 @@ fn img_req() -> ChatRequest {
         system: None,
         messages: vec![ChatMessage::user_with_images("doc chu", vec![ImagePart::new("image/png", vec![0xff, 0xfe, 0xfd])])],
         max_output_tokens: None,
+        num_ctx: None,
     }
 }
 

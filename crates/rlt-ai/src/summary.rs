@@ -190,7 +190,7 @@ async fn call(provider: &dyn LlmProvider, model: &str, system: String, ask: &str
     if cancel.is_cancelled() {
         return Err(AiError::Cancelled);
     }
-    let req = ChatRequest { model: model.to_string(), system: Some(system), messages: vec![ChatMessage::user(ask)], max_output_tokens: None };
+    let req = ChatRequest { model: model.to_string(), system: Some(system), messages: vec![ChatMessage::user(ask)], max_output_tokens: None, num_ctx: None };
     let out = complete_text(provider, &req, cancel).await?;
     if cancel.is_cancelled() {
         return Err(AiError::Cancelled);

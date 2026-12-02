@@ -264,7 +264,7 @@ impl AiService {
             return crate::cli::check_status(cli, path.as_deref()).await.into_result();
         }
         let (p, model) = self.provider_for(kind)?;
-        let req = ChatRequest { model, system: None, messages: vec![ChatMessage::user("Reply with the single word: OK")], max_output_tokens: Some(1024) };
+        let req = ChatRequest { model, system: None, messages: vec![ChatMessage::user("Reply with the single word: OK")], max_output_tokens: Some(1024), num_ctx: None };
         let mut sink = |_: &str| {};
         p.stream_chat(&req, &CancelFlag::new(), &mut sink).await.map(|_| ())
     }
@@ -486,7 +486,7 @@ impl AiService {
             (msgs, cfg.context_max_turns)
         };
         let _ = turns_limit;
-        let req = ChatRequest { model: model.to_string(), system: Some(system_prompt(ctx_text)), messages, max_output_tokens: None };
+        let req = ChatRequest { model: model.to_string(), system: Some(system_prompt(ctx_text)), messages, max_output_tokens: None, num_ctx: None };
 
         let mut raw = String::new();
         let result = {

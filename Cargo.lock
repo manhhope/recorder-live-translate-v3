@@ -3937,6 +3937,8 @@ name = "rlt-store"
 version = "3.0.2"
 dependencies = [
  "rusqlite",
+ "serde_json",
+ "sha2",
 ]
 
 [[package]]

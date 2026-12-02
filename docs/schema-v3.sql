@@ -1373,3 +1373,97 @@ VALUES (15, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'ADR-20: nhãn
 
 PRAGMA user_version = 15;
 -- @@MIGRATION 15 END
+
+-- @@MIGRATION 16 BEGIN
+
+-- ADR-21 (docs/adr-ask-ai-documents.md mục 3.4): tài liệu PDF, PPTX, DOCX trong popup Hỏi AI.
+-- Khối CHỈ THÊM: 3 bảng, 2 cột (ai_messages.context_doc_truncated, ai_provider_settings.doc_*), 1 khóa cài đặt.
+-- Không dựng lại bảng nào. Nội dung .md nằm ở đĩa (md_path TƯƠNG ĐỐI so với thư mục dữ liệu app), KHÔNG trong DB.
+-- Khóa API và nội dung tài liệu không có cột nào ở đây.
+
+-- 1) Thư viện tài liệu, dùng chung mọi phiên.
+CREATE TABLE ai_documents (
+    document_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    display_name        TEXT    NOT NULL                         -- [NHẠY CẢM] tên tệp gốc đã làm sạch, chỉ để hiển thị
+                        CHECK (length(display_name) BETWEEN 1 AND 200),
+    format              TEXT    NOT NULL
+                        CHECK (format IN ('pdf', 'docx', 'pptx')),
+    content_sha256      TEXT    NOT NULL UNIQUE                  -- băm byte gốc, chống chuyển đổi lại cùng một tệp
+                        CHECK (length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_sha256           TEXT    NOT NULL                         -- băm .md, phát hiện tệp bị sửa tay (doc_missing)
+                        CHECK (length(md_sha256) = 64 AND md_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_path             TEXT    NOT NULL                         -- tương đối, vd 'documents/00000012.md'
+                        CHECK (length(md_path) BETWEEN 1 AND 260
+                               AND md_path NOT LIKE '/%' AND md_path NOT LIKE '%:%'
+                               AND md_path NOT LIKE '%..%' AND md_path NOT LIKE '%\%'),
+    original_bytes      INTEGER NOT NULL CHECK (original_bytes >= 0),
+    md_chars            INTEGER NOT NULL CHECK (md_chars >= 0),  -- đếm theo Unicode scalar
+    est_tokens          INTEGER NOT NULL CHECK (est_tokens >= 0),-- ceil(md_chars / 3), [CHƯA KIỂM] với bộ đếm thật
+    page_count          INTEGER                                  -- trang PDF hoặc số slide; NULL với DOCX
+                        CHECK (page_count IS NULL OR page_count >= 1),
+    warnings            TEXT    NOT NULL DEFAULT '[]'            -- JSON mảng mã cảnh báo
+                        CHECK (json_valid(warnings) AND json_type(warnings) = 'array'),
+    converter_version   TEXT    NOT NULL
+                        CHECK (length(converter_version) BETWEEN 1 AND 40),
+    created_at          TEXT    NOT NULL,
+    last_used_at        TEXT
+);
+
+-- 2) Gắn tài liệu vào cuộc hội thoại. Xóa cuộc hội thoại hoặc phiên chỉ gỡ gắn, KHÔNG xóa tài liệu.
+CREATE TABLE ai_conversation_documents (
+    conversation_id     INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    document_id         INTEGER NOT NULL
+                        REFERENCES ai_documents (document_id) ON DELETE CASCADE,
+    attached_at         TEXT    NOT NULL,
+    PRIMARY KEY (conversation_id, document_id)
+);
+CREATE INDEX idx_ai_conversation_documents_document ON ai_conversation_documents (document_id);
+
+-- Tối đa 5 tài liệu mỗi cuộc hội thoại (cùng kiểu trg_ai_messages_check_bi / ai_turn_limit_reached).
+CREATE TRIGGER trg_ai_conversation_documents_limit_bi
+BEFORE INSERT ON ai_conversation_documents
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+CREATE TRIGGER trg_ai_conversation_documents_limit_bu
+BEFORE UPDATE OF conversation_id ON ai_conversation_documents
+WHEN new.conversation_id IS NOT old.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+
+-- 3) Lượt hỏi đã dùng tài liệu nào. document_id SET NULL khi xóa tài liệu; document_name giữ tên để lịch sử vẫn đọc được.
+CREATE TABLE ai_message_documents (
+    message_id          INTEGER NOT NULL
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    document_id         INTEGER
+                        REFERENCES ai_documents (document_id) ON DELETE SET NULL,
+    document_name       TEXT    NOT NULL                         -- [NHẠY CẢM] ảnh chụp tên lúc hỏi
+                        CHECK (length(document_name) BETWEEN 1 AND 200),
+    chars_sent          INTEGER NOT NULL CHECK (chars_sent >= 0),
+    chunks_used         INTEGER NOT NULL CHECK (chunks_used >= 0),
+    chunks_total        INTEGER NOT NULL CHECK (chunks_total >= 0),
+    PRIMARY KEY (message_id, document_name),
+    CHECK (chunks_used <= chunks_total)
+);
+CREATE INDEX idx_ai_message_documents_document ON ai_message_documents (document_id) WHERE document_id IS NOT NULL;
+
+-- 4) Hai cột mới. context_doc_truncated song song với context_truncated (0/1/NULL, chỉ lượt user).
+ALTER TABLE ai_messages ADD COLUMN context_doc_truncated INTEGER
+    CHECK (context_doc_truncated IS NULL OR (context_doc_truncated IN (0, 1) AND role = 'user'));
+-- Đồng ý gửi tài liệu, TÁCH khỏi consent_version/consent_accepted_at (đồng ý gửi transcript) hiện có.
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consented_at TEXT
+    CHECK ((doc_consent_version IS NULL) = (doc_consented_at IS NULL));
+
+-- 5) Khóa cài đặt: ngân sách ký tự tài liệu mỗi lượt hỏi, mặc định 40000, hợp lệ 5000..200000.
+ALTER TABLE settings ADD COLUMN ai_doc_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_doc_context_max_chars) = 'integer' AND ai_doc_context_max_chars BETWEEN 5000 AND 200000);
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (16, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-21: tài liệu PDF/PPTX/DOCX cho Hỏi AI (ai_documents, ai_conversation_documents, ai_message_documents)');
+PRAGMA user_version = 16;
+-- @@MIGRATION 16 END
