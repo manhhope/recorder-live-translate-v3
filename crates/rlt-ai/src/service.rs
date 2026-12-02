@@ -94,6 +94,8 @@ pub struct AiService {
     endpoints: Endpoints,
     /// Thu muc tep `.md` cua tai lieu; `None` khi chua dat `with_docs_dir` (cac lenh tai lieu bao loi).
     pub(crate) docs: Option<DocFiles>,
+    /// Mot lan chi chuyen doi MOT tai lieu (ADR-21): ghim CPU va bo nho, tranh nhieu PDF nang cung luc.
+    pub(crate) doc_import: tokio::sync::Mutex<()>,
 }
 
 fn secret_kind(k: ProviderKind) -> Option<SecretKind> {
@@ -182,7 +184,7 @@ impl AiService {
     }
 
     pub fn with_endpoints(store: Store, secrets: Arc<dyn SecretStore>, endpoints: Endpoints) -> Self {
-        Self { store: Mutex::new(store), secrets, endpoints, docs: None }
+        Self { store: Mutex::new(store), secrets, endpoints, docs: None, doc_import: tokio::sync::Mutex::new(()) }
     }
 
     pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Store> {

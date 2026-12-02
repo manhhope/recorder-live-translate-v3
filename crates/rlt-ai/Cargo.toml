@@ -8,6 +8,7 @@ description = "Hoi AI (US-46, US-47, US-18): trait LlmProvider (Gemini, OpenAI, 
 [dependencies]
 rlt-secrets = { path = "../rlt-secrets" }
 rlt-store = { path = "../rlt-store" }
+rlt-docs = { path = "../rlt-docs" }
 reqwest = { version = "0.13", default-features = false, features = ["rustls"] }
 tokio = { version = "1", features = ["rt", "macros", "sync", "time", "process", "io-util"] }
 serde = { version = "1", features = ["derive"] }
@@ -25,4 +26,3 @@ codex-cli = []
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time", "net", "io-util"] }
-rlt-docs = { path = "../rlt-docs" }

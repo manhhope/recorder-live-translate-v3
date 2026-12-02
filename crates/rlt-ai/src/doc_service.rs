@@ -153,6 +153,18 @@ pub(crate) fn ollama_num_ctx(total_chars: usize) -> u32 {
     rounded.clamp(4096, 32768) as u32
 }
 
+/// Ten hien thi: chi lay ten tep cuoi duong dan, bo ky tu dieu khien, cat 120 ky tu; rong thi dung "document".
+fn clean_display_name(raw: &str) -> String {
+    let base = raw.rsplit(['/', '\\']).next().unwrap_or(raw);
+    let cleaned: String = base.chars().filter(|c| !c.is_control()).collect();
+    let cleaned = cleaned.trim();
+    if cleaned.is_empty() {
+        "document".to_string()
+    } else {
+        cleaned.chars().take(120).collect()
+    }
+}
+
 fn label_of(i: usize) -> String {
     format!("D{}", i + 1)
 }
@@ -224,6 +236,38 @@ impl AiService {
             self.attach_locked(&st, c, document_id)?;
         }
         Ok(DocumentDto::new(&doc, Some(true)))
+    }
+
+    /// Nhap mot tep (T-D6): trung noi dung thi dung lai ban da co, khong thi chuyen doi tren may roi luu nguyen tu.
+    /// Mot lan chi chuyen doi MOT tep. Byte goc khong duoc ghi ra dia; chi ban `.md` duoc giu.
+    pub async fn import_document(&self, bytes: Vec<u8>, file_name: &str, conversation_id: Option<i64>) -> Result<DocumentDto> {
+        self.doc_files()?;
+        let sha = rlt_store::sha256_hex(&bytes);
+        if let Some(found) = self.find_document_by_content(&sha)? {
+            return self.reuse_document(found.document_id, conversation_id);
+        }
+        let _one_at_a_time = self.doc_import.lock().await;
+        // trong luc cho khoa, tep nay co the da duoc nhap xong
+        if let Some(found) = self.find_document_by_content(&sha)? {
+            return self.reuse_document(found.document_id, conversation_id);
+        }
+        let original_bytes = bytes.len() as i64;
+        let limits = rlt_docs::Limits::default();
+        let name = file_name.to_string();
+        let converted = tokio::task::spawn_blocking(move || rlt_docs::convert(&bytes, &name, &limits))
+            .await
+            .map_err(|_| AiError::Doc("doc_corrupt"))?
+            .map_err(|e| AiError::Doc(e.code()))?;
+        let new = NewDocument {
+            display_name: clean_display_name(file_name),
+            format: converted.format.as_str().to_string(),
+            content_sha256: sha,
+            original_bytes,
+            page_count: converted.page_count.map(|n| n as i64),
+            warnings: converted.warnings.iter().map(|w| w.code()).collect(),
+            converter_version: format!("rlt-docs-{}", converted.converter_version),
+        };
+        self.store_converted(&new, &converted.markdown, conversation_id)
     }
 
     pub fn list_documents(&self) -> Result<Vec<DocumentDto>> {

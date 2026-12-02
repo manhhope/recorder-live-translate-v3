@@ -321,3 +321,74 @@ fn xem_truoc_phan_trang_va_diem_neo_va_dto_khong_lo_duong_dan() {
     assert!(!json.contains("md_path") && !json.contains("documents/") && !json.contains(dir.to_str().unwrap()), "{json}");
     assert!(!json.contains("sha256"));
 }
+
+fn fixture(name: &str) -> Vec<u8> {
+    std::fs::read(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../rlt-docs/tests/fixtures").join(name)).unwrap()
+}
+
+#[tokio::test]
+async fn nhap_pdf_docx_pptx_that_luu_md_trong_thu_muc_du_lieu_va_khong_giu_tep_goc() {
+    let dir = tmpdir("import");
+    let svc = service(&dir, Endpoints::default());
+    let mut ids = Vec::new();
+    for (file, fmt) in [("en_text.pdf", "pdf"), ("vi_report.docx", "docx"), ("vi_deck.pptx", "pptx")] {
+        let d = svc.import_document(fixture(file), &format!("C:\\Users\\x\\{file}"), None).await.unwrap();
+        assert_eq!((d.format.as_str(), d.reused, d.display_name.as_str()), (fmt, Some(false), file), "ten chi lay phan cuoi duong dan");
+        assert!(d.md_chars > 20 && d.est_tokens > 0, "{file}");
+        ids.push(d.document_id);
+    }
+    // thu muc du lieu chi co documents/*.md (khong co pdf, docx, pptx goc) va khong co .tmp
+    let mut found = Vec::new();
+    fn walk(p: &std::path::Path, out: &mut Vec<String>) {
+        for e in std::fs::read_dir(p).unwrap() {
+            let e = e.unwrap().path();
+            if e.is_dir() {
+                walk(&e, out);
+            } else {
+                out.push(e.file_name().unwrap().to_string_lossy().to_string());
+            }
+        }
+    }
+    walk(&dir, &mut found);
+    found.sort();
+    assert_eq!(found, vec!["00000001.md", "00000002.md", "00000003.md"], "{found:?}");
+    assert!(dir.join("documents").join("00000001.md").is_file());
+    // nhap lai cung tep: dung lai, khong tao them dong va khong tao them tep
+    let again = svc.import_document(fixture("en_text.pdf"), "doi-ten.pdf", None).await.unwrap();
+    assert_eq!((again.document_id, again.reused), (ids[0], Some(true)));
+    assert_eq!(svc.doc_stats().unwrap().count, 3);
+    // xem truoc doc duoc noi dung
+    assert!(!svc.preview_document(ids[1], None, 0, 500).unwrap().text.is_empty());
+}
+
+#[tokio::test]
+async fn nhap_tep_xau_tra_ma_loi_va_khong_de_lai_gi() {
+    let dir = tmpdir("import-bad");
+    let svc = service(&dir, Endpoints::default());
+    for (bytes, name, code) in [
+        (fixture("encrypted.pdf"), "e.pdf", "doc_encrypted"),
+        (fixture("scanned.pdf"), "s.pdf", "doc_empty_text"),
+        (b"MZ not a document".to_vec(), "x.exe", "doc_unsupported"),
+        (vec![0u8; 26 * 1024 * 1024], "big.pdf", "doc_too_large"),
+    ] {
+        assert_eq!(svc.import_document(bytes, name, None).await.unwrap_err(), AiError::Doc(code), "{name}");
+    }
+    assert_eq!(svc.doc_stats().unwrap().count, 0);
+    assert!(std::fs::read_dir(dir.join("documents")).map(|d| d.count()).unwrap_or(0) == 0);
+}
+
+#[tokio::test]
+async fn nhap_kem_cuoc_chat_gan_luon_va_chua_set_thu_muc_thi_bao_loi() {
+    let dir = tmpdir("import-attach");
+    let f = fake(openai_reply("ok")).await;
+    let svc = service(&dir, ep_openai(&f.url));
+    svc.accept_consent(ProviderKind::OpenAi).unwrap();
+    svc.accept_doc_consent(ProviderKind::OpenAi).unwrap();
+    let out = ask(&svc, params("Ola", vec![], ProviderKind::OpenAi, None)).await.unwrap();
+    let d = svc.import_document(fixture("vi_deck.pptx"), "deck.pptx", Some(out.conversation_id)).await.unwrap();
+    assert_eq!(svc.list_attached_documents(out.conversation_id).unwrap()[0].document_id, d.document_id);
+
+    let st = Store::open_in_memory().unwrap();
+    let bare = AiService::with_endpoints(st, Arc::new(InMemorySecretStore::new()), Endpoints::default());
+    assert!(bare.import_document(fixture("en_text.pdf"), "a.pdf", None).await.is_err());
+}

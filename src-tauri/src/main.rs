@@ -46,7 +46,10 @@ fn main() {
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState { store: std::sync::Mutex::new(store), data_dir: dir });
             let ai_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
-            app.manage(ai::AiState::new(rlt_ai::AiService::new(ai_store, ai::secret_store())));
+            let ai_svc = rlt_ai::AiService::new(ai_store, ai::secret_store()).with_docs_dir(dir_for_shell.clone());
+            // tep tam do ghi do dang va .md khong co dong CSDL (ADR-21): don luc khoi dong, loi chi ghi ma
+            diag::mark(if ai_svc.sweep_doc_orphans().is_ok() { "doc_sweep_ok" } else { "doc_sweep_failed" });
+            app.manage(ai::AiState::new(ai_svc));
             let quick_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
             app.manage(quick::QuickState::new(dir_for_shell.clone(), quick_store));
             let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(dir_for_shell.join("rlt.db"))?));
@@ -101,6 +104,16 @@ fn main() {
             ai::ai_install_poll,
             ai::ai_install_cancel,
             ai::ai_install_open_page,
+            ai::docs::ai_doc_import,
+            ai::docs::ai_doc_list,
+            ai::docs::ai_doc_list_attached,
+            ai::docs::ai_doc_attach,
+            ai::docs::ai_doc_detach,
+            ai::docs::ai_doc_delete,
+            ai::docs::ai_doc_preview,
+            ai::docs::ai_doc_accept_consent,
+            ai::docs::ai_doc_revoke_consent,
+            ai::docs::ai_doc_stats,
             shell::settings_pane::open_system_settings,
             quick::quick_translate,
             quick::quick_cancel,
