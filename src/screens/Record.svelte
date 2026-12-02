@@ -7,18 +7,23 @@
   import TermContext from "../lib/TermContext.svelte";
   import TranscriptPrefs from "../lib/TranscriptPrefs.svelte";
   import { cssVars, loadPrefs, savePrefs } from "../lib/transcript-prefs.ts";
-  import { app, fmtClock, openAsk, type Level } from "../lib/app.svelte.ts";
+  import { app, fmtClock, openAskPopup, type Level } from "../lib/app.svelte.ts";
   import { AUTO } from "../lib/langs.ts";
   import * as api from "../lib/api.ts";
   import { openPermWelcome, remindMissingOnStart } from "../lib/perm-welcome.svelte.ts";
   import type { LineDto, SessionStateName, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { afterFinal, fromPartial, type LiveText } from "../lib/live.ts";
+  import { rec, setRecSession, setRecState, onRecEvent, resetRecScreen } from "../lib/record-store.svelte.ts";
 
-  let state = $state<SessionStateName>("idle");
-  let lines = $state<LineDto[]>([]);
-  let level = $state(0);
-  let status = $state<StatusCode | null>(null);
+  // Dong chu, chu tam, trang thai, muc am, dong ho nam o record-store (cap ung dung) de qua doi man khong mat (ADR-19 T-P7).
+  const state = $derived(rec.state);
+  const lines = $derived(rec.lines);
+  const level = $derived(rec.level);
+  const status = $derived(rec.status);
+  const live = $derived(rec.live);
+  const sessionId = $derived(rec.sessionId);
+  const lastStop = $derived(rec.lastStop);
+  const notices = $derived(rec.notices);
   let errCode = $state<string | null>(null);
   let hasKey = $state(true);
   let consent = $state(true);
@@ -27,10 +32,6 @@
   let keyInput = $state("");
   let busy = $state(false);
   let loaded = $state(false);
-  let sessionId = $state<string | null>(null);
-  let lastStop = $state<{ lines: number; drained: boolean } | null>(null);
-  let notices = $state<string[]>([]);
-  let timer: ReturnType<typeof setInterval> | undefined;
   const follow = new Follow();
 
   // Tuy chinh hien thi transcript: nho lan sau, ap ngay. `view` dung chung voi bo chuyen Both/Dich/Nguon (app.view).
@@ -58,34 +59,6 @@
   );
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
-  function setState(s: SessionStateName) {
-    state = s;
-    app.recording = s !== "idle";
-    void api.shellSetRecording(s === "recording").catch(() => {});
-    clearInterval(timer);
-    if (s === "recording") timer = setInterval(() => app.seconds++, 1000);
-  }
-
-  // Chu tam (token chua chot cua Soniox): moi ban THAY ban truoc, dong chot den thi bo phan da chot.
-  let live = $state<LiveText | null>(null);
-
-  function onEvent(e: api.UiEvent) {
-    if (e.kind === "partial") live = fromPartial(e.partial);
-    else if (e.kind === "state") {
-      if (e.state === "idle") live = null;
-      if (e.state === "recording" && state === "idle") { app.seconds = 0; level = 0; }
-      setState(e.state);
-      void api.sessionState().then(st => (sessionId = st[1])).catch(() => {});
-    } else if (e.kind === "line") {
-      const i = lines.findIndex(l => l.captionLineId === e.line.captionLineId);
-      if (i >= 0) lines[i] = e.line; else lines.push(e.line);
-      live = afterFinal(live, e.line.sourceText, e.line.translatedText);
-    } else if (e.kind === "level") level = e.level;
-    else if (e.kind === "status") status = e.code;
-    else if (e.kind === "notice") { if (!notices.includes(e.code)) notices.push(e.code); }
-    else if (e.kind === "stopped") lastStop = { lines: e.lines, drained: e.drained };
-  }
-
   onMount(() => {
     (async () => {
       try {
@@ -95,22 +68,21 @@
         app.sysOn = p.mode !== "mic";
         app.micOn = p.mode !== "system";
         hasKey = k; consent = c;
-        sessionId = st[1];
-        if (st[0] !== "idle") setState(st[0] as SessionStateName);
+        setRecSession(st[1]);
+        if (st[0] !== "idle") setRecState(st[0] as SessionStateName);
       } catch (e) { errCode = api.errCode(e); }
       loaded = true;
     })();
-    return () => clearInterval(timer);
   });
 
   async function begin() {
     if (!mode) return;
-    busy = true; errCode = null; status = null; lastStop = null; notices = [];
+    busy = true; errCode = null; rec.status = null; rec.lastStop = null; rec.notices = [];
     try {
       const listenLangs = app.src === AUTO ? [] : [app.src];
       await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: document.documentElement.lang === "en" ? "en" : "pt-PT" });
-      lines = [];
-      await api.sessionStart({ targetLang: app.dst, listenLangs, mode }, api.newChannel(onEvent));
+      rec.lines = [];
+      await api.sessionStart({ targetLang: app.dst, listenLangs, mode }, api.newChannel(onRecEvent));
     } catch (e) {
       const c = api.errCode(e);
       if (c === "key_missing") { hasKey = false; askKey = true; }
@@ -146,7 +118,7 @@
 
   /** US-45: ghi dang chay thi dung roi xoa man hinh; dang rong thi chi xoa man hinh. */
   async function newSession() {
-    await act(async () => { await api.sessionNew(); lines = []; lastStop = null; app.seconds = 0; });
+    await act(async () => { await api.sessionNew(); resetRecScreen(); app.seconds = 0; });
   }
   /** Chup vung: chi khi dang co phien; the capture overlay doc phien va moc thoi gian tu localStorage. */
   async function capture() {
@@ -156,8 +128,7 @@
     await act(api.captureBegin);
   }
   // Hoi AI: dang ghi thi hoi ve phien dang chay, ghi xong thi ve phien vua ghi (hoac phien moi nhat neu chua co).
-  $effect(() => { if (sessionId) app.lastSession = sessionId; });
-  const askAi = () => openAsk(sessionId);
+  const askAi = () => void openAskPopup(sessionId);
   const openSubtitle = () => act(api.subtitleOpen);
   function toggle() { if (active) void stop(); else void start(); }
   const stoppedLbl = (n: number) => $_("rec.stopped", { values: { n } });

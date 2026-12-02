@@ -23,6 +23,8 @@
   let renaming = $state<string | null>(null);
   let confirmDel = $state<string | null>(null);
   let askOpen = $state(false);
+  // Popup Hoi AI noi (ADR-19) uu tien phien dang xem o day; roi man hinh thi tra ve null.
+  $effect(() => { app.viewingSession = detail?.session.sessionId ?? null; return () => { app.viewingSession = null; }; });
   let exportOpen = $state(false);
 
   const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());

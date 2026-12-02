@@ -792,5 +792,18 @@
   "pw.dontshow": "Não mostrar novamente",
   "pw.review": "Rever permissões",
   "pw.err": "Não foi possível ler o estado da permissão.",
-  "pw.close": "Fechar"
+  "pw.close": "Fechar",
+  "ask.fab.open": "Perguntar à IA",
+  "ask.fab.busy": "Perguntar à IA (a responder...)",
+  "ask.fab.ready": "Perguntar à IA (nova resposta)",
+  "ask.pop.title": "Perguntar à IA",
+  "ask.pop.minimize": "Minimizar",
+  "ask.pop.restore": "Restaurar",
+  "ask.pop.close": "Fechar (Esc)",
+  "ask.pop.answering": "A responder...",
+  "ask.pop.ready": "Nova resposta",
+  "ask.pop.nokey.input": "Adicione uma chave API para perguntar",
+  "ask.pop.bg": "Ainda a responder em segundo plano",
+  "set.gen.askfab": "Mostrar o botão Perguntar à IA",
+  "set.gen.askfab.hint": "O botão redondo no canto da janela. Se o desativar, a IA continua a abrir pela barra lateral, pelo ecrã Gravar e pelo atalho."
 }

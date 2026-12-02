@@ -792,5 +792,18 @@
   "pw.dontshow": "Don't show again",
   "pw.review": "Review permissions",
   "pw.err": "Could not read the permission state.",
-  "pw.close": "Close"
+  "pw.close": "Close",
+  "ask.fab.open": "Ask AI",
+  "ask.fab.busy": "Ask AI (answering...)",
+  "ask.fab.ready": "Ask AI (new answer)",
+  "ask.pop.title": "Ask AI",
+  "ask.pop.minimize": "Minimise",
+  "ask.pop.restore": "Restore",
+  "ask.pop.close": "Close (Esc)",
+  "ask.pop.answering": "Answering...",
+  "ask.pop.ready": "New answer",
+  "ask.pop.nokey.input": "Add an API key to ask",
+  "ask.pop.bg": "Still answering in the background",
+  "set.gen.askfab": "Show the Ask AI button",
+  "set.gen.askfab.hint": "The round button in the corner of the window. Turn it off and Ask AI still opens from the sidebar, the Record screen and the shortcut."
 }

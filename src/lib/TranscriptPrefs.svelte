@@ -3,6 +3,7 @@
   // Chi ap cho man Ghi (xem transcript-prefs.ts); cua so phu de co cai dat rieng.
   import { _ } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
+  import { pushLayer } from "./layers.svelte.ts";
   import { COLOR_IDS, DEFAULTS, SIZES, resolveColor, showsSource, stepSize, withShowSource, type ColorId, type TranscriptPrefs, type View } from "./transcript-prefs.ts";
 
   let { prefs = $bindable(), view = $bindable(), dark }: { prefs: TranscriptPrefs; view: View; dark: boolean } = $props();
@@ -12,10 +13,10 @@
   $effect(() => {
     if (!open) return;
     const away = (e: Event) => { if (root && !root.contains(e.target as Node)) open = false; };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { open = false; (root?.querySelector(".tp-aa") as HTMLElement | null)?.focus(); } };
+    // Esc dong qua so lop Esc (ADR-19) va tra tieu diem ve nut "Aa".
+    const popLayer = pushLayer("transcript-prefs", () => { open = false; (root?.querySelector(".tp-aa") as HTMLElement | null)?.focus(); });
     document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+    return () => { document.removeEventListener("pointerdown", away); popLayer(); };
   });
 
   const colorRows = [["srcColor", "tp.color.src", "tp.short.src"], ["dstColor", "tp.color.dst", "tp.short.dst"]] as const;

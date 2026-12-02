@@ -4,11 +4,14 @@
   import { onMount, tick } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
+  import { pushLayer } from "../lib/layers.svelte.ts";
   import * as api from "./api.ts";
   import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
 
-  let { sessionId, onOpenSettings = () => {}, onClose = () => {} }: {
-    sessionId: string; onOpenSettings?: () => void; onClose?: () => void;
+  // `floating`: dang la popup noi o goc cua so chinh (ADR-19): co hang tieu de + thu nho, lap day khung cha.
+  // `busy` co the bind de nut noi hien vong quay khi popup dong ma van dang tra loi. `focusSeq` tang -> dua con tro vao o nhap.
+  let { sessionId, onOpenSettings = () => {}, onClose = () => {}, onMinimize, floating = false, busy = $bindable(false), focusSeq = 0 }: {
+    sessionId: string; onOpenSettings?: () => void; onClose?: () => void; onMinimize?: () => void; floating?: boolean; busy?: boolean; focusSeq?: number;
   } = $props();
 
   const CHIPS: { kind: ChipKind; label: string }[] = [
@@ -24,10 +27,25 @@
   let msgs = $state<Message[]>([]);
   let provider = $state<Provider | null>(null);
   let input = $state("");
-  let busy = $state(false);
   let showList = $state(false);
   let errCode = $state<string | null>(null);
   let scroller: HTMLElement | undefined = $state();
+  let taEl: HTMLTextAreaElement | undefined = $state();
+  let rootEl: HTMLElement | undefined = $state();
+
+  // Esc dau tien dong danh sach cuoc tro chuyen, Esc thu hai moi dong popup (ADR-19 R-P4, mockup).
+  $effect(() => { if (showList) return pushLayer("ask-chat-list", () => { showList = false; }); });
+  // Mo popup: dua con tro vao o nhap. Cho den khi cai dat nap xong (o nhap bi khoa luc chua biet co khoa/dong y hay chua);
+  // neu o nhap van bi khoa thi dua vao nut dau tien con dung duoc.
+  let wantFocus = false;
+  $effect(() => { if (focusSeq) { wantFocus = true; void tick().then(tryFocus); } });
+  $effect(() => { void settings; void ready; void needConsent; if (wantFocus) void tick().then(tryFocus); });
+  function tryFocus() {
+    if (!wantFocus || !settings) return;
+    wantFocus = false;
+    if (taEl && !taEl.disabled) taEl.focus();
+    else rootEl?.querySelector<HTMLElement>("button:not([disabled]), select:not([disabled])")?.focus();
+  }
 
   const cur = $derived(settings?.providers.find(p => p.provider === provider) ?? null);
   const ready = $derived(!!cur && cur.has_key);
@@ -115,7 +133,16 @@
   onMount(() => { reload().catch(e => (errCode = String(e))); });
 </script>
 
-<section class="ask" aria-label={$_("ask.input")}>
+<section class="ask" class:fl={floating} aria-label={$_("ask.input")} bind:this={rootEl}>
+  {#if floating}
+    <div class="ttl">
+      <b><Icon name="sparkle" />{$_("ask.pop.title")}</b>
+      <div class="acts">
+        <button type="button" class="btn icon sm ghost" aria-label={$_("ask.pop.minimize")} title={$_("ask.pop.minimize")} onclick={() => onMinimize?.()}><Icon name="minus" /></button>
+        <button type="button" class="btn icon sm ghost" aria-label={$_("ask.pop.close")} title={$_("ask.pop.close")} onclick={onClose}><Icon name="close" /></button>
+      </div>
+    </div>
+  {/if}
   <header class="hd">
     <label class="mdl">
       <span class="vh">{$_("ask.model.pick")}</span>
@@ -130,7 +157,7 @@
       <button type="button" class="btn sm ghost" onclick={() => (showList = !showList)} aria-expanded={showList}>{$_("ask.list.title")} ({convs.length}/20)</button>
       <button type="button" class="btn sm ghost" onclick={newChat} disabled={busy}><Icon name="plus" />{$_("ask.chat.new")}</button>
       <button type="button" class="btn sm ghost" onclick={clear} disabled={busy || convId === null || msgs.length === 0}><Icon name="trash" />{$_("ask.clear")}</button>
-      <button type="button" class="btn icon sm ghost" aria-label={$_("common.close")} onclick={onClose}><Icon name="close" /></button>
+      {#if !floating}<button type="button" class="btn icon sm ghost" aria-label={$_("common.close")} onclick={onClose}><Icon name="close" /></button>{/if}
     </div>
   </header>
 
@@ -181,13 +208,16 @@
   </div>
 
   <div class="row">
-    <textarea class="ta" rows="2" maxlength={MAX} placeholder={$_("ask.input")} aria-label={$_("ask.input")} bind:value={input} onkeydown={onKey} disabled={!ready || needConsent}></textarea>
+    <textarea class="ta" rows="2" maxlength={MAX} placeholder={$_(settings && !ready ? "ask.pop.nokey.input" : "ask.input")} aria-label={$_("ask.input")} bind:this={taEl} bind:value={input} onkeydown={onKey} disabled={!ready || needConsent}></textarea>
     <button type="button" class="btn primary" disabled={busy || !ready || needConsent || !input.trim()} onclick={() => startAsk(null)}>{$_("common.send")}</button>
   </div>
 </section>
 
 <style>
   .ask{display:flex;flex-direction:column;gap:8px;width:390px;max-width:100%;height:100%;min-height:420px;background:var(--rlt-card);border:1px solid var(--rlt-line);border-radius:var(--rlt-rc);box-shadow:var(--rlt-sh2);padding:12px;box-sizing:border-box;color:var(--rlt-text)}
+  .ask.fl{width:100%;min-height:0;box-shadow:none;border:0;border-radius:0;background:transparent}
+  .ttl{display:flex;justify-content:space-between;align-items:center;gap:8px}
+  .ttl b{display:flex;align-items:center;gap:6px;font-size:var(--rlt-fh,14px)}
   .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
   .acts{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
   .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}

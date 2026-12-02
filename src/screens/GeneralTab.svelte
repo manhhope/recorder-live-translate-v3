@@ -5,6 +5,7 @@
   import { _, locale, setLocale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
+  import { app, setAskFabHidden } from "../lib/app.svelte.ts";
 
   const lockNote = $derived($_("set.locked.backend", { values: { cmd: "recording_notify_set" } }));
 
@@ -57,6 +58,12 @@
     <div><b>{$_("set.gen.keepawake")}</b><small>{$_("set.gen.keepawake.hint")}</small></div>
     <div class="rr">
       <input type="checkbox" class="chk" role="switch" aria-label={$_("set.gen.keepawake")} checked={keepAwake} onchange={(e) => toggleKeep(e.currentTarget.checked)} />
+    </div>
+  </div>
+  <div class="rw">
+    <div><b>{$_("set.gen.askfab")}</b><small>{$_("set.gen.askfab.hint")}</small></div>
+    <div class="rr">
+      <input type="checkbox" class="chk" role="switch" aria-label={$_("set.gen.askfab")} checked={!app.askFabHidden} onchange={(e) => setAskFabHidden(!e.currentTarget.checked)} />
     </div>
   </div>
   <div class="rw lockrow">

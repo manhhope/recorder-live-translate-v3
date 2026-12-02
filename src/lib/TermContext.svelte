@@ -6,6 +6,7 @@
   import Icon from "./Icon.svelte";
   import * as api from "./api.ts";
   import { DEFAULT_DST, DEFAULT_SRC, LANGS } from "./langs.ts";
+  import { pushLayer } from "./layers.svelte.ts";
 
   let { dstLang = DEFAULT_DST, children }: { dstLang?: string; children: Snippet } = $props();
 
@@ -41,10 +42,12 @@
       done = true; dlg = null; err = null;
     } catch (e) { err = errKey(api.errCode(e)); }
   }
-  function onWindowKey(e: KeyboardEvent) { if (e.key === "Escape") { menu = null; dlg = null; } }
+  // Esc dong menu/hop thoai qua so lop Esc (ADR-19), de khong tranh voi popup Hoi AI.
+  const anyOpen = $derived(!!menu || !!dlg);
+  $effect(() => (anyOpen ? pushLayer("term-context", () => { menu = null; dlg = null; }) : undefined));
 </script>
 
-<svelte:window onkeydown={onWindowKey} onclick={() => (menu = null)} />
+<svelte:window onclick={() => (menu = null)} />
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <div oncontextmenu={onContext}>
