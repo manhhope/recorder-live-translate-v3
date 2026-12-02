@@ -6,9 +6,13 @@
 //! - Moi chu do mo hinh tra ve di qua `sanitize_model_output`.
 
 mod b64;
+pub mod cli;
+pub mod compat;
 pub mod error;
 pub mod gemini;
 pub mod history;
+pub mod install;
+pub mod login;
 mod http;
 pub mod ollama;
 pub mod openai;
@@ -16,6 +20,7 @@ pub mod provider;
 pub mod sanitize;
 pub mod service;
 pub mod settings;
+pub mod summary;
 
 pub use error::{AiError, Result};
 pub use provider::complete_text;

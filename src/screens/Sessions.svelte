@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { platformize } from "../lib/platform.ts";
   import { onMount } from "svelte";
   import { _, formatDate, currentLocale, locale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
@@ -8,7 +9,7 @@
   import { DEFAULT_DST } from "../lib/langs.ts";
   import { app, fmtClock, openAiSettings } from "../lib/app.svelte.ts";
   import * as api from "../lib/api.ts";
-  import { sessionSubline } from "../lib/session-meta.ts";
+  import { sessionSubline, linesLabel } from "../lib/session-meta.ts";
   import type { SessionRow, SessionDetail, SearchOut } from "../lib/api.ts";
 
   let rows = $state<SessionRow[]>([]);
@@ -23,11 +24,12 @@
   let renaming = $state<string | null>(null);
   let confirmDel = $state<string | null>(null);
   let askOpen = $state(false);
+  let summaryOpen = $state(false);
   let exportOpen = $state(false);
 
   const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
-  const linesLbl = (n: number) => $_("ses.lines", { values: { n } });
+  const linesLbl = (n: number) => linesLabel(n, (k, v) => $_(k, { values: v }));
   const driveLbl = (st: string) => { const k = api.driveKeyOf(st); return $_(k) === k ? $_("ses.drive.unknown") : $_(k); };
   const dur = (ms: number | null) => (ms == null ? "--:--:--" : fmtClock(Math.floor(ms / 1000)));
   const when = (iso: string) => formatDate(Date.parse(iso), loc, { day: "2-digit", month: "2-digit" });
@@ -121,7 +123,8 @@
     </div>
     <div class="tr2">
       <button type="button" class="btn sm" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}><Icon name="download" />{$_("exp.open")}</button>
-      <button type="button" class="btn sm" aria-pressed={askOpen} onclick={() => (askOpen = !askOpen)}><Icon name="sparkle" />{$_("nav.askai")}</button>
+      <button type="button" class="btn sm" onclick={() => { askOpen = true; summaryOpen = true; }}><Icon name="list" />{$_("ses.summarize")}</button>
+      <button type="button" class="btn sm" aria-pressed={askOpen} onclick={() => { askOpen = !askOpen; summaryOpen = false; }}><Icon name="sparkle" />{$_("nav.askai")}</button>
       <button type="button" class="btn sm" onclick={sync}><Icon name="refresh" />{$_("ses.drive.sync")}</button>
     </div>
   </div>
@@ -138,7 +141,7 @@
   {#if askOpen}
     <div class="askdock">
       {#key d.session.sessionId}
-        <AskAiPopup sessionId={d.session.sessionId} onOpenSettings={openAiSettings} onClose={() => (askOpen = false)} />
+        <AskAiPopup sessionId={d.session.sessionId} bind:summary={summaryOpen} onOpenSettings={openAiSettings} onClose={() => { askOpen = false; summaryOpen = false; }} />
       {/key}
     </div>
   {/if}
@@ -183,7 +186,7 @@
     <div class="tl"><label class="fld"><Icon name="search" /><input type="search" placeholder={$_("ses.search")} aria-label={$_("ses.search")} bind:value={q} /></label></div>
     <div class="tr2">
       <button type="button" class="btn" onclick={importNet}><Icon name="download" />{$_("ses.import")}</button>
-      <button type="button" class="btn primary" onclick={() => (app.screen = "rec")}><Icon name="plus" />{$_("tool.new")}<kbd>{"⌘N"}</kbd></button>
+      <button type="button" class="btn primary" onclick={() => (app.screen = "rec")}><Icon name="plus" />{$_("tool.new")}<kbd>{platformize("⌘N")}</kbd></button>
     </div>
   </div>
   {#if error}
@@ -213,7 +216,7 @@
               onkeydown={(e) => { if (e.key === "Enter") void rename(s.sessionId, e.currentTarget.value); if (e.key === "Escape") renaming = null; }} /></label>
           {:else}
             <button type="button" style="background:none;border:0;text-align:left;cursor:pointer;color:inherit;font:inherit" onclick={() => open(s.sessionId)}>
-              <b>{s.title}</b><small>{subline(s)}</small>
+              <b>{s.title}</b><small title={$_("ses.meta.label")}><span class="vh">{$_("ses.meta.label")}: </span>{subline(s)}</small>
             </button>
           {/if}
           <div class="rr">
@@ -230,7 +233,8 @@
       {/each}
     </div>
   {:else}
-    <div class="empty"><Icon name="clock" /><span>{$_("ses.empty")}</span></div>
+    <div class="empty"><Icon name="clock" /><span>{$_("ses.empty")}</span>
+      <button type="button" class="btn primary" data-testid="ses-empty-start" onclick={() => (app.screen = "rec")}><Icon name="play" />{$_("ses.empty.cta")}</button></div>
   {/if}
 {/if}
 

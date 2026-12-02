@@ -1,11 +1,15 @@
 //! ADR-10: app manifest. Khai báo MỌI lệnh tự định nghĩa để chúng nằm trong một tập có tên; capability của
 //! từng loại cửa sổ (`capabilities/*.json`) chỉ cấp đúng các lệnh của loại đó. Lệnh không có trong manifest
 //! thì ACL không kiểm; vì vậy thêm lệnh mới = thêm vào đây VÀ vào capability cần dùng.
+//! (Sai với tauri 2.12.5: đã có manifest thì lệnh app không thuộc capability nào đều bị chặn, kể cả lệnh không có
+//! trong danh sách này; `diag_js` từng bị chặn như vậy ở mọi cửa sổ phụ.)
 
 /// Mọi lệnh của app. `shell_*`, `shortcut*`, `autostart_*`, `quit_app`: vỏ ứng dụng (M1-06 tới M1-09).
 /// `subtitle_*`: cửa sổ phụ đề (M2-07).
 pub const APP_COMMANDS: &[&str] = &[
     "core_version",
+    "diag_open_logs",
+    "diag_js",
     "quick_translate",
     "quick_cancel",
     "quick_history",
@@ -26,13 +30,27 @@ pub const APP_COMMANDS: &[&str] = &[
     "ai_clear_api_key",
     "ai_accept_consent",
     "ai_test_connection",
+    "ai_list_models",
     "ai_list_conversations",
     "ai_list_messages",
     "ai_ask",
     "ai_retry",
     "ai_cancel",
+    "ai_summary_plan",
+    "ai_summarize",
     "ai_clear_history",
     "ai_delete_conversation",
+    "ai_login_start",
+    "ai_login_code",
+    "ai_login_poll",
+    "ai_login_cancel",
+    "ai_login_open",
+    "ai_cli_status",
+    "ai_install_info",
+    "ai_install_start",
+    "ai_install_poll",
+    "ai_install_cancel",
+    "ai_install_open_page",
     "shell_set_recording",
     "shell_set_keep_awake",
     "shell_set_locale",
@@ -45,6 +63,11 @@ pub const APP_COMMANDS: &[&str] = &[
     "autostart_set",
     "quit_app",
     "restart_app",
+    "update_check",
+    "update_download",
+    "update_install",
+    "update_auto_get",
+    "update_auto_set",
     "subtitle_open",
     "subtitle_close",
     "subtitle_get",
@@ -65,6 +88,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_resume",
     "session_stop",
     "session_new",
+    "session_lines",
     "session_state",
     "consent_get",
     "consent_accept",
@@ -72,6 +96,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "soniox_has_api_key",
     "soniox_clear_api_key",
     "soniox_test_connection",
+    "soniox_diag_realtime",
     "permissions_status",
     "screen_permission_check",
     "record_prefs_get",

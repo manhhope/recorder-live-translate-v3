@@ -17,7 +17,7 @@ fn line(seq: i64, src: &str, tr: Option<&str>) -> NewCaptionLine {
 #[test]
 fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
     let s = Store::open_in_memory().unwrap();
-    assert_eq!(s.user_version().unwrap(), 11);
+    assert_eq!(s.user_version().unwrap(), 14);
     let n: i64 = s
         .conn()
         .query_row(
@@ -28,7 +28,7 @@ fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
         .unwrap();
     assert_eq!(n, 5);
     let m = migrations(SCHEMA_SQL).unwrap();
-    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11]);
+    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14]);
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -79,13 +79,13 @@ fn file_db_bat_wal_va_foreign_keys_va_mo_lai_khong_chay_lai_migration() {
             .unwrap();
     }
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 11);
+    assert_eq!(s.user_version().unwrap(), 14);
     assert!(s.get_session(SID).unwrap().is_some());
     let n: i64 = s
         .conn()
         .query_row("SELECT count(*) FROM schema_migrations", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(n, 2, "moi migration (10, 11) ghi dung mot dong, mo lai khong chay lai");
+    assert_eq!(n, 5, "moi migration (10, 11, 12, 13, 14) ghi dung mot dong, mo lai khong chay lai");
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -394,4 +394,159 @@ fn dem_anh_dinh_kem_gop_theo_phien_bang_mot_truy_van() {
     s.finish_session(SID2, "stopped", "2026-11-14T11:30:00.000Z", 1_800_000).unwrap();
     s.create_session(&NewSession::new("33333333-3333-4333-8333-333333333333", "Vazia", "2026-11-14T12:00:00.000Z", "pt-PT")).unwrap();
     assert_eq!(s.count_attached_captures("33333333-3333-4333-8333-333333333333").unwrap(), 0);
+}
+
+#[test]
+fn nang_cap_tu_v11_len_v12_giu_nguyen_chat_cu_va_cho_phep_compat() {
+    let dir = std::env::temp_dir().join(format!("rlt-mig12-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("app.db");
+    {
+        // DB nguoi dung cu: chi co migration 10 va 11, da co mot cuoc chat Hoi AI.
+        let conn = rusqlite::Connection::open(&path).unwrap();
+        for (n, body) in migrations(SCHEMA_SQL).unwrap() {
+            if n <= 11 {
+                conn.execute_batch(&body).unwrap();
+            }
+        }
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 11);
+        conn.execute_batch(&format!(
+            "INSERT INTO sessions (session_id, title, started_at, target_lang, status, created_at, updated_at)
+               VALUES ('{SID}', 'Cu', '2026-11-14T10:00:00.000Z', 'pt-PT', 'recording', 'a', 'a');
+             INSERT INTO ai_conversations (session_id, provider, created_at, updated_at) VALUES ('{SID}', 'ollama', 'a', 'a');
+             UPDATE settings SET ai_default_provider = 'openai';
+             UPDATE ai_provider_settings SET model_name = 'gpt-x', consent_version = '1', consent_accepted_at = 'a' WHERE provider = 'openai';"
+        ))
+        .unwrap();
+    }
+    let s = Store::open(&path).unwrap();
+    assert_eq!(s.user_version().unwrap(), 14);
+    let c = s.conn();
+    let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(n("SELECT count(*) FROM ai_conversations WHERE provider = 'ollama'"), 1, "chat cu con nguyen");
+    assert_eq!(n("SELECT count(*) FROM settings WHERE ai_default_provider = 'openai'"), 1);
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'openai' AND model_name = 'gpt-x' AND consent_version = '1'"), 1);
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'compat'"), 1, "co hang compat");
+    assert_eq!(n("PRAGMA foreign_keys"), 1, "migration tra lai foreign_keys");
+    assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+    c.execute("INSERT INTO ai_conversations (session_id, provider, created_at, updated_at) VALUES (?1, 'compat', 'a', 'a')", [SID]).unwrap();
+    c.execute("UPDATE settings SET ai_default_provider = 'compat'", []).unwrap();
+    c.execute("INSERT INTO ai_conversations (session_id, provider, created_at, updated_at) VALUES (?1, 'khac', 'a', 'a')", [SID]).unwrap_err();
+    // xoa phien van xoa day chuyen (cascade con hoat dong sau khi dung lai bang)
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [SID]).unwrap();
+    assert_eq!(n("SELECT count(*) FROM ai_conversations"), 0);
+    drop(s);
+    std::fs::remove_dir_all(dir).ok();
+}
+
+#[test]
+fn auto_update_enabled_mac_dinh_bat_va_ghi_duoc() {
+    let s = rlt_store::Store::open_in_memory().unwrap();
+    assert!(s.auto_update_enabled().unwrap());
+    s.set_auto_update_enabled(false).unwrap();
+    assert!(!s.auto_update_enabled().unwrap());
+    s.set_auto_update_enabled(true).unwrap();
+    assert!(s.auto_update_enabled().unwrap());
+}
+
+#[test]
+fn migration_13_cho_phep_claude_cli_va_codex_cli_va_giu_du_lieu_cu() {
+    let s = Store::open_in_memory().unwrap();
+    let c = s.conn();
+    let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider IN ('claude_cli','codex_cli') AND consent_version IS NULL"), 2);
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings"), 7, "4 nha cung cap cu + 2 CLI + antigravity_cli");
+    c.execute("UPDATE settings SET ai_default_provider = 'claude_cli'", []).unwrap();
+    c.execute("UPDATE settings SET ai_default_provider = 'khac'", []).unwrap_err();
+    assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+}
+
+#[test]
+fn migration_14_cho_phep_antigravity_cli() {
+    let s = Store::open_in_memory().unwrap();
+    let c = s.conn();
+    let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'antigravity_cli' AND consent_version IS NULL"), 1);
+    c.execute("UPDATE settings SET ai_default_provider = 'antigravity_cli'", []).unwrap();
+    c.execute("UPDATE settings SET ai_default_provider = 'khac'", []).unwrap_err();
+    assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+}
+
+/// Nang cap tu DB that o user_version 13 (co du lieu cu) len 14: du lieu con nguyen, nha cung cap moi dung duoc.
+#[test]
+fn nang_cap_tu_user_version_13_giu_du_lieu_cu_va_nhan_antigravity_cli() {
+    let dir = std::env::temp_dir().join(format!("rlt-store-up13-{}-{}", std::process::id(), line!()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("v13.sqlite");
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 13) {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        }
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;").unwrap();
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 13);
+        conn.execute(
+            "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, created_at, updated_at)
+             VALUES (?1, 'Cu', '2026-11-14T10:00:00.000Z', 'pt-PT', '[\"en\"]', 'mixed', '2026-11-14T10:00:00.000Z', '2026-11-14T10:00:00.000Z')",
+            [SID],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO ai_conversations (session_id, provider, model_name, title, created_at, updated_at)
+             VALUES (?1, 'claude_cli', NULL, 'Chat cu', '2026-11-14T10:00:00.000Z', '2026-11-14T10:00:00.000Z')",
+            [SID],
+        )
+        .unwrap();
+        // m3: dong con trong ai_messages phai song qua lan dung lai bang ai_conversations o v14.
+        conn.execute(
+            "INSERT INTO ai_messages (ai_message_id, ai_conversation_id, session_id, role, content, message_status, created_at, completed_at)
+             SELECT 1, ai_conversation_id, session_id, 'user', 'cau hoi cu', 'completed', 'x', 'x' FROM ai_conversations",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO ai_messages (ai_message_id, ai_conversation_id, session_id, role, reply_to_message_id, content, message_status, created_at, completed_at)
+             SELECT 2, ai_conversation_id, session_id, 'assistant', 1, 'tra loi cu', 'completed', 'x', 'x' FROM ai_conversations",
+            [],
+        )
+        .unwrap();
+        conn.execute("UPDATE settings SET ai_default_provider = 'claude_cli'", []).unwrap();
+        conn.execute("UPDATE ai_provider_settings SET model_name = 'm-cu', consent_version = '1', consent_accepted_at = 'x' WHERE provider = 'gemini'", []).unwrap();
+        conn.execute("INSERT INTO ai_provider_settings (provider, updated_at) VALUES ('antigravity_cli', 'x')", []).unwrap_err();
+    }
+    let s = Store::open(&db).unwrap();
+    assert_eq!(s.user_version().unwrap(), 14);
+    let c = s.conn();
+    let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
+    let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    assert_eq!(t("SELECT provider FROM ai_conversations"), "claude_cli");
+    assert_eq!(t("SELECT title FROM sessions"), "Cu");
+    assert_eq!(t("SELECT ai_default_provider FROM settings"), "claude_cli");
+    assert_eq!(t("SELECT model_name FROM ai_provider_settings WHERE provider = 'gemini'"), "m-cu");
+    assert_eq!(n("SELECT count(*) FROM ai_provider_settings"), 7);
+    // m3: 2 dong con con du, van tro dung cuoc chat cu, noi dung va lien ket tra loi giu nguyen, tim FTS van ra.
+    assert_eq!(n("SELECT count(*) FROM ai_messages"), 2);
+    assert_eq!(
+        n("SELECT count(*) FROM ai_messages m JOIN ai_conversations c USING (ai_conversation_id) WHERE c.provider = 'claude_cli'"),
+        2
+    );
+    assert_eq!(t("SELECT content FROM ai_messages WHERE ai_message_id = 1"), "cau hoi cu");
+    assert_eq!(n("SELECT reply_to_message_id FROM ai_messages WHERE ai_message_id = 2"), 1);
+    assert_eq!(n("SELECT count(*) FROM ai_messages_fts WHERE ai_messages_fts MATCH 'tra'"), 1);
+    c.execute("UPDATE settings SET ai_default_provider = 'antigravity_cli'", []).unwrap();
+    c.execute(
+        "INSERT INTO ai_conversations (session_id, provider, created_at, updated_at) VALUES (?1, 'antigravity_cli', 'x', 'x')",
+        [SID],
+    )
+    .unwrap();
+    c.execute("UPDATE ai_provider_settings SET provider = 'khac' WHERE provider = 'gemini'", []).unwrap_err();
+    assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+    // Khoa ngoai van CASCADE sau khi dung lai: xoa cuoc chat cu thi xoa ca dong con.
+    c.execute("DELETE FROM ai_conversations WHERE provider = 'claude_cli'", []).unwrap();
+    assert_eq!(n("SELECT count(*) FROM ai_messages"), 0);
+    drop(s);
+    let _ = std::fs::remove_dir_all(&dir);
 }

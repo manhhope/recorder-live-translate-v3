@@ -1,17 +1,19 @@
 <script lang="ts">
-  // Tab "Gioi thieu va quyen": phien ban, trang thai tung quyen (micro, ghi man hinh, Accessibility), muc Cap nhat "sap co".
+  // Tab "Gioi thieu va quyen": phien ban, trang thai tung quyen (micro, ghi man hinh, Accessibility), the Cap nhat (UpdateCard).
   // Nut "Mo Cai dat He thong" goi lenh backend open_system_settings (whitelist pane). Accessibility khong co hop thoai xin quyen.
   import { onMount } from "svelte";
   import { _ } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import { openWhatsNew } from "../lib/whats-new.svelte.ts";
+  import UpdateCard from "./UpdateCard.svelte";
   import { openPermWelcome } from "../lib/perm-welcome.svelte.ts";
 
   let version = $state("");
   let mic = $state<string | null>(null);
   let screen = $state<string | null>(null);
   let ax = $state<boolean | null>(null);
+  let onlyMic = $state(false); // Windows: khong co Ghi man hinh / Accessibility
   let err = $state(false);
   let busy = $state(false);
   let errKeyShown = $state<string | null>(null);
@@ -25,8 +27,8 @@
 
   async function load() {
     err = false; errKeyShown = null;
-    try { const p = await api.permissionsStatus(); mic = p.mic; screen = p.screen; } catch { err = true; }
-    try { ax = await api.axStatus(); } catch { err = true; }
+    try { const p = await api.permissionsStatus(); mic = p.mic; screen = p.screen; onlyMic = p.platform === "windows"; } catch { err = true; }
+    if (!onlyMic) try { ax = await api.axStatus(); } catch { err = true; }
   }
   // Check again: doc nhanh, neu ghi man hinh van "denied" thi do that (SCShareableContent) de phan biet cho khoi dong lai.
   async function recheck() {
@@ -78,6 +80,7 @@
       {/if}
     </div>
   </div>
+  {#if !onlyMic}
   <div class="rw">
     <b>{$_("set.perm.screen")}</b>
     <div class="rr">
@@ -99,6 +102,7 @@
       {/if}
     </div>
   </div>
+  {/if}
   {#if needsRestart}<div class="hint" style="margin:4px 0 0"><Icon name="info" /> {$_("set.perm.screenhelp")}</div>{/if}
   {#if ax === false}<div class="hint" style="margin:4px 0 0"><Icon name="info" /> {$_("set.perm.axhelp")}</div>{/if}
   <div class="tl2" style="margin-top:8px">
@@ -110,7 +114,4 @@
   </div>
 </div>
 
-<div class="card">
-  <h4>{$_("set.upd.title")}</h4>
-  <div class="hint" style="margin:0"><Icon name="info" /> {$_("set.upd.soon")}</div>
-</div>
+<UpdateCard />

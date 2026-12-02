@@ -1,14 +1,17 @@
 <script lang="ts">
   // Popup noi "Hoi AI" (phuong an A, US-46). Noi dung mo hinh luon hien bang van ban thuan
   // (`{...}` cua Svelte), KHONG dung {@html}; sanitizer o Rust da bo the va lien ket nguy hiem.
-  import { onMount, tick } from "svelte";
+  import { onDestroy, onMount, tick } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
+  import { dismiss } from "../lib/dismiss.ts";
   import * as api from "./api.ts";
+  import SummaryCard from "./SummaryCard.svelte";
   import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
 
-  let { sessionId, onOpenSettings = () => {}, onClose = () => {} }: {
-    sessionId: string; onOpenSettings?: () => void; onClose?: () => void;
+  // `summary` (nut Tom tat o man chi tiet, US-63): true thi hien the Tom tat thay cho cuoc chat.
+  let { sessionId, onOpenSettings = () => {}, onClose = () => {}, summary = $bindable(false) }: {
+    sessionId: string; onOpenSettings?: () => void; onClose?: () => void; summary?: boolean;
   } = $props();
 
   const CHIPS: { kind: ChipKind; label: string }[] = [
@@ -27,25 +30,30 @@
   let busy = $state(false);
   let showList = $state(false);
   let errCode = $state<string | null>(null);
+  let riskAck = $state(false);
   let scroller: HTMLElement | undefined = $state();
 
   const cur = $derived(settings?.providers.find(p => p.provider === provider) ?? null);
-  const ready = $derived(!!cur && cur.has_key);
+  // Endpoint tuong thich co khoa tuy chon: san sang khi da co ten model (AC-57.3, AC-57.5).
+  const ready = $derived(!!cur && (cur.has_key || (cur.provider === "compat" && !!cur.model_name.trim())));
   const needConsent = $derived(ready && !!cur && !cur.consented);
   const lang = $derived($locale === "pt-PT" ? "pt-PT" : "en");
   const lastFailed = $derived(msgs.length > 0 && msgs[msgs.length - 1].role === "assistant" && msgs[msgs.length - 1].status === "failed" ? msgs[msgs.length - 1] : null);
 
   const pname = $derived(provider ? $_(api.providerLabelKey(provider)) : "");
-  const consentTitle = $derived($_("ai.consent.title", { values: { provider: pname } }));
-  const consentBody = $derived($_("ai.consent.body", { values: { provider: pname } }));
+  const cli = $derived(api.isCli(provider));
+  const consentTitle = $derived(cli ? $_(api.cliKey("ai.consent.cli.title", provider)) : $_("ai.consent.title", { values: { provider: pname } }));
+  const consentBody = $derived(cli ? $_(api.cliKey("ai.consent.cli.body", provider)) : $_("ai.consent.body", { values: { provider: pname } }));
   function optLabel(p: api.ProviderSettings): string {
     const n = $_(api.providerLabelKey(p.provider));
+    if (api.isCli(p.provider)) return "⚠ " + n;
+    if (p.provider === "compat") return p.model_name.trim() ? n : n + " · " + $_("ask.model.nomodel");
     return p.has_key ? n : n + " · " + $_("ask.model.nokey");
   }
 
   async function reload() {
     settings = await api.getSettings();
-    if (!provider) provider = settings.default_provider ?? settings.providers.find(p => p.has_key)?.provider ?? null;
+    if (!provider) provider = settings.default_provider ?? settings.providers.find(p => p.has_key && !api.isCli(p.provider))?.provider ?? null;
     convs = await api.listConversations(sessionId);
     if (convId === null && convs.length) await open(convs[0].conversation_id);
   }
@@ -103,19 +111,29 @@
     msgs = []; errCode = null;
   }
   async function agree() {
-    if (!provider) return;
+    if (!provider || (cli && !riskAck)) return;
     await api.acceptConsent(provider);
+    riskAck = false;
     await reload();
   }
   function onKey(e: KeyboardEvent) {
     if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); startAsk(null); }
   }
-  async function copy(t: string) { try { await navigator.clipboard.writeText(t); } catch { /* khong co quyen clipboard */ } }
+  // Dau tich "da chep" chi o bong bong vua bam, ~1,5 giay roi tro lai icon.
+  let copiedId = $state<number | null>(null);
+  let copiedTimer: ReturnType<typeof setTimeout> | undefined;
+  async function copy(id: number, t: string) {
+    try { await navigator.clipboard.writeText(t); } catch { return; /* khong co quyen clipboard: khong bao da chep */ }
+    copiedId = id;
+    clearTimeout(copiedTimer);
+    copiedTimer = setTimeout(() => (copiedId = null), 1500);
+  }
 
+  onDestroy(() => clearTimeout(copiedTimer));
   onMount(() => { reload().catch(e => (errCode = String(e))); });
 </script>
 
-<section class="ask" aria-label={$_("ask.input")}>
+<section class="ask" aria-label={$_("ask.input")} use:dismiss={{ open: showList, onClose: () => (showList = false), restoreFocus: ".acts .btn" }}>
   <header class="hd">
     <label class="mdl">
       <span class="vh">{$_("ask.model.pick")}</span>
@@ -143,6 +161,8 @@
     </ul>
   {/if}
 
+  {#if cli}<p class="hint risk" data-testid="cli-risk"><Icon name="warn" /> {$_(api.cliKey("ask.cli.risk", provider))}</p>{/if}
+
   {#if settings && !ready}
     <div class="banner" role="status">
       <div><b>{$_("ask.nocfg.title")}</b><div class="hint">{$_("ask.nocfg.hint")}</div></div>
@@ -151,25 +171,32 @@
   {:else if needConsent && provider}
     <div class="banner" role="alertdialog" aria-label={consentTitle}>
       <div><b>{consentTitle}</b>
-        <div class="hint">{consentBody}</div></div>
-      <button type="button" class="btn sm primary" onclick={agree}>{$_("ask.consent.ok")}</button>
+        <div class="hint">{consentBody}</div>
+        {#if cli}<label class="hint ack"><input type="checkbox" bind:checked={riskAck} />{$_("ai.consent.cli.check")}</label>{/if}</div>
+      <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agree}>{$_("ask.consent.ok")}</button>
     </div>
   {/if}
 
+  {#if summary}
+    <SummaryCard {sessionId} {provider} {lang} canRun={ready && !needConsent} onBack={() => (summary = false)} />
+  {:else}
   <div class="log" bind:this={scroller} aria-live="polite">
     {#if msgs.length === 0}<p class="hint greet">{$_("ask.greet")}</p>{/if}
     {#each msgs as m (m.message_id)}
       <div class="msg {m.role} {m.status}">
-        <div class="bub">{m.content}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
-        {#if m.role === "assistant" && m.status === "completed"}
-          <div class="mt"><button type="button" class="btn sm ghost" onclick={() => copy(m.content)}>{$_("common.copy")}</button></div>
-        {/if}
+        <div class="bw">
+          <div class="bub">{m.content}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
+          {#if m.role === "assistant" && m.status === "completed"}
+            {@const done = copiedId === m.message_id}
+            <button type="button" class="cp" class:done={done} title={$_(done ? "ask.copied" : "ask.copy")} aria-label={$_(done ? "ask.copied" : "ask.copy")} onclick={() => copy(m.message_id, m.content)}><Icon name={done ? "check" : "copy"} /></button>
+          {/if}
+        </div>
         {#if m.status === "failed"}
-          <div class="err" role="alert">{$_(api.errKey(m.error_code))} {$_("ask.err.keep")}</div>
+          <div class="err" role="alert">{$_(api.errKey(m.error_code, provider))} {$_("ask.err.keep")}</div>
         {/if}
       </div>
     {/each}
-    {#if errCode && !lastFailed}<div class="err" role="alert">{$_(api.errKey(errCode))}</div>{/if}
+    {#if errCode && !lastFailed}<div class="err" role="alert">{$_(api.errKey(errCode, provider))}</div>{/if}
   </div>
 
   <div class="chips" role="group" aria-label={$_("ai.chips")}>
@@ -184,6 +211,7 @@
     <textarea class="ta" rows="2" maxlength={MAX} placeholder={$_("ask.input")} aria-label={$_("ask.input")} bind:value={input} onkeydown={onKey} disabled={!ready || needConsent}></textarea>
     <button type="button" class="btn primary" disabled={busy || !ready || needConsent || !input.trim()} onclick={() => startAsk(null)}>{$_("common.send")}</button>
   </div>
+  {/if}
 </section>
 
 <style>
@@ -197,10 +225,17 @@
   .msg{display:flex;flex-direction:column;max-width:92%}
   .msg.user{align-self:flex-end;align-items:flex-end}
   .bub{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-radius:var(--rlt-rb);border:1px solid var(--rlt-line);background:var(--rlt-bg,transparent);font-size:var(--rlt-fs)}
+  .bw{position:relative}
+  .msg.assistant.completed .bub{padding-bottom:34px}
+  .cp{position:absolute;right:6px;bottom:6px;width:26px;height:26px;padding:0;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--rlt-rb);border:1px solid transparent;background:transparent;color:var(--rlt-text2);cursor:pointer}
+  .cp:hover{background:var(--rlt-ctl);color:var(--rlt-text)}
+  .cp.done{color:var(--rlt-ok)}
   .msg.user .bub{background:var(--rlt-fill);color:var(--rlt-onfill);border-color:transparent}
   .msg.failed .bub:empty{display:none}
   .err{color:var(--rlt-rec);font-size:12px;margin-top:4px}
   .chips,.row{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}
   .row .ta{flex:1;min-height:40px;resize:none}
+  .risk{display:flex;gap:6px;align-items:center;margin:0}
+  .ack{display:flex;gap:6px;align-items:center;margin-top:6px}
   .banner{display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--rlt-warn);border-radius:var(--rlt-rb)}
 </style>

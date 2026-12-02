@@ -16,16 +16,51 @@ pub enum ProviderKind {
     #[serde(rename = "openai")]
     OpenAi,
     Ollama,
+    /// Endpoint tuong thich OpenAI do nguoi dung chon (LM Studio, llama.cpp, vLLM...). Chi cho Hoi AI (US-57).
+    Compat,
+    /// Dang nhap san co cua CLI `claude` (phuong an DU PHONG canh khoa API, US-58). App khong doc token.
+    #[serde(rename = "claude_cli")]
+    ClaudeCli,
+    /// Dang nhap san co cua CLI `codex` (US-58). BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli` nam trong `default`, xem `is_enabled`); co `codex exec` da doi chieu voi codex-cli 0.166.0.
+    #[serde(rename = "codex_cli")]
+    CodexCli,
+    /// Dang nhap san co cua Antigravity CLI (`agy`, 3.0.6). Phien nam trong keyring cua he dieu hanh; app khong doc.
+    #[serde(rename = "antigravity_cli")]
+    AntigravityCli,
 }
 
 impl ProviderKind {
-    pub const ALL: [ProviderKind; 3] = [ProviderKind::Gemini, ProviderKind::OpenAi, ProviderKind::Ollama];
+    pub const ALL: [ProviderKind; 7] = [
+        ProviderKind::Gemini,
+        ProviderKind::OpenAi,
+        ProviderKind::Ollama,
+        ProviderKind::Compat,
+        ProviderKind::ClaudeCli,
+        ProviderKind::CodexCli,
+        ProviderKind::AntigravityCli,
+    ];
+
+    /// Nha cung cap co duoc bat trong ban nay khong. `CodexCli` chi bat khi build voi tinh nang Cargo `codex-cli`
+    /// (mac dinh TAT, RV 🔴-2). Khi tat: khong hien trong cai dat, khong luu, khong chon lam mac dinh, khong dong y/hoi/thu.
+    /// `Self::ALL` van liet ke du de enum day du; moi duong vao nguoi dung phai qua ham nay.
+    pub fn is_enabled(self) -> bool {
+        self != ProviderKind::CodexCli || cfg!(feature = "codex-cli")
+    }
+
+    /// Chay qua binary CLI cua nguoi dung thay vi HTTP.
+    pub fn is_cli(self) -> bool {
+        matches!(self, ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
+    }
 
     pub fn as_str(self) -> &'static str {
         match self {
             ProviderKind::Gemini => "gemini",
             ProviderKind::OpenAi => "openai",
             ProviderKind::Ollama => "ollama",
+            ProviderKind::Compat => "compat",
+            ProviderKind::ClaudeCli => "claude_cli",
+            ProviderKind::CodexCli => "codex_cli",
+            ProviderKind::AntigravityCli => "antigravity_cli",
         }
     }
 
@@ -34,6 +69,10 @@ impl ProviderKind {
             "gemini" => Some(ProviderKind::Gemini),
             "openai" => Some(ProviderKind::OpenAi),
             "ollama" => Some(ProviderKind::Ollama),
+            "compat" => Some(ProviderKind::Compat),
+            "claude_cli" => Some(ProviderKind::ClaudeCli),
+            "codex_cli" => Some(ProviderKind::CodexCli),
+            "antigravity_cli" => Some(ProviderKind::AntigravityCli),
             _ => None,
         }
     }
@@ -43,6 +82,10 @@ impl ProviderKind {
             ProviderKind::Gemini => "gemini-2.5-flash",
             ProviderKind::OpenAi => "gpt-4.1-mini",
             ProviderKind::Ollama => "qwen2.5:1.5b",
+            // Khong co model mac dinh: ten model phu thuoc may chu cua nguoi dung (AC-57.5).
+            ProviderKind::Compat => "",
+            // Ten model do CLI tu chon theo goi cua nguoi dung; app khong ep tham so model (GD-4).
+            ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => "",
         }
     }
 
@@ -51,12 +94,20 @@ impl ProviderKind {
             ProviderKind::Gemini => "https://generativelanguage.googleapis.com",
             ProviderKind::OpenAi => "https://api.openai.com",
             ProviderKind::Ollama => "http://localhost:11434",
+            ProviderKind::Compat => "http://localhost:1234/v1",
+            // Khong co URL: `base_url` cua CLI la duong dan tuy chon toi binary.
+            ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => "",
         }
     }
 
-    /// Ollama chay tren may nguoi dung, khong can khoa.
+    /// Ollama chay tren may nguoi dung, endpoint tuong thich co the khong can khoa (AC-57.3).
     pub fn needs_key(self) -> bool {
-        !matches!(self, ProviderKind::Ollama)
+        !matches!(self, ProviderKind::Ollama | ProviderKind::Compat | ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
+    }
+
+    /// Loai co URL do nguoi dung dat (luu o `ai_provider_settings.base_url`).
+    pub fn has_custom_url(self) -> bool {
+        matches!(self, ProviderKind::Ollama | ProviderKind::Compat | ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
     }
 }
 
@@ -193,11 +244,17 @@ pub trait LlmProvider: Send + Sync {
 
 /// Tao nha cung cap theo loai.
 pub fn make_provider(kind: ProviderKind, cfg: ProviderConfig) -> Result<Box<dyn LlmProvider>> {
+    if kind.is_cli() {
+        // `base_url` cua CLI la duong dan tuy chon (rong = tu do).
+        return Ok(Box::new(crate::cli::CliProvider::new(kind, cfg.base_url, cfg.timeout)));
+    }
     let http = crate::http::build_client(cfg.timeout)?;
     Ok(match kind {
         ProviderKind::Gemini => Box::new(crate::gemini::Gemini::new(http, cfg)),
         ProviderKind::OpenAi => Box::new(crate::openai::OpenAi::new(http, cfg)),
         ProviderKind::Ollama => Box::new(crate::ollama::Ollama::new(http, cfg)),
+        ProviderKind::Compat => Box::new(crate::openai::OpenAi::compat(http, cfg)),
+        ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => unreachable!("CLI duoc xu ly o tren"),
     })
 }
 

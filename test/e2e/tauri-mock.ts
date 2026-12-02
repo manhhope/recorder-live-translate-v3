@@ -13,7 +13,7 @@ export interface MockSeed {
   whatsNewSeen?: string | null;
   hasKey: boolean;
   consent: boolean;
-  aiKeys: { gemini: boolean; openai: boolean };
+  aiKeys: { gemini: boolean; openai: boolean; compat?: boolean };
   sessions: unknown[];
   details: Record<string, unknown>;
   // Lenh -> ma loi se bi tu choi (chuoi ngan nhu Rust). Doi duoc trong luc chay bang __rlt.fail.
@@ -24,6 +24,12 @@ export interface MockSeed {
   captures?: Record<string, unknown[]>;
   // So anh docx khong doc duoc ma session_export bao ve (mac dinh 0: khong canh bao).
   exportMissing?: number;
+  // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
+  // installNpmMissing = may khong co npm; installFail = lan cai gia thoat loi; installSteps = so lan poll truoc khi xong.
+  cli?: Record<string, { path: string | null; version: string | null; status: string }>;
+  installNpmMissing?: boolean;
+  installFail?: boolean;
+  installSteps?: number;
   // Usage Logs (stale-while-revalidate). cached = ban Soniox da luu (lenh usage_week_cached); live = so Soniox ma
   // usage_week_source tra ve; liveFail = ly do du phong cuc bo (vd "network") thay cho live; hold = giu usage_week_source
   // cho den khi test goi __rlt.releaseUsage(). Moi thoi diem la epoch giay. Mac dinh: khong cache, nguon tra du phong "no_key".
@@ -36,6 +42,8 @@ export interface MockSeed {
   perms?: { mic?: string; screen?: string; screenProbe?: string; ax?: boolean; micAnswer?: string };
   // Co dat thi ghi khoa "Dung hien lai" (rlt.ui.permWelcomeOff) truoc khi app chay.
   permWelcomeOff?: boolean;
+  // Ban cap nhat ma update_check bao (US-33). Khong dat = khong co ban moi.
+  update?: { version: string; notes?: string } | null;
   driveSyncAll?: { total: number; synced: number; failed: number; waiting: number; oauthConnected: boolean };
 }
 
@@ -67,9 +75,26 @@ export function installTauriMock(seed: MockSeed): void {
     aiKeys: { ...seed.aiKeys },
     ai: {
       default_provider: null, context_max_chars: 60000, context_max_turns: 10,
-      models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b" },
+      models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b", compat: "", claude_cli: "", codex_cli: "", antigravity_cli: "" } as Record<string, string>,
+      compatUrl: "http://localhost:1234/v1",
+      compatModels: ["qwen2.5-7b-instruct", "llama-3.1-8b"] as string[],
       chips: { summary: null, explain: null, action_items: null },
     },
+    // Dang nhap CLI gia: chi du lieu gia, KHONG BAO GIO dung link/ma that.
+    login: null as null | { phase: string; url: string | null; device_code: string | null; error: string | null; needs_code: boolean; remaining_secs: number; provider: string },
+    loginCalls: [] as string[],
+    loginPolls: 0,
+    // Trang thai CLI gia (ai_cli_status): chi duong dan/phien ban gia, khong cham CLI that.
+    cli: {
+      claude_cli: { path: "/opt/homebrew/bin/claude", version: "2.1.332 (Claude Code)", status: "not_logged_in" },
+      codex_cli: { path: "/opt/homebrew/bin/codex", version: "codex-cli 0.166.0", status: "not_logged_in" },
+      antigravity_cli: { path: null, version: null, status: "not_installed" },
+      ...(seed.cli ?? {}),
+    } as Record<string, { path: string | null; version: string | null; status: string }>,
+    // Cai CLI gia: chi ghi nhan lenh goi, khong chay gi. Lenh/trang cai la hang so, giong backend that.
+    install: null as null | { provider: string; phase: string; error: string | null; tail: string[]; remaining_secs: number },
+    installCalls: [] as string[],
+    installPolls: 0,
     usageCleared: false,
     aiConsent: {} as Record<string, boolean>,
     convs: [] as any[],
@@ -81,15 +106,21 @@ export function installTauriMock(seed: MockSeed): void {
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
   };
-  const rlt: any = { calls: [] as { cmd: string; args: any }[], unhandled: [] as string[], state, fail: { ...seed.fail } };
+  const rlt: any = { calls: [] as { cmd: string; args: any }[], unhandled: [] as string[], state, fail: { ...seed.fail }, delay: {} as Record<string, number> };
   w.__rlt = rlt;
+  rlt.update = seed.update ?? null;
+  rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
 
   rlt.usage = clone(seed.usage ?? {});
   rlt.emit = (event: unknown) => {
     const ev = event as any;
-    if (ev && ev.kind === "line") { state.lineIds.add(ev.line.captionLineId); state.lineCount = state.lineIds.size; }
+    if (ev && ev.kind === "line") {
+      state.lineIds.add(ev.line.captionLineId); state.lineCount = state.lineIds.size;
+      // Backend that luu dong chot vao store: `session_lines` doc lai tu day.
+      state.lines = (state.lines ?? []).filter((l: any) => l.captionLineId !== ev.line.captionLineId).concat([ev.line]);
+    }
     const cb = callbacks.get(state.channelId);
     if (!cb) throw new Error("khong co Channel dang mo");
     cb({ index: state.channelIndex++, message: event });
@@ -105,9 +136,11 @@ export function installTauriMock(seed: MockSeed): void {
     default_provider: state.ai.default_provider,
     context_max_chars: state.ai.context_max_chars,
     context_max_turns: state.ai.context_max_turns,
-    providers: (["gemini", "openai", "ollama"] as const).map(p => ({
-      provider: p, model_name: state.ai.models[p], has_key: p === "ollama" ? false : !!state.aiKeys[p],
-      base_url: p === "ollama" ? "http://localhost:11434" : null, consented: !!state.aiConsent[p],
+    providers: (["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"] as const).map(p => ({
+      provider: p, model_name: state.ai.models[p], has_key: p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli" ? true : p === "ollama" ? false : !!(state.aiKeys as any)[p],
+      base_url: p === "ollama" ? "http://localhost:11434" : p === "compat" ? state.ai.compatUrl : null,
+      // Loopback (LM Studio tren may nay) coi nhu da dong y (AC-57.10); dia chi khac can dong y.
+      consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
   });
@@ -141,20 +174,34 @@ export function installTauriMock(seed: MockSeed): void {
     soniox_save_api_key: () => { state.hasKey = true; },
     soniox_clear_api_key: () => { state.hasKey = false; },
     soniox_test_connection: () => undefined,
+    soniox_diag_realtime: () => ({ ok: false, code: "network", detail: "connect/tls_cert: invalid peer certificate: UnknownIssuer", elapsedMs: 120 }),
+    diag_open_logs: () => "C:\\Users\\a\\AppData\\Roaming\\com.mmola.recorderlivetranslate\\logs",
     permissions_status: () => ({ mic: state.perms.mic, screen: state.perms.screen }),
     mic_permission_request: () => { state.perms.mic = state.perms.micAnswer; return state.perms.mic; },
     screen_permission_check: () => (state.perms.screen === "granted" ? "granted" : state.perms.screenProbe),
     open_system_settings: () => undefined,
     restart_app: () => undefined,
+    // US-33: ban moi dat bang __rlt.setUpdate({version, notes}) hoac seed.update; khong co = "da moi nhat". Loi dat qua __rlt.fail (update_signature...).
+    update_check: () => (rlt.update ? { version: rlt.update.version, currentVersion: "0.1.0", notes: rlt.update.notes ?? null, pubDate: null } : null),
+    update_download: (a) => {
+      const ch = Number(String(a.onEvent?.id ?? a.onEvent));
+      for (const downloaded of [250_000, 500_000, 1_000_000]) callbacks.get(ch)?.({ kind: "progress", downloaded, total: 1_000_000 });
+      callbacks.get(ch)?.({ kind: "finished" });
+    },
+    update_install: () => { rlt.installed = (rlt.installed ?? 0) + 1; },
+    // settings.auto_update_enabled (cot DB that); mac dinh 1.
+    update_auto_get: () => localStorage.getItem("__mock.autoUpdateDb") !== "0", // song qua reload nhu mot cot DB
+    update_auto_set: (a) => { localStorage.setItem("__mock.autoUpdateDb", a.on ? "1" : "0"); },
     record_prefs_get: () => ({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", uiLanguage: "pt-PT" }),
     record_prefs_set: () => undefined,
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
+    session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
       if (!state.hasKey) throw "key_missing";
       if (!state.consent) throw "consent_required";
       if (state.run !== "idle") throw "already_recording";
       state.channelId = Number(String(a.onEvent.id ?? a.onEvent));
-      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>();
+      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = [];
       // Rust phat su kien sau khi lenh tra ve; hoan lai de giong thu tu that.
       queueMicrotask(() => emitState("recording"));
       return "sess-live";
@@ -232,10 +279,12 @@ export function installTauriMock(seed: MockSeed): void {
     shell_set_recording: () => undefined,
     shell_set_keep_awake: () => undefined,
     autostart_get: () => false,
+    autostart_set: (a: any) => !!a.enabled,
     core_version: () => "0.1.0",
     quick_ax_status: () => state.perms.ax,
     shortcuts_status: () => ["quick_translate", "inline_translate", "ask_ai", "region_capture"].map((action, i) => ({ action, accelerator: ["CmdOrCtrl+Shift+T", "CmdOrCtrl+Shift+I", "CmdOrCtrl+Shift+A", "CmdOrCtrl+Shift+R"][i], enabled: true, registered: true, error_key: null, error_detail: null })),
     subtitle_font_step: () => undefined,
+    subtitle_set_color: () => undefined,
     subtitle_set_opacity: () => undefined,
     subtitle_lines: () => clone(rlt.subtitleLines ?? []),
     subtitle_get: () => ({ display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 80, hidden_from_capture: false }),
@@ -288,12 +337,57 @@ export function installTauriMock(seed: MockSeed): void {
     ai_save_settings: (a) => {
       const i = a.input;
       state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; state.ai.context_max_turns = i.context_max_turns;
-      for (const p of i.providers) if (p.model_name) state.ai.models[p.provider] = p.model_name;
+      for (const p of i.providers) {
+        if (p.model_name) state.ai.models[p.provider] = p.model_name;
+        if (p.provider === "compat" && p.base_url) state.ai.compatUrl = p.base_url;
+      }
       for (const c of i.chip_prompts) state.ai.chips[c.chip] = c.prompt;
     },
     ai_set_api_key: (a) => { state.aiKeys[a.provider] = true; },
     ai_clear_api_key: (a) => { state.aiKeys[a.provider] = false; },
     ai_test_connection: () => undefined,
+    ai_cli_status: (a) => clone(state.cli[a.provider] ?? { path: null, version: null, status: "unknown" }),
+    ai_login_start: (a) => {
+      state.loginCalls.push("start:" + a.provider); state.loginPolls = 0;
+      state.login = a.provider === "codex_cli"
+        ? { phase: "waiting_user", url: "https://auth.openai.com/codex/device", device_code: "ABCD-12345", error: null, needs_code: false, remaining_secs: 600, provider: a.provider }
+        : { phase: "waiting_user", url: "https://claude.ai/oauth/authorize?fake=1", device_code: null, error: null, needs_code: true, remaining_secs: 600, provider: a.provider };
+    },
+    ai_login_code: (a) => { state.loginCalls.push("code:" + String(a.value).length); if (state.login) { state.login.phase = "done"; state.login.needs_code = false; state.cli[state.login.provider].status = "ready"; } },
+    ai_login_poll: () => {
+      // Codex gia: sau vai lan hoi thi coi nhu nguoi dung da nhap ma tren trang (khong co buoc dan ma).
+      if (state.login?.provider === "codex_cli" && state.login.phase === "waiting_user" && ++state.loginPolls > 3) {
+        state.login.phase = "done"; state.cli.codex_cli.status = "ready";
+      }
+      return state.login ? { ...state.login, provider: undefined } : null;
+    },
+    ai_login_cancel: () => { state.loginCalls.push("cancel"); if (state.login) state.login.phase = "cancelled"; },
+    ai_login_open: () => { state.loginCalls.push("open"); },
+    ai_install_info: (a) => {
+      const agy = a.provider === "antigravity_cli";
+      return {
+        command: a.provider === "codex_cli" ? "npm install -g @openai/codex" : agy ? "curl -fsSL https://antigravity.google/cli/install.sh | bash" : "curl -fsSL https://claude.ai/install.sh | bash",
+        page: a.provider === "codex_cli" ? "https://github.com/openai/codex" : agy ? "https://antigravity.google/cli" : "https://claude.com/claude-code",
+        can_run: a.provider !== "claude_cli" && !(a.provider === "codex_cli" && seed.installNpmMissing),
+        npm_missing: a.provider === "codex_cli" && !!seed.installNpmMissing,
+      };
+    },
+    ai_install_start: (a) => {
+      if (a.provider === "claude_cli") throw "install_unsupported";
+      state.installCalls.push("start:" + a.provider); state.installPolls = 0;
+      state.install = { provider: a.provider, phase: "running", error: null, tail: ["fake: downloading"], remaining_secs: 600 };
+    },
+    ai_install_poll: () => {
+      const i = state.install;
+      if (i && i.phase === "running" && ++state.installPolls > (seed.installSteps ?? 2)) {
+        if (seed.installFail) { i.phase = "failed"; i.error = "install_failed"; i.tail = ["fake: EACCES permission denied"]; }
+        else { i.phase = "done"; i.tail = ["fake: done"]; state.cli[i.provider] = { path: "/fake/bin/" + i.provider, version: "fake 1.0", status: "not_logged_in" }; }
+      }
+      return i ? { phase: i.phase, error: i.error, tail: i.tail, remaining_secs: i.remaining_secs } : null;
+    },
+    ai_install_cancel: () => { state.installCalls.push("cancel"); if (state.install?.phase === "running") state.install.phase = "cancelled"; },
+    ai_install_open_page: (a) => { state.installCalls.push("page:" + a.provider); },
+    ai_list_models: () => clone(state.ai.compatModels),
     "plugin:event|listen": (a) => { const id = state.listeners.length + 1; state.listeners.push({ event: a.event, id, cb: a.handler }); return id; },
     "plugin:window|start_dragging": () => undefined,
     "plugin:event|unlisten": (a) => { state.listeners = state.listeners.filter((l: any) => !(l.event === a.event && l.id === a.eventId)); },
@@ -302,7 +396,29 @@ export function installTauriMock(seed: MockSeed): void {
     ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []),
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
     ai_delete_conversation: (a) => { state.convs = state.convs.filter((c: any) => c.conversation_id !== a.conversationId); return true; },
-    ai_cancel: () => undefined,
+    ai_cancel: () => { rlt.sum?.release?.(); },
+    // Tom tat (US-63/64): ke hoach va ket qua do test cau hinh qua rlt.sum; huy giai phong lenh dang treo.
+    ai_summary_plan: (a) => {
+      const base = { total_chars: 12_000, sent_chars: 12_000, input_cut: false, dropped_head: false, cap_chars: 200_000, chunks: 1, calls: 1, ...(rlt.sum?.plan ?? {}) };
+      return { ...base, calls: base.calls + (a.translate ? 1 : 0), translate: !!a.translate };
+    },
+    ai_summarize: async (a) => {
+      const cfg = rlt.sum ?? (rlt.sum = {});
+      rlt.sumRuns = (rlt.sumRuns ?? []).concat([{ session_id: a.sessionId, provider: a.provider, ui_lang: a.uiLang, translate_to: a.translateTo }]);
+      const plan = { total_chars: 12_000, sent_chars: 12_000, input_cut: false, dropped_head: false, cap_chars: 200_000, chunks: 1, calls: 1, ...(cfg.plan ?? {}), translate: !!a.translateTo };
+      const out = (status: string, parts: any, translated: any, failed_at: number | null = null, error_code: string | null = null) => ({ status, error_code, failed_at, parts, translated, plan });
+      const send = (stage: string, index: number, total: number) => { const ch = a.onProgress?.id; if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { stage, index, total } }); };
+      send("map", 1, plan.chunks);
+      if (cfg.hold) {
+        await new Promise<void>(r => { cfg.release = () => { cfg.release = undefined; r(); }; });
+        return out("cancelled", null, null, 1);
+      }
+      if (cfg.fail) return out("failed", null, null, cfg.failAt ?? 1, cfg.fail);
+      const parts = cfg.parts ?? { summary: "The team agreed to ship on Friday. <b>not bold</b>", key_points: ["Ship Friday", "Budget approved"], action_items: ["Ana sends the release notes"] };
+      let translated: any = null;
+      if (a.translateTo) { send("translate", 1, 1); translated = cfg.translated ?? { summary: "TRANSLATED " + parts.summary, key_points: ["T1"], action_items: ["T2"] }; }
+      return out("completed", parts, translated);
+    },
     ai_ask: (a) => {
       const p = a.params;
       let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
@@ -336,6 +452,10 @@ export function installTauriMock(seed: MockSeed): void {
       if (!h) { rlt.unhandled.push(cmd); throw "mock_unhandled:" + cmd; }
       // Mot nhip bat dong bo that, nhu mot lenh IPC.
       await Promise.resolve();
+      // Lenh cham (ms) hoac treo han (-1): mo phong luong UI Windows bi ket, lenh khong bao gio tra ve.
+      const wait = rlt.delay[cmd];
+      if (wait === -1) await new Promise(() => {});
+      else if (wait) await new Promise(r => setTimeout(r, wait));
       const code = rlt.fail[cmd];
       if (code) throw code;
       return h(args);
