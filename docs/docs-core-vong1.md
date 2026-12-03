@@ -1,0 +1,50 @@
+# Báo cáo vòng sửa 1: tài liệu Hỏi AI
+
+Nhánh `feat/docs-core-r2`, rebase trên `feat/speaker-core` tại `f4d8a8c` (đã có `feat/ask-bubble`). Chưa push, merge, tag hay phát hành. Các commit vòng sửa: `70fda68` (D-1, D-2, D-4, D-5 và migration), `fdcfcdf` (căn test migration v16, cập nhật ảnh Playwright). D-3 được giải quyết bởi thay đổi đã có trên nhánh nền.
+
+## Kết quả theo review
+
+- **D-1, đã thêm chặn PDF FlateDecode:** tổng byte giải nén tối đa 64 MiB; kiểm deadline 60 giây trong vòng đọc luồng theo khối 8 KiB, không chỉ giữa các trang; preflight chỉ dùng buffer cố định, không giữ toàn bộ đầu ra giải nén. Test `pdf_flate_bomb_is_rejected_before_extracting_the_page` tạo luồng PDF nén bung thành 4 MiB với giới hạn 1 MiB và xác nhận `doc_too_large`. Test timeout xác nhận `doc_timeout`. `cargo test --workspace` hoàn tất, bao gồm hai test này.
+  - Giới hạn còn lại: bộ chặn kiểm FlateDecode; chưa đặt giới hạn RSS ở cấp tiến trình hay chặn LZWDecode riêng. Đầu vào vẫn chịu giới hạn tệp 25 MiB. Nếu review yêu cầu cận RSS cứng hoặc chặn mọi bộ lọc PDF, cần mở rộng trước khi coi D-1 hoàn tất tuyệt đối.
+- **D-2, đã sửa:** 13 kết quả của `scan:i18n` là chuỗi đã bọc trong biểu thức Svelte lồng nhau, không phải chuỗi thiếu khóa. Scanner nay bỏ qua biểu thức cân bằng và chuỗi literal bên trong; các bản dịch chỉ có `en` và `pt-PT`. `npm run scan:i18n` thoát 0, báo `So chuoi cung tim thay: 0`; `npm run test:i18n` qua 12/12.
+- **D-3, đã sửa qua rebase:** nguyên nhân là nhánh docs thiếu cập nhật `app.lastSession` khi nhận sự kiện dừng ghi âm. Thay đổi ở `feat/speaker-core` khắc phục trạng thái này. `npx playwright test test/e2e/ask-ai.spec.ts` qua 9/9 sau rebase; toàn bộ Playwright cũng qua.
+- **D-4, đã thu hẹp theo ADR:** cửa sổ `ask-ai` chỉ được cấp 7 lệnh cần cho nhập, liệt kê, xem trước, gắn/tháo tài liệu và đồng ý gửi. Lệnh thống kê, xóa kho và thu hồi đồng ý chỉ còn ở cửa sổ chính. Mô tả và `scripts/check-capabilities.mjs` ghi/kiểm chính xác tập quyền. `npm run check:caps` thoát 0, 83 lệnh trong manifest đều được cấp đúng. Cách xử lý cần chủ dự án duyệt như mục “Còn chủ dự án”.
+- **D-5, đã sửa:** sanitizer loại thêm ký tự định dạng không nhìn thấy, gồm U+200B–U+200F, U+2060–U+2069, U+180E và U+FEFF. Test `removes_zero_width_format_characters` qua trong `cargo test --workspace`.
+- **D-6, không đổi:** giữ `bytes.clone()` trong `ai_doc_import`; service hiện nhận quyền sở hữu `Vec<u8>` trong khi request đang được mượn. Bỏ clone sẽ cần đổi cách truyền dữ liệu rộng hơn, không còn là sửa nhỏ ít rủi ro.
+
+## Rebase và kiểm chứng
+
+Migration tài liệu là **16**, giữ migration speaker 15; schema SQL, test store và locale đã được hợp nhất. Test nâng từ user_version 14 lên 16, danh sách migration và số hàng được cập nhật. `package.json`, `AskAiPopup.svelte` và ảnh snapshot được hòa nhập với nhánh nền.
+
+Các lệnh đã chạy sau rebase:
+
+- `cargo test --workspace` - thoát 0; toàn bộ workspace qua, gồm mẫu PDF/PPTX/DOCX nhỏ trong `crates/rlt-docs/tests/fixtures` và test bomb.
+- `cargo clippy --workspace -- -D warnings` - thoát 0.
+- `npm run build` - thoát 0.
+- `npm run test:unit` - 125 qua.
+- `npm run test:i18n` - 12 qua.
+- `npm run scan:i18n` - thoát 0, không còn chuỗi cứng.
+- `npm run test:api` - 6 qua.
+- `npm run check:caps` - thoát 0, quyền hợp lệ.
+- `npx playwright test test/e2e/ask-ai.spec.ts` - 9 qua khi chạy riêng.
+- `npx playwright test` - 377 qua, 204 bỏ qua, tiến trình thoát 0. Trên macOS, kiểm tra P-06 được đánh dấu expected-fail theo điều kiện nền tảng của test; không làm suite thất bại.
+
+Chưa mở PR nên không có kết quả CI từ PR.
+
+## Bản Mac thử
+
+`cargo tauri build --target aarch64-apple-darwin --bundles app` đã tạo app arm64. Bước ký updater của Tauri sau đó báo thiếu `TAURI_SIGNING_PRIVATE_KEY`, nên dùng app bundle vừa tạo để đóng gói thử, không đọc hay thay đổi secret. `ditto` tạo zip và `shasum -a 256` xác nhận:
+
+- `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-fdcfcdf.zip`
+- SHA-256: `9c1f8ee2c701ad215548d9252bece635633c4e205bc70ab3f6fe375666233ef2`
+- Tệp checksum tương ứng: `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-fdcfcdf.zip.sha256`
+
+Đây là gói thử chưa ký, chưa được chạy kiểm tra thủ công trên máy macOS khác.
+
+## Còn chủ dự án / chưa kiểm
+
+- Duyệt cách cấp đúng 7 quyền tài liệu cho cửa sổ `ask-ai` (D-4).
+- Chạy thử thực tế trên Windows và macOS rồi quyết định bước tiếp theo.
+- T-D12: kiểm với bộ tài liệu thật nhỏ. Test hiện dùng fixture tạo riêng, không dùng tài liệu thật.
+- D-7: kéo thả tệp vào cửa sổ chính chưa được kiểm.
+- CI xanh qua PR nháp chưa kiểm vì không tạo PR/push.
