@@ -4,8 +4,7 @@ Nhánh `feat/docs-core-r2`, rebase trên `feat/speaker-core` tại `f4d8a8c` (đ
 
 ## Kết quả theo review
 
-- **D-1, đã thêm chặn PDF FlateDecode:** tổng byte giải nén tối đa 64 MiB; kiểm deadline 60 giây trong vòng đọc luồng theo khối 8 KiB, không chỉ giữa các trang; preflight chỉ dùng buffer cố định, không giữ toàn bộ đầu ra giải nén. Test `pdf_flate_bomb_is_rejected_before_extracting_the_page` tạo luồng PDF nén bung thành 4 MiB với giới hạn 1 MiB và xác nhận `doc_too_large`. Test timeout xác nhận `doc_timeout`. `cargo test --workspace` hoàn tất, bao gồm hai test này.
-  - Giới hạn còn lại: bộ chặn kiểm FlateDecode; chưa đặt giới hạn RSS ở cấp tiến trình hay chặn LZWDecode riêng. Đầu vào vẫn chịu giới hạn tệp 25 MiB. Nếu review yêu cầu cận RSS cứng hoặc chặn mọi bộ lọc PDF, cần mở rộng trước khi coi D-1 hoàn tất tuyệt đối.
+- **D-1, còn thiếu điều kiện RSS cứng:** FlateDecode bị giới hạn tổng đầu ra 64 MiB, với deadline 60 giây được kiểm trong vòng đọc theo khối 8 KiB. Bổ sung quét từ điển LZW trước `Document::load_mem`, từ chối `/LZWDecode` bằng `doc_unsupported`; test `pdf_lzw_filter_is_rejected_before_unbounded_decoder_runs` xác nhận nhánh đó. Test bom Flate 4 MiB với ngưỡng 1 MiB trả `doc_too_large`; test timeout trả `doc_timeout`. Tuy vậy, đây là trần dữ liệu giải nén, không phải giới hạn RSS cấp tiến trình. Converter hiện chạy trong thread của app; giới hạn RSS cứng cần cách ly parser vào tiến trình con và đặt giới hạn bộ nhớ theo hệ điều hành. Chưa làm phần này, vì vậy D-1 chưa đạt yêu cầu nghiệm thu.
 - **D-2, đã sửa:** 13 kết quả của `scan:i18n` là chuỗi đã bọc trong biểu thức Svelte lồng nhau, không phải chuỗi thiếu khóa. Scanner nay bỏ qua biểu thức cân bằng và chuỗi literal bên trong; các bản dịch chỉ có `en` và `pt-PT`. `npm run scan:i18n` thoát 0, báo `So chuoi cung tim thay: 0`; `npm run test:i18n` qua 12/12.
 - **D-3, đã sửa qua rebase:** nguyên nhân là nhánh docs thiếu cập nhật `app.lastSession` khi nhận sự kiện dừng ghi âm. Thay đổi ở `feat/speaker-core` khắc phục trạng thái này. `npx playwright test test/e2e/ask-ai.spec.ts` qua 9/9 sau rebase; toàn bộ Playwright cũng qua.
 - **D-4, đã thu hẹp theo ADR:** cửa sổ `ask-ai` chỉ được cấp 7 lệnh cần cho nhập, liệt kê, xem trước, gắn/tháo tài liệu và đồng ý gửi. Lệnh thống kê, xóa kho và thu hồi đồng ý chỉ còn ở cửa sổ chính. Mô tả và `scripts/check-capabilities.mjs` ghi/kiểm chính xác tập quyền. `npm run check:caps` thoát 0, 83 lệnh trong manifest đều được cấp đúng. Cách xử lý cần chủ dự án duyệt như mục “Còn chủ dự án”.
@@ -18,7 +17,7 @@ Migration tài liệu là **16**, giữ migration speaker 15; schema SQL, test s
 
 Các lệnh đã chạy sau rebase:
 
-- `cargo test --workspace` - thoát 0; toàn bộ workspace qua, gồm mẫu PDF/PPTX/DOCX nhỏ trong `crates/rlt-docs/tests/fixtures` và test bomb.
+- `cargo test --workspace` - thoát 0; toàn bộ workspace qua, gồm mẫu PDF/PPTX/DOCX nhỏ trong `crates/rlt-docs/tests/fixtures`, test bom Flate và test LZW.
 - `cargo clippy --workspace -- -D warnings` - thoát 0.
 - `npm run build` - thoát 0.
 - `npm run test:unit` - 125 qua.
@@ -26,7 +25,7 @@ Các lệnh đã chạy sau rebase:
 - `npm run scan:i18n` - thoát 0, không còn chuỗi cứng.
 - `npm run test:api` - 6 qua.
 - `npm run check:caps` - thoát 0, quyền hợp lệ.
-- `npx playwright test test/e2e/ask-ai.spec.ts` - 9 qua khi chạy riêng.
+- `npx playwright test test/e2e/ask-ai.spec.ts --reporter=line` - 9 qua khi chạy riêng, gồm ca test dòng 29.
 - `npx playwright test` - 377 qua, 204 bỏ qua, tiến trình thoát 0. Trên macOS, kiểm tra P-06 được đánh dấu expected-fail theo điều kiện nền tảng của test; không làm suite thất bại.
 
 Chưa mở PR nên không có kết quả CI từ PR.

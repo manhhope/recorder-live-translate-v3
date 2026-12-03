@@ -16,6 +16,23 @@ use crate::{Output, Warning};
 /// Co `N` dong lien tiep giong dong bang (nhieu cot ngan, co so) thi canh bao `tables_flattened`.
 const TABLE_RUN_LINES: usize = 4;
 
+/// lopdf's LZW decoder grows a Vec without an output limit. Reject PDFs naming that filter
+/// before `Document::load_mem`, which may decode compressed object streams while parsing.
+fn reject_unbounded_lzw(bytes: &[u8]) -> Result<()> {
+    const NAME: &[u8] = b"/LZWDecode";
+    const fn is_delimiter(byte: u8) -> bool {
+        matches!(byte, 0 | 9 | 10 | 12 | 13 | 32 | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+    }
+
+    if bytes.windows(NAME.len()).enumerate().any(|(index, token)| {
+        token == NAME
+            && (index + NAME.len() == bytes.len() || is_delimiter(bytes[index + NAME.len()]))
+    }) {
+        return Err(DocError::Unsupported("PDF LZWDecode streams are not supported".into()));
+    }
+    Ok(())
+}
+
 fn is_numeric_token(t: &str) -> bool {
     t.chars().any(|c| c.is_ascii_digit())
         && t.chars()
@@ -130,6 +147,7 @@ fn check_flate_stream_budgets(doc: &Document, limits: &Limits, deadline: &Deadli
 }
 
 pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Result<Output> {
+    reject_unbounded_lzw(bytes)?;
     let mut doc = Document::load_mem(bytes).map_err(|e| DocError::Corrupt(format!("pdf: {e}")))?;
     if doc.is_encrypted() {
         // PDF "ma hoa" nhung mat khau nguoi dung rong van mo duoc; con lai la doc_encrypted
@@ -222,5 +240,13 @@ mod tests {
             .collect::<Vec<_>>()
             .join("\n");
         assert!(!has_table_like_run(&numbered));
+    }
+
+    #[test]
+    fn rejects_lzw_filter_names_before_pdf_parser_runs() {
+        for token in [b"/LZWDecode ".as_slice(), b"/LZWDecode/DecodeParms"] {
+            assert_eq!(reject_unbounded_lzw(token).unwrap_err().code(), "doc_unsupported");
+        }
+        assert!(reject_unbounded_lzw(b"/LZWDecodeSomething ").is_ok());
     }
 }
