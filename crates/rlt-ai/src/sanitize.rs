@@ -12,7 +12,7 @@ pub(crate) fn is_bad_char(c: char) -> bool {
         '\n' | '\t' => false,
         c if (c as u32) < 0x20 || c == '\u{7f}' => true,
         // dao chieu van ban (Trojan Source) va ky tu dieu khien Unicode khac
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{FEFF}' => true,
+        '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}' => true,
         _ => false,
     }
 }
@@ -211,6 +211,11 @@ mod tests {
     #[test]
     fn removes_control_and_bidi_chars() {
         assert_eq!(sanitize_model_output("a\u{0}b\u{7}c\u{202E}d\r\ne"), "abcd\ne");
+    }
+
+    #[test]
+    fn removes_zero_width_format_characters() {
+        assert_eq!(sanitize_model_output("a\u{200B}\u{200C}\u{200D}\u{2060}b"), "ab");
     }
 
     #[test]

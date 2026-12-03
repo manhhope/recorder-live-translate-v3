@@ -20,12 +20,35 @@ function walk(dir) {
 
 function lineOf(src, idx) { return src.slice(0, idx).split("\n").length; }
 
+function maskExpressions(markup) {
+  const chars = [...markup];
+  for (let i = 0; i < chars.length; i++) {
+    if (chars[i] !== "{") continue;
+    let depth = 1;
+    let quote = null;
+    for (let j = i + 1; j < chars.length; j++) {
+      const c = chars[j];
+      if (quote) {
+        if (c === "\\") { j++; continue; }
+        if (c === quote) quote = null;
+      } else if (c === "'" || c === '"' || c === "`") quote = c;
+      else if (c === "{") depth++;
+      else if (c === "}" && --depth === 0) {
+        for (let k = i; k <= j; k++) chars[k] = " ";
+        i = j;
+        break;
+      }
+    }
+  }
+  return chars.join("");
+}
+
 function scan(file) {
   const src = fs.readFileSync(file, "utf8");
   src.split("\n").forEach((l, i) => { if (VI.test(l)) findings.push(`${file}:${i + 1}: ky tu tieng Viet: ${l.trim()}`); });
   if (!file.endsWith(".svelte")) return;
   const markup = src.replace(/<script[\s\S]*?<\/script>/g, m => " ".repeat(m.length)).replace(/<style[\s\S]*?<\/style>/g, m => " ".repeat(m.length)).replace(/<!--[\s\S]*?-->/g, m => " ".repeat(m.length));
-  const noExpr = markup.replace(/\{[^{}]*\}/g, m => " ".repeat(m.length));
+  const noExpr = maskExpressions(markup);
   for (const m of noExpr.matchAll(/>([^<>]+)</g)) {
     const t = m[1].trim();
     if (/\p{L}/u.test(t)) findings.push(`${file}:${lineOf(src, m.index + 1)}: van ban cung: "${t}"`);

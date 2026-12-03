@@ -1,5 +1,5 @@
 //! Thu vien tai lieu AI (ADR-21 muc 3, T-D6): gioi han 5, CASCADE/SET NULL, tai dung theo bam, ghi nguyen tu, quet mo coi,
-//! nang cap 14 -> 15 giu du lieu cu.
+//! nang cap 15 -> 16 giu du lieu cu.
 use rlt_store::*;
 use std::path::PathBuf;
 
@@ -189,17 +189,17 @@ fn thong_ke_va_ghi_message_documents_thay_the() {
 }
 
 #[test]
-fn nang_cap_tu_14_len_15_giu_du_lieu_cu_va_them_cot_moi() {
-    let dir = tmp("up14");
-    let db = dir.join("v14.sqlite");
+fn nang_cap_tu_15_len_16_giu_du_lieu_cu_va_them_cot_moi() {
+    let dir = tmp("up15");
+    let db = dir.join("v15.sqlite");
     {
         let conn = rusqlite::Connection::open(&db).unwrap();
-        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 14) {
+        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 15) {
             conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
             conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
         }
         conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;").unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 14);
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 15);
         conn.execute(
             "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, created_at, updated_at) \
              VALUES (?1, 'Cu', '2026-11-14T10:00:00.000Z', 'pt-PT', '[\"en\"]', 'mixed', 'x', 'x')",
@@ -210,7 +210,7 @@ fn nang_cap_tu_14_len_15_giu_du_lieu_cu_va_them_cot_moi() {
         conn.execute("UPDATE ai_provider_settings SET consent_version = '1', consent_accepted_at = 'x' WHERE provider = 'gemini'", []).unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 15);
+    assert_eq!(s.user_version().unwrap(), 16);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_conversations"), 1);

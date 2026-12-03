@@ -1375,7 +1375,6 @@ PRAGMA user_version = 15;
 -- @@MIGRATION 15 END
 
 -- @@MIGRATION 16 BEGIN
-
 -- ADR-21 (docs/adr-ask-ai-documents.md mục 3.4): tài liệu PDF, PPTX, DOCX trong popup Hỏi AI.
 -- Khối CHỈ THÊM: 3 bảng, 2 cột (ai_messages.context_doc_truncated, ai_provider_settings.doc_*), 1 khóa cài đặt.
 -- Không dựng lại bảng nào. Nội dung .md nằm ở đĩa (md_path TƯƠNG ĐỐI so với thư mục dữ liệu app), KHÔNG trong DB.

@@ -14,7 +14,7 @@ pub fn is_removed_char(c: char) -> bool {
         // C0, DEL va C1
         c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => true,
         // dao chieu van ban (Trojan Source), danh dau chieu
-        '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' => true,
+        '\u{202A}'..='\u{202E}' | '\u{2065}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' => true,
         // BOM, rong-bang-khong, word joiner, toan tu vo hinh, soft hyphen, combining grapheme joiner, mongolian vowel sep
         '\u{FEFF}' | '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{00AD}' | '\u{034F}' | '\u{180E}' => true,
         // Unicode Tag U+E0000..U+E007F (giau chi dan vo hinh)

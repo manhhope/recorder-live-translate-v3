@@ -12,6 +12,8 @@ pub struct Limits {
     pub max_pages: usize,
     /// Do dai .md toi da (ky tu Unicode).
     pub max_md_chars: usize,
+    /// PDF: tong byte giai nen toi da cho cac stream FlateDecode.
+    pub max_pdf_decoded_bytes: u64,
     /// Han chuyen doi.
     pub timeout: Duration,
     /// Zip: so muc toi da.
@@ -36,6 +38,7 @@ impl Default for Limits {
             max_file_bytes: 25 * 1024 * 1024,
             max_pages: 300,
             max_md_chars: 1_000_000,
+            max_pdf_decoded_bytes: 64 * 1024 * 1024,
             timeout: Duration::from_secs(60),
             max_zip_entries: 5_000,
             max_entry_bytes: 50 * 1024 * 1024,
@@ -56,7 +59,11 @@ pub(crate) struct Deadline(Instant);
 impl Deadline {
     pub(crate) fn after(d: Duration) -> Self {
         // cong tran de khong tran Instant khi timeout rat lon
-        Deadline(Instant::now().checked_add(d).unwrap_or_else(|| Instant::now() + Duration::from_secs(86_400 * 365)))
+        Deadline(
+            Instant::now()
+                .checked_add(d)
+                .unwrap_or_else(|| Instant::now() + Duration::from_secs(86_400 * 365)),
+        )
     }
 
     pub(crate) fn check(&self) -> Result<()> {

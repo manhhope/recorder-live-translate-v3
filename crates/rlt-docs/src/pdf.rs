@@ -3,9 +3,10 @@
 //! `pdf-extract::extract_text_from_mem_by_pages` dung lai im lang o trang loi dau tien, nen o day tu lap theo trang:
 //! moi trang bao `catch_unwind`, trang loi duoc dem va bo qua (canh bao `pages_failed:N`), khong lam hong ca tep.
 
-use std::panic::{catch_unwind, AssertUnwindSafe};
+use std::io::Read;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 
-use pdf_extract::{output_doc_page, Document, PlainTextOutput};
+use pdf_extract::{Document, PlainTextOutput, output_doc_page};
 
 use crate::clean::{clean_text, collapse_blank_lines};
 use crate::error::{DocError, Result};
@@ -16,7 +17,9 @@ use crate::{Output, Warning};
 const TABLE_RUN_LINES: usize = 4;
 
 fn is_numeric_token(t: &str) -> bool {
-    t.chars().any(|c| c.is_ascii_digit()) && t.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '%' | '-' | '+' | '$' | '/'))
+    t.chars().any(|c| c.is_ascii_digit())
+        && t.chars()
+            .all(|c| c.is_ascii_digit() || matches!(c, '.' | ',' | '%' | '-' | '+' | '$' | '/'))
 }
 
 /// Dong giong hang bang: tu 3 cot tro len, token ngan, it nhat mot nua la so (van xuoi co so nhung hiem khi dat nguong nay).
@@ -59,6 +62,73 @@ fn extract_page(doc: &Document, page_no: u32) -> Option<String> {
     r.ok().flatten()
 }
 
+/// Preflight FlateDecode streams with bounded output before the extractor decodes them again.
+/// This prevents the common PDF deflate-bomb path from allocating the full expanded stream.
+fn check_flate_stream_budgets(doc: &Document, limits: &Limits, deadline: &Deadline) -> Result<()> {
+    let mut total = 0u64;
+    for object in doc.objects.values() {
+        let Ok(stream) = object.as_stream() else {
+            continue;
+        };
+        let Ok(filters) = stream.filters() else {
+            continue;
+        };
+        if !filters.iter().any(|filter| *filter == b"FlateDecode") {
+            continue;
+        }
+        let budget = limits.max_pdf_decoded_bytes.saturating_sub(total);
+        let mut decoder = flate2::read::ZlibDecoder::new(stream.content.as_slice());
+        let mut buffer = [0u8; 8192];
+        let mut expanded = 0u64;
+        let mut zlib_error = false;
+        loop {
+            deadline.check()?;
+            let n = match decoder.read(&mut buffer) {
+                Ok(n) => n,
+                Err(_) => {
+                    zlib_error = true;
+                    break;
+                }
+            };
+            if n == 0 {
+                break;
+            }
+            expanded = expanded.saturating_add(n as u64);
+            if expanded > budget {
+                return Err(DocError::TooLarge(format!(
+                    "PDF streams expand beyond {} bytes",
+                    limits.max_pdf_decoded_bytes
+                )));
+            }
+        }
+        // lopdf retries raw deflate only when zlib failed before yielding any bytes.
+        if zlib_error && expanded == 0 && stream.content.len() > 2 {
+            let mut decoder = flate2::read::DeflateDecoder::new(&stream.content[2..]);
+            loop {
+                deadline.check()?;
+                let n = match decoder.read(&mut buffer) {
+                    Ok(n) => n,
+                    // Preserve lopdf's tolerant behavior for malformed streams. The real
+                    // extractor classifies them as corrupt or empty text after this preflight.
+                    Err(_) => break,
+                };
+                if n == 0 {
+                    break;
+                }
+                expanded = expanded.saturating_add(n as u64);
+                if expanded > budget {
+                    return Err(DocError::TooLarge(format!(
+                        "PDF streams expand beyond {} bytes",
+                        limits.max_pdf_decoded_bytes
+                    )));
+                }
+            }
+        }
+        total = total.saturating_add(expanded);
+    }
+    Ok(())
+}
+
 pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Result<Output> {
     let mut doc = Document::load_mem(bytes).map_err(|e| DocError::Corrupt(format!("pdf: {e}")))?;
     if doc.is_encrypted() {
@@ -67,12 +137,17 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
             return Err(DocError::Encrypted);
         }
     }
+    check_flate_stream_budgets(&doc, limits, deadline)?;
     let pages = doc.get_pages();
     if pages.is_empty() {
         return Err(DocError::Corrupt("pdf has no pages".into()));
     }
     if pages.len() > limits.max_pages {
-        return Err(DocError::TooLarge(format!("pdf has {} pages (limit {})", pages.len(), limits.max_pages)));
+        return Err(DocError::TooLarge(format!(
+            "pdf has {} pages (limit {})",
+            pages.len(),
+            limits.max_pages
+        )));
     }
     let page_count = pages.len();
 
@@ -96,8 +171,12 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         return Err(DocError::Corrupt("pdf: no page could be read".into()));
     }
     // anh quet: tong chu qua it hoac trung binh moi trang qua it (tinh tren tat ca trang, ke ca trang loi)
-    if total_chars < limits.scan_min_total_chars || total_chars / page_count < limits.scan_min_avg_chars {
-        return Err(DocError::EmptyText("This PDF is a scan (no text layer); OCR is not supported".into()));
+    if total_chars < limits.scan_min_total_chars
+        || total_chars / page_count < limits.scan_min_avg_chars
+    {
+        return Err(DocError::EmptyText(
+            "This PDF is a scan (no text layer); OCR is not supported".into(),
+        ));
     }
 
     let mut md = String::new();
@@ -107,7 +186,10 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         }
         md.push_str(&format!("<!-- p:{page_no} -->\n{text}\n\n"));
         if md.chars().count() > limits.max_md_chars {
-            return Err(DocError::TooLarge(format!("converted text exceeds {} characters", limits.max_md_chars)));
+            return Err(DocError::TooLarge(format!(
+                "converted text exceeds {} characters",
+                limits.max_md_chars
+            )));
         }
     }
     let mut warnings = Vec::new();
@@ -117,7 +199,11 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
     if failed > 0 {
         warnings.push(Warning::PagesFailed(failed));
     }
-    Ok(Output { markdown: md.trim_end().to_string(), page_count: Some(page_count), warnings })
+    Ok(Output {
+        markdown: md.trim_end().to_string(),
+        page_count: Some(page_count),
+        warnings,
+    })
 }
 
 #[cfg(test)]
@@ -131,7 +217,10 @@ mod tests {
         let prose = "Day la mot doan van binh thuong\nkhong co cot nao ca\nchi co chu thoi";
         assert!(!has_table_like_run(prose));
         // van xuoi co so o dau dong khong bi tinh la bang
-        let numbered = (1..=8).map(|i| format!("Page 1 line {i}: the quarterly report")).collect::<Vec<_>>().join("\n");
+        let numbered = (1..=8)
+            .map(|i| format!("Page 1 line {i}: the quarterly report"))
+            .collect::<Vec<_>>()
+            .join("\n");
         assert!(!has_table_like_run(&numbered));
     }
 }
