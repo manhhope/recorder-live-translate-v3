@@ -564,7 +564,7 @@ fn speaker(sid: &str, key: &str, tag: &str, epoch: i64, label: &str, ordinal: i6
 
 /// ADR-20: nang cap tu DB that o user_version 14 (co phien va dong cu) len 15: du lieu cu giu nguyen, tinh nang tat.
 #[test]
-fn nang_cap_tu_user_version_14_len_15_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat() {
+fn nang_cap_tu_user_version_14_len_16_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat() {
     let dir = std::env::temp_dir().join(format!("rlt-store-up14-{}-{}", std::process::id(), line!()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
@@ -592,7 +592,7 @@ fn nang_cap_tu_user_version_14_len_15_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat(
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 15);
+    assert_eq!(s.user_version().unwrap(), 16);
     assert!(!s.speaker_labels_default().unwrap(), "mac dinh TAT");
     let ses = s.get_session(SID).unwrap().unwrap();
     assert!(!ses.speaker_labels, "phien cu khong co nhan");
