@@ -1024,6 +1024,7 @@
   "ask.pop.answering": "A responder...",
   "ask.pop.ready": "Nova resposta",
   "ask.pop.nokey.input": "Adicione uma chave API para perguntar",
+  "ask.pop.switch.wait": "A responder. Vai mudar para a outra gravação quando a resposta terminar.",
   "ask.pop.bg": "Ainda a responder em segundo plano",
   "set.gen.askfab": "Mostrar o botão Perguntar à IA",
   "set.gen.askfab.hint": "O botão redondo no canto da janela. Se o desativar, a IA continua a abrir pela barra lateral, pelo ecrã Gravar e pelo atalho.",

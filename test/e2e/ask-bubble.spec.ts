@@ -186,6 +186,80 @@ test.describe("Popup Hoi AI noi", () => {
     await expect(fab(rlt)).toHaveCount(0);
   });
 
+  test("B-1: bam menu chuot phai thuat ngu va hop thoai them thuat ngu khong dong popup", async ({ page, rlt }) => {
+    await rlt.open(withAi);
+    await rlt.startRecording();
+    await rlt.emit(rlt.line(1, 1, "Kubernetes cluster", "Cluster Kubernetes"));
+    const src = page.locator(".ln:not(.live)").first().getByText("Kubernetes cluster");
+    await expect(src).toBeVisible();
+    await src.evaluate(el => { const r = document.createRange(); r.selectNodeContents(el); const s = getSelection()!; s.removeAllRanges(); s.addRange(r); });
+    await src.dispatchEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 160, clientY: 160 });
+    await expect(page.locator(".ctxmenu")).toBeVisible();
+    // Popup duoc mo bang phim tat toan cuc (deeplink) trong luc menu dang mo.
+    await page.evaluate(() => (window as any).__rlt.emitEvent("shell://deeplink", { action: "ask_ai" }));
+    await askIsOpen(rlt);
+    await page.locator(".ctxmenu").getByRole("menuitem").click();
+    await expect(page.locator(".tdlg")).toBeVisible();
+    await askIsOpen(rlt);
+    await page.locator(".tdlg").getByRole("textbox").first().click();
+    await askIsOpen(rlt);
+    await page.locator(".tdlg").getByRole("switch").click();
+    await askIsOpen(rlt);
+  });
+
+  test("B-2: doi muc tieu popup khong mat ban nhap, va cho cau tra loi dang chay xong roi moi doi phien", async ({ page, rlt }) => {
+    await rlt.open(withAi);
+    await rlt.startRecording();
+    await fab(rlt).click();
+    await askIsOpen(rlt);
+    await agreeIfAsked(rlt);
+    const box = page.getByRole("textbox", { name: rlt.t("ask.input") });
+    // Giu cau tra loi dang chay cua phien dang ghi.
+    await page.evaluate(() => { (window as any).__rlt.aiHold = true; });
+    await box.fill("first question");
+    await rlt.btn("common.send", pop(rlt)).click();
+    await expect(pop(rlt).getByText("first question")).toBeVisible();
+    await expect(pop(rlt).getByLabel(rlt.t("ai.thinking"))).toBeVisible();
+    await box.fill("draft kept");
+    await page.keyboard.press("Escape");
+    await askIsClosed(rlt);
+
+    // Doi muc tieu: xem mot bien ban khac roi mo lai popup.
+    await rlt.nav("nav.sessions").click();
+    await page.locator(".sesrow button").first().click();
+    await fab(rlt).click();
+    await askIsOpen(rlt);
+    await expect(box).toHaveValue("draft kept");
+    await expect(pop(rlt).getByRole("status").filter({ hasText: rlt.t("ask.pop.switch.wait") })).toBeVisible();
+    await expect(pop(rlt).getByText("first question")).toBeVisible(); // cau hoi/tra loi dang chay con nguyen
+
+    await page.evaluate(() => (window as any).__rlt.aiRelease());
+    await expect(pop(rlt).getByText("first question")).toHaveCount(0); // doi sang phien moi sau khi tra loi xong
+    await expect(pop(rlt).getByRole("status").filter({ hasText: rlt.t("ask.pop.switch.wait") })).toHaveCount(0);
+    await expect(box).toHaveValue("draft kept");
+    await rlt.btn("common.send", pop(rlt)).click();
+    await expect.poll(async () => page.evaluate(() => (window as any).__rlt.aiAsks?.at(-1)?.session_id)).toBe("s-weekly");
+    // Cau tra loi cua phien dang ghi van luu o phien do (khong bi mat).
+    expect(await page.evaluate(() => (window as any).__rlt.aiAsks[0].session_id)).toBe("sess-live");
+  });
+
+  test("B-2: doi muc tieu khi khong co cau tra loi dang chay thi doi phien ngay va giu ban nhap", async ({ page, rlt }) => {
+    await rlt.open(withAi);
+    await rlt.startRecording();
+    await fab(rlt).click();
+    await agreeIfAsked(rlt);
+    const box = page.getByRole("textbox", { name: rlt.t("ask.input") });
+    await box.fill("draft only");
+    await page.keyboard.press("Escape");
+    await rlt.nav("nav.sessions").click();
+    await page.locator(".sesrow button").first().click();
+    await fab(rlt).click();
+    await expect(box).toHaveValue("draft only");
+    await expect(pop(rlt).getByRole("status").filter({ hasText: rlt.t("ask.pop.switch.wait") })).toHaveCount(0);
+    await rlt.btn("common.send", pop(rlt)).click();
+    await expect.poll(async () => page.evaluate(() => (window as any).__rlt.aiAsks?.at(-1)?.session_id)).toBe("s-weekly");
+  });
+
   test("pt-PT: nut noi, popup va nut thu nho dung chuoi tieng Bo Dao Nha", async ({ page, rlt }) => {
     await rlt.open({ ...withAi, locale: "pt-PT" });
     await expect(fab(rlt)).toHaveAccessibleName("Perguntar à IA");

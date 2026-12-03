@@ -31,12 +31,12 @@
   // Esc dong dung mot lop: popup mo la mot lop (danh sach cuoc tro chuyen o trong nam tren no).
   $effect(() => { if (shown) return pushLayer("ask-popup", close); });
 
-  // Bam ra ngoai popup/nut thi dong; bam trong thi giu. Muc thanh ben tu xu ly bat/tat nen khong tinh la "ben ngoai".
+  // Bam ra ngoai popup/nut thi dong; bam trong thi giu. Muc thanh ben tu xu ly bat/tat; menu chuot phai thuat ngu (.ctxmenu) va hop thoai them thuat ngu (.tdlg) la cua popup nen cung khong tinh la "ben ngoai" (ADR-19).
   $effect(() => {
     if (!shown) return;
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (!t || popEl?.contains(t) || fabEl?.contains(t) || t.closest("[data-ask-trigger]")) return;
+      if (!t || popEl?.contains(t) || fabEl?.contains(t) || t.closest("[data-ask-trigger], .ctxmenu, .tdlg")) return;
       closeAskPopup();
     };
     window.addEventListener("pointerdown", down, true);
@@ -83,9 +83,7 @@
   {#if app.askMounted}
     <section class="askp" role="dialog" aria-label={$_("ask.pop.title")} data-testid="ask-popup" bind:this={popEl} hidden={!shown} inert={!shown}>
       {#if app.askTarget}
-        {#key app.askTarget}
-          <AskAiPopup floating sessionId={app.askTarget} bind:busy focusSeq={app.askFocus} onOpenSettings={openSettings} onClose={close} onMinimize={minimize} />
-        {/key}
+        <AskAiPopup floating sessionId={app.askTarget} bind:busy focusSeq={app.askFocus} onOpenSettings={openSettings} onClose={close} onMinimize={minimize} />
       {:else}
         <div class="empty">
           <div class="ttl">
