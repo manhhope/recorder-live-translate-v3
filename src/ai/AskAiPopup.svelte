@@ -1,7 +1,7 @@
 <script lang="ts">
   // Popup noi "Hoi AI" (phuong an A, US-46). Noi dung mo hinh luon hien bang van ban thuan
   // (`{...}` cua Svelte), KHONG dung {@html}; sanitizer o Rust da bo the va lien ket nguy hiem.
-  import { onMount, tick } from "svelte";
+  import { onMount, tick, untrack } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
   import { pushLayer } from "../lib/layers.svelte.ts";
@@ -20,6 +20,11 @@
     { kind: "action_items", label: "ask.chip.todo" },
   ];
   const MAX = 1000;
+
+  // Phien dang HIEN trong popup. `sessionId` (dich moi) co the doi khi popup mo lai o ngu canh khac; popup KHONG dung lai,
+  // nen ban nhap (`input`) giu nguyen va cau tra loi dang chay khong mat. Dang tra loi thi cho xong roi moi doi phien.
+  let active = $state(untrack(() => sessionId));
+  const switching = $derived(sessionId !== active);
 
   let settings = $state<AiSettings | null>(null);
   let convs = $state<Conversation[]>([]);
@@ -64,9 +69,19 @@
   async function reload() {
     settings = await api.getSettings();
     if (!provider) provider = settings.default_provider ?? settings.providers.find(p => p.has_key)?.provider ?? null;
-    convs = await api.listConversations(sessionId);
+    const sid = active;
+    const list = await api.listConversations(sid);
+    if (sid !== active) return; // doi phien giua luc nap: bo ket qua cu
+    convs = list;
     if (convId === null && convs.length) await open(convs[0].conversation_id);
   }
+  /** Chuyen sang phien moi: bo cuoc tro chuyen cu, nap lai cua phien moi, GIU ban nhap. */
+  function switchSession(next: string) {
+    active = next;
+    convId = null; msgs = []; convs = []; showList = false; errCode = null;
+    reload().catch(e => (errCode = String(e)));
+  }
+  $effect(() => { const want = sessionId; if (want !== untrack(() => active) && !busy) untrack(() => switchSession(want)); });
   async function open(id: number) {
     convId = id; showList = false; errCode = null;
     msgs = await api.listMessages(id);
@@ -91,7 +106,7 @@
       const out = await job(patch);
       convId = out.conversation_id;
       msgs = await api.listMessages(out.conversation_id);
-      convs = await api.listConversations(sessionId);
+      convs = await api.listConversations(active);
     } catch (e) {
       msgs = before; errCode = String(e);
       if (convId !== null) msgs = await api.listMessages(convId).catch(() => before);
@@ -103,7 +118,7 @@
     if (!chip && !text) return;
     const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: sessionId, conversation_id: convId, text, chip, provider, ui_lang: lang };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang };
     if (!chip) input = "";
     stubAi.message_id = -2;
     run(onUpdate => api.ask(params, onUpdate), [stubUser, stubAi]);
@@ -182,6 +197,8 @@
       <button type="button" class="btn sm primary" onclick={agree}>{$_("ask.consent.ok")}</button>
     </div>
   {/if}
+
+  {#if switching}<p class="hint" role="status">{$_("ask.pop.switch.wait")}</p>{/if}
 
   <div class="log" bind:this={scroller} aria-live="polite">
     {#if msgs.length === 0}<p class="hint greet">{$_("ask.greet")}</p>{/if}

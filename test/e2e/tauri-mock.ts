@@ -303,7 +303,7 @@ export function installTauriMock(seed: MockSeed): void {
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
     ai_delete_conversation: (a) => { state.convs = state.convs.filter((c: any) => c.conversation_id !== a.conversationId); return true; },
     ai_cancel: () => undefined,
-    ai_ask: (a) => {
+    ai_ask: async (a) => {
       const p = a.params;
       let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
       if (!conv) {
@@ -321,7 +321,12 @@ export function installTauriMock(seed: MockSeed): void {
       list.push(u, ai);
       rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id }]);
       const ch = a.onUpdate?.id;
-      if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { assistant_message_id: ai.message_id, text: reply } });
+      // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
+      if (rlt.aiHold) {
+        if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { assistant_message_id: ai.message_id, text: "Partial answer" } });
+        await new Promise<void>(res => { rlt.aiRelease = () => { rlt.aiHold = false; res(); }; });
+      }
+      if (ch !== undefined) callbacks.get(ch)?.({ index: 1, message: { assistant_message_id: ai.message_id, text: reply } });
       return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply };
     },
   };

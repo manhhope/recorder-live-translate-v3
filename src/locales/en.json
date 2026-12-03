@@ -803,6 +803,7 @@
   "ask.pop.answering": "Answering...",
   "ask.pop.ready": "New answer",
   "ask.pop.nokey.input": "Add an API key to ask",
+  "ask.pop.switch.wait": "Answering now. Switching to the other recording when the answer is done.",
   "ask.pop.bg": "Still answering in the background",
   "set.gen.askfab": "Show the Ask AI button",
   "set.gen.askfab.hint": "The round button in the corner of the window. Turn it off and Ask AI still opens from the sidebar, the Record screen and the shortcut."
