@@ -1,6 +1,6 @@
 # Báo cáo vòng sửa 1: tài liệu Hỏi AI
 
-Nhánh `feat/docs-core-r2`, rebase trên `feat/speaker-core` tại `f4d8a8c` (đã có `feat/ask-bubble`). Chưa push, merge, tag hay phát hành. Các commit vòng sửa: `70fda68` (D-1, D-2, D-4, D-5 và migration), `fdcfcdf` (căn test migration v16, cập nhật ảnh Playwright). D-3 được giải quyết bởi thay đổi đã có trên nhánh nền.
+Nhánh `feat/docs-core-r2`, rebase trên `feat/speaker-core` tại `f4d8a8c` (đã có `feat/ask-bubble`). Chưa push, merge, tag hay phát hành. Các commit vòng sửa: `70fda68` (D-1, D-2, D-4, D-5 và migration), `fdcfcdf` (căn test migration v16, cập nhật ảnh Playwright), `46f3ea4` (từ chối LZWDecode trước parser và test hồi quy). D-3 được giải quyết bởi thay đổi đã có trên nhánh nền.
 
 ## Kết quả theo review
 
@@ -32,11 +32,11 @@ Chưa mở PR nên không có kết quả CI từ PR.
 
 ## Bản Mac thử
 
-`cargo tauri build --target aarch64-apple-darwin --bundles app` đã tạo app arm64. Bước ký updater của Tauri sau đó báo thiếu `TAURI_SIGNING_PRIVATE_KEY`, nên dùng app bundle vừa tạo để đóng gói thử, không đọc hay thay đổi secret. `ditto` tạo zip và `shasum -a 256` xác nhận:
+`cargo tauri build --target aarch64-apple-darwin --bundles app` đã tạo app arm64. Bước ký updater của Tauri báo có public key nhưng thiếu `TAURI_SIGNING_PRIVATE_KEY`; app bundle vừa tạo được đóng gói thử bằng `ditto`, không đọc hay thay đổi secret. `shasum -a 256` xác nhận:
 
-- `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-fdcfcdf.zip`
-- SHA-256: `9c1f8ee2c701ad215548d9252bece635633c4e205bc70ab3f6fe375666233ef2`
-- Tệp checksum tương ứng: `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-fdcfcdf.zip.sha256`
+- `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-46f3ea4.zip`
+- SHA-256: `06247d9327172f0cd9ad53ee16f29d1796042e06533c7b8d054037cc4184c4e2`
+- Tệp checksum tương ứng: `projects/recorder-live-translate/builds/mac/recorder-live-translate-docs-test-46f3ea4.zip.sha256`
 
 Đây là gói thử chưa ký, chưa được chạy kiểm tra thủ công trên máy macOS khác.
 
