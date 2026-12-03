@@ -16,6 +16,9 @@ pub struct Limits {
     pub max_pdf_decoded_bytes: u64,
     /// Han chuyen doi.
     pub timeout: Duration,
+    /// Tran bo nho heap (byte) cua tien trinh helper (xem `helper`): vuot la helper chet va ket qua la `doc_too_large`.
+    /// Chi co hieu luc khi chuyen doi qua `convert_isolated`; `convert` chay trong tien trinh goi khong the ap tran nay.
+    pub max_memory_bytes: u64,
     /// Zip: so muc toi da.
     pub max_zip_entries: usize,
     /// Zip: moi muc XML toi da sau giai nen (doc THAT bang `take`, khong tin kich thuoc khai bao).
@@ -40,6 +43,7 @@ impl Default for Limits {
             max_md_chars: 1_000_000,
             max_pdf_decoded_bytes: 64 * 1024 * 1024,
             timeout: Duration::from_secs(60),
+            max_memory_bytes: 1024 * 1024 * 1024,
             max_zip_entries: 5_000,
             max_entry_bytes: 50 * 1024 * 1024,
             max_total_bytes: 200 * 1024 * 1024,

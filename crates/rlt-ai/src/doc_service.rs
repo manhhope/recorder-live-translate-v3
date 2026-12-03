@@ -17,6 +17,19 @@ pub const OLLAMA_DOC_BUDGET_CHARS: usize = 8000;
 /// So ky tu toi da cua mot lan xem truoc.
 pub const PREVIEW_MAX_CHARS: usize = 20_000;
 
+/// Noi chay bo chuyen doi tai lieu (ADR-21 R-D2, D-1).
+#[derive(Debug, Clone, Default)]
+pub enum DocConverter {
+    /// Chua chon: nhap tai lieu bao `doc_corrupt`. Khong bao gio ngam chay parser trong tien trinh app.
+    #[default]
+    Unset,
+    /// Tien trinh helper rieng, tran bo nho cung va bi giet khi qua han. Cach duy nhat dung trong ban phat hanh.
+    Isolated(rlt_docs::helper::HelperCommand),
+    /// Chay ngay trong tien trinh goi, KHONG co tran bo nho. Chi de test.
+    #[doc(hidden)]
+    InProcessForTests,
+}
+
 /// Tai lieu tra ra giao dien. KHONG co duong dan (`md_path`) hay ma bam.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct DocumentDto {
@@ -202,6 +215,19 @@ impl AiService {
     }
 
     /// Dat thu muc du lieu cua app (`app_data_dir()`): noi chua `documents/`.
+    /// Chon tien trinh helper de chuyen doi tai lieu (bat buoc de nhap tai lieu).
+    pub fn with_doc_helper(mut self, helper: rlt_docs::helper::HelperCommand) -> Self {
+        self.doc_converter = DocConverter::Isolated(helper);
+        self
+    }
+
+    /// Chay bo chuyen doi trong tien trinh goi (khong tran bo nho). Chi dung trong test.
+    #[doc(hidden)]
+    pub fn with_in_process_doc_converter_for_tests(mut self) -> Self {
+        self.doc_converter = DocConverter::InProcessForTests;
+        self
+    }
+
     pub fn with_docs_dir(mut self, dir: impl Into<std::path::PathBuf>) -> Self {
         self.docs = Some(DocFiles::new(dir));
         self
@@ -254,7 +280,12 @@ impl AiService {
         let original_bytes = bytes.len() as i64;
         let limits = rlt_docs::Limits::default();
         let name = file_name.to_string();
-        let converted = tokio::task::spawn_blocking(move || rlt_docs::convert(&bytes, &name, &limits))
+        let converter = self.doc_converter.clone();
+        let converted = tokio::task::spawn_blocking(move || match converter {
+            DocConverter::Isolated(helper) => rlt_docs::helper::convert_isolated(&helper, &bytes, &name, &limits),
+            DocConverter::InProcessForTests => rlt_docs::convert(&bytes, &name, &limits),
+            DocConverter::Unset => Err(rlt_docs::DocError::Corrupt("no converter process configured".into())),
+        })
             .await
             .map_err(|_| AiError::Doc("doc_corrupt"))?
             .map_err(|e| AiError::Doc(e.code()))?;

@@ -32,6 +32,28 @@ impl DocError {
     }
 }
 
+impl DocError {
+    /// Dung lai loi tu `code()` va thong diep (dung khi helper tra loi qua tien trinh). Ma la thi coi la loi hong.
+    pub fn from_code(code: &str, message: String) -> DocError {
+        match code {
+            "doc_unsupported" => DocError::Unsupported(message),
+            "doc_too_large" => DocError::TooLarge(message),
+            "doc_empty_text" => DocError::EmptyText(message),
+            "doc_encrypted" => DocError::Encrypted,
+            "doc_timeout" => DocError::Timeout,
+            _ => DocError::Corrupt(message),
+        }
+    }
+
+    /// Phan mo ta (khong chua noi dung tai lieu) de gui qua helper.
+    pub fn message(&self) -> String {
+        match self {
+            DocError::Unsupported(m) | DocError::TooLarge(m) | DocError::EmptyText(m) | DocError::Corrupt(m) => m.clone(),
+            DocError::Encrypted | DocError::Timeout => String::new(),
+        }
+    }
+}
+
 impl fmt::Display for DocError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

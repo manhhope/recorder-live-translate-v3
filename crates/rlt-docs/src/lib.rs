@@ -10,6 +10,7 @@ pub mod clean;
 mod detect;
 mod docx;
 mod error;
+pub mod helper;
 mod limits;
 mod pdf;
 mod pkg;
@@ -52,6 +53,18 @@ impl Warning {
             Warning::HiddenSlidesSkipped(n) => format!("hidden_slides_skipped:{n}"),
             Warning::PagesFailed(n) => format!("pages_failed:{n}"),
             Warning::ExtensionMismatch => "extension_mismatch".to_string(),
+        }
+    }
+
+    pub fn from_code(code: &str) -> Option<Warning> {
+        let count = |prefix: &str| code.strip_prefix(prefix).and_then(|n| n.parse::<usize>().ok());
+        match code {
+            "tables_flattened" => Some(Warning::TablesFlattened),
+            "extension_mismatch" => Some(Warning::ExtensionMismatch),
+            _ => count("parts_skipped:")
+                .map(Warning::PartsSkipped)
+                .or_else(|| count("hidden_slides_skipped:").map(Warning::HiddenSlidesSkipped))
+                .or_else(|| count("pages_failed:").map(Warning::PagesFailed)),
         }
     }
 }

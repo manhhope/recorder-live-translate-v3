@@ -29,7 +29,17 @@ where
     }
 }
 
+/// Bo cap phat toan cuc co the dat tran heap. Binh thuong (khong co co `--rlt-docs-helper`) no chi chuyen tiep ve
+/// bo cap phat he thong. Che do helper dat tran cung truoc khi doc tep (xem `rlt_docs::helper`).
+#[global_allocator]
+static ALLOC: rlt_docs::helper::CapAlloc = rlt_docs::helper::CapAlloc;
+
 fn main() {
+    // Che do helper chuyen doi tai lieu (ADR-21 R-D2): chay lai chinh app trong tien trinh rieng, TRUOC moi khoi tao khac
+    // (khong cua so, khong plugin, khong CSDL). Doc dung mot yeu cau tu stdin roi thoat.
+    if std::env::args().nth(1).as_deref() == Some(rlt_docs::helper::HELPER_FLAG) {
+        rlt_docs::helper::run_helper_main();
+    }
     crashlog::install();
     shell::plugins(tauri::Builder::default())
         .setup(|app| {
@@ -46,7 +56,9 @@ fn main() {
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState { store: std::sync::Mutex::new(store), data_dir: dir });
             let ai_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
-            let ai_svc = rlt_ai::AiService::new(ai_store, ai::secret_store()).with_docs_dir(dir_for_shell.clone());
+            let ai_svc = rlt_ai::AiService::new(ai_store, ai::secret_store())
+                .with_docs_dir(dir_for_shell.clone())
+                .with_doc_helper(rlt_docs::helper::HelperCommand::current_exe()?);
             // tep tam do ghi do dang va .md khong co dong CSDL (ADR-21): don luc khoi dong, loi chi ghi ma
             diag::mark(if ai_svc.sweep_doc_orphans().is_ok() { "doc_sweep_ok" } else { "doc_sweep_failed" });
             app.manage(ai::AiState::new(ai_svc));

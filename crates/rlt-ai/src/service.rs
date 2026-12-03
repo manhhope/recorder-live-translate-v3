@@ -96,6 +96,8 @@ pub struct AiService {
     pub(crate) docs: Option<DocFiles>,
     /// Mot lan chi chuyen doi MOT tai lieu (ADR-21): ghim CPU va bo nho, tranh nhieu PDF nang cung luc.
     pub(crate) doc_import: tokio::sync::Mutex<()>,
+    /// Cach chuyen doi tai lieu (D-1). Mac dinh `Unset`: chua chon thi tu choi nhap tai lieu thay vi chay parser trong app.
+    pub(crate) doc_converter: crate::doc_service::DocConverter,
 }
 
 fn secret_kind(k: ProviderKind) -> Option<SecretKind> {
@@ -184,7 +186,7 @@ impl AiService {
     }
 
     pub fn with_endpoints(store: Store, secrets: Arc<dyn SecretStore>, endpoints: Endpoints) -> Self {
-        Self { store: Mutex::new(store), secrets, endpoints, docs: None, doc_import: tokio::sync::Mutex::new(()) }
+        Self { store: Mutex::new(store), secrets, endpoints, docs: None, doc_import: tokio::sync::Mutex::new(()), doc_converter: crate::doc_service::DocConverter::Unset }
     }
 
     pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Store> {

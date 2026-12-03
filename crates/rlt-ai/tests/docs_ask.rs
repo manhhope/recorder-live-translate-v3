@@ -88,7 +88,7 @@ fn service(dir: &PathBuf, ep: Endpoints) -> AiService {
     st.insert_caption_line(&NewCaptionLine::speech(SID, 1, "system", 1000, "en", "Budget approved.", Some("traducao"), "pt-PT")).unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     secrets.set(SecretKind::OpenAi, &SecretValue::new("TEST-KEY-x")).unwrap();
-    AiService::with_endpoints(st, secrets, ep).with_docs_dir(dir)
+    AiService::with_endpoints(st, secrets, ep).with_docs_dir(dir).with_in_process_doc_converter_for_tests()
 }
 
 fn ep_openai(url: &str) -> Endpoints {

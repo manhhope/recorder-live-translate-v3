@@ -21,6 +21,17 @@ impl Format {
     }
 }
 
+impl Format {
+    pub fn from_name(s: &str) -> Option<Format> {
+        match s {
+            "pdf" => Some(Format::Pdf),
+            "docx" => Some(Format::Docx),
+            "pptx" => Some(Format::Pptx),
+            _ => None,
+        }
+    }
+}
+
 const OLE_MAGIC: [u8; 4] = [0xD0, 0xCF, 0x11, 0xE0];
 const ZIP_MAGIC: [u8; 4] = [b'P', b'K', 3, 4];
 /// Acrobat chap nhan `%PDF-` trong 1024 byte dau (co the co rac truoc tieu de).
