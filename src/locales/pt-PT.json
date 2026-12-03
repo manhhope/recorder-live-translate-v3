@@ -580,6 +580,8 @@
   "set.drive.account.unknown": "Conta Google ligada",
   "set.drive.syncnow": "Sincronizar agora",
   "set.drive.syncing": "A sincronizar...",
+  "set.drive.names": "Enviar nomes dos oradores para o Drive",
+  "set.drive.names.hint": "Desligado por predefinição: o Drive recebe etiquetas neutras como \"Speaker 1\". Ligue para incluir os nomes que deu aos oradores (podem ser nomes reais de pessoas).",
   "set.drive.sync.nothing": "Tudo já está sincronizado.",
   "set.drive.sync.done": "Sessões sincronizadas: {ok}.",
   "set.drive.sync.partial": "Sincronizadas {ok}, com erro {failed}, à espera de rede {waiting}.",

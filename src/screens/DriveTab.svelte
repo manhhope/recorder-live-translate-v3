@@ -4,6 +4,7 @@
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import type { DriveConnOut, DriveSyncAllOut } from "../lib/api.ts";
+  import { loadShareSpeakerNames, saveShareSpeakerNames } from "../lib/drive-prefs.ts";
 
   let conn = $state<DriveConnOut | null>(null);
   let clientId = $state("");
@@ -17,6 +18,8 @@
   let cancelled = $state(false);
   let note = $state<"revoked" | "local" | null>(null);
   let syncRes = $state<DriveSyncAllOut | null>(null);
+  /** Gui ten nguoi noi len Drive: mac dinh TAT, nho o may nay (S-1). */
+  let shareNames = $state(loadShareSpeakerNames());
 
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
   const state = $derived(conn?.state ?? null);
@@ -78,7 +81,7 @@
   }
   async function syncNow() {
     syncing = true; clearMsgs();
-    try { syncRes = await api.driveSyncNow(); } catch (e) { err = api.errCode(e); }
+    try { syncRes = await api.driveSyncNow(shareNames); } catch (e) { err = api.errCode(e); }
     syncing = false;
   }
 </script>
@@ -122,6 +125,14 @@
       </div>
     {/if}
   {/if}
+
+  <div class="rw">
+    <div><b>{$_("set.drive.names")}</b><small>{$_("set.drive.names.hint")}</small></div>
+    <div class="rr">
+      <input type="checkbox" class="chk" role="switch" data-testid="drive-names-toggle" aria-label={$_("set.drive.names")} checked={shareNames}
+        onchange={(e) => { shareNames = e.currentTarget.checked; saveShareSpeakerNames(shareNames); }} />
+    </div>
+  </div>
 
   {#if waiting}
     <div class="hint" role="status"><Icon name="refresh" /> {$_("set.drive.connecting")} {$_("set.drive.connect.hint")}</div>

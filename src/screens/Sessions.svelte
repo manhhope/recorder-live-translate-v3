@@ -10,6 +10,7 @@
   import { DEFAULT_DST } from "../lib/langs.ts";
   import { app, fmtClock, openAiSettings } from "../lib/app.svelte.ts";
   import * as api from "../lib/api.ts";
+  import { loadShareSpeakerNames } from "../lib/drive-prefs.ts";
   import { sessionSubline, linesLabel } from "../lib/session-meta.ts";
   import type { SessionRow, SessionDetail, SearchOut } from "../lib/api.ts";
 
@@ -106,7 +107,7 @@
     await api.highlightToggle(detail.session.sessionId, lineId);
     detail = await api.sessionGet(detail.session.sessionId);
   });
-  const sync = () => guard(async () => { if (detail) drive = await api.driveSync(detail.session.sessionId); });
+  const sync = () => guard(async () => { if (detail) drive = await api.driveSync(detail.session.sessionId, loadShareSpeakerNames()); });
   const rename = (id: string, title: string) => guard(async () => {
     await api.sessionRename(id, title.trim()); renaming = null;
     await load();

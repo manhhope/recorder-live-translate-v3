@@ -137,7 +137,8 @@ export const usageExportWeekCsv = (weeksAgo: number) => invoke<string>("usage_ex
 export const usageWeekCached = (weeksAgo: number) => invoke<UsageSourceOut>("usage_week_cached", { weeksAgo });
 export const usageClear = () => invoke<number>("usage_clear");
 export const driveStatus = (sessionId: string) => invoke<[string, string | null]>("drive_status", { sessionId });
-export const driveSync = (sessionId: string) => invoke<DriveOut>("drive_sync", { sessionId });
+/** `shareSpeakerNames` (mac dinh tat) = co gui ten nguoi noi len Drive; thieu = tat (S-1). */
+export const driveSync = (sessionId: string, shareSpeakerNames = false) => invoke<DriveOut>("drive_sync", { sessionId, shareSpeakerNames });
 export type SettingsPane = "accessibility" | "microphone" | "screen_recording";
 export const openSystemSettings = (pane: SettingsPane) => invoke<void>("open_system_settings", { pane });
 export const micPermissionRequest = () => invoke<string>("mic_permission_request");
@@ -148,7 +149,7 @@ export const driveConnect = () => invoke<DriveConnOut>("drive_connect");
 export const driveDisconnect = () => invoke<DriveDisconnectOut>("drive_disconnect");
 export const importDotnetPick = () => invoke<ImportOut | null>("import_dotnet_pick");
 export const driveConnectCancel = () => invoke<void>("drive_connect_cancel");
-export const driveSyncNow = () => invoke<DriveSyncAllOut>("drive_sync_now");
+export const driveSyncNow = (shareSpeakerNames = false) => invoke<DriveSyncAllOut>("drive_sync_now", { shareSpeakerNames });
 
 /** Ma loi tra ve la chuoi ngan (vd `key_missing`); dua ve mot khoa i18n `err.*`, khong ro thi `err.generic`. */
 export function errCode(e: unknown): string {

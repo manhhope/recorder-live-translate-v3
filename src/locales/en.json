@@ -580,6 +580,8 @@
   "set.drive.account.unknown": "Google account connected",
   "set.drive.syncnow": "Sync now",
   "set.drive.syncing": "Syncing...",
+  "set.drive.names": "Send speaker names to Drive",
+  "set.drive.names.hint": "Off by default: Drive gets neutral labels such as \"Speaker 1\". Turn on to include the names you gave speakers (they may be real people's names).",
   "set.drive.sync.nothing": "Everything is already synced.",
   "set.drive.sync.done": "Sessions synced: {ok}.",
   "set.drive.sync.partial": "Synced {ok}, failed {failed}, waiting for network {waiting}.",

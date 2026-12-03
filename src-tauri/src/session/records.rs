@@ -452,8 +452,8 @@ pub struct DriveOut {
 }
 
 /// Chay mot viec dong bo voi `sleeper` cho truoc (lich thu lai 5, 15, 30, 60, 120 giay).
-pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient, sleeper: &dyn Sleeper) -> Res<DriveOut> {
-    let o = drive::sync_session(store, session_id, "manual", client, sleeper).map_err(err)?;
+pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient, sleeper: &dyn Sleeper, opts: drive::SyncOptions) -> Res<DriveOut> {
+    let o = drive::sync_session_with(store, session_id, "manual", client, sleeper, opts).map_err(err)?;
     let (status, attempts, connected) = match o {
         SyncOutcome::Synced { attempts, .. } => ("synced", attempts, true),
         SyncOutcome::Failed { attempts, .. } => ("error", attempts, true),
@@ -466,21 +466,21 @@ pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient
 /// Nhu `drive_sync_with` nhung khong cho (test).
 #[cfg(test)]
 pub fn drive_sync(store: &Store, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
-    drive_sync_with(store, session_id, client, &NoSleep)
+    drive_sync_with(store, session_id, client, &NoSleep, drive::SyncOptions::default())
 }
 
 /// Gui that, co cho giua cac lan thu. KHONG giu khoa kho du lieu chung trong luc cho: mo mot ket noi rieng toi
 /// cung file DB (WAL), neu DB trong bo nho thi moi dung kho chung.
-pub fn drive_sync_blocking(shared: &std::sync::Mutex<Store>, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
+pub fn drive_sync_blocking(shared: &std::sync::Mutex<Store>, session_id: &str, client: &dyn DriveClient, opts: drive::SyncOptions) -> Res<DriveOut> {
     let path = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
         g.conn().path().filter(|p| !p.is_empty()).map(std::path::PathBuf::from)
     };
     match path.and_then(|p| Store::open(p).ok()) {
-        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper),
+        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper, opts),
         None => {
             let g = shared.lock().unwrap_or_else(|e| e.into_inner());
-            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper)
+            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper, opts)
         }
     }
 }
@@ -545,7 +545,7 @@ pub struct DriveSyncAllOut {
 }
 
 /// "Sync ngay": gui moi phien da dung ma chua dong bo. Dung o loi dau tien thuoc loai "chua ket noi".
-pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn DriveClient) -> Res<DriveSyncAllOut> {
+pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn DriveClient, opts: drive::SyncOptions) -> Res<DriveSyncAllOut> {
     let ids: Vec<String> = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
         g.list_sessions(500, 0)
@@ -557,7 +557,7 @@ pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn Dr
     };
     let mut out = DriveSyncAllOut { oauth_connected: true, ..Default::default() };
     for id in ids {
-        let d = drive_sync_blocking(shared, &id, client)?;
+        let d = drive_sync_blocking(shared, &id, client, opts)?;
         if !d.oauth_connected {
             out.oauth_connected = false;
             break;

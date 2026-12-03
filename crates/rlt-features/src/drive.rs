@@ -6,7 +6,7 @@
 //! Mat mang (`Offline`) khong tinh lan thu: viec chuyen "Cho mang" va chay lai khi co mang (reconnect).
 //! `last_error` chi luu MA LOI, khong luu token hay noi dung hop.
 
-use crate::export::{export_session, ExportFormat, Labels};
+use crate::export::{export_session_drive, Labels};
 use crate::{FeatureError, Result};
 use rlt_store::Store;
 use rusqlite::{params, OptionalExtension};
@@ -109,8 +109,15 @@ pub fn due_jobs(store: &Store) -> Result<Vec<i64>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
+/// Tuy chon cua ban gui. Mac dinh moi thu TAT: ten nguoi noi do chu dat (co the la ten that) KHONG len Drive
+/// tru khi chu bat cong tac trong Cai dat Drive (S-1).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct SyncOptions {
+    pub include_speaker_names: bool,
+}
+
 /// Xep hang roi chay ngay (tien ich cho "Dung" va "Thu lai"). Bam Thu lai sau "Loi" = chuoi moi
-/// (viec cu da dong nen viec moi bat dau lai tu 0 lan).
+/// (viec cu da dong nen viec moi bat dau lai tu 0 lan). Khong ten nguoi noi; muon co ten dung `sync_session_with`.
 pub fn sync_session(
     store: &Store,
     session_id: &str,
@@ -118,8 +125,19 @@ pub fn sync_session(
     client: &dyn DriveClient,
     sleeper: &dyn Sleeper,
 ) -> Result<SyncOutcome> {
+    sync_session_with(store, session_id, reason, client, sleeper, SyncOptions::default())
+}
+
+pub fn sync_session_with(
+    store: &Store,
+    session_id: &str,
+    reason: &str,
+    client: &dyn DriveClient,
+    sleeper: &dyn Sleeper,
+    opts: SyncOptions,
+) -> Result<SyncOutcome> {
     let id = enqueue(store, session_id, reason)?;
-    run_job(store, id, client, sleeper)
+    run_job_with(store, id, client, sleeper, opts)
 }
 
 fn set_job(store: &Store, job_id: i64, status: &str, attempts: i64, next_in: Option<u64>, err: Option<&str>) -> Result<()> {
@@ -158,6 +176,10 @@ fn set_sync(store: &Store, session_id: &str, status: &str, file_id: Option<&str>
 
 /// Chay mot viec cho den khi xong, het luot, mat mang hoac loi khong thu lai duoc.
 pub fn run_job(store: &Store, job_id: i64, client: &dyn DriveClient, sleeper: &dyn Sleeper) -> Result<SyncOutcome> {
+    run_job_with(store, job_id, client, sleeper, SyncOptions::default())
+}
+
+pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleeper: &dyn Sleeper, opts: SyncOptions) -> Result<SyncOutcome> {
     let (session_id, status, mut attempts): (String, String, i64) = store
         .conn()
         .query_row(
@@ -174,7 +196,7 @@ pub fn run_job(store: &Store, job_id: i64, client: &dyn DriveClient, sleeper: &d
     let existing: Option<String> = store
         .conn()
         .query_row("SELECT drive_file_id FROM session_syncs WHERE session_id = ?1", [&session_id], |r| r.get(0))?;
-    let content = export_session(store, &session_id, ExportFormat::Txt, &Labels::en())?;
+    let content = export_session_drive(store, &session_id, &Labels::en(), opts.include_speaker_names)?;
     let req = UploadRequest { name: format!("{}.txt", session.title), content, existing_file_id: existing };
 
     set_job(store, job_id, "running", attempts, None, None)?;

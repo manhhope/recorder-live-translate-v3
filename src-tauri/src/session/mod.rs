@@ -499,11 +499,15 @@ pub fn drive_status(s: State<'_, SessionState>, session_id: String) -> Res<(Stri
 }
 
 /// Gui that, co the mat vai phut khi phai thu lai (cho 5/15/30/60/120 giay) nen chay tren luong nen.
+///
+/// `share_speaker_names`: cong tac "Gui ten nguoi noi len Drive" (mac dinh TAT). Thieu tham so = tat, nen mot loi goi cu
+/// khong bao gio dua ten len Drive (S-1).
 #[tauri::command]
-pub async fn drive_sync(s: State<'_, SessionState>, session_id: String) -> Res<DriveOut> {
+pub async fn drive_sync(s: State<'_, SessionState>, session_id: String, share_speaker_names: Option<bool>) -> Res<DriveOut> {
     let store = s.svc.store.clone();
     let g = google_drive();
-    tauri::async_runtime::spawn_blocking(move || records::drive_sync_blocking(&store, &session_id, g.as_ref()))
+    let opts = rlt_features::drive::SyncOptions { include_speaker_names: share_speaker_names.unwrap_or(false) };
+    tauri::async_runtime::spawn_blocking(move || records::drive_sync_blocking(&store, &session_id, g.as_ref(), opts))
         .await
         .map_err(|_| "drive_sync_failed".to_string())?
 }
@@ -546,10 +550,11 @@ pub fn drive_connect_cancel() {
 
 /// "Sync ngay": gui cac phien da dung ma chua dong bo.
 #[tauri::command]
-pub async fn drive_sync_now(s: State<'_, SessionState>) -> Res<records::DriveSyncAllOut> {
+pub async fn drive_sync_now(s: State<'_, SessionState>, share_speaker_names: Option<bool>) -> Res<records::DriveSyncAllOut> {
     let store = s.svc.store.clone();
     let g = google_drive();
-    tauri::async_runtime::spawn_blocking(move || records::drive_sync_all_blocking(&store, g.as_ref()))
+    let opts = rlt_features::drive::SyncOptions { include_speaker_names: share_speaker_names.unwrap_or(false) };
+    tauri::async_runtime::spawn_blocking(move || records::drive_sync_all_blocking(&store, g.as_ref(), opts))
         .await
         .map_err(|_| "drive_sync_failed".to_string())?
 }

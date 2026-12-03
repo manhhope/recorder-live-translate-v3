@@ -200,11 +200,11 @@ async fn full_flow_start_lines_stop_read_search_export() {
     assert!(!d.oauth_connected);
     // "Sync ngay": chua ket noi thi khong gui phien nao; sau do co may chu gia OK thi gui het, lan hai khong con gi.
     drop(store);
-    let all = records::drive_sync_all_blocking(&svc.store, &drive).unwrap();
+    let all = records::drive_sync_all_blocking(&svc.store, &drive, Default::default()).unwrap();
     assert!(!all.oauth_connected && all.synced == 0, "{all:?}");
-    let all = records::drive_sync_all_blocking(&svc.store, &OkDrive).unwrap();
+    let all = records::drive_sync_all_blocking(&svc.store, &OkDrive, Default::default()).unwrap();
     assert_eq!((all.total, all.synced, all.failed, all.waiting, all.oauth_connected), (1, 1, 0, 0, true), "{all:?}");
-    let all = records::drive_sync_all_blocking(&svc.store, &OkDrive).unwrap();
+    let all = records::drive_sync_all_blocking(&svc.store, &OkDrive, Default::default()).unwrap();
     assert_eq!(all.total, 0, "phien da dong bo thi khong gui lai");
     let store = svc.store.lock().unwrap();
     // xoa

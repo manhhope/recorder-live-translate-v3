@@ -252,6 +252,19 @@ pub fn export_session_mode(store: &Store, session_id: &str, format: ExportFormat
     export_session_opts(store, session_id, format, labels, mode, true)
 }
 
+/// Ban gui len Google Drive (TXT, ca nguon va dich). Nhan nguoi noi (neu phien co) luon di kem, nhung TEN do chu dat
+/// (`display_name`, co the la ten that cua nguoi du hop) chi di cung khi `include_names`; mac dinh tat thi file chi co
+/// nhan trung tinh "Speaker N" theo `labels`. Ten khong bao gio duoc doc khi tat (S-1, review 2026-12-02).
+pub fn export_session_drive(store: &Store, session_id: &str, labels: &Labels, include_names: bool) -> Result<String> {
+    let mut d = load(store, session_id, true)?;
+    if !include_names {
+        for sp in &mut d.speakers {
+            sp.2 = None;
+        }
+    }
+    Ok(to_txt(&d, labels, ContentMode::Both))
+}
+
 /// Nhu `export_session_mode`, them `with_speakers`: ghi ten nguoi noi (phien co nhan) hay khong (ADR-20, `exp.speakers`).
 pub fn export_session_opts(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels, mode: ContentMode, with_speakers: bool) -> Result<String> {
     let d = load(store, session_id, with_speakers)?;
