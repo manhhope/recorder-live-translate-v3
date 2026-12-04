@@ -14,23 +14,12 @@
   import { whatsNew, evaluateWhatsNew } from "./lib/whats-new.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
-  import { displayAccel } from "./lib/accel.ts";
-  import { app, applyTheme, openAskPopup, toggleAskPopup, type Screen } from "./lib/app.svelte.ts";
+  import { app, applyTheme, openAskPopup, type Screen } from "./lib/app.svelte.ts";
 
   const items: { id: Screen; icon: string; key: string; kbd: string }[] = [
     { id: "rec", icon: "mic", key: "nav.record", kbd: platformize("⌘1") },
     { id: "ses", icon: "clock", key: "nav.sessions", kbd: platformize("⌘2") },
-    { id: "ask", icon: "sparkle", key: "nav.askai", kbd: "" },
   ];
-  // Phim tat Hoi AI that (nguoi dung doi duoc o Cai dat), hien canh nhan thanh ben; tat thi khong hien.
-  let askKbd = $state("");
-  async function loadAskKbd() {
-    try {
-      const a = (await api.shortcutsStatus()).find(s => s.action === "ask_ai");
-      askKbd = a?.enabled ? displayAccel(a.accelerator) : "";
-    } catch { askKbd = ""; }
-  }
-  $effect(() => { void app.screen; void loadAskKbd(); });
   // Dong bo khay he thong voi ngon ngu hien tai va ap dung tuy chon giu may thuc da luu (loi thi bo qua: vo chua san sang).
   onMount(() => {
     void api.shellSetLocale(currentLocale()).catch(() => {});
@@ -51,16 +40,9 @@
 <div class="app">
   <nav class="nav" aria-label={$_("nav.tools")}>
     {#each items as n (n.id)}
-      {#if n.id === "ask"}
-        <!-- Hoi AI khong la man hinh nua (ADR-19): muc nay bat/tat popup o goc cua so, man dang xem giu nguyen. -->
-        <button type="button" class="ni {app.askOpen ? 'on' : ''}" aria-expanded={app.askOpen} data-ask-trigger onclick={toggleAskPopup}>
-          <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if askKbd}<kbd>{askKbd}</kbd>{/if}
-        </button>
-      {:else}
       <button type="button" class="ni {app.screen === n.id ? 'on' : ''}" aria-current={app.screen === n.id ? "page" : undefined} onclick={() => (app.screen = n.id)}>
-        <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if (n.id === "ask" ? askKbd : n.kbd)}<kbd>{n.id === "ask" ? askKbd : n.kbd}</kbd>{/if}
+        <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if n.kbd}<kbd>{n.kbd}</kbd>{/if}
       </button>
-      {/if}
     {/each}
     <div class="nsp"></div>
     <button type="button" class="ni {app.screen === 'set' ? 'on' : ''}" aria-current={app.screen === "set" ? "page" : undefined} onclick={() => (app.screen = "set")}>

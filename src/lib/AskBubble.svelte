@@ -31,12 +31,12 @@
   // Esc dong dung mot lop: popup mo la mot lop (danh sach cuoc tro chuyen o trong nam tren no).
   $effect(() => { if (shown) return pushLayer("ask-popup", close); });
 
-  // Bam ra ngoai popup/nut thi dong; bam trong thi giu. Muc thanh ben tu xu ly bat/tat; menu chuot phai thuat ngu (.ctxmenu) va hop thoai them thuat ngu (.tdlg) la cua popup nen cung khong tinh la "ben ngoai" (ADR-19).
+  // Bam ra ngoai popup/nut thi dong; bam trong thi giu. Menu chuot phai thuat ngu (.ctxmenu) va hop thoai them thuat ngu (.tdlg) la cua popup nen cung khong tinh la "ben ngoai" (ADR-19).
   $effect(() => {
     if (!shown) return;
     const down = (e: PointerEvent) => {
       const t = e.target as Element | null;
-      if (!t || popEl?.contains(t) || fabEl?.contains(t) || t.closest("[data-ask-trigger], .ctxmenu, .tdlg")) return;
+      if (!t || popEl?.contains(t) || fabEl?.contains(t) || t.closest(".ctxmenu, .tdlg")) return;
       closeAskPopup();
     };
     window.addEventListener("pointerdown", down, true);

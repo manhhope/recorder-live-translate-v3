@@ -37,7 +37,7 @@ export const app = $state({
   askFabHidden: readFabHidden(),
 });
 
-/** Mo popup Hoi AI o goc cua so chinh (nut Record, thanh ben, phim tat/deeplink ask_ai). KHONG doi man hinh, nen Record van song. */
+/** Mo popup Hoi AI o goc cua so chinh (nut noi goc duoi phai, phim tat/deeplink ask_ai). KHONG doi man hinh, nen Record van song. */
 export async function openAskPopup(sessionId: string | null = null) {
   let target = pickAskTarget({ explicit: sessionId, viewing: app.viewingSession, recording: app.recording ? app.lastSession : null, last: app.lastSession });
   if (!target) { try { target = pickAskTarget({ newest: (await api.sessionsList())[0]?.sessionId }); } catch { /* khong doc duoc danh sach: popup bao chua co ban ghi */ } }
@@ -49,11 +49,6 @@ export async function openAskPopup(sessionId: string | null = null) {
 }
 
 export function closeAskPopup() { app.askOpen = false; app.askMin = false; }
-
-/** Muc thanh ben: dang mo thi dong, con lai thi mo. */
-export function toggleAskPopup() {
-  if (app.askOpen && !app.askMin) closeAskPopup(); else void openAskPopup();
-}
 
 export function setAskFabHidden(hidden: boolean) {
   app.askFabHidden = hidden;

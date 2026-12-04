@@ -22,7 +22,7 @@ for (const loc of ["en", "pt-PT"] as const) {
   test.describe(`Tom tat cuoc ghi (${loc})`, () => {
     test("nut Tom tat o thanh tren, KHONG con nut Hoi AI o do (chi nut noi); the hien uoc tinh truoc khi chay, chay ra du 3 phan bang van ban thuan", async ({ page, rlt }) => {
       await openDetail(rlt, loc);
-      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") })).toHaveCount(0);
+      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("set.sc.a.askai") })).toHaveCount(0);
       await expect(page.getByTestId("ask-fab")).toBeVisible();
       await sumBtn(rlt).click();
       const card = page.getByTestId("sum-card");
