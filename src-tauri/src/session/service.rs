@@ -7,6 +7,7 @@ use rlt_core::{
     start_session, ActivityLog, ActivitySource, AudioError, AudioSource, AudioSourceKind, AudioSourceProvider, CoreError, CoreEvent,
     DeviceEvent, LineSource, PartialLine, SessionConfig, SessionHandle, SessionState,
 };
+use super::display_merge::{DisplayMergeCfg, DisplayMerger};
 use rlt_features::glossary;
 use rlt_features::usage::{local_date_now, record_usage, UsageRecord};
 use rlt_platform::mix::{LevelFn, MixedSource, TappedSource};
@@ -53,6 +54,11 @@ pub struct LineDto {
     pub translated_text: Option<String>,
     /// Khoa nguoi noi (ADR-20); `None` khi phien khong bat nhan. Ten hien thi doc qua `speakers_list`.
     pub speaker_key: Option<String>,
+    /// Chu cua CHINH mau vua chot (dong hien thi co the gom nhieu mau): giao dien cat phan nay khoi chu tam dang noi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_translation: Option<String>,
 }
 
 /// Chu dang noi do (token non-final cua Soniox): chua ghi store, moi lan la ban THAY THE day du cua chu tam truoc.
@@ -373,6 +379,9 @@ fn classify_core(e: &CoreError) -> ErrKind {
 struct Active {
     handle: SessionHandle,
     session_id: String,
+    /// Cac dong HIEN THI da gui cho giao dien (da gop theo nguoi noi/nghi/so tu), moi `caption_line_id` mot ban moi nhat.
+    /// `active_lines` tra lai dung cai nay, nen man Ghi gan lai giua phien thay y het phu de da hien.
+    shown: Arc<Mutex<Vec<LineDto>>>,
 }
 
 pub struct SessionService {
@@ -553,23 +562,11 @@ impl SessionService {
     /// Cac dong da chot cua phien DANG CHAY (rong khi idle). Giao dien goi lai khi man Ghi gan lai giua phien
     /// (chuyen Cai dat/Phien roi ve) de khoi phuc phu de, thay vi phu thuoc kenh su kien da bo lo.
     pub fn active_lines(&self) -> Vec<LineDto> {
-        let Some(id) = self.active_session_id() else { return Vec::new() };
-        let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        store
-            .list_caption_lines(&id)
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|l| l.source_text.is_some())
-            .map(|l| LineDto {
-                caption_line_id: l.caption_line_id,
-                seq: l.seq,
-                offset_ms: l.offset_ms,
-                source_lang: l.source_lang.unwrap_or_default(),
-                source_text: l.source_text.unwrap_or_default(),
-                translated_text: l.translated_text,
-                speaker_key: l.speaker_key,
-            })
-            .collect()
+        let g = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        match g.as_ref() {
+            Some(a) => a.shown.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            None => Vec::new(),
+        }
     }
 
     /// Chup glossary LUC MO PHIEN thanh `context` gui Soniox (AC-04.1, gioi han ky tu theo Soniox) va danh dau
@@ -648,11 +645,12 @@ impl SessionService {
                 return Err(start_error_string(code, &e));
             }
         };
-        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Active { handle, session_id: id.clone() });
+        let shown: Arc<Mutex<Vec<LineDto>>> = Arc::default();
+        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Active { handle, session_id: id.clone(), shown: shown.clone() });
         if let Some(code) = notice {
             sink(UiEvent::Notice { code });
         }
-        tokio::spawn(pump(rx, sink, id.clone(), self.store.clone(), self.active.clone()));
+        tokio::spawn(pump(rx, sink, id.clone(), self.store.clone(), self.active.clone(), shown));
         Ok(id)
     }
 
@@ -684,7 +682,12 @@ async fn pump(
     session_id: String,
     store: Arc<Mutex<Store>>,
     active: Arc<Mutex<Option<Active>>>,
+    shown_lines: Arc<Mutex<Vec<LineDto>>>,
 ) {
+    // Dong hien thi dai hon (gop cac cau chot lien nhau, khong gop xuyen nguoi noi); store van mot hang moi cau.
+    // Cai dat gop dong duoc doc lai o MOI cau chot: doi giua phien thi ap dung tu cau ke tiep (dong dang mo duoc chot lai).
+    let mut merge_cfg = store.lock().map(|s| DisplayMergeCfg::from_settings(&s)).unwrap_or_default();
+    let mut display = DisplayMerger::new(merge_cfg);
     let mut errs = ErrorTracker::default();
     let mut shown: Option<ErrKind> = None;
     let mut audio_ms: i64 = 0;
@@ -707,17 +710,32 @@ async fn pump(
                 if errs.recovered() {
                     update(&sink, &mut shown, errs.current(), &why);
                 }
-                sink(UiEvent::Line {
-                    line: LineDto {
-                        caption_line_id: l.caption_line_id,
-                        seq: l.seq,
-                        offset_ms: l.offset_ms,
-                        source_lang: l.source_lang,
-                        source_text: l.source_text,
-                        translated_text: l.translated_text,
-                        speaker_key: l.speaker_key,
-                    },
-                });
+                let now_cfg = store.lock().map(|s| DisplayMergeCfg::from_settings(&s)).unwrap_or(merge_cfg);
+                if now_cfg != merge_cfg {
+                    merge_cfg = now_cfg;
+                    display.reconfigure(merge_cfg);
+                }
+                for d in display.push(&l) {
+                    let line = LineDto {
+                        caption_line_id: d.caption_line_id,
+                        seq: d.seq,
+                        offset_ms: d.offset_ms,
+                        source_lang: d.source_lang,
+                        source_text: d.source_text,
+                        translated_text: d.translated_text,
+                        speaker_key: d.speaker_key,
+                        fragment_source: Some(d.fragment_source),
+                        fragment_translation: d.fragment_translation,
+                    };
+                    {
+                        let mut v = shown_lines.lock().unwrap_or_else(|e| e.into_inner());
+                        match v.iter().rposition(|x| x.caption_line_id == line.caption_line_id) {
+                            Some(i) => v[i] = line.clone(),
+                            None => v.push(line.clone()),
+                        }
+                    }
+                    sink(UiEvent::Line { line });
+                }
             }
             CoreEvent::SpeakerSeen(i) => sink(UiEvent::Speaker { speaker_key: i.speaker_key, ordinal: i.ordinal, stream_tag: i.stream_tag }),
             CoreEvent::Partial(p) => sink(UiEvent::Partial { partial: p.map(PartialDto::from) }),

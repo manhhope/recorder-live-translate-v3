@@ -3,6 +3,7 @@
 //! QUY TAC KHOA (ADR-10): khong lenh nao tra khoa Soniox. `soniox_save_api_key` chi nhan vao; `soniox_has_api_key`
 //! tra bool. Loi gui ra giao dien chi la ma chuoi on dinh.
 
+pub mod display_merge;
 pub mod records;
 pub mod service;
 pub mod usage_soniox;

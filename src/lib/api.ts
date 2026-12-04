@@ -7,7 +7,9 @@ export type SessionStateName = "idle" | "recording" | "paused" | "stopping";
 export type StatusCode = "permission" | "audio_device" | "auth" | "rejected" | "quota" | "network" | "timeout" | "storage" | "internal";
 
 /** `speakerKey`: khoa nguoi noi (ADR-20) khi phien bat "nhan nguoi noi", nguoc lai `null`/vang. Ten doc qua `speakersList`. */
-export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null; speakerKey?: string | null }
+export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null; speakerKey?: string | null;
+  /** Chu cua CHINH cau vua chot: dong hien thi co the gom nhieu cau (cai dat gop dong), nen cat chu tam theo phan nay. */
+  fragmentSource?: string; fragmentTranslation?: string }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
 export type UiEvent =

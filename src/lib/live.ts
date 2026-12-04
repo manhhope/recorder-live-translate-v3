@@ -51,3 +51,11 @@ export function afterFinal(live: LiveText | null, finalSource: string, finalTran
   const tr = finalTranslation ? dropPrefix(live.translation, finalTranslation) : null;
   return { ...live, source: rest, translation: tr ?? live.translation };
 }
+
+/** Dong hien thi co the gom nhieu cau (gop dong): chi cau vua chot (`fragment*`) bi cat khoi chu tam, khong phai ca dong. */
+export function afterLine(
+  live: LiveText | null,
+  line: { sourceText: string; translatedText: string | null; fragmentSource?: string; fragmentTranslation?: string },
+): LiveText | null {
+  return afterFinal(live, line.fragmentSource ?? line.sourceText, line.fragmentSource === undefined ? line.translatedText : (line.fragmentTranslation ?? null));
+}

@@ -4,7 +4,7 @@
 import * as api from "./api.ts";
 import type { LineDto, SessionStateName, StatusCode } from "./api.ts";
 import { app } from "./app.svelte.ts";
-import { afterFinal, fromPartial, type LiveText } from "./live.ts";
+import { afterLine, fromPartial, type LiveText } from "./live.ts";
 import { normalizeName, type SpeakerInfo } from "./speakers.ts";
 
 export const rec = $state({
@@ -56,7 +56,7 @@ export function onEvent(e: api.UiEvent) {
     void api.sessionState().then(st => { rec.sessionId = st[1]; if (st[1]) { rec.shownSessionId = st[1]; app.lastSession = st[1]; } }).catch(() => {});
   } else if (e.kind === "line") {
     upsertLine(e.line);
-    rec.live = afterFinal(rec.live, e.line.sourceText, e.line.translatedText);
+    rec.live = afterLine(rec.live, e.line);
   } else if (e.kind === "speaker") {
     if (!rec.speakers[e.speakerKey]) rec.speakers[e.speakerKey] = { speakerKey: e.speakerKey, streamTag: e.streamTag, ordinal: e.ordinal, displayName: null };
   } else if (e.kind === "level") rec.level = e.level;

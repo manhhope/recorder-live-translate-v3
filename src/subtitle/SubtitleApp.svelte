@@ -8,7 +8,7 @@
   import { backgroundCss, colorError, liveRows, mergeSnapshot, MODES, rowsForLines, toolbarVisible, upsertLine, type DisplayMode, type SubtitleSettings } from "./model.ts";
   import type { LineDto } from "../lib/api.ts";
   import { dismiss } from "../lib/dismiss.ts";
-  import { afterFinal, type LiveText } from "../lib/live.ts";
+  import { afterLine, type LiveText } from "../lib/live.ts";
 
   interface LiveMsg { kind: "partial" | "clear"; source: string; translation: string }
 
@@ -35,7 +35,7 @@
       listen<SubtitleSettings>("subtitle://settings", e => (s = e.payload)),
       listen<LineDto>("subtitle://line", e => {
         lines = upsertLine(lines, e.payload);
-        live = afterFinal(live, e.payload.sourceText, e.payload.translatedText);
+        live = afterLine(live, e.payload);
       }),
       listen<LiveMsg>("subtitle://live", e => {
         live = e.payload.kind === "partial" && e.payload.source.trim()

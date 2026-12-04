@@ -3930,6 +3930,7 @@ dependencies = [
  "rlt-platform",
  "rlt-quick",
  "rlt-secrets",
+ "rlt-segment",
  "rlt-soniox",
  "rlt-store",
  "rusqlite",
