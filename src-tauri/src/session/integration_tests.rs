@@ -1341,3 +1341,33 @@ async fn merge_mode_none_with_speaker_labels_is_one_line_per_sentence() {
     assert_eq!((rows, lines.len()), (5, 5));
     assert_eq!(lines.iter().map(|l| l.speaker_key.as_deref().unwrap()).collect::<Vec<_>>(), ["mic:0:1", "mic:0:1", "mic:0:2", "mic:0:1", "mic:0:2"]);
 }
+
+
+#[test]
+fn segment_prefs_roundtrip_validation_and_defaults() {
+    let store = Store::open_in_memory().unwrap();
+    let d = records::get_segment_prefs(&store).unwrap();
+    assert_eq!(d, records::SegmentPrefs { merge_enabled: true, pause_seconds: 10, max_words: 70, max_duration_seconds: 60 }, "mac dinh theo spec");
+    let p = records::SegmentPrefs { merge_enabled: false, pause_seconds: 3, max_words: 40, max_duration_seconds: 30 };
+    records::set_segment_prefs(&store, &p).unwrap();
+    assert_eq!(records::get_segment_prefs(&store).unwrap(), p);
+    let mode = |s: &Store| s.conn().query_row("SELECT segment_merge_mode FROM settings WHERE settings_id = 1", [], |r| r.get::<_, String>(0)).unwrap();
+    assert_eq!(mode(&store), "none");
+    records::set_segment_prefs(&store, &records::SegmentPrefs { merge_enabled: true, ..p.clone() }).unwrap();
+    assert_eq!(mode(&store), "sentence");
+    store.conn().execute("UPDATE settings SET segment_merge_mode = 'pause' WHERE settings_id = 1", []).unwrap();
+    records::set_segment_prefs(&store, &records::SegmentPrefs { merge_enabled: true, ..p.clone() }).unwrap();
+    assert_eq!(mode(&store), "pause", "bat/tat khong doi che do 'pause' dang chon");
+    for bad in [
+        records::SegmentPrefs { pause_seconds: 0, ..p.clone() },
+        records::SegmentPrefs { pause_seconds: 31, ..p.clone() },
+        records::SegmentPrefs { max_words: 25, ..p.clone() },
+        records::SegmentPrefs { max_words: 125, ..p.clone() },
+        records::SegmentPrefs { max_words: 72, ..p.clone() },
+        records::SegmentPrefs { max_duration_seconds: 15, ..p.clone() },
+        records::SegmentPrefs { max_duration_seconds: 62, ..p.clone() },
+    ] {
+        assert_eq!(records::set_segment_prefs(&store, &bad).unwrap_err(), "prefs_invalid", "{bad:?}");
+    }
+    assert_eq!(records::get_segment_prefs(&store).unwrap().max_words, 40, "gia tri xau khong ghi gi");
+}

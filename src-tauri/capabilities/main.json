@@ -103,6 +103,8 @@
     "allow-permissions-status",
     "allow-screen-permission-check",
     "allow-record-prefs-get",
+    "allow-segment-prefs-get",
+    "allow-segment-prefs-set",
     "allow-record-prefs-set",
     "allow-sessions-list",
     "allow-session-get",

@@ -113,6 +113,7 @@ export function installTauriMock(seed: MockSeed): void {
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
     speakerLabels: seed.speakerLabels ?? false,
+    segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
@@ -221,6 +222,14 @@ export function installTauriMock(seed: MockSeed): void {
     record_prefs_set: (a) => {
       if (state.run !== "idle" && a.prefs.speakerLabels !== state.speakerLabels) throw "recording_locked";
       state.speakerLabels = a.prefs.speakerLabels === true;
+    },
+    // Hop dong: Rust `SegmentPrefs` (settings.segment_*): mac dinh bat, nghi 10 s, 70 tu, 60 s; Rust tu choi ngoai khoang (prefs_invalid). Doi luc dang ghi van duoc.
+    segment_prefs_get: () => clone(state.segment),
+    segment_prefs_set: (a) => {
+      const p = a.prefs;
+      if (p.pauseSeconds < 1 || p.pauseSeconds > 30 || p.maxWords < 30 || p.maxWords > 120 || p.maxWords % 5 || p.maxDurationSeconds < 20 || p.maxDurationSeconds > 120 || p.maxDurationSeconds % 5) throw "prefs_invalid";
+      state.segment = clone(p);
+      (window as any).__segSaved = ((window as any).__segSaved ?? 0) + 1;
     },
     // Hop dong: Rust `speakers_list(session_id) -> Vec<SpeakerRow>` va `speaker_rename(session_id, speaker_key, display_name)`:
     // cat/gop khoang trang, rong = xoa ten, > 24 ky tu = speaker_name_invalid, trung ten nguoi khac (khong phan biet hoa thuong) = speaker_name_duplicate.

@@ -190,6 +190,8 @@ fn main() {
             session::permissions_status,
             session::screen_permission_check,
             session::record_prefs_get,
+            session::segment_prefs_get,
+            session::segment_prefs_set,
             session::record_prefs_set,
             session::speaker_rename,
             session::speakers_list,

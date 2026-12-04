@@ -255,6 +255,17 @@ pub fn record_prefs_set(s: State<'_, SessionState>, prefs: RecordPrefs) -> Res<(
     s.with_store(|st| set_prefs_checked(st, recording, &prefs))
 }
 
+/// Cai dat gop dong hien thi. Doi luc dang ghi van duoc: pump doc lai o cau chot ke tiep.
+#[tauri::command]
+pub fn segment_prefs_get(s: State<'_, SessionState>) -> Res<SegmentPrefs> {
+    s.with_store(get_segment_prefs)
+}
+
+#[tauri::command]
+pub fn segment_prefs_set(s: State<'_, SessionState>, prefs: SegmentPrefs) -> Res<()> {
+    s.with_store(|st| set_segment_prefs(st, &prefs))
+}
+
 /// Nguoi noi cua mot phien (ADR-20), theo thu tu xuat hien.
 #[tauri::command]
 pub fn speakers_list(s: State<'_, SessionState>, session_id: String) -> Res<Vec<SpeakerRow>> {

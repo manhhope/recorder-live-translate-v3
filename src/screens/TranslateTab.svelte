@@ -5,9 +5,11 @@
   import AiSettingsTab from "../ai/AiSettingsTab.svelte";
   import DeeplCard from "./DeeplCard.svelte";
   import SpeakerLabelsCard from "./SpeakerLabelsCard.svelte";
+  import SegmentCard from "./SegmentCard.svelte";
 </script>
 
 <h3>{$_("set.tab.translate")}</h3>
 <DeeplCard />
 <SpeakerLabelsCard />
+<SegmentCard />
 <AiSettingsTab />

@@ -664,6 +664,60 @@ pub fn set_prefs_checked(store: &Store, recording: bool, p: &RecordPrefs) -> Res
     set_prefs(store, p)
 }
 
+/// Gop dong hien thi (cua so ghi va phu de): doc/ghi `settings.segment_*`. Doi giua phien: ap dung tu cau chot ke tiep.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentPrefs {
+    /// `false` = `segment_merge_mode = none` (mot cau mot dong nhu truoc).
+    pub merge_enabled: bool,
+    /// Nghi toi da giua hai cau van con noi vao cung mot dong, 1-30 giay.
+    pub pause_seconds: i64,
+    /// So tu toi da moi dong, 30-120, boi cua 5.
+    pub max_words: i64,
+    /// Do dai toi da moi dong, 20-120 giay, boi cua 5.
+    pub max_duration_seconds: i64,
+}
+
+pub fn get_segment_prefs(store: &Store) -> Res<SegmentPrefs> {
+    store
+        .conn()
+        .query_row(
+            "SELECT segment_merge_mode, segment_pause_seconds, segment_max_words, segment_max_duration_seconds FROM settings WHERE settings_id = 1",
+            [],
+            |r| {
+                Ok(SegmentPrefs {
+                    merge_enabled: r.get::<_, String>(0)? != "none",
+                    pause_seconds: r.get(1)?,
+                    max_words: r.get(2)?,
+                    max_duration_seconds: r.get(3)?,
+                })
+            },
+        )
+        .map_err(|_| "store_error".to_string())
+}
+
+pub fn set_segment_prefs(store: &Store, p: &SegmentPrefs) -> Res<()> {
+    if !(1..=30).contains(&p.pause_seconds)
+        || !(30..=120).contains(&p.max_words)
+        || p.max_words % 5 != 0
+        || !(20..=120).contains(&p.max_duration_seconds)
+        || p.max_duration_seconds % 5 != 0
+    {
+        return Err("prefs_invalid".into());
+    }
+    // Bat lai thi giu 'pause' neu dang la 'pause' (chi UI bat/tat), nguoc lai 'sentence'.
+    store
+        .conn()
+        .execute(
+            "UPDATE settings SET segment_merge_mode = CASE WHEN ?1 = 0 THEN 'none' WHEN segment_merge_mode = 'pause' THEN 'pause' ELSE 'sentence' END,
+                    segment_pause_seconds = ?2, segment_max_words = ?3, segment_max_duration_seconds = ?4,
+                    updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
+            rusqlite::params![p.merge_enabled as i64, p.pause_seconds, p.max_words, p.max_duration_seconds],
+        )
+        .map_err(|_| "prefs_invalid".to_string())?;
+    Ok(())
+}
+
 #[cfg(test)]
 mod name_tests {
     use super::safe_name;

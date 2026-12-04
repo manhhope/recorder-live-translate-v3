@@ -102,6 +102,10 @@ export const updateAutoGet = () => invoke<boolean>("update_auto_get");
 export const updateAutoSet = (on: boolean) => invoke<void>("update_auto_set", { on });
 export const prefsGet = () => invoke<RecordPrefs>("record_prefs_get");
 export const prefsSet = (prefs: RecordPrefs) => invoke<void>("record_prefs_set", { prefs });
+/** Gop dong hien thi (cua so ghi va phu de). Doi duoc ca luc dang ghi: ap dung tu cau chot ke tiep. */
+export interface SegmentPrefs { mergeEnabled: boolean; pauseSeconds: number; maxWords: number; maxDurationSeconds: number }
+export const segmentPrefsGet = () => invoke<SegmentPrefs>("segment_prefs_get");
+export const segmentPrefsSet = (prefs: SegmentPrefs) => invoke<void>("segment_prefs_set", { prefs });
 
 /** Nguoi noi cua mot phien theo thu tu xuat hien. */
 export const speakersList = (sessionId: string) => invoke<SpeakerRow[]>("speakers_list", { sessionId });
