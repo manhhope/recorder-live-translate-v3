@@ -61,6 +61,13 @@ Lệnh đã chạy trên `1ed055d` (kết quả thật):
 - Windows x64: `projects/recorder-live-translate/builds/windows/Recorder-Live-Translate-win-3.0.5-test-integration-1ed055d-setup.exe`, 8.487.205 byte, SHA-256 `f6ca1875ed94762388e2e050ae1c4cee80cbf08a028529233f25e22a26b513f4` (`shasum -a 256 -c` trên file đã chép: OK; `.sha256` nằm cạnh). Build bằng GitHub Actions `win-test-build` (run 47322209798, thành công) trên nhánh thử `test/win-build-integration-1ed055d`, chỉ thêm commit workflow ghim `ref` về `1ed055d`; đây là bộ cài NSIS không ký, `file` nhận là PE32 Nullsoft installer.
 - Hai bản build cũ `integration-35cd877` (chỉ có việc bỏ nút Ask AI thừa) và `integration-aa28284` đã bị thay thế, không dùng nữa. Chỉ thử bản `1ed055d`.
 
+## Bản build nên thử (chứa CẢ HAI thay đổi)
+
+Sau khi tôi build ở `1ed055d`, việc kia (t_f73d02de9268) thêm commit `aa918b1` (bỏ mục Hỏi AI ở thanh bên) lên cùng nhánh. `aa918b1` đã chứa sửa của tôi (`4d49523` là tổ tiên, đã kiểm bằng `git merge-base --is-ancestor`). Bản nên thử vì thế là bản `integration-aa918b1`, không phải `1ed055d`:
+- Mac arm64: `builds/mac/Recorder-Live-Translate-mac-3.0.5-test-integration-aa918b1-arm64.zip`, SHA-256 `fde04855943d3b520ea1d7d1d9c5c72b7298f6b2a60527dba6f258b93d7d7dc9` (`shasum -c` trên file: OK). Do việc kia build; tôi không tự build lại và chưa mở bản này.
+- Windows x64: do việc kia dựng bằng GitHub Actions, nhánh `test/win-build-integration-aa918b1`, run 47324161644; lúc tôi chốt báo cáo run này còn `in_progress`, nên chưa có file .exe và chưa có SHA-256 để ghi ở đây. Lấy file và SHA-256 trong báo cáo của việc kia hoặc trong `builds/windows` khi run xong.
+- Hai bản `1ed055d` ở trên vẫn hợp lệ nhưng thiếu việc bỏ mục thanh bên; giữ làm đối chứng, đừng dùng để thử.
+
 ## Điều chưa kiểm
 
 - Chưa chạy bản Mac và Windows trên máy thật; chủ cần thử đúng kịch bản: chọn Codex CLI chưa đồng ý, mở cuộc chat đã có, tải tài liệu lần đầu, thấy hộp Agree, tick, Agree, tài liệu vào khay; làm tiếp với nút Add trong Saved documents.
