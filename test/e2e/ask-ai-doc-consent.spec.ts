@@ -7,7 +7,7 @@ import { test, expect, type Rlt } from "./fixtures.ts";
 
 const FIX = resolve(import.meta.dirname, "../../crates/rlt-docs/tests/fixtures");
 const PDF = resolve(FIX, "en_text.pdf");
-const askBtn = (rlt: Rlt) => rlt.page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") });
+const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai
 const popup = (rlt: Rlt) => rlt.page.getByRole("region", { name: rlt.t("ask.input") });
 const fileInput = (rlt: Rlt) => rlt.page.getByTestId("doc-file-input");
 const imports = (rlt: Rlt) => rlt.page.evaluate(() => (window as any).__rlt.docImports ?? []);
