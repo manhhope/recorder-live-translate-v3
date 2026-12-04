@@ -76,7 +76,7 @@ export function installTauriMock(seed: MockSeed): void {
     captures: clone(seed.captures ?? {}) as Record<string, any[]>,
     aiKeys: { ...seed.aiKeys },
     ai: {
-      default_provider: null, context_max_chars: 60000, context_max_turns: 10,
+      default_provider: null, context_max_chars: 60000, doc_context_max_chars: 40000, context_max_turns: 10,
       models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b", compat: "", claude_cli: "", codex_cli: "", antigravity_cli: "" } as Record<string, string>,
       compatUrl: "http://localhost:1234/v1",
       compatModels: ["qwen2.5-7b-instruct", "llama-3.1-8b"] as string[],
@@ -99,6 +99,11 @@ export function installTauriMock(seed: MockSeed): void {
     installPolls: 0,
     usageCleared: false,
     aiConsent: {} as Record<string, boolean>,
+    // Tai lieu (ADR-21): thu vien gia, gan theo cuoc chat, dong y rieng cho tai lieu.
+    aiDocConsent: {} as Record<string, boolean>,
+    docs: [] as any[],
+    docAttached: {} as Record<number, number[]>,
+    nextDoc: 1,
     convs: [] as any[],
     msgs: {} as Record<number, any[]>,
     listeners: [] as { event: string; id: number; cb: number }[],
@@ -143,11 +148,14 @@ export function installTauriMock(seed: MockSeed): void {
   const aiSettings = () => ({
     default_provider: state.ai.default_provider,
     context_max_chars: state.ai.context_max_chars,
+    doc_context_max_chars: state.ai.doc_context_max_chars,
     context_max_turns: state.ai.context_max_turns,
     providers: (["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"] as const).map(p => ({
       provider: p, model_name: state.ai.models[p], has_key: p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli" ? true : p === "ollama" ? false : !!(state.aiKeys as any)[p],
       base_url: p === "ollama" ? "http://localhost:11434" : p === "compat" ? state.ai.compatUrl : null,
       // Loopback (LM Studio tren may nay) coi nhu da dong y (AC-57.10); dia chi khac can dong y.
+      // Ollama/compat o may nay (loopback) khong can dong y gui tai lieu; con lai can dong y rieng.
+      doc_consented: !!state.aiDocConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
@@ -175,7 +183,7 @@ export function installTauriMock(seed: MockSeed): void {
     };
   };
 
-  const handlers: Record<string, (a: any) => unknown> = {
+  const handlers: Record<string, (a: any, opt?: any) => unknown> = {
     consent_get: () => state.consent,
     consent_accept: () => { state.consent = true; },
     soniox_has_api_key: () => state.hasKey,
@@ -360,7 +368,7 @@ export function installTauriMock(seed: MockSeed): void {
     ai_get_settings: () => aiSettings(),
     ai_save_settings: (a) => {
       const i = a.input;
-      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; state.ai.context_max_turns = i.context_max_turns;
+      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; if (i.doc_context_max_chars != null) state.ai.doc_context_max_chars = i.doc_context_max_chars; state.ai.context_max_turns = i.context_max_turns;
       for (const p of i.providers) {
         if (p.model_name) state.ai.models[p.provider] = p.model_name;
         if (p.provider === "compat" && p.base_url) state.ai.compatUrl = p.base_url;
@@ -416,6 +424,55 @@ export function installTauriMock(seed: MockSeed): void {
     "plugin:window|start_dragging": () => undefined,
     "plugin:event|unlisten": (a) => { state.listeners = state.listeners.filter((l: any) => !(l.event === a.event && l.id === a.eventId)); },
     ai_accept_consent: (a) => { state.aiConsent[a.provider] = true; },
+    // ---- Tai lieu (ADR-21). Nhan THAN NHI PHAN tho (Uint8Array) + header, giong lenh that. ----
+    ai_doc_import: (a, opt) => {
+      const bytes: Uint8Array = a;
+      const h = opt?.headers ?? {};
+      const name = decodeURIComponent(h["x-file-name"] ?? "");
+      const conv = h["x-conversation-id"] ? Number(h["x-conversation-id"]) : null;
+      const m = /\.(pdf|docx|pptx)$/i.exec(name);
+      if (!m) throw "doc_unsupported";
+      if (/scan/i.test(name)) throw "doc_empty_text";
+      if (/locked/i.test(name)) throw "doc_encrypted";
+      if (/broken/i.test(name)) throw "doc_corrupt";
+      const magic = Array.from(bytes.slice(0, 4)).map(b => String.fromCharCode(b)).join("");
+      let d = state.docs.find((x: any) => x.display_name === name && x.original_bytes === bytes.length);
+      const reused = !!d;
+      if (!d) {
+        const fmt = m[1].toLowerCase();
+        d = { document_id: state.nextDoc++, display_name: name, format: fmt, page_count: fmt === "docx" ? null : fmt === "pptx" ? 5 : 3, md_chars: 1200 + bytes.length % 500, est_tokens: 400, original_bytes: bytes.length, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null };
+        state.docs.push(d);
+      }
+      rlt.docImports = (rlt.docImports ?? []).concat([{ name, bytes: bytes.length, magic, conversation_id: conv }]);
+      if (conv !== null) {
+        const att = state.docAttached[conv] ?? (state.docAttached[conv] = []);
+        if (att.length >= 5 && !att.includes(d.document_id)) throw "doc_limit_reached";
+        if (!att.includes(d.document_id)) att.push(d.document_id);
+      }
+      return { ...clone(d), reused };
+    },
+    ai_doc_list: () => clone(state.docs),
+    ai_doc_list_attached: (a) => (state.docAttached[a.conversationId] ?? []).map((id: number) => clone(state.docs.find((d: any) => d.document_id === id))),
+    ai_doc_attach: (a) => { const att = state.docAttached[a.conversationId] ?? (state.docAttached[a.conversationId] = []); if (!att.includes(a.documentId)) att.push(a.documentId); },
+    ai_doc_detach: (a) => { state.docAttached[a.conversationId] = (state.docAttached[a.conversationId] ?? []).filter((id: number) => id !== a.documentId); },
+    ai_doc_delete: (a) => {
+      state.docs = state.docs.filter((d: any) => d.document_id !== a.documentId);
+      let n = 0;
+      for (const k of Object.keys(state.docAttached)) { const b = state.docAttached[k as any].length; state.docAttached[k as any] = state.docAttached[k as any].filter((id: number) => id !== a.documentId); n += b - state.docAttached[k as any].length; }
+      return { deleted: true, detached_from: n };
+    },
+    ai_doc_preview: (a) => {
+      const d = state.docs.find((x: any) => x.document_id === a.documentId);
+      if (!d) throw "doc_missing";
+      const unit = d.format === "pptx" ? "slide" : "p";
+      const full = [1, 2, 3].map(i => `-- ${unit === "p" ? "p." + i : "slide " + i} --\nPREVIEW ${d.display_name} part ${i}\n`).join("");
+      const key = a.anchor as string | null;
+      const at = key ? full.indexOf(`-- ${key.startsWith("s:") ? "slide " + key.slice(2) : "p." + key.slice(2)} --`) : -1;
+      return { text: Array.from(full).slice(a.offset, a.offset + a.limit).join(""), total_chars: full.length, offset: a.offset, anchor_offset: at >= 0 ? at : null };
+    },
+    ai_doc_accept_consent: (a) => { state.aiDocConsent[a.provider] = true; },
+    ai_doc_revoke_consent: (a) => { state.aiDocConsent[a.provider] = false; },
+    ai_doc_stats: () => ({ count: state.docs.length, total_md_chars: state.docs.reduce((n: number, d: any) => n + d.md_chars, 0), total_original_bytes: state.docs.reduce((n: number, d: any) => n + d.original_bytes, 0) }),
     ai_list_conversations: (a) => state.convs.filter((c: any) => c.session_id === a.sessionId).map(clone),
     ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []),
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
@@ -451,15 +508,29 @@ export function installTauriMock(seed: MockSeed): void {
         state.convs.push(conv); state.msgs[conv.conversation_id] = [];
       }
       const list = state.msgs[conv.conversation_id];
+      const attachIds: number[] = p.attach_document_ids ?? [];
+      if (attachIds.length || (state.docAttached[conv.conversation_id] ?? []).length) {
+        if (!state.aiDocConsent[p.provider ?? "gemini"] && (p.provider ?? "gemini") !== "ollama") throw "doc_consent_required";
+        const att = state.docAttached[conv.conversation_id] ?? (state.docAttached[conv.conversation_id] = []);
+        for (const id of attachIds) if (!att.includes(id)) att.push(id);
+      }
       const mk = (role: string, content: string, chip: string | null, reply: number | null) => ({
         message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: chip,
         content, status: "completed", model_name: null, error_code: null, context_truncated: null,
       });
       const u = mk("user", p.text ?? p.chip, p.chip, null);
-      const reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
-      const ai = mk("assistant", reply, null, u.message_id);
+      let reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
+      const used = (state.docAttached[conv.conversation_id] ?? []).map((id: number, i: number) => ({ d: state.docs.find((x: any) => x.document_id === id), label: "D" + (i + 1) }));
+      // Co tai lieu: tra loi co trich dan [D1 p.1] / [D2 slide 2] / [D3 §Intro]; "[D9 p.1]" la nhan khong co that nen KHONG thanh chip.
+      const refs: string[] = used.map((x: any) => x.d.format === "pptx" ? x.label + " slide 2" : x.d.format === "docx" ? x.label + " §Intro" : x.label + " p.1");
+      if (used.length) reply += " " + refs.map(r => "[" + r + "]").join(" ") + " [D9 p.1] [x](http://evil.example) ![i](http://evil.example/i.png)";
+      const ai: any = mk("assistant", reply, null, u.message_id);
+      if (used.length) {
+        ai.docs_used = used.map((x: any) => ({ label: x.label, document_id: x.d.document_id, document_name: x.d.display_name, chars_sent: x.d.md_chars, chunks_used: 2, chunks_total: 3 }));
+        ai.doc_refs = refs; ai.context_doc_truncated = true;
+      }
       list.push(u, ai);
-      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id }]);
+      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [] }]);
       const ch = a.onUpdate?.id;
       // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
       if (rlt.aiHold) {
@@ -467,7 +538,7 @@ export function installTauriMock(seed: MockSeed): void {
         await new Promise<void>(res => { rlt.aiRelease = () => { rlt.aiHold = false; res(); }; });
       }
       if (ch !== undefined) callbacks.get(ch)?.({ index: 1, message: { assistant_message_id: ai.message_id, text: reply } });
-      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply };
+      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply, doc_refs: ai.doc_refs ?? [], context_doc_truncated: !!ai.context_doc_truncated };
     },
   };
 
@@ -475,8 +546,9 @@ export function installTauriMock(seed: MockSeed): void {
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
     transformCallback(cb: (m: unknown) => void) { const id = nextCb++; callbacks.set(id, cb); return id; },
     unregisterCallback(id: number) { callbacks.delete(id); },
-    async invoke(cmd: string, args: any = {}) {
-      rlt.calls.push({ cmd, args: clone(args ?? {}) });
+    async invoke(cmd: string, args: any = {}, options?: any) {
+      // Than nhi phan tho (ai_doc_import): chi ghi do dai, khong nhan ban sao ca tep vao nhat ky goi.
+      rlt.calls.push({ cmd, args: args instanceof Uint8Array ? { bytes: args.length, headers: options?.headers } : clone(args ?? {}) });
       const h = handlers[cmd];
       if (!h) { rlt.unhandled.push(cmd); throw "mock_unhandled:" + cmd; }
       // Mot nhip bat dong bo that, nhu mot lenh IPC.
@@ -487,7 +559,7 @@ export function installTauriMock(seed: MockSeed): void {
       else if (wait) await new Promise(r => setTimeout(r, wait));
       const code = rlt.fail[cmd];
       if (code) throw code;
-      return h(args);
+      return h(args, options);
     },
   };
   // Thu Hai dau tuan hien tai theo cung cong thuc voi giao dien (UTC), de tuan 0 co du lieu.

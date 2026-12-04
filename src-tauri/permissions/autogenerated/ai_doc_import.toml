@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-doc-import"
+description = "Enables the ai_doc_import command without any pre-configured scope."
+commands.allow = ["ai_doc_import"]
+
+[[permission]]
+identifier = "deny-ai-doc-import"
+description = "Denies the ai_doc_import command without any pre-configured scope."
+commands.deny = ["ai_doc_import"]

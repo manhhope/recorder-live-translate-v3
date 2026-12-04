@@ -8,6 +8,8 @@
 mod b64;
 pub mod cli;
 pub mod compat;
+pub mod doc_service;
+pub mod docs;
 pub mod error;
 pub mod gemini;
 pub mod history;
@@ -28,5 +30,6 @@ pub use provider::{
     make_provider, CancelFlag, ChatMessage, ChatRequest, ImagePart, LlmProvider, ProviderConfig, ProviderKind, Role, Usage,
 };
 pub use sanitize::sanitize_model_output;
+pub use doc_service::{DeleteOutcome, DocStatsDto, DocumentDto, Preview};
 pub use service::{AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamUpdate};
 pub use settings::{AiSettings, AiSettingsInput, Chip};

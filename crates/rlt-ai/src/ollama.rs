@@ -67,7 +67,10 @@ impl LlmProvider for Ollama {
         if has_images {
             self.check_vision(&req.model, cancel).await?;
         }
-        let body = json!({ "model": req.model, "stream": true, "messages": Self::messages(req) });
+        let mut body = json!({ "model": req.model, "stream": true, "messages": Self::messages(req) });
+        if let Some(n) = req.num_ctx {
+            body["options"] = json!({ "num_ctx": n });
+        }
         let rb = self.http.post(format!("{}/api/chat", self.cfg.base_url)).json_body(&body);
         let resp = send_ex(rb, self.cfg.timeout, cancel, false, has_images).await?;
         let mut usage = Usage::default();

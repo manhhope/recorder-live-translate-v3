@@ -175,6 +175,8 @@ pub struct ChatRequest {
     /// Gioi han token tra ve. `Some` chi dung cho yeu cau thu ket noi: Gemini 2.5 tinh ca token "thinking"
     /// vao tran nay nen yeu cau thu tat thinking (neu model cho phep) va dat tran du lon.
     pub max_output_tokens: Option<u32>,
+    /// Cua so ngu canh cho Ollama (`options.num_ctx`); `Some` chi khi luot hoi co tai lieu (ADR-21 muc 4.2). Nha cung cap khac bo qua.
+    pub num_ctx: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]

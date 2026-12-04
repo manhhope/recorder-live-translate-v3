@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { CLI_PROVIDERS, PROVIDERS, canLogin, cliKey, cliStatusKey, enabledProviders, errKey, isCli, loginActive, loginErrKey, providerLabelKey, signInPrimary } from "./api.ts";
+import { readFileSync, readdirSync } from "node:fs";
+import { CLI_PROVIDERS, PROVIDERS, canLogin, cliKey, docBudgetTokens, docFormatOfName, cliStatusKey, enabledProviders, errKey, isCli, loginActive, loginErrKey, providerLabelKey, signInPrimary } from "./api.ts";
 
 const load = (l: string) => JSON.parse(readFileSync(new URL(`../locales/${l}.json`, import.meta.url), "utf8")) as Record<string, string>;
 
@@ -91,4 +91,43 @@ test("dang nhap CLI: moi ma loi co chuoi trong en va pt-PT, pha dang chay duoc n
   for (const p of ["done", "failed", "cancelled"]) assert.ok(!loginActive(snap(p)));
   assert.ok(!loginActive(null));
   for (const l of ["en", "pt-PT"]) { const m = load(l); for (const k of Object.keys(m).filter(k => k.startsWith("set.login."))) assert.ok(m[k]); }
+});
+
+test("ma loi doc_* anh xa dung khoa i18n va khoa co du trong en va pt-PT", () => {
+  const codes: Record<string, string> = {
+    doc_unsupported: "ai.err.doc.unsupported", doc_too_large: "ai.err.doc.toolarge", doc_empty_text: "ai.err.doc.empty",
+    doc_encrypted: "ai.err.doc.encrypted", doc_corrupt: "ai.err.doc.corrupt", doc_timeout: "ai.err.doc.timeout",
+    doc_limit_reached: "ai.err.doc.limit", doc_missing: "ai.err.doc.missing", doc_consent_required: "ai.err.doc.consent",
+  };
+  for (const [code, key] of Object.entries(codes)) {
+    assert.equal(errKey(code, "gemini"), key, code);
+    for (const l of ["en", "pt-PT"]) assert.ok(load(l)[key], `${l} thieu ${key}`);
+  }
+});
+
+test("docFormatOfName chi nhan pdf, docx, pptx (khong phan biet hoa thuong); docBudgetTokens = ky tu / 3", () => {
+  assert.equal(docFormatOfName("Report.PDF"), "pdf");
+  assert.equal(docFormatOfName(" deck.pptx "), "pptx");
+  assert.equal(docFormatOfName("a.b.docx"), "docx");
+  for (const n of ["notes.txt", "old.doc", "slides.ppt", "x.pdf.exe", "pdf"]) assert.equal(docFormatOfName(n), null, n);
+  assert.equal(docBudgetTokens(40000), 13333);
+  assert.equal(docBudgetTokens(0), 0);
+});
+
+test("giao dien Hoi AI khong ve markdown/HTML tu van ban mo hinh: khong {@html}, <a>, <img>, thu vien markdown", () => {
+  // Van ban mo hinh la du lieu khong tin cay (ADR-21 muc 8): chi hien dang van ban thuan; chip trich dan den tu doc_refs.
+  const dir = new URL("./", import.meta.url);
+  const files = readdirSync(dir).filter(f => f.endsWith(".svelte"));
+  assert.ok(files.includes("AskAiPopup.svelte") && files.includes("DocPreview.svelte"));
+  for (const f of files) {
+    // Bo chu thich de chi bat ma that (chu thich co the nhac den {@html}).
+    const src = readFileSync(new URL(f, dir), "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
+    assert.ok(!/\{@html\b/.test(src), `${f} dung {@html}`);
+    assert.ok(!/<a[\s>]/.test(src), `${f} co the <a>`);
+    assert.ok(!/<img[\s>]/.test(src), `${f} co the <img>`);
+    assert.ok(!/\bfrom\s+["'](marked|markdown-it|showdown|remark|micromark|snarkdown)/.test(src), `${f} nhap thu vien markdown`);
+  }
+  const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
+  const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
+  assert.deepEqual(deps.filter(d => /^(marked|markdown-it|showdown|remark|micromark|snarkdown|dompurify)/.test(d)), []);
 });

@@ -25,3 +25,12 @@ for (const f of fs.readdirSync("src-tauri/capabilities").filter(x => x.endsWith(
 }
 if (bad.length) { console.error("quyen cap nhat nam ngoai cua so main hoac dung quyen plugin:", bad.join(" | ")); process.exit(1); }
 console.log("OK: quyen cap nhat chi o capabilities/main.json (cua so main), khong cap updater:* / process:*");
+
+const askAi = JSON.parse(fs.readFileSync("src-tauri/capabilities/ask-ai.json", "utf8"));
+const expectedDocs = ["allow-ai-doc-import", "allow-ai-doc-list", "allow-ai-doc-list-attached", "allow-ai-doc-attach", "allow-ai-doc-detach", "allow-ai-doc-preview", "allow-ai-doc-accept-consent"];
+const actualDocs = askAi.permissions.filter(p => p.startsWith("allow-ai-doc-"));
+if (JSON.stringify(actualDocs.sort()) !== JSON.stringify([...expectedDocs].sort())) {
+  console.error("ask-ai.json phai cap dung 7 lenh tai lieu can thiet:", actualDocs.join(", "));
+  process.exit(1);
+}
+console.log("OK: ask-ai chi co 7 quyen tai lieu can cho upload/xem/gan, khong co quyen thong ke/xoa/thu hoi");

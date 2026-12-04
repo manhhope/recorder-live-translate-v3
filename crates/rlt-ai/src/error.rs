@@ -50,6 +50,10 @@ pub enum AiError {
     CliUnknown(i32),
     /// Mo hinh duoc chon khong nhan anh (Ollama khong co vision).
     VisionUnsupported,
+    /// Loi tai lieu (ADR-21 muc 5.4): `doc_unsupported`, `doc_too_large`, `doc_empty_text`, `doc_encrypted`,
+    /// `doc_corrupt`, `doc_timeout`, `doc_limit_reached`, `doc_missing`, `doc_consent_required`. Chi giu MA, khong
+    /// giu noi dung tai lieu.
+    Doc(&'static str),
 }
 
 impl AiError {
@@ -77,6 +81,7 @@ impl AiError {
             AiError::CliQuotaExhausted => "cli_quota_exhausted",
             AiError::CliTimeout => "cli_timeout",
             AiError::CliUnknown(_) => "cli_unknown",
+            AiError::Doc(code) => code,
         }
     }
 }
@@ -111,7 +116,10 @@ impl From<rusqlite::Error> for AiError {
 
 impl From<rlt_store::StoreError> for AiError {
     fn from(e: rlt_store::StoreError) -> Self {
-        AiError::Store(e.to_string())
+        match e {
+            rlt_store::StoreError::Doc(code) => AiError::Doc(code),
+            other => AiError::Store(other.to_string()),
+        }
     }
 }
 

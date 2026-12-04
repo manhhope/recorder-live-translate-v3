@@ -7,3 +7,5 @@ description = "Lop luu tru SQLite + FTS5 (rusqlite bundled) cho phien, doan bien
 
 [dependencies]
 rusqlite = { version = "0.32", features = ["bundled"] }
+sha2 = "0.10"
+serde_json = "1"

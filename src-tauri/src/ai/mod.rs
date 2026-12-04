@@ -3,6 +3,8 @@
 //! QUY TAC KHOA (ADR-10): khong co lenh nao tra gia tri khoa. `ai_set_api_key` chi nhan vao; moi DTO tra ra
 //! chi co `has_key: bool`. Ten lenh co chua `api_key` thi chi co `set` va `clear`, khong co `get`.
 
+pub mod docs;
+
 use rlt_ai::{
     AiService, AiSettings, AiSettingsInput, AskOutcome, AskParams, CancelFlag, StreamUpdate,
 };
@@ -42,6 +44,16 @@ pub const AI_COMMANDS: &[&str] = &[
     "ai_install_poll",
     "ai_install_cancel",
     "ai_install_open_page",
+    "ai_doc_import",
+    "ai_doc_list",
+    "ai_doc_list_attached",
+    "ai_doc_attach",
+    "ai_doc_detach",
+    "ai_doc_delete",
+    "ai_doc_preview",
+    "ai_doc_accept_consent",
+    "ai_doc_revoke_consent",
+    "ai_doc_stats",
 ];
 
 /// Kho khoa dung chung toan app: MOT cache duy nhat boc Keychain (macOS) / Credential Manager (Windows) nen moi khoa chi hoi Keychain toi da
@@ -216,6 +228,12 @@ mod tests {
         }
         let src = include_str!("mod.rs");
         assert!(!src.contains(&["expo", "se()"].concat()), "mod.rs khong duoc doc gia tri khoa");
+        let docs = include_str!("docs.rs");
+        assert!(!docs.contains(&["expo", "se()"].concat()), "docs.rs khong duoc doc gia tri khoa");
+        // lenh tai lieu (ADR-21): khong lenh nao tra duong dan hay ma bam, chi nhan vao / tra DTO
+        for c in super::AI_COMMANDS.iter().filter(|c| c.starts_with("ai_doc_")) {
+            assert!(!c.contains("path") && !c.contains("sha") && !c.contains("key"), "{c}");
+        }
     }
 }
 
