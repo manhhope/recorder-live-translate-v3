@@ -13,9 +13,9 @@ const withAi = { aiKeys: { gemini: true, openai: true } };
 const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
 const popup = (rlt: Rlt) => rlt.page.getByRole("region", { name: rlt.t("ask.input") });
 
-/** Mo popup va dong y gui ban ghi (lan dau). */
-async function openAsk(rlt: Rlt) {
-  await rlt.open(withAi);
+/** Mo popup va dong y gui ban ghi (lan dau). `docConsent`: da dong y gui TAI LIEU tu truoc (mac dinh co; false = phai bam o hop dong y). */
+async function openAsk(rlt: Rlt, docConsent = true) {
+  await rlt.open({ ...withAi, aiDocConsent: docConsent ? { gemini: true, openai: true } : {} });
   await askBtn(rlt).click();
   await expect(popup(rlt)).toBeVisible();
   await rlt.btn("ask.consent.ok").click();
@@ -26,8 +26,14 @@ const imports = (rlt: Rlt) => rlt.page.evaluate(() => (window as any).__rlt.docI
 
 test.describe("Hoi AI kem tai lieu", () => {
   test("dinh kem PDF, PPTX, DOCX that: khay 3 dong, hop dong y dung nha cung cap, hoi, chip trich dan, xem truoc", async ({ page, rlt }) => {
-    await openAsk(rlt);
+    await openAsk(rlt, false);
     await fileInput(rlt).setInputFiles([PDF, PPTX, DOCX]);
+    // Chua dong y gui tai lieu: hop dong y hien NGAY, chua tep nao duoc nhap; bam Dong y thi ca 3 tep tu vao khay.
+    await expect(page.getByTestId("doc-consent")).toBeVisible();
+    await expect(page.getByTestId("doc-consent")).toContainText(rlt.t("ai.consent.doc.title", { provider: rlt.t("ai.provider.gemini") }));
+    await expect(rlt.btn("ask.chip.summary")).toBeDisabled();
+    expect(await imports(rlt)).toEqual([]);
+    await rlt.btn("ask.consent.ok", page.getByTestId("doc-consent")).click();
     await expect(page.getByTestId("doc-row")).toHaveCount(3);
     await expect(page.getByTestId("doc-tray")).toContainText("en_text.pdf");
     await expect(page.getByTestId("doc-tray")).toContainText("vi_deck.pptx");
@@ -41,13 +47,8 @@ test.describe("Hoi AI kem tai lieu", () => {
     expect(imp[2].magic.startsWith("PK")).toBe(true);
     expect(imp.every((i: any) => i.bytes > 100 && i.conversation_id === null)).toBe(true);
 
-    // Hop dong y TAI LIEU rieng, noi dung nhac dung nha cung cap (Gemini), chua dong y thi khong gui duoc.
-    const box = page.getByTestId("doc-consent");
-    await expect(box).toBeVisible();
-    await expect(box).toContainText(rlt.t("ai.consent.doc.title", { provider: rlt.t("ai.provider.gemini") }));
-    await expect(rlt.btn("ask.chip.summary")).toBeDisabled();
-    await rlt.btn("ask.consent.ok", box).click();
-    await expect(box).toHaveCount(0);
+    // Da dong y: hop dong y het, dong thoi hien dong "gui tai lieu toi Gemini".
+    await expect(page.getByTestId("doc-consent")).toHaveCount(0);
     await expect(page.getByTestId("doc-strip")).toContainText(rlt.t("ask.doc.strip", { provider: rlt.t("ai.provider.gemini") }));
     await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
 
@@ -81,7 +82,7 @@ test.describe("Hoi AI kem tai lieu", () => {
   });
 
   test("hop dong y tai lieu theo nha cung cap: doi sang OpenAI thi hoi lai dung ten OpenAI", async ({ page, rlt }) => {
-    await openAsk(rlt);
+    await openAsk(rlt, false);
     await fileInput(rlt).setInputFiles([PDF]);
     await expect(page.getByTestId("doc-consent")).toContainText(rlt.t("ai.provider.gemini"));
     await rlt.btn("ask.consent.ok", page.getByTestId("doc-consent")).click();

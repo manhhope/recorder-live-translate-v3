@@ -14,6 +14,8 @@ export interface MockSeed {
   hasKey: boolean;
   consent: boolean;
   aiKeys: { gemini: boolean; openai: boolean; compat?: boolean };
+  // Nha cung cap da dong y gui TAI LIEU tu truoc (mac dinh khong ai: phai bam Dong y o hop dong y, giong ban that).
+  aiDocConsent?: Record<string, boolean>;
   sessions: unknown[];
   details: Record<string, unknown>;
   // Lenh -> ma loi se bi tu choi (chuoi ngan nhu Rust). Doi duoc trong luc chay bang __rlt.fail.
@@ -100,7 +102,7 @@ export function installTauriMock(seed: MockSeed): void {
     usageCleared: false,
     aiConsent: {} as Record<string, boolean>,
     // Tai lieu (ADR-21): thu vien gia, gan theo cuoc chat, dong y rieng cho tai lieu.
-    aiDocConsent: {} as Record<string, boolean>,
+    aiDocConsent: { ...(seed.aiDocConsent ?? {}) } as Record<string, boolean>,
     docs: [] as any[],
     docAttached: {} as Record<number, number[]>,
     nextDoc: 1,
@@ -118,6 +120,8 @@ export function installTauriMock(seed: MockSeed): void {
   const rlt: any = { calls: [] as { cmd: string; args: any }[], unhandled: [] as string[], state, fail: { ...seed.fail }, delay: {} as Record<string, number> };
   w.__rlt = rlt;
   rlt.update = seed.update ?? null;
+  // Tai lieu da co san trong thu vien (khong gan vao cuoc chat nao), de test nut "Add" cua Saved documents.
+  rlt.addLibDoc = (name: string, format = "pdf") => { state.docs.push({ document_id: state.nextDoc++, display_name: name, format, page_count: 3, md_chars: 1200, est_tokens: 400, original_bytes: 900, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null }); };
   rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
@@ -160,6 +164,10 @@ export function installTauriMock(seed: MockSeed): void {
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
   });
+
+  // Giong `require_doc_consent` cua Rust: dinh kem tai lieu vao cuoc chat can nha cung cap CUA CUOC CHAT da dong y gui tai lieu (Ollama/compat loopback khong can).
+  const docConsentOk = (p: string) => aiSettings().providers.find((x: any) => x.provider === p)?.doc_consented === true;
+  const convProvider = (id: number) => state.convs.find((c: any) => c.conversation_id === id)?.provider ?? "gemini";
 
   const lineText = (l: any) => `${l.sourceText ?? ""} ${l.translatedText ?? ""}`.toLowerCase();
 
@@ -445,6 +453,8 @@ export function installTauriMock(seed: MockSeed): void {
       }
       rlt.docImports = (rlt.docImports ?? []).concat([{ name, bytes: bytes.length, magic, conversation_id: conv }]);
       if (conv !== null) {
+        // Rust: tai lieu da duoc luu vao thu vien, nhung gan vao cuoc chat bi tu choi neu chua dong y.
+        if (!docConsentOk(convProvider(conv))) throw "doc_consent_required";
         const att = state.docAttached[conv] ?? (state.docAttached[conv] = []);
         if (att.length >= 5 && !att.includes(d.document_id)) throw "doc_limit_reached";
         if (!att.includes(d.document_id)) att.push(d.document_id);
@@ -453,7 +463,7 @@ export function installTauriMock(seed: MockSeed): void {
     },
     ai_doc_list: () => clone(state.docs),
     ai_doc_list_attached: (a) => (state.docAttached[a.conversationId] ?? []).map((id: number) => clone(state.docs.find((d: any) => d.document_id === id))),
-    ai_doc_attach: (a) => { const att = state.docAttached[a.conversationId] ?? (state.docAttached[a.conversationId] = []); if (!att.includes(a.documentId)) att.push(a.documentId); },
+    ai_doc_attach: (a) => { if (!docConsentOk(convProvider(a.conversationId))) throw "doc_consent_required"; const att = state.docAttached[a.conversationId] ?? (state.docAttached[a.conversationId] = []); if (!att.includes(a.documentId)) att.push(a.documentId); },
     ai_doc_detach: (a) => { state.docAttached[a.conversationId] = (state.docAttached[a.conversationId] ?? []).filter((id: number) => id !== a.documentId); },
     ai_doc_delete: (a) => {
       state.docs = state.docs.filter((d: any) => d.document_id !== a.documentId);
@@ -510,7 +520,7 @@ export function installTauriMock(seed: MockSeed): void {
       const list = state.msgs[conv.conversation_id];
       const attachIds: number[] = p.attach_document_ids ?? [];
       if (attachIds.length || (state.docAttached[conv.conversation_id] ?? []).length) {
-        if (!state.aiDocConsent[p.provider ?? "gemini"] && (p.provider ?? "gemini") !== "ollama") throw "doc_consent_required";
+        if (!docConsentOk(p.provider ?? "gemini")) throw "doc_consent_required";
         const att = state.docAttached[conv.conversation_id] ?? (state.docAttached[conv.conversation_id] = []);
         for (const id of attachIds) if (!att.includes(id)) att.push(id);
       }

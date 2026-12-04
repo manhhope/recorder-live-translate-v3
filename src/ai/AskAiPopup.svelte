@@ -57,6 +57,10 @@
   let dragging = $state(false);
   let preview = $state<{ id: number; name: string; anchor: string | null } | null>(null);
   let fileEl: HTMLInputElement | undefined = $state();
+  // Viec dinh kem dang CHO dong y gui tai lieu (nha cung cap chua dong y): hop dong y hien ngay, bam Dong y thi lam tiep.
+  let waitFiles = $state<File[]>([]);
+  let waitLib = $state<api.DocumentDto | null>(null);
+  let consentEl: HTMLElement | undefined = $state();
 
   // Esc dau tien dong danh sach cuoc tro chuyen, Esc thu hai moi dong popup (ADR-19 R-P4, mockup).
   $effect(() => { if (showList) return pushLayer("ask-chat-list", () => { showList = false; }); });
@@ -77,7 +81,10 @@
   const ready = $derived(!!cur && (cur.has_key || (cur.provider === "compat" && !!cur.model_name.trim())));
   const needConsent = $derived(ready && !!cur && !cur.consented);
   // Dong y gui TAI LIEU rieng theo nha cung cap (Ollama/compat tren may nay khong can). Chi hoi khi that su co tai lieu.
-  const needDocConsent = $derived(ready && !!cur && docs.length > 0 && !cur.doc_consented);
+  const needDocConsent = $derived(ready && !!cur && !cur.doc_consented && (docs.length > 0 || waitFiles.length > 0 || waitLib !== null));
+  const waiting = $derived(waitFiles.length > 0 || waitLib !== null);
+  /** Nha cung cap dang chon chua dong y gui tai lieu: phai hoi TRUOC khi goi nhap/gan (Rust tu choi gan khi chua dong y). */
+  const docConsentMissing = () => ready && !!cur && !cur.doc_consented;
   const converting = $derived(pend.some(p => !p.errKey));
   const docFull = $derived(docs.length + pend.filter(p => !p.errKey).length >= api.DOC_MAX_PER_CHAT);
   const blocked = $derived(busy || !ready || needConsent || needDocConsent || converting);
@@ -175,7 +182,15 @@
     await api.docAcceptConsent(provider);
     riskAck = false;
     settings = await api.getSettings();
+    // Lam tiep viec dinh kem da bam truoc do (khong bat chu bam lai).
+    const files = waitFiles, lib = waitLib;
+    waitFiles = []; waitLib = null;
+    if (files.length) await addFiles(files);
+    if (lib) { try { await addFromLibrary(lib); } catch (e) { errCode = String(e); } }
   }
+  function cancelWaiting() { waitFiles = []; waitLib = null; riskAck = false; }
+  // Hop dong y moi hien: dua tieu diem vao do de nguoi dung thay va bam duoc ngay (ke ca cua so nho).
+  $effect(() => { if (waiting && needDocConsent) void tick().then(() => { consentEl?.scrollIntoView?.({ block: "nearest" }); consentEl?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus(); }); });
   async function agree() {
     if (!provider || (cli && !riskAck)) return;
     await api.acceptConsent(provider);
@@ -186,7 +201,9 @@
   const pendErr = (code: string): string => api.errKey(code, provider);
   async function addFiles(files: File[]) {
     menuOpen = false; libOpen = false;
-    for (const f of files) {
+    if (docConsentMissing()) { waitFiles = [...waitFiles, ...files]; return; }
+    for (let i = 0; i < files.length; i++) {
+      const f = files[i];
       const key = ++pendSeq;
       if (docs.length + pend.filter(p => !p.errKey).length >= api.DOC_MAX_PER_CHAT) { pend = [...pend, { key, name: f.name, errKey: "ask.doc.err.max", errValues: { n: api.DOC_MAX_PER_CHAT } }]; continue; }
       if (!api.docFormatOfName(f.name)) { pend = [...pend, { key, name: f.name, errKey: "ask.doc.err.type" }]; continue; }
@@ -197,6 +214,12 @@
         pend = pend.filter(p => p.key !== key);
         docs = upsertDoc(docs, d);
       } catch (e) {
+        if (String(e) === "doc_consent_required" && docConsentMissing()) {
+          // Backend van tu choi vi chua dong y (vd. cai dat doi): bo dong loi, hoi dong y roi thu lai tep nay va cac tep sau.
+          pend = pend.filter(p => p.key !== key);
+          waitFiles = [...waitFiles, ...files.slice(i)];
+          return;
+        }
         pend = pend.map(p => (p.key === key ? { ...p, errKey: pendErr(String(e)) } : p));
       }
     }
@@ -212,7 +235,13 @@
     docs = docs.filter(d => d.document_id !== id);
   }
   async function addFromLibrary(d: api.DocumentDto) {
-    if (convId !== null) await api.docAttach(convId, d.document_id);
+    // Thu vien phu kin popup (che hop dong y): dong thu vien de hop dong y hien ra, bam Dong y thi tu them tai lieu nay.
+    const hold = () => { waitLib = d; libOpen = false; };
+    if (docConsentMissing()) { hold(); return; }
+    if (convId !== null) {
+      try { await api.docAttach(convId, d.document_id); }
+      catch (e) { if (String(e) === "doc_consent_required" && docConsentMissing()) { hold(); return; } throw e; }
+    }
     docs = upsertDoc(docs, d);
   }
   async function openMenu() {
@@ -309,11 +338,14 @@
       <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agree}>{$_("ask.consent.ok")}</button>
     </div>
   {:else if needDocConsent && provider}
-    <div class="banner" role="alertdialog" aria-label={docConsentTitle} data-testid="doc-consent">
-      <div><b>{docConsentTitle}</b>
+    <div class="banner" role="alertdialog" aria-label={docConsentTitle} data-testid="doc-consent" bind:this={consentEl}>
+      <div class="bt"><b>{docConsentTitle}</b>
         <div class="hint">{docConsentBody}</div>
         {#if cli}<label class="hint ack"><input type="checkbox" bind:checked={riskAck} />{$_("ai.consent.cli.check")}</label>{/if}</div>
-      <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agreeDocs}>{$_("ask.consent.ok")}</button>
+      <div class="ba">
+        <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agreeDocs}>{$_("ask.consent.ok")}</button>
+        {#if waiting}<button type="button" class="btn sm ghost" onclick={cancelWaiting}>{$_("common.cancel")}</button>{/if}
+      </div>
     </div>
   {/if}
 
@@ -422,6 +454,8 @@
   .dmenu .mi[disabled]{opacity:.45;cursor:default}
   .dmenu .hint{padding:4px 8px 2px;margin:0}
   .dmenu .hint.e{color:var(--rlt-rec)}
+  .banner .bt{flex:1;min-width:0}
+  .banner .ba{flex:none;display:flex;flex-direction:column;gap:4px}
   .banner b{font-size:12px}
   .banner .hint{font-size:11px;line-height:1.35}
   .banner{flex:none;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--rlt-warn);border-radius:var(--rlt-rb)}
