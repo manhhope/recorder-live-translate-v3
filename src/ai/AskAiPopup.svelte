@@ -282,7 +282,7 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<section class="ask" class:fl={floating} class:dragging aria-label={$_("ask.input")} bind:this={rootEl} use:dismiss={{ open: showList, onClose: () => (showList = false), restoreFocus: ".acts .btn" }}
+<section class="ask" class:flt={floating} class:dragging aria-label={$_("ask.input")} bind:this={rootEl} use:dismiss={{ open: showList, onClose: () => (showList = false), restoreFocus: ".acts .btn" }}
   ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop}>
   {#if dragging}
     <div class="drop" aria-hidden="true"><Icon name="upload" /><b>{$_("ask.doc.drop.title")}</b><span>{$_("ask.doc.drop.hint")}</span></div>
@@ -417,7 +417,7 @@
 
 <style>
   .ask{position:relative;display:flex;flex-direction:column;gap:8px;width:390px;max-width:100%;height:100%;min-height:420px;overflow:hidden;background:var(--rlt-card);border:1px solid var(--rlt-line);border-radius:var(--rlt-rc);box-shadow:var(--rlt-sh2);padding:12px;box-sizing:border-box;color:var(--rlt-text)}
-  .ask.fl{width:100%;min-height:0;box-shadow:none;border:0;border-radius:0;background:transparent}
+  .ask.flt{width:100%;min-height:0;box-shadow:none;border:0;border-radius:0;background:transparent}
   .ttl{display:flex;justify-content:space-between;align-items:center;gap:8px}
   .ttl b{display:flex;align-items:center;gap:6px;font-size:var(--rlt-fh,14px)}
   .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
