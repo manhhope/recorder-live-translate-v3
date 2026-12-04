@@ -9,10 +9,10 @@ async function agree(rlt: Rlt) {
   await rlt.btn("ask.consent.ok").click();
   await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
 }
-const askBtn = (rlt: Rlt) => rlt.page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") });
+const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
 
 test.describe("Loi vao Hoi AI", () => {
-  test("man Ghi: nut Hoi AI hien luc nghi va luc dang ghi; luc dang ghi bam la mo dung phien dang chay", async ({ page, rlt }) => {
+  test("man Ghi: nut noi Hoi AI hien luc nghi va luc dang ghi; luc dang ghi bam la mo dung phien dang chay", async ({ page, rlt }) => {
     await rlt.open(withAi);
     await expect(askBtn(rlt)).toBeVisible();
     await expect(askBtn(rlt)).toBeEnabled();
@@ -53,7 +53,7 @@ test.describe("Loi vao Hoi AI", () => {
     await rlt.nav("nav.sessions").click();
     await page.locator(".sesrow button").first().click();
     await expect(page.getByRole("region", { name: rlt.t("ask.input") })).toHaveCount(0);
-    await rlt.btn("nav.askai", page.locator(".tr2")).click();
+    await askBtn(rlt).click();
     const chat = page.getByRole("region", { name: rlt.t("ask.input") });
     await expect(chat).toBeVisible();
     for (const k of ["ask.chip.explain", "ask.chip.summary", "ask.chip.todo"]) await expect(rlt.btn(k, chat)).toBeVisible();
@@ -126,7 +126,7 @@ test.describe("Loi vao Hoi AI", () => {
 
   test("pt-PT: moi loi vao dung chuoi tieng Bo Dao Nha, khong co khoa i18n thieu", async ({ page, rlt }) => {
     await rlt.open({ ...withAi, locale: "pt-PT" });
-    await expect(askBtn(rlt)).toHaveText(/Perguntar à IA/);
+    await expect(askBtn(rlt)).toHaveAccessibleName(rlt.t("ask.fab.open"));
     await expect(rlt.nav("nav.askai")).toContainText("Perguntar à IA");
     await askBtn(rlt).click();
     await expect(page.getByRole("button", { name: rlt.t("ask.chip.todo") })).toBeVisible();

@@ -134,7 +134,6 @@
     <div class="tr2">
       <button type="button" class="btn sm" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}><Icon name="download" />{$_("exp.open")}</button>
       <button type="button" class="btn sm" onclick={() => { askOpen = true; summaryOpen = true; }}><Icon name="list" />{$_("ses.summarize")}</button>
-      <button type="button" class="btn sm" aria-pressed={askOpen} onclick={() => { askOpen = !askOpen; summaryOpen = false; }}><Icon name="sparkle" />{$_("nav.askai")}</button>
       <button type="button" class="btn sm" onclick={sync}><Icon name="refresh" />{$_("ses.drive.sync")}</button>
     </div>
   </div>

@@ -23,8 +23,6 @@ export const app = $state({
   theme: "system" as "system" | "light" | "dark",
   /** Phien ghi gan nhat (dang ghi hoac vua ghi xong); man Hoi AI dung no khi khong chon phien khac. */
   lastSession: null as string | null,
-  /** Phien man Hoi AI dang hoi; null = tu chon phien moi nhat. */
-  askSession: null as string | null,
   settingsTab: "general" as SettingsTabId,
   /** Popup Hoi AI noi (ADR-19): dang mo / da tung mo (giu nguyen noi dung, an di khi dong) / thu nho thanh vien thuoc. */
   askOpen: false,

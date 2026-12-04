@@ -79,7 +79,7 @@ for (const locale of ["en", "pt-PT"] as const) {
       await rlt.open({ ...withAi, locale });
       await rlt.nav("nav.sessions").click();
       await page.locator(".sesrow button").first().click();
-      await rlt.btn("nav.askai", page.locator(".tr2")).click();
+      await rlt.page.getByTestId("ask-fab").click();
       const chat = page.getByRole("region", { name: rlt.t("ask.input") });
       await twoReplies(rlt, chat);
       if (SHOT) await page.screenshot({ path: `docs/ask-ai-copy-img/${SHOT}-sessions-${locale}.png` });

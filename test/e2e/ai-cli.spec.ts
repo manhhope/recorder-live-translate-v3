@@ -2,7 +2,7 @@
 import { test, expect, type Rlt } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
-const askBtn = (rlt: Rlt) => rlt.page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") });
+const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
 
 for (const loc of ["en", "pt-PT"] as const) {
   test.describe(`Hoi AI qua CLI (${loc})`, () => {

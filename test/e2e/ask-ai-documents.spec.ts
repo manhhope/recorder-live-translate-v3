@@ -10,7 +10,7 @@ const DOCX = resolve(FIX, "vi_report.docx");
 const PPTX = resolve(FIX, "vi_deck.pptx");
 const withAi = { aiKeys: { gemini: true, openai: true } };
 
-const askBtn = (rlt: Rlt) => rlt.page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") });
+const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
 const popup = (rlt: Rlt) => rlt.page.getByRole("region", { name: rlt.t("ask.input") });
 
 /** Mo popup va dong y gui ban ghi (lan dau). */

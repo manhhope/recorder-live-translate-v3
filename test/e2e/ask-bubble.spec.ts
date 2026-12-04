@@ -135,8 +135,8 @@ test.describe("Popup Hoi AI noi", () => {
     await expect(page.getByText("Primeira frase aqui")).toBeVisible();
     await expect(rlt.btn("tool.stop")).toBeVisible();
 
-    // Nut o man Ghi mo dung phien dang ghi.
-    await rlt.btn("nav.askai", page.locator(".tr2")).click();
+    // Nut noi mo dung phien dang ghi.
+    await fab(rlt).click();
     await agreeIfAsked(rlt);
     await rlt.btn("ask.chip.explain").click();
     await expect.poll(async () => page.evaluate(() => (window as any).__rlt.aiAsks?.at(-1)?.session_id)).toBe("sess-live");

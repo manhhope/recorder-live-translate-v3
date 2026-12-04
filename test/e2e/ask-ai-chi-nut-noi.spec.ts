@@ -1,0 +1,40 @@
+// Hoi AI chi mo bang nut noi o goc duoi phai (chu yeu cau 2026-12-04): thanh tren man Ghi va man chi tiet Phien KHONG con nut "Hoi AI".
+// Thanh ben (muc Hoi AI + phim tat) va deeplink ask_ai la loi vao khac, van con (xem docs/bo-nut-ask-ai-thua.md). Lop Tauri la gia (tauri-mock.ts).
+import { test, expect, type Rlt } from "./fixtures.ts";
+
+const withAi = { aiKeys: { gemini: true, openai: false } };
+const fab = (rlt: Rlt) => rlt.page.getByTestId("ask-fab");
+/** Moi nut ten "Hoi AI" nam trong vung noi dung chinh (khong tinh thanh ben): phai bang 0. */
+const askInMain = (rlt: Rlt) => rlt.page.locator("main.main").getByRole("button", { name: rlt.t("nav.askai"), exact: true });
+
+for (const loc of ["en", "pt-PT"] as const) {
+  test.describe(`Chi con nut noi Hoi AI (${loc})`, () => {
+    test("man Ghi: thanh tren khong co nut Hoi AI (nghi va dang ghi); nut noi van mo popup", async ({ page, rlt }) => {
+      await rlt.open({ ...withAi, locale: loc });
+      await expect(rlt.btn("rec.subtitle.open")).toBeVisible(); // thanh tren da ve xong
+      await expect(askInMain(rlt)).toHaveCount(0);
+      await rlt.startRecording();
+      await expect(rlt.btn("tool.stop")).toBeVisible();
+      await expect(askInMain(rlt)).toHaveCount(0);
+      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") })).toHaveCount(0);
+      await expect(fab(rlt)).toBeVisible();
+      await fab(rlt).click();
+      await expect(page.getByTestId("ask-popup")).toBeVisible();
+    });
+
+    test("chi tiet Phien: thanh tren khong co nut Hoi AI (con Tom tat); nut noi mo popup dung phien dang xem", async ({ page, rlt }) => {
+      await rlt.open({ ...withAi, locale: loc });
+      await rlt.nav("nav.sessions").click();
+      await expect(askInMain(rlt)).toHaveCount(0); // danh sach phien
+      await page.locator(".sesrow button").first().click();
+      await expect(rlt.btn("ses.summarize", page.locator(".tr2"))).toBeVisible(); // chi tiet da ve xong
+      await expect(askInMain(rlt)).toHaveCount(0);
+      await expect(fab(rlt)).toBeVisible();
+      await fab(rlt).click();
+      await expect(page.getByTestId("ask-popup")).toBeVisible();
+      await rlt.btn("ask.consent.ok").click();
+      await rlt.btn("ask.chip.summary").click();
+      await expect.poll(async () => page.evaluate(() => (window as any).__rlt.aiAsks?.at(-1)?.session_id)).toBe("s-weekly");
+    });
+  });
+}
