@@ -75,18 +75,16 @@ test.describe("Loi vao Hoi AI", () => {
     expect(asks[2].chip).toBe("action_items");
   });
 
-  test("thanh ben: muc Hoi AI co phim tat canh nhan, bam bat/tat popup va khong doi man hinh", async ({ page, rlt }) => {
+  test("thanh ben khong con muc Hoi AI; chi nut noi mo/dong popup va khong doi man hinh", async ({ page, rlt }) => {
     await rlt.open(withAi);
-    const item = rlt.nav("nav.askai");
-    await expect(item).toBeVisible();
-    await expect(item.locator("kbd")).toHaveText("⇧⌘A");
-    await item.click();
-    await expect(item).toHaveAttribute("aria-expanded", "true");
+    await expect(rlt.page.getByRole("navigation", { name: rlt.t("nav.tools") }).getByRole("button", { name: rlt.t("set.sc.a.askai"), exact: true })).toHaveCount(0);
+    await askBtn(rlt).click();
     await expect(rlt.nav("nav.record")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("region", { name: rlt.t("ask.input") })).toBeVisible();
-    await item.click();
-    await expect(item).toHaveAttribute("aria-expanded", "false");
+    await expect(askBtn(rlt)).toHaveCount(0); // popup mo thi nut noi an
+    await rlt.btn("ask.pop.close", page.getByTestId("ask-popup")).click();
     await expect(page.getByRole("region", { name: rlt.t("ask.input") })).toHaveCount(0);
+    await expect(askBtn(rlt)).toBeVisible();
   });
 
   test("phim tat: su kien shell://deeplink {action: ask_ai} mo popup Hoi AI; hanh dong khac thi bo qua", async ({ page, rlt }) => {
@@ -95,14 +93,14 @@ test.describe("Loi vao Hoi AI", () => {
     await page.evaluate(() => (window as any).__rlt.emitEvent("shell://deeplink", { action: "settings", tab: "general" }));
     await expect(rlt.nav("nav.record")).toHaveAttribute("aria-current", "page");
     await page.evaluate(() => (window as any).__rlt.emitEvent("shell://deeplink", { action: "ask_ai" }));
-    await expect(rlt.nav("nav.askai")).toHaveAttribute("aria-expanded", "true");
+    await expect(page.getByTestId("ask-popup")).toBeVisible();
     await expect(rlt.nav("nav.record")).toHaveAttribute("aria-current", "page");
     await expect(page.getByRole("region", { name: rlt.t("ask.input") })).toBeVisible();
   });
 
   test("chua co khoa AI: huong dan ro, o nhap bi khoa, nut nhay toi Cai dat (muc Dich va AI) va dong popup", async ({ page, rlt }) => {
     await rlt.open();
-    await rlt.nav("nav.askai").click();
+    await askBtn(rlt).click();
     const chat = page.getByRole("region", { name: rlt.t("ask.input") });
     await expect(chat.getByText(rlt.t("ask.nocfg.title"))).toBeVisible();
     await expect(chat.getByText(rlt.t("ask.nocfg.hint"))).toBeVisible();
@@ -117,7 +115,7 @@ test.describe("Loi vao Hoi AI", () => {
 
   test("chua co bien ban nao: popup noi bao mo mot bien ban truoc, dong duoc", async ({ page, rlt }) => {
     await rlt.open({ sessions: [], details: {} });
-    await rlt.nav("nav.askai").click();
+    await askBtn(rlt).click();
     const pop = page.getByTestId("ask-popup");
     await expect(pop).toContainText(rlt.t("ai.no.session"));
     await rlt.btn("ask.pop.close", pop).click();
@@ -127,7 +125,6 @@ test.describe("Loi vao Hoi AI", () => {
   test("pt-PT: moi loi vao dung chuoi tieng Bo Dao Nha, khong co khoa i18n thieu", async ({ page, rlt }) => {
     await rlt.open({ ...withAi, locale: "pt-PT" });
     await expect(askBtn(rlt)).toHaveAccessibleName(rlt.t("ask.fab.open"));
-    await expect(rlt.nav("nav.askai")).toContainText("Perguntar à IA");
     await askBtn(rlt).click();
     await expect(page.getByRole("button", { name: rlt.t("ask.chip.todo") })).toBeVisible();
   });

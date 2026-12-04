@@ -1,11 +1,13 @@
 // Hoi AI chi mo bang nut noi o goc duoi phai (chu yeu cau 2026-12-04): thanh tren man Ghi va man chi tiet Phien KHONG con nut "Hoi AI".
-// Thanh ben (muc Hoi AI + phim tat) va deeplink ask_ai la loi vao khac, van con (xem docs/bo-nut-ask-ai-thua.md). Lop Tauri la gia (tauri-mock.ts).
+// Muc Hoi AI o thanh ben cung da bo (chu chot 2026-12-04). Con phim tat toan cuc va deeplink ask_ai (khong phai nut giao dien) (xem docs/bo-nut-ask-ai-thua.md). Lop Tauri la gia (tauri-mock.ts).
 import { test, expect, type Rlt } from "./fixtures.ts";
 
 const withAi = { aiKeys: { gemini: true, openai: false } };
 const fab = (rlt: Rlt) => rlt.page.getByTestId("ask-fab");
 /** Moi nut ten "Hoi AI" nam trong vung noi dung chinh (khong tinh thanh ben): phai bang 0. */
-const askInMain = (rlt: Rlt) => rlt.page.locator("main.main").getByRole("button", { name: rlt.t("nav.askai"), exact: true });
+const askInMain = (rlt: Rlt) => rlt.page.locator("main.main").getByRole("button", { name: rlt.t("set.sc.a.askai"), exact: true });
+
+const askInNav = (rlt: Rlt) => rlt.page.getByRole("navigation", { name: rlt.t("nav.tools") }).getByRole("button", { name: rlt.t("set.sc.a.askai"), exact: true });
 
 for (const loc of ["en", "pt-PT"] as const) {
   test.describe(`Chi con nut noi Hoi AI (${loc})`, () => {
@@ -13,10 +15,11 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ ...withAi, locale: loc });
       await expect(rlt.btn("rec.subtitle.open")).toBeVisible(); // thanh tren da ve xong
       await expect(askInMain(rlt)).toHaveCount(0);
+      await expect(askInNav(rlt)).toHaveCount(0); // thanh ben cung khong co muc Hoi AI
       await rlt.startRecording();
       await expect(rlt.btn("tool.stop")).toBeVisible();
       await expect(askInMain(rlt)).toHaveCount(0);
-      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("nav.askai") })).toHaveCount(0);
+      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("set.sc.a.askai") })).toHaveCount(0);
       await expect(fab(rlt)).toBeVisible();
       await fab(rlt).click();
       await expect(page.getByTestId("ask-popup")).toBeVisible();

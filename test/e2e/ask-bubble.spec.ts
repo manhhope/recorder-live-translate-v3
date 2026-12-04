@@ -179,7 +179,7 @@ test.describe("Popup Hoi AI noi", () => {
     await expect(fab(rlt)).toBeVisible();
     await sw.uncheck();
     await expect(fab(rlt)).toHaveCount(0);
-    await rlt.nav("nav.askai").click();
+    await page.evaluate(() => (window as any).__rlt.emitEvent("shell://deeplink", { action: "ask_ai" })); // nut noi da tat: con phim tat/deeplink
     await askIsOpen(rlt);
     await page.reload();
     await expect(page.getByRole("navigation", { name: rlt.t("nav.tools") })).toBeVisible();
