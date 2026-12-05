@@ -57,7 +57,7 @@ Error in 2nd command line argument: UNIQUE constraint failed: sessions.status
 2. `src-tauri/src/main.rs`: gọi `session::service::recover_stuck_sessions` ngay sau khi mở kết nối phiên, TRƯỚC khi `SessionState` nhận lệnh ghi. Có kết quả thì ghi một dòng log `stuck_sessions_recovered sessions=.. audio_files_closed=.. session_ids=..` vào `session-errors.log` và `diag.log`; lỗi phục hồi chỉ ghi log `stuck_sessions_recover_failed`, không chặn mở app.
 3. Lỗi rõ ràng khi vẫn vấp UNIQUE: `StoreError::RecordingExists` (map từ lỗi UNIQUE đúng cột `sessions.status`), `CoreError::RecordingExists`, `SessionService::start` trả mã `session_stuck`. Giao diện hiện khoá `err.sessionstuck` (en và pt-PT): "Một phiên trước vẫn còn mở sau khi app đóng bất ngờ. Khởi động lại app để tự đóng, rồi bắt đầu lại. Biên bản cũ được giữ." (bản gốc tiếng Anh/Bồ trong `src/locales`).
 
-Diff: 11 file, +352/-3 (trong đó 190 dòng là file test mới).
+Diff: 11 file, +352/-3 (trong đó 182 dòng là file test mới).
 
 ## 4. Test
 
