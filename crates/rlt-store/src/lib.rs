@@ -8,6 +8,7 @@ mod error;
 mod migrate;
 mod models;
 mod quick;
+mod session_links;
 mod store;
 
 pub use documents::{
@@ -18,4 +19,7 @@ pub use error::{Result, StoreError};
 pub use migrate::{migrations, SCHEMA_SQL};
 pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
+pub use session_links::{
+    AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS,
+};
 pub use store::{fts_query, Store};

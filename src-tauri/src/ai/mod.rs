@@ -5,6 +5,7 @@
 
 pub mod docs;
 pub mod images;
+pub mod sessions;
 
 use rlt_ai::history::{Conversation, Message};
 use rlt_ai::summary::{SummaryOutcome, SummaryPlan, SummaryProgress};
@@ -59,6 +60,12 @@ pub const AI_COMMANDS: &[&str] = &[
     "ai_image_remove",
     "ai_image_accept_consent",
     "ai_image_revoke_consent",
+    "ai_ses_list",
+    "ai_ses_list_attached",
+    "ai_ses_apply",
+    "ai_ses_preview",
+    "ai_ses_accept_consent",
+    "ai_ses_revoke_consent",
 ];
 
 /// Kho khoa dung chung toan app: MOT cache duy nhat boc Keychain (macOS) / Credential Manager (Windows) nen moi khoa chi hoi Keychain toi da

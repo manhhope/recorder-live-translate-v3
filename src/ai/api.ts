@@ -7,16 +7,19 @@ export type ChipKind = "summary" | "explain" | "action_items";
 
 // `image_consented`: dong y gui ANH (rieng); `accepts_images`: nha cung cap doc duoc anh (nguon: backend, khong tu doan).
 // `doc_consented`: dong y gui TAI LIEU toi nha cung cap nay (rieng voi `consented` cho ban ghi). Ollama o may nay khong can.
-export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean; image_consented: boolean; accepts_images: boolean }
+export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean; image_consented: boolean; accepts_images: boolean; ses_consented: boolean }
 export interface ChipPrompt { chip: ChipKind; prompt: string | null }
 export interface AiSettings {
   default_provider: Provider | null; context_max_chars: number; doc_context_max_chars: number; context_max_turns: number;
   providers: ProviderSettings[]; chip_prompts: ChipPrompt[];
+  // Session phu (ADR-24): ngan sach ky tu rieng (5.000 den 200.000) va cong tat gui ten nguoi noi (mac dinh tat).
+  ses_context_max_chars: number; send_speaker_names: boolean;
 }
 export interface AiSettingsInput {
   default_provider: Provider | null; context_max_chars: number; doc_context_max_chars?: number | null; context_max_turns: number;
   providers: { provider: Provider; model_name: string | null; base_url: string | null }[];
   chip_prompts: ChipPrompt[];
+  ses_context_max_chars?: number | null; send_speaker_names?: boolean | null;
 }
 export interface Conversation { conversation_id: number; session_id: string; provider: string; model_name: string | null; title: string | null; updated_at: string }
 export interface Message {
@@ -27,14 +30,19 @@ export interface Message {
   context_doc_truncated?: boolean | null; docs_used?: MessageDocument[]; doc_refs?: string[];
   // Anh (ADR-22 phan 3): chi SO anh da gui kem tin nguoi dung; anh khong luu o dau ca.
   image_count?: number;
+  // Session phu (ADR-24): chi co o tin tra loi sau khi hoi kem session khac.
+  sessions_used?: MessageSession[]; ses_refs?: string[];
 }
+/** `session_id` rong khi session da bi xoa; `session_name` la ten chup lai luc gui. */
+export interface MessageSession { label: string; session_id: string | null; session_name: string; chars_sent: number; lines_used: number; lines_total: number; chunks_used: number; chunks_total: number }
 export interface MessageDocument { label: string; document_id: number | null; document_name: string; chars_sent: number; chunks_used: number; chunks_total: number }
 export interface StreamUpdate { assistant_message_id: number; text: string }
 export interface AskOutcome {
   conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string;
   doc_refs?: string[]; context_doc_truncated?: boolean;
+  ses_refs?: string[]; context_ses_truncated?: boolean;
 }
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[] }
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[]; attach_session_ids?: string[] }
 
 // Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
 // `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
@@ -130,6 +138,14 @@ const ERR_KEY: Record<string, string> = {
   image_read_failed: "ask.img.read_failed",
   image_expired: "ask.img.expired",
   image_consent_required: "ask.img.consent_title",
+  ses_consent_required: "ai.err.ses_consent_required",
+  ses_limit_reached: "ai.err.ses_limit_reached",
+  ses_missing: "ai.err.ses_missing",
+  ses_empty: "ai.err.ses_empty",
+  ses_self: "ai.err.ses_self",
+  context_too_long: "ai.err.context_too_long",
+  invalid_date: "ask.ses.date.err_invalid",
+  date_order: "ask.ses.date.err_order",
 };
 // Loi cua CLI: ban Codex co chuoi rieng (".codex"), de thong bao goi dung ten chuong trinh.
 export const errKey = (code: string | null | undefined, provider?: Provider | null): string => {
@@ -274,3 +290,23 @@ export async function imageAdd(file: Blob): Promise<ImageAdded> {
 export const imageRemove = (imageId: number) => invoke<boolean>("ai_image_remove", { imageId });
 export const imageAcceptConsent = (provider: Provider) => invoke<void>("ai_image_accept_consent", { provider });
 export const imageRevokeConsent = (provider: Provider) => invoke<void>("ai_image_revoke_consent", { provider });
+
+// ---------- Session phu trong Hoi AI (ADR-24, US-68) ----------
+// Toi da 3 session phu (nhan S2..S4; phien chinh la S1 va khong bao gio hien khi chua co session phu). Noi dung session CHI roi may sau khi
+// nguoi dung dong y rieng theo nha cung cap. Giao dien khong nhan duong dan hay ma noi bo: chi `session_id` (UUID cua app) va so lieu hien thi.
+export const SES_MAX = 3;
+export interface SessionBrief {
+  session_id: string; title: string; started_at: string; duration_ms: number | null; target_lang: string; listen_langs: string;
+  has_text: boolean; live: boolean;
+}
+export interface AttachedSession extends SessionBrief { label: string }
+export interface SesApplyItem { session_id: string; status: string }
+export interface SesApplyResult { results: SesApplyItem[]; attached: AttachedSession[] }
+export interface SesPreview { session_name: string; text: string; lines_shown: number; lines_total: number }
+export const sesList = (from: string | null, to: string | null, name: string | null, excludeSessionId: string | null) =>
+  invoke<SessionBrief[]>("ai_ses_list", { from, to, name, excludeSessionId });
+export const sesListAttached = (conversationId: number) => invoke<AttachedSession[]>("ai_ses_list_attached", { conversationId });
+export const sesApply = (conversationId: number, add: string[], remove: string[]) => invoke<SesApplyResult>("ai_ses_apply", { conversationId, add, remove });
+export const sesPreview = (conversationId: number, sessionId: string) => invoke<SesPreview>("ai_ses_preview", { conversationId, sessionId });
+export const sesAcceptConsent = (provider: Provider) => invoke<void>("ai_ses_accept_consent", { provider });
+export const sesRevokeConsent = (provider: Provider) => invoke<void>("ai_ses_revoke_consent", { provider });

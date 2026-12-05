@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-ses-apply"
+description = "Enables the ai_ses_apply command without any pre-configured scope."
+commands.allow = ["ai_ses_apply"]
+
+[[permission]]
+identifier = "deny-ai-ses-apply"
+description = "Denies the ai_ses_apply command without any pre-configured scope."
+commands.deny = ["ai_ses_apply"]

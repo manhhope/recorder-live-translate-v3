@@ -13,6 +13,10 @@ pub const CONSENT_VERSION: &str = "1";
 pub const DOC_CONSENT_VERSION: &str = "1";
 /// Dong y gui ANH tach rieng voi ban ghi va tai lieu (ADR-22 QD-9, AC-78.4).
 pub const IMAGE_CONSENT_VERSION: &str = "1";
+/// Dong y gui SESSION KHAC tach rieng voi ban ghi, tai lieu va anh (ADR-24 QD-9, AC-68.14).
+pub const SES_CONSENT_VERSION: &str = "1";
+/// Mien hop le cua `ai_ses_context_max_chars` (khop CHECK o schema V19).
+pub const SES_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
 /// Mien hop le cua `ai_doc_context_max_chars` (khop CHECK o schema).
 pub const DOC_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
 pub const MAX_PROMPT_CHARS: usize = 2000;
@@ -62,6 +66,9 @@ pub struct ProviderSettings {
     /// Da dong y gui ANH toi nha cung cap nay (rieng voi `consented` va `doc_consented`). Chi Ollama/Compat o loopback
     /// duoc mien; Ollama Cloud va moi CLI KHONG duoc mien (ADR-22 QD-9).
     pub image_consented: bool,
+    /// Da dong y gui SESSION KHAC toi nha cung cap nay (rieng voi ba cai tren). Cung quy tac mien loopback nhu tai lieu.
+    #[serde(default)]
+    pub ses_consented: bool,
     /// Nha cung cap nay doc duoc anh dinh kem (nguon su that: `service::accepts_images`). Giao dien dung de canh bao, khong tu doan.
     #[serde(default)]
     pub accepts_images: bool,
@@ -73,6 +80,10 @@ pub struct AiSettings {
     pub context_max_chars: i64,
     /// Ngan sach ky tu cho khoi tai lieu (mac dinh 40.000; Ollama dung min(gia tri nay, 8.000)).
     pub doc_context_max_chars: i64,
+    /// Ngan sach ky tu cho khoi session khac (mac dinh 40.000; Ollama dung min(gia tri nay, 8.000)).
+    pub ses_context_max_chars: i64,
+    /// Gui ten nguoi noi that cho AI (mac dinh TAT, AC-68.13).
+    pub send_speaker_names: bool,
     pub context_max_turns: i64,
     pub providers: Vec<ProviderSettings>,
     /// `None` = dung prompt mac dinh theo ngon ngu.
@@ -92,6 +103,12 @@ pub struct AiSettingsInput {
     /// `None` = giu nguyen gia tri hien co.
     #[serde(default)]
     pub doc_context_max_chars: Option<i64>,
+    /// `None` = giu nguyen gia tri hien co.
+    #[serde(default)]
+    pub ses_context_max_chars: Option<i64>,
+    /// `None` = giu nguyen gia tri hien co.
+    #[serde(default)]
+    pub send_speaker_names: Option<bool>,
     pub context_max_turns: i64,
     /// (provider, model_name, base_url). Model rong = mac dinh.
     pub providers: Vec<ProviderInput>,
@@ -106,20 +123,28 @@ pub struct ProviderInput {
 }
 
 pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSettings> {
-    let (dp, chars, turns, doc_chars): (Option<String>, i64, i64, i64) = st.conn().query_row(
-        "SELECT ai_default_provider, ai_context_max_chars, ai_context_max_turns, ai_doc_context_max_chars \
-         FROM settings WHERE settings_id = 1",
-        [],
-        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
-    )?;
+    let (dp, chars, turns, doc_chars, ses_chars, names): (Option<String>, i64, i64, i64, i64, i64) =
+        st.conn().query_row(
+            "SELECT ai_default_provider, ai_context_max_chars, ai_context_max_turns, ai_doc_context_max_chars, \
+             ai_ses_context_max_chars, ai_send_speaker_names FROM settings WHERE settings_id = 1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+        )?;
     let mut providers = Vec::new();
     for kind in ProviderKind::ALL.into_iter().filter(|k| k.is_enabled()) {
-        type Row = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
-        let (model, url, consent, doc_consent, image_consent): Row = st.conn().query_row(
-            "SELECT model_name, base_url, consent_version, doc_consent_version, image_consent_version \
-             FROM ai_provider_settings WHERE provider = ?1",
+        type Row = (
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+            Option<String>,
+        );
+        let (model, url, consent, doc_consent, image_consent, ses_consent): Row = st.conn().query_row(
+            "SELECT model_name, base_url, consent_version, doc_consent_version, image_consent_version, \
+             ses_consent_version FROM ai_provider_settings WHERE provider = ?1",
             [kind.as_str()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )?;
         providers.push(ProviderSettings {
             provider: kind,
@@ -158,6 +183,7 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
             },
             doc_consented: doc_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
             image_consented: image_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
+            ses_consented: ses_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
             accepts_images: crate::service::accepts_images(kind),
         });
     }
@@ -177,6 +203,8 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
             .filter(|k| k.is_enabled()),
         context_max_chars: chars,
         doc_context_max_chars: doc_chars,
+        ses_context_max_chars: ses_chars,
+        send_speaker_names: names != 0,
         context_max_turns: turns,
         providers,
         chip_prompts,
@@ -185,7 +213,7 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
 
 /// Tai lieu khong roi may nay khi may chu o loopback (Ollama hoac endpoint tuong thich tren `localhost`, `127.0.0.0/8`,
 /// `::1`). Moi dia chi khac, va moi nha cung cap dam may/CLI, can dong y rieng (ADR-21 muc 6.3).
-fn doc_needs_no_consent(kind: ProviderKind, url: Option<&str>) -> bool {
+pub(crate) fn doc_needs_no_consent(kind: ProviderKind, url: Option<&str>) -> bool {
     match kind {
         ProviderKind::Ollama | ProviderKind::Compat => crate::compat::is_loopback(
             url.filter(|u| !u.is_empty())
@@ -213,6 +241,14 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
     {
         return Err(AiError::InvalidInput(
             "doc_context_max_chars_out_of_range".into(),
+        ));
+    }
+    if input
+        .ses_context_max_chars
+        .is_some_and(|v| !SES_CONTEXT_RANGE.contains(&v))
+    {
+        return Err(AiError::InvalidInput(
+            "ses_context_max_chars_out_of_range".into(),
         ));
     }
     if !(0..=20).contains(&input.context_max_turns) {
@@ -258,6 +294,12 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
     )?;
     if let Some(v) = input.doc_context_max_chars {
         conn.execute(&format!("UPDATE settings SET ai_doc_context_max_chars = ?1, updated_at = {NOW} WHERE settings_id = 1"), [v])?;
+    }
+    if let Some(v) = input.ses_context_max_chars {
+        conn.execute(&format!("UPDATE settings SET ai_ses_context_max_chars = ?1, updated_at = {NOW} WHERE settings_id = 1"), [v])?;
+    }
+    if let Some(v) = input.send_speaker_names {
+        conn.execute(&format!("UPDATE settings SET ai_send_speaker_names = ?1, updated_at = {NOW} WHERE settings_id = 1"), [v as i64])?;
     }
     for p in &input.providers {
         let model = p
@@ -344,6 +386,34 @@ pub fn revoke_image_consent(st: &Store, kind: ProviderKind) -> Result<()> {
     st.conn().execute(
         &format!(
             "UPDATE ai_provider_settings SET image_consent_version = NULL, image_consented_at = NULL, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str()],
+    )?;
+    Ok(())
+}
+
+/// Ghi dong y gui SESSION KHAC cho mot nha cung cap (ADR-24 QD-9). Cot rieng, khong dong vao `consent_*`,
+/// `doc_consent_*` hay `image_consent_*`.
+pub fn accept_ses_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    if !kind.is_enabled() {
+        return Err(AiError::InvalidInput("provider_disabled".into()));
+    }
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET ses_consent_version = ?2, ses_consented_at = {NOW}, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str(), SES_CONSENT_VERSION],
+    )?;
+    Ok(())
+}
+
+/// "Thu hoi dong y gui session khac" (AC-68.25): session phu da gan khong bi gui nua cho toi khi dong y lai.
+pub fn revoke_ses_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET ses_consent_version = NULL, ses_consented_at = NULL, updated_at = {NOW} \
              WHERE provider = ?1"
         ),
         params![kind.as_str()],

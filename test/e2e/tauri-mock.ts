@@ -18,6 +18,8 @@ export interface MockSeed {
   aiDocConsent?: Record<string, boolean>;
   // Nha cung cap da dong y gui ANH tu truoc (rieng voi tai lieu, ADR-22 QD-9).
   aiImageConsent?: Record<string, boolean>;
+  // Nha cung cap da dong y gui SESSION KHAC tu truoc (rieng voi tai lieu va anh, ADR-24).
+  aiSesConsent?: Record<string, boolean>;
   sessions: unknown[];
   details: Record<string, unknown>;
   // Lenh -> ma loi se bi tu choi (chuoi ngan nhu Rust). Doi duoc trong luc chay bang __rlt.fail.
@@ -85,7 +87,7 @@ export function installTauriMock(seed: MockSeed): void {
     captures: clone(seed.captures ?? {}) as Record<string, any[]>,
     aiKeys: { ...seed.aiKeys },
     ai: {
-      default_provider: null, context_max_chars: 60000, doc_context_max_chars: 40000, context_max_turns: 10,
+      default_provider: null, context_max_chars: 60000, doc_context_max_chars: 40000, ses_context_max_chars: 40000, send_speaker_names: false, context_max_turns: 10,
       models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b", compat: "", claude_cli: "", codex_cli: "", antigravity_cli: "" } as Record<string, string>,
       compatUrl: "http://localhost:1234/v1",
       compatModels: ["qwen2.5-7b-instruct", "llama-3.1-8b"] as string[],
@@ -112,6 +114,9 @@ export function installTauriMock(seed: MockSeed): void {
     aiDocConsent: { ...(seed.aiDocConsent ?? {}) } as Record<string, boolean>,
     // Anh dan vao (ADR-22 phan 3): kho RAM gia; anh chi o day, KHONG vao lich su (tin chi co `image_count`).
     aiImageConsent: { ...(seed.aiImageConsent ?? {}) } as Record<string, boolean>,
+    // Session phu (ADR-24): dong y rieng, danh sach gan theo cuoc chat (thu tu gan = S2..S4).
+    aiSesConsent: { ...(seed.aiSesConsent ?? {}) } as Record<string, boolean>,
+    sesAttached: {} as Record<number, string[]>,
     images: [] as { id: number; bytes: number }[],
     nextImage: 1,
     docs: [] as any[],
@@ -175,10 +180,14 @@ export function installTauriMock(seed: MockSeed): void {
   w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() { /* khong can */ } };
   const emitState = (s: string) => { state.run = s; rlt.emit({ kind: "state", state: s }); };
 
+  // Giong `doc_needs_no_consent` cua Rust: Ollama / compat loopback khong can dong y gui session khac.
+  const sesConsentOf = (p: string) => !!state.aiSesConsent[p] || p === "ollama" || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl));
   const aiSettings = () => ({
     default_provider: state.ai.default_provider,
     context_max_chars: state.ai.context_max_chars,
     doc_context_max_chars: state.ai.doc_context_max_chars,
+    ses_context_max_chars: state.ai.ses_context_max_chars,
+    send_speaker_names: state.ai.send_speaker_names,
     context_max_turns: state.ai.context_max_turns,
     providers: (["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"] as const).map(p => ({
       provider: p, model_name: state.ai.models[p], has_key: p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli" ? true : p === "ollama" ? false : !!(state.aiKeys as any)[p],
@@ -188,6 +197,7 @@ export function installTauriMock(seed: MockSeed): void {
       doc_consented: !!state.aiDocConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
       // Loopback (Ollama/compat o may nay) khong can dong y gui anh; Ollama Cloud va moi CLI thi can. CLI Claude/Antigravity chua doc anh; Codex doc anh qua `exec -i` (cli::CODEX_IMAGES).
       image_consented: !!state.aiImageConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
+      ses_consented: sesConsentOf(p),
       accepts_images: !(p === "claude_cli" || p === "antigravity_cli"),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
@@ -196,6 +206,10 @@ export function installTauriMock(seed: MockSeed): void {
 
   // Giong `require_doc_consent` cua Rust: dinh kem tai lieu vao cuoc chat can nha cung cap CUA CUOC CHAT da dong y gui tai lieu (Ollama/compat loopback khong can).
   const docConsentOk = (p: string) => aiSettings().providers.find((x: any) => x.provider === p)?.doc_consented === true;
+  const sesAttachedDto = (convId: number) => (state.sesAttached[convId] ?? []).map((id: string, i: number) => {
+    const r = state.sessions.find((x: any) => x.sessionId === id);
+    return { session_id: id, title: r?.title ?? id, started_at: r?.startedAt ?? "", duration_ms: r?.durationMs ?? null, target_lang: r?.targetLang ?? "", listen_langs: "en", has_text: (r?.lines ?? 0) > 0, live: r?.status === "recording", label: "S" + (i + 2) };
+  });
   const convProvider = (id: number) => state.convs.find((c: any) => c.conversation_id === id)?.provider ?? "gemini";
 
   const lineText = (l: any) => `${l.sourceText ?? ""} ${l.translatedText ?? ""}`.toLowerCase();
@@ -464,7 +478,7 @@ export function installTauriMock(seed: MockSeed): void {
     ai_get_settings: () => aiSettings(),
     ai_save_settings: (a) => {
       const i = a.input;
-      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; if (i.doc_context_max_chars != null) state.ai.doc_context_max_chars = i.doc_context_max_chars; state.ai.context_max_turns = i.context_max_turns;
+      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; if (i.doc_context_max_chars != null) state.ai.doc_context_max_chars = i.doc_context_max_chars; if (i.ses_context_max_chars != null) state.ai.ses_context_max_chars = i.ses_context_max_chars; if (i.send_speaker_names != null) state.ai.send_speaker_names = i.send_speaker_names; state.ai.context_max_turns = i.context_max_turns;
       for (const p of i.providers) {
         if (p.model_name) state.ai.models[p.provider] = p.model_name;
         if (p.provider === "compat" && p.base_url) state.ai.compatUrl = p.base_url;
@@ -588,9 +602,44 @@ export function installTauriMock(seed: MockSeed): void {
     ai_image_revoke_consent: (a) => { state.aiImageConsent[a.provider] = false; },
     ai_doc_accept_consent: (a) => { state.aiDocConsent[a.provider] = true; },
     ai_doc_revoke_consent: (a) => { state.aiDocConsent[a.provider] = false; },
+    // ---- Session phu (ADR-24). Danh sach lay tu `state.sessions`; `__rlt.sesGone` = id da bi xoa (mo phong xoa sau khi da hoi). ----
+    ai_ses_list: (a) => {
+      const day = (v: string | null) => (v == null ? null : /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" ? v : "bad");
+      const from = day(a.from), to = day(a.to);
+      if (from === "bad" || to === "bad") throw "invalid_date";
+      if (from && to && from > to) throw "date_order";
+      const nm = (a.name ?? "").toLowerCase();
+      return state.sessions
+        .filter((r: any) => r.sessionId !== a.excludeSessionId && !(rlt.sesGone ?? []).includes(r.sessionId))
+        .filter((r: any) => { const d = new Date(r.startedAt); const ld = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return (!from || ld >= from) && (!to || ld <= to); })
+        .filter((r: any) => !nm || r.title.toLowerCase().includes(nm))
+        .map((r: any) => ({ session_id: r.sessionId, title: r.title, started_at: r.startedAt, duration_ms: r.durationMs, target_lang: r.targetLang, listen_langs: "en", has_text: r.lines > 0, live: r.status === "recording" }));
+    },
+    ai_ses_list_attached: (a) => sesAttachedDto(a.conversationId),
+    ai_ses_apply: (a) => {
+      const att = state.sesAttached[a.conversationId] ?? (state.sesAttached[a.conversationId] = []);
+      const conv = state.convs.find((c: any) => c.conversation_id === a.conversationId);
+      const results: any[] = [];
+      for (const id of a.remove) { const i = att.indexOf(id); if (i >= 0) att.splice(i, 1); results.push({ session_id: id, status: "ok" }); }
+      for (const id of a.add) {
+        const r = state.sessions.find((x: any) => x.sessionId === id);
+        const status = !sesConsentOf(conv?.provider ?? "gemini") ? "consent_required" : id === conv?.session_id ? "self" : !r || (rlt.sesGone ?? []).includes(id) ? "missing" : r.lines === 0 ? "empty" : att.includes(id) ? "ok" : att.length >= 3 ? "limit_reached" : "ok";
+        if (status === "ok" && !att.includes(id)) att.push(id);
+        results.push({ session_id: id, status });
+      }
+      return { results, attached: sesAttachedDto(a.conversationId) };
+    },
+    ai_ses_preview: (a) => {
+      const r = state.sessions.find((x: any) => x.sessionId === a.sessionId);
+      if (!r || !(state.sesAttached[a.conversationId] ?? []).includes(a.sessionId)) throw "ses_missing";
+      return { session_name: r.title, text: "[00:00:05] PREVIEW LINE ONE of " + r.title + "\n[00:01:05] PREVIEW LINE TWO\n", lines_shown: 2, lines_total: 2 };
+    },
+    ai_ses_accept_consent: (a) => { state.aiSesConsent[a.provider] = true; },
+    ai_ses_revoke_consent: (a) => { state.aiSesConsent[a.provider] = false; },
     ai_doc_stats: () => ({ count: state.docs.length, total_md_chars: state.docs.reduce((n: number, d: any) => n + d.md_chars, 0), total_original_bytes: state.docs.reduce((n: number, d: any) => n + d.original_bytes, 0) }),
     ai_list_conversations: (a) => state.convs.filter((c: any) => c.session_id === a.sessionId).map(clone),
-    ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []),
+    // Session da bi xoa sau khi hoi: tin cu giu ten nhung `session_id` ve null (nhan thanh chu, khong bam duoc).
+    ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []).map((m: any) => m.sessions_used ? { ...m, sessions_used: m.sessions_used.map((u: any) => (rlt.sesGone ?? []).includes(u.session_id) ? { ...u, session_id: null } : u) } : m),
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
     ai_delete_conversation: (a) => { state.convs = state.convs.filter((c: any) => c.conversation_id !== a.conversationId); return true; },
     ai_cancel: () => { rlt.sum?.release?.(); },
@@ -638,6 +687,19 @@ export function installTauriMock(seed: MockSeed): void {
         const att = state.docAttached[conv.conversation_id] ?? (state.docAttached[conv.conversation_id] = []);
         for (const id of attachIds) if (!att.includes(id)) att.push(id);
       }
+      // Session phu (giong `prepare_ses`): can dong y cua nha cung cap, toi da 3, chi nhan session co that va co chu.
+      const sesIds: string[] = p.attach_session_ids ?? [];
+      if (sesIds.length || (state.sesAttached[conv.conversation_id] ?? []).length) {
+        if (!sesConsentOf(p.provider ?? "gemini")) throw "ses_consent_required";
+        const att = state.sesAttached[conv.conversation_id] ?? (state.sesAttached[conv.conversation_id] = []);
+        for (const id of sesIds) {
+          const r = state.sessions.find((x: any) => x.sessionId === id);
+          if (id === p.session_id) throw "ses_self";
+          if (!r || (rlt.sesGone ?? []).includes(id)) throw "ses_missing";
+          if (r.lines === 0) throw "ses_empty";
+          if (!att.includes(id)) { if (att.length >= 3) throw "ses_limit_reached"; att.push(id); }
+        }
+      }
       const mk = (role: string, content: string, chip: string | null, reply: number | null) => ({
         message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: chip,
         content, status: "completed", model_name: null, error_code: null, context_truncated: null, image_count: 0,
@@ -655,8 +717,17 @@ export function installTauriMock(seed: MockSeed): void {
         ai.docs_used = used.map((x: any) => ({ label: x.label, document_id: x.d.document_id, document_name: x.d.display_name, chars_sent: x.d.md_chars, chunks_used: 2, chunks_total: 3 }));
         ai.doc_refs = refs; ai.context_doc_truncated = true;
       }
+      const sesUsed = (state.sesAttached[conv.conversation_id] ?? []).map((id: string, i: number) => ({ id, r: state.sessions.find((x: any) => x.sessionId === id), label: "S" + (i + 2) }));
+      // Co session phu: tra loi co trich dan [S2 00:01:05]; "[S4 00:00:01]" la nhan khong co that nen KHONG thanh chip.
+      const sesRefs: string[] = sesUsed.map((x: any) => x.label + " 00:01:05");
+      if (sesUsed.length) {
+        reply += " " + sesRefs.map(r => "[" + r + "]").join(" ") + " [S4 00:00:01]";
+        ai.content = reply;
+        ai.sessions_used = sesUsed.map((x: any, i: number) => ({ label: x.label, session_id: x.id, session_name: x.r?.title ?? x.id, chars_sent: 100, lines_used: i === 0 ? 1 : 2, lines_total: i === 0 ? 3 : 2, chunks_used: 1, chunks_total: 1 }));
+        ai.ses_refs = sesRefs; ai.context_ses_truncated = true;
+      }
       list.push(u, ai);
-      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds }]);
+      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds, attach_session_ids: p.attach_session_ids ?? [] }]);
       const ch = a.onUpdate?.id;
       // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
       if (rlt.aiHold) {
@@ -664,7 +735,7 @@ export function installTauriMock(seed: MockSeed): void {
         await new Promise<void>(res => { rlt.aiRelease = () => { rlt.aiHold = false; res(); }; });
       }
       if (ch !== undefined) callbacks.get(ch)?.({ index: 1, message: { assistant_message_id: ai.message_id, text: reply } });
-      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply, doc_refs: ai.doc_refs ?? [], context_doc_truncated: !!ai.context_doc_truncated };
+      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply, doc_refs: ai.doc_refs ?? [], context_doc_truncated: !!ai.context_doc_truncated, ses_refs: ai.ses_refs ?? [], context_ses_truncated: !!ai.context_ses_truncated };
     },
   };
 

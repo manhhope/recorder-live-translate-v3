@@ -20,12 +20,15 @@ pub mod login;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
+pub mod ses_context;
+pub mod ses_service;
 pub mod sanitize;
 pub mod service;
 pub mod settings;
 pub mod summary;
 
 pub use doc_service::{DeleteOutcome, DocStatsDto, DocumentDto, Preview};
+pub use ses_service::{AttachedSessionDto, SesApplyItem, SesApplyResult, SesPreview, SessionBriefDto};
 pub use error::{AiError, Result};
 pub use provider::complete_text;
 pub use provider::{

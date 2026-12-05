@@ -11,6 +11,10 @@
   import DocTray, { type PendingDoc, type WaitingDoc } from "./DocTray.svelte";
   import DocLibrary from "./DocLibrary.svelte";
   import DocPreview from "./DocPreview.svelte";
+  import SesPicker, { type PickInfo } from "./SesPicker.svelte";
+  import SesTray, { type TrayItem } from "./SesTray.svelte";
+  import SesPreview from "./SesPreview.svelte";
+  import { anyPartial, contextIsBig, diffSelection, isLocalProvider, pendingLabel, sesOfLabel, sesSentList } from "./ses-ui.ts";
   import { splitCitations } from "./citations.ts";
   import { fmtMb, upsertDoc } from "./doc-ui.ts";
   import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
@@ -41,7 +45,7 @@
   let provider = $state<Provider | null>(null);
   let input = $state("");
   // Mot popover mo mot luc (bang doi chat, (i), danh sach tai lieu, menu kep giay); moi cai la mot lop Esc.
-  type Pop = "hist" | "info" | "tray" | "attach";
+  type Pop = "hist" | "info" | "tray" | "attach" | "ses";
   let pop = $state<Pop | null>(null);
   let confirmClear = $state(false);
   let toast = $state(false);
@@ -70,6 +74,14 @@
   let dragging = $state(false);
   let preview = $state<{ id: number; name: string; anchor: string | null } | null>(null);
   let fileEl: HTMLInputElement | undefined = $state();
+
+  // Session phu (ADR-24). `ses` = khay (da gan vao cuoc chat, hoac cho gan khi chua co cuoc chat; nhan S2..S4 theo thu tu gan).
+  // `sesOpen` = bo chon dang mo; `sesWait` = lua chon dang CHO dong y gui session; `sesPrev` = xem truoc chi doc.
+  let ses = $state<TrayItem[]>([]);
+  let sesOpen = $state(false);
+  let sesWait = $state<{ sel: string[]; info: Record<string, PickInfo> } | null>(null);
+  let sesPrev = $state<{ id: string; name: string; time: string | null } | null>(null);
+  let sesLineEl: HTMLButtonElement | undefined = $state();
   // Viec dinh kem dang CHO dong y gui tai lieu (nha cung cap chua dong y): hop dong y hien ngay, bam Dong y thi lam tiep.
   let waitFiles = $state<File[]>([]);
   let waitLib = $state<api.DocumentDto | null>(null);
@@ -83,7 +95,7 @@
 
   // Esc dong LOP TREN CUNG truoc (xac nhan xoa, tam dong y tai lieu, popover/menu), Esc cuoi moi dong popup (ADR-19 R-P4).
   // Esc di qua `pushLayer` (bat o cap window) nen khong qua nut: tra tieu diem ve nut mo ra no ngay trong ham dong.
-  const popTrigger = (p: Pop) => ({ hist: histBtn, info: infoEl, tray: lineEl, attach: clipEl })[p];
+  const popTrigger = (p: Pop) => ({ hist: histBtn, info: infoEl, tray: lineEl, attach: clipEl, ses: sesLineEl })[p];
   function closePop(focus = true) {
     const p = pop;
     pop = null;
@@ -97,6 +109,7 @@
     const zone = (e.target as Element | null)?.closest?.("[data-pop-zone]")?.getAttribute("data-pop-zone");
     if (zone !== pop) pop = null;
   }
+  $effect(() => { if (pop === "ses" && ses.length === 0) pop = null; });
   $effect(() => { if (pop === "tray" && docs.length + pend.filter(p => !p.errKey).length === 0) pop = null; });
   // Mo popup: dua con tro vao o nhap. Cho den khi cai dat nap xong (o nhap bi khoa luc chua biet co khoa/dong y hay chua);
   // neu o nhap van bi khoa thi dua vao nut dau tien con dung duoc.
@@ -120,6 +133,13 @@
   // Dong y gui TAI LIEU rieng theo nha cung cap (Ollama/compat tren may nay khong can). Chi hoi khi that su co tai lieu.
   const needDocConsent = $derived(ready && !!cur && !cur.doc_consented && (docs.length > 0 || waitFiles.length > 0 || waitLib !== null || docAsk));
   const waiting = $derived(waitFiles.length > 0 || waitLib !== null);
+  // Dong y gui SESSION khac rieng theo nha cung cap (Ollama/compat loopback khong can). Hoi khi co session phu gan san hoac dang cho gan.
+  const sesLocal = $derived(isLocalProvider(cur));
+  const needSesConsent = $derived(ready && !!cur && !cur.ses_consented && (ses.length > 0 || sesWait !== null));
+  const sesNames = $derived(sesWait ? sesWait.sel.map(id => sesWait!.info[id]?.title ?? "").filter(Boolean) : ses.map(s => s.title));
+  const sesStrip = $derived(sesLocal ? $_("ask.ses.strip.local") : $_("ask.ses.strip", { values: { provider: pname, list: sesSentList(ses) } }));
+  /** Tong ky tu uoc tinh: phien chinh + phien phu + tai lieu theo NGAN SACH da cai (tran tren, khong do bang tay). */
+  const bigContext = $derived(!!settings && contextIsBig(settings.context_max_chars + (ses.length ? settings.ses_context_max_chars : 0) + (docs.length ? settings.doc_context_max_chars : 0)));
   /** Nha cung cap dang chon chua dong y gui tai lieu: phai hoi TRUOC khi goi nhap/gan (Rust tu choi gan khi chua dong y). */
   const docConsentMissing = () => ready && !!cur && !cur.doc_consented;
   const converting = $derived(pend.some(p => !p.errKey));
@@ -132,7 +152,7 @@
       : imgs.length > 0 && !input.trim() ? { key: "ask.img.need_text" } : null));
   const imgConsentTitle = $derived($_("ask.img.consent_title", { values: { provider: pname } }));
   const imgConsentBody = $derived($_("ask.img.consent_body", { values: { provider: pname } }));
-  const blocked = $derived(busy || !ready || needConsent || needDocConsent || converting || imgPrep > 0 || imgNoVision || imgAsk);
+  const blocked = $derived(busy || !ready || needConsent || needDocConsent || needSesConsent || converting || imgPrep > 0 || imgNoVision || imgAsk);
   const canClear = $derived(!busy && convId !== null && msgs.length > 0);
   const sname = $derived(!provider ? $_("ask.model.none") : provider === "codex_cli" ? $_("ask.model.short.codex") : provider === "claude_cli" ? $_("ask.model.short.claude") : $_(api.providerLabelKey(provider)));
   // Chip nha cung cap: ho phach = dang nhap CLI, xanh = san sang, do = thieu khoa. Khong chi dung mau: ten day du nam trong tooltip va danh sach chon.
@@ -169,7 +189,7 @@
   /** Chuyen sang phien moi: bo cuoc tro chuyen cu, nap lai cua phien moi, GIU ban nhap. */
   function switchSession(next: string) {
     active = next;
-    convId = null; msgs = []; convs = []; pop = null; errCode = null;
+    convId = null; msgs = []; convs = []; pop = null; errCode = null; ses = []; sesPrev = null; sesWait = null;
     reload().catch(e => (errCode = String(e)));
   }
   $effect(() => { const want = sessionId; if (want !== untrack(() => active) && !busy) untrack(() => switchSession(want)); });
@@ -177,10 +197,15 @@
     convId = id; pop = null; errCode = null; pend = []; preview = null;
     msgs = await api.listMessages(id);
     docs = await api.docListAttached(id).catch(() => []);
+    ses = await loadSes(id);
+    sesPrev = null;
     await scrollDown();
   }
   async function scrollDown() { await tick(); scroller?.scrollTo({ top: scroller.scrollHeight }); }
-  function newChat() { convId = null; msgs = []; docs = []; pend = []; preview = null; pop = null; errCode = null; void tick().then(() => taEl?.focus()); }
+  function newChat() { convId = null; msgs = []; docs = []; pend = []; ses = []; sesPrev = null; preview = null; pop = null; errCode = null; void tick().then(() => taEl?.focus()); }
+
+  const toItem = (a: api.AttachedSession): TrayItem => ({ session_id: a.session_id, title: a.title, started_at: a.started_at, label: a.label, live: a.live });
+  const loadSes = (id: number) => api.sesListAttached(id).then(l => l.map(toItem)).catch(() => []);
 
   function patch(u: api.StreamUpdate) {
     const i = msgs.findIndex(m => m.message_id === u.assistant_message_id);
@@ -204,11 +229,18 @@
       convId = out.conversation_id;
       msgs = await api.listMessages(out.conversation_id);
       convs = await api.listConversations(active);
+      ses = await loadSes(out.conversation_id);
     } catch (e) {
       msgs = before; errCode = String(e);
       // Anh het han (da bi go o phia Rust): bo khoi khay de nguoi dung dan lai. Chua dong y gui anh: hoi, khong hien nhu loi.
       if (errCode === "image_expired") imgs = [];
       if (errCode === "image_consent_required") { imgAsk = true; errCode = null; }
+      if (errCode?.startsWith("ses_")) {
+        // Session bi xoa / rong / chua dong y: nap lai khay va cai dat de giao dien khop voi lop loi.
+        settings = await api.getSettings().catch(() => settings);
+        if (convId !== null) ses = await loadSes(convId);
+        if (errCode === "ses_consent_required" && needSesConsent) errCode = null;
+      }
       if (convId !== null) {
         msgs = await api.listMessages(convId).catch(() => before);
         if (String(e).startsWith("doc_")) docs = await api.docListAttached(convId).catch(() => docs);
@@ -221,9 +253,9 @@
     if (!chip && !text) return;
     const ids = chip ? [] : imgs.map(i => i.image_id);
     if (ids.length && cur && !cur.image_consented) { imgAsk = true; return; }
-    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length };
+    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length, sessions_used: [], ses_refs: [] };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
     if (!chip) input = "";
     stubAi.message_id = -2;
     imgNote = null;
@@ -281,6 +313,56 @@
   $effect(() => { if (needDocConsent && (waiting || docAsk)) return pushLayer("ask-doc-consent", cancelWaiting); });
   // Hop dong y moi hien: dua tieu diem vao do de nguoi dung thay va bam duoc ngay (ke ca cua so nho).
   $effect(() => { if (needDocConsent) void tick().then(() => { consentEl?.scrollIntoView?.({ block: "nearest" }); consentEl?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus(); }); });
+  // ---- Session phu: chon, gan, go, dong y ----
+  const sesConsentMissing = () => ready && !!cur && !cur.ses_consented;
+  /** Bo chon xac nhan MOT lan: dong y truoc (neu thieu) roi ap them/go cung luc. */
+  function sesChoose(sel: string[], info: Record<string, PickInfo>) {
+    sesOpen = false;
+    if (sesConsentMissing() && diffSelection(ses.map(s => s.session_id), sel).add.length > 0) { sesWait = { sel, info }; return; }
+    void sesCommit(sel, info);
+  }
+  async function sesCommit(sel: string[], info: Record<string, PickInfo>) {
+    const d = diffSelection(ses.map(s => s.session_id), sel);
+    errCode = null;
+    try {
+      if (convId !== null) {
+        const r = await api.sesApply(convId, d.add, d.remove);
+        ses = r.attached.map(toItem);
+        const bad = r.results.find(x => x.status !== "ok");
+        if (bad) errCode = bad.status.startsWith("ses_") ? bad.status : "ses_" + bad.status;
+      } else {
+        const keep = ses.filter(s => sel.includes(s.session_id));
+        const add = d.add.map(id => ({ session_id: id, title: info[id]?.title ?? "", started_at: info[id]?.started_at ?? "", label: "", live: info[id]?.live ?? false }));
+        ses = [...keep, ...add].map((s, i) => ({ ...s, label: pendingLabel(i) }));
+      }
+    } catch (e) { errCode = String(e); }
+    void tick().then(() => clipEl?.focus());
+  }
+  async function agreeSes() {
+    if (!provider || (cli && !riskAck)) return;
+    try { await api.sesAcceptConsent(provider); } catch (e) { errCode = String(e); return; }
+    riskAck = false;
+    settings = await api.getSettings();
+    const w = sesWait; sesWait = null;
+    if (w) await sesCommit(w.sel, w.info);
+  }
+  /** Huy tam dong y session (nut Huy hoac Esc): khong gan gi, khong gui gi. */
+  function cancelSesWait() { sesWait = null; riskAck = false; void tick().then(() => clipEl?.focus()); }
+  $effect(() => { if (needSesConsent && sesWait) return pushLayer("ask-ses-consent", cancelSesWait); });
+  $effect(() => { if (needSesConsent) void tick().then(() => { consentEl?.scrollIntoView?.({ block: "nearest" }); consentEl?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus(); }); });
+  async function removeSes(id: string): Promise<boolean> {
+    try {
+      if (convId !== null) ses = (await api.sesApply(convId, [], [id])).attached.map(toItem);
+      else ses = ses.filter(s => s.session_id !== id).map((s, i) => ({ ...s, label: pendingLabel(i) }));
+      return true;
+    } catch (e) { errCode = String(e); return false; }
+  }
+  /** Bam chip `[S2 00:12:30]`: xem truoc chi doc trong popup (khong dieu huong khoi man dang xem). */
+  function openSesCite(m: Message, n: number, time: string) {
+    const u = sesOfLabel(m, n);
+    if (u?.session_id && m.conversation_id > 0) sesPrev = { id: u.session_id, name: u.session_name, time };
+  }
+
   async function agreeImages() {
     if (!provider || (cli && !riskAck)) return;
     try { await api.imageAcceptConsent(provider); } catch (e) { errCode = String(e); return; }
@@ -521,7 +603,7 @@
       {#each msgs as m (m.message_id)}
         <div class="msg {m.role} {m.status}">
           <div class="bw">
-            <div class="bub">{#if m.role === "assistant" && m.doc_refs?.length}{#each splitCitations(m.content, m.doc_refs) as part}{#if part.kind === "chip"}<button type="button" class="cite" title={$_("ask.doc.cite", { values: { label: part.label } })} aria-label={$_("ask.doc.cite", { values: { label: part.label } })} onclick={() => openCite(m, part.doc, part.anchor)}>{part.label}</button>{:else}{part.text}{/if}{/each}{:else}{m.content}{/if}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
+            <div class="bub">{#if m.role === "assistant" && (m.doc_refs?.length || m.ses_refs?.length)}{#each splitCitations(m.content, m.doc_refs, m.ses_refs) as part}{#if part.kind === "ses"}{@const su = sesOfLabel(m, part.ses)}{#if su?.session_id && convId !== null}<button type="button" class="cite" data-testid="ses-cite" title={$_("ask.ses.cite", { values: { label: part.label } })} aria-label={$_("ask.ses.cite", { values: { label: part.label } })} onclick={() => openSesCite(m, part.ses, part.time)}>{part.label}</button>{:else}<span class="cite dead" data-testid="ses-cite-dead" title={$_("ask.ses.deleted", { values: { name: su?.session_name ?? part.label } })}>{part.label}</span>{/if}{:else if part.kind === "chip"}<button type="button" class="cite" title={$_("ask.doc.cite", { values: { label: part.label } })} aria-label={$_("ask.doc.cite", { values: { label: part.label } })} onclick={() => openCite(m, part.doc, part.anchor)}>{part.label}</button>{:else}{part.text}{/if}{/each}{:else}{m.content}{/if}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
             {#if m.role === "assistant" && m.status === "completed"}
               {@const done = copiedId === m.message_id}
               <button type="button" class="cp" class:done={done} title={$_(done ? "ask.copied" : "ask.copy")} aria-label={$_(done ? "ask.copied" : "ask.copy")} onclick={() => copy(m.message_id, m.content)}><Icon name={done ? "check" : "copy"} /></button>
@@ -538,6 +620,13 @@
               <span>{$_(m.docs_used.length === 1 ? "ask.doc.used.one" : "ask.doc.used.other", { values: { n: m.docs_used.length } })}</span>
               {#each partial(m) as u (u.label)}<span>{$_("ask.doc.chunks", { values: { used: u.chunks_used, total: u.chunks_total, name: u.document_name } })}</span>{/each}
               {#if m.context_doc_truncated}<span class="warn">{$_("ask.doc.trunc")}</span>{/if}
+            </div>
+          {/if}
+          {#if m.role === "assistant" && m.sessions_used?.length}
+            <div class="used" data-testid="ses-used">
+              <span>{$_(m.sessions_used.length === 1 ? "ask.ses.used.one" : "ask.ses.used.other", { values: { n: m.sessions_used.length } })}</span>
+              {#each m.sessions_used as u (u.label)}<span>{u.session_id === null ? $_("ask.ses.deleted", { values: { name: u.session_name } }) : $_("ask.ses.lines", { values: { used: u.lines_used, total: u.lines_total, name: u.session_name } })}</span>{/each}
+              {#if anyPartial(m.sessions_used)}<span class="warn">{$_("ask.ses.trunc")}</span>{/if}
             </div>
           {/if}
           {#if m.status === "failed"}
@@ -574,6 +663,17 @@
           <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agreeDocs}>{$_("ask.consent.ok")}</button>
         </div>
       </div>
+    {:else if needSesConsent && provider}
+      <div class="sheet" role="alertdialog" aria-labelledby="ask-sheet-t" aria-describedby="ask-sheet-b" data-testid="ses-consent" bind:this={consentEl}>
+        <b id="ask-sheet-t">{$_("ai.consent.ses.title", { values: { provider: pname } })}</b>
+        <p id="ask-sheet-b">{cli ? $_("ai.consent.ses.cli.body", { values: { provider: pname } }) : $_("ai.consent.ses.body", { values: { provider: pname } })}</p>
+        <ul class="snames" data-testid="ses-consent-names">{#each sesNames as n}<li>{n}</li>{/each}</ul>
+        {#if cli}<label class="ack"><input type="checkbox" bind:checked={riskAck} />{$_("ai.consent.cli.check")}</label>{/if}
+        <div class="ba">
+          {#if sesWait}<button type="button" class="btn sm ghost" onclick={cancelSesWait}>{$_("common.cancel")}</button>{/if}
+          <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agreeSes}>{$_("ask.consent.ok")}</button>
+        </div>
+      </div>
     {/if}
   </div>
 
@@ -582,6 +682,11 @@
       <DocTray {docs} pending={pend} waiting={waitInfo} open={pop === "tray"} bind:lineEl onToggle={() => (pop = pop === "tray" ? null : "tray")} onRemove={removeDoc}
         onEmpty={() => closePop(false)} onDismiss={key => (pend = pend.filter(p => p.key !== key))}
         onOpen={id => (preview = { id, name: docs.find(d => d.document_id === id)?.display_name ?? "", anchor: null })} info={infoBtn} />
+    {/if}
+    {#if ses.length}
+      <SesTray items={ses} open={pop === "ses"} bind:lineEl={sesLineEl} onToggle={() => (pop = pop === "ses" ? null : "ses")} onRemove={removeSes} onEmpty={() => closePop(false)} />
+      <p class="sstrip" data-testid="ses-strip">{sesStrip}</p>
+      {#if bigContext}<p class="sstrip w" role="status" data-testid="ses-big">{$_("ask.ses.big")}</p>{/if}
     {/if}
     {#if imgMsg}
       <div class="inote" class:info={imgMsg.info} role={imgMsg.info ? "status" : "alert"} data-testid={imgMsg.info ? "img-info" : "img-error"}>
@@ -605,10 +710,11 @@
         <button type="button" class="sendb" aria-label={$_("common.send")} title={$_("common.send")} disabled={blocked || !input.trim()} onclick={() => startAsk(null)}><Icon name="arrow" /></button>
       {/if}
       {#if pop === "attach"}
-        <!-- Cho cua muc "Add sessions..." (tinh nang nhieu phien, CHUA lam): them <hr role="separator"> + mot menuitem ngay duoi hai muc nay khi co tinh nang. KHONG hien khi chua co. -->
         <div class="pop amenu" role="menu" tabindex="-1" bind:this={menuEl} data-pop-zone="attach" aria-label={$_("ask.doc.attach")} onkeydown={onMenuKey}>
           <button type="button" class="mi" role="menuitem" tabindex="-1" aria-disabled={docFull} onclick={() => { if (!docFull) fileEl?.click(); }}><Icon name="upload" />{$_("ask.doc.menu.upload")}</button>
           <button type="button" class="mi" role="menuitem" tabindex="-1" onclick={() => { pop = null; libOpen = true; }}><Icon name="book" />{$_("ask.doc.menu.saved", { values: { n: libCount } })}</button>
+          <hr />
+          <button type="button" class="mi" role="menuitem" tabindex="-1" data-testid="ses-menu" onclick={() => { pop = null; sesOpen = true; }}><Icon name="list" />{$_("ask.ses.menu")}</button>
           <p class="hint">{$_("ask.doc.formats", { values: { max: fmtMb(api.DOC_MAX_FILE_BYTES) } })}</p>
           <p class="hint" data-testid="img-paste-hint">{$_("ask.img.paste_hint")}</p>
           {#if docFull}<p class="hint e">{$_("ask.doc.err.max", { values: { n: api.DOC_MAX_PER_CHAT } })}</p>{/if}
@@ -636,6 +742,12 @@
 
   {#if libOpen}
     <DocLibrary attachedIds={docs.map(d => d.document_id)} full={docFull} onAdd={addFromLibrary} onDeleted={id => (docs = docs.filter(d => d.document_id !== id))} onBack={() => (libOpen = false)} />
+  {/if}
+  {#if sesOpen}
+    <SesPicker currentId={active} attached={ses} onConfirm={sesChoose} onBack={() => { sesOpen = false; void tick().then(() => clipEl?.focus()); }} />
+  {/if}
+  {#if sesPrev && convId !== null}
+    <SesPreview conversationId={convId} sessionId={sesPrev.id} name={sesPrev.name} time={sesPrev.time} onClose={() => (sesPrev = null)} />
   {/if}
   {#if preview}
     <DocPreview documentId={preview.id} name={preview.name} anchor={preview.anchor} onClose={() => (preview = null)} />
@@ -707,6 +819,11 @@
   .used .warn{color:var(--rlt-warn)}
   .cite{display:inline;margin:0 1px;padding:0 5px;border-radius:99px;border:1px solid var(--rlt-acc,var(--rlt-fill));background:transparent;color:var(--rlt-acc,var(--rlt-fill));font-size:11px;font-weight:600;line-height:1.6;cursor:pointer}
   .cite:hover{background:var(--rlt-sel,var(--rlt-ctl))}
+  .cite.dead{border-color:var(--rlt-line);color:var(--rlt-text2);cursor:default}
+  .cite.dead:hover{background:transparent}
+  .sstrip{margin:0;font-size:11px;line-height:1.4;color:var(--rlt-text2);text-align:left}
+  .sstrip.w{color:var(--rlt-warn)}
+  .snames{margin:6px 0 0;padding-left:16px;font-size:11px;color:var(--rlt-text);overflow-wrap:anywhere}
   /* Tam dong y: phu len day khung chat, khong day bo cuc */
   .sheet{position:absolute;left:0;right:0;bottom:0;z-index:15;max-height:100%;overflow:auto;background:var(--rlt-card);border:1px solid var(--rlt-warn);border-radius:var(--rlt-rb);box-shadow:var(--rlt-sh2);padding:10px;text-align:left}
   .sumc .sheet{position:static;margin:0 0 8px;flex:none}

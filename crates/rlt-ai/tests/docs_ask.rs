@@ -160,6 +160,7 @@ fn params(text: &str, attach: Vec<i64>, kind: ProviderKind, conv: Option<i64>) -
         ui_lang: Some("en".into()),
         attach_document_ids: attach,
         attach_image_ids: vec![],
+        attach_session_ids: vec![],
     }
 }
 
@@ -437,6 +438,8 @@ fn doi_so_kieu_dong_y_va_cai_dat_ngan_sach() {
         context_max_turns: s.context_max_turns,
         providers: vec![],
         chip_prompts: vec![],
+        ses_context_max_chars: None,
+        send_speaker_names: None,
     };
     assert_eq!(
         svc.save_settings(&input).unwrap_err(),

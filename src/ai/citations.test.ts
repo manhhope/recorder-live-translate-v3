@@ -37,3 +37,20 @@ test("splitCitations: lien ket va anh markdown khong bao gio thanh chip", () => 
   assert.equal(parts.length, 3);
   assert.equal(parts[1].kind, "chip");
 });
+
+test("splitCitations: nhan session phu S2..S4 chi thanh chip khi co trong sesRefs (AC-68.20)", () => {
+  const parts = splitCitations("Ho noi [S2 00:01:05] va [S3 00:00:10], nhung [S4 00:00:01] thi khong.", null, ["S2 00:01:05", "S3 00:00:10"]);
+  assert.deepEqual(parts.filter(p => p.kind === "ses"), [
+    { kind: "ses", label: "S2 00:01:05", ses: 2, time: "00:01:05" },
+    { kind: "ses", label: "S3 00:00:10", ses: 3, time: "00:00:10" },
+  ]);
+  const text = parts.map(p => (p.kind === "text" ? p.text : `[${p.label}]`)).join("");
+  assert.equal(text, "Ho noi [S2 00:01:05] va [S3 00:00:10], nhung [S4 00:00:01] thi khong.");
+});
+
+test("splitCitations: tai lieu va session cung mot cau tra loi, hai tap nhan doc lap", () => {
+  const parts = splitCitations("[D1 p.2] va [S2 00:00:09]", ["D1 p.2"], ["S2 00:00:09"]);
+  assert.deepEqual(parts.map(p => p.kind), ["chip", "text", "ses"]);
+  // Nhan S khong nam trong sesRefs du doc_refs co chu giong: van la chu thuong.
+  assert.deepEqual(splitCitations("[S2 00:00:09]", ["S2 00:00:09"], null), [{ kind: "text", text: "[S2 00:00:09]" }]);
+});

@@ -49,3 +49,13 @@ if (forbidden.length) { console.error("ask-ai.json khong duoc cap quyen clipboar
 const mainCap = JSON.parse(fs.readFileSync("src-tauri/capabilities/main.json", "utf8"));
 if (!mainCap.permissions.includes("allow-ai-image-revoke-consent")) { console.error("main.json thieu allow-ai-image-revoke-consent"); process.exit(1); }
 console.log("OK: ask-ai chi co 3 quyen anh (them, go, dong y gui anh), khong clipboard/fs/shell/dialog/http; thu hoi dong y gui anh chi o main");
+
+// ADR-24 (session phu trong Hoi AI): ask-ai co dung 5 lenh session, thu hoi dong y chi o main.
+const expectedSes = ["allow-ai-ses-list", "allow-ai-ses-list-attached", "allow-ai-ses-apply", "allow-ai-ses-preview", "allow-ai-ses-accept-consent"];
+const actualSes = askAi.permissions.filter(p => typeof p === "string" && p.startsWith("allow-ai-ses-"));
+if (JSON.stringify([...actualSes].sort()) !== JSON.stringify([...expectedSes].sort())) {
+  console.error("ask-ai.json phai cap dung 5 lenh session phu:", actualSes.join(", "));
+  process.exit(1);
+}
+if (!mainCap.permissions.includes("allow-ai-ses-revoke-consent")) { console.error("main.json thieu allow-ai-ses-revoke-consent"); process.exit(1); }
+console.log("OK: ask-ai chi co 5 quyen session phu; thu hoi dong y gui session chi o main");

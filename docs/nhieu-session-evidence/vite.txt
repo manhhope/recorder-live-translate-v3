@@ -1,0 +1,63 @@
+(!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+  - `__dirname` (vite.config.ts:7:60). Use `import.meta.dirname` instead
+Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+vite v8.3.8 building client environment for production...
+transforming...
+12:10:22 pm [vite-plugin-svelte] src/lib/WhatsNew.svelte:35:4 noninteractive element cannot have nonnegative tabIndex value
+https://svelte.dev/e/a11y_no_noninteractive_tabindex
+33:       <button type="button" class="btn icon ghost" bind:this={xBtn} aria-label={$_("wn.close")} title={$_("wn.close")} onclick={closeWhatsNew}><Icon name="close" /></button>
+34:     </header>
+35:     <div class="wn-b" tabindex="0">
+              ^
+36:       {#each whatsNew.notes as g (g.group)}
+37:         <h4 class="wn-g">{$_("wn.group." + g.group)}</h4>
+12:10:22 pm [vite-plugin-svelte] src/lib/PermWelcome.svelte:53:4 noninteractive element cannot have nonnegative tabIndex value
+https://svelte.dev/e/a11y_no_noninteractive_tabindex
+51:       <button type="button" class="btn icon ghost" aria-label={$_("pw.close")} title={$_("pw.close")} onclick={closePermWelcome}><Icon name="close" /></button>
+52:     </header>
+53:     <div class="wn-b" tabindex="0">
+              ^
+54:       <p class="hint pw-intro">{$_("pw.intro")}</p>
+55:       {#each permWelcome.keys as k (k)}
+12:10:22 pm [vite-plugin-svelte] src/screens/Record.svelte:36:13 This reference only captures the initial value of `tp`. Did you mean to reference it inside a closure instead?
+https://svelte.dev/e/state_referenced_locally
+34:   // Tuy chinh hien thi transcript: nho lan sau, ap ngay. `view` dung chung voi bo chuyen Both/Dich/Nguon (app.view).
+35:   let tp = $state(loadPrefs());
+36:   app.view = tp.view;
+                   ^
+37:   const mq = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+38:   let sysDark = $state(mq?.matches ?? false);
+12:10:22 pm [vite-plugin-svelte] src/screens/Sessions.svelte:153:10 `<figcaption>` must be first or last child of `<figure>`
+https://svelte.dev/e/a11y_figcaption_index
+151:         <figure class="cap">
+152:           {#if c.thumbDataUrl}<img src={c.thumbDataUrl} alt={fmtClock(Math.floor(c.offsetMs / 1000))} />{/if}
+153:           <figcaption class="ts">{fmtClock(Math.floor(c.offsetMs / 1000))}</figcaption>
+                                                                                            ^
+154:           <button type="button" class="btn sm" aria-pressed={c.isAttached} onclick={() => attach(c)}>{$_(c.isAttached ? "ses.detach" : "ses.attach")}</button>
+155:         </figure>
+✓ 251 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/capture.html                    0.39 kB │ gzip:  0.25 kB
+dist/quick.html                      0.51 kB │ gzip:  0.28 kB
+dist/subtitle.html                   0.54 kB │ gzip:  0.28 kB
+dist/ask-ai.html                     0.58 kB │ gzip:  0.29 kB
+dist/index.html                      0.66 kB │ gzip:  0.31 kB
+dist/assets/capture-CFsQUKee.css     0.60 kB │ gzip:  0.31 kB
+dist/assets/quick-aKWaxB_i.css       1.19 kB │ gzip:  0.49 kB
+dist/assets/subtitle-B65H14vy.css    2.69 kB │ gzip:  0.87 kB
+dist/assets/main-BGKp870k.css        4.50 kB │ gzip:  1.32 kB
+dist/assets/app-B7Yfd6Ah.css        21.43 kB │ gzip:  5.06 kB
+dist/assets/ask-ai-D8jOPuuw.css     26.60 kB │ gzip:  4.46 kB
+dist/assets/event-C6NsiGMp.js        1.31 kB │ gzip:  0.62 kB
+dist/assets/live-C_5dPgTD.js         2.07 kB │ gzip:  0.96 kB
+dist/assets/capture-C9sogW-e.js      2.34 kB │ gzip:  1.19 kB
+dist/assets/quick-BCMY-fcu.js        7.61 kB │ gzip:  3.14 kB
+dist/assets/api-ClRUGaW2.js         10.88 kB │ gzip:  4.30 kB
+dist/assets/subtitle-Dh2uObAj.js    21.14 kB │ gzip:  6.22 kB
+dist/assets/ask-ai-C5AQBzWJ.js      76.95 kB │ gzip: 22.70 kB
+dist/assets/main-m2TzKyr8.js       188.71 kB │ gzip: 56.29 kB
+dist/assets/core-H6I6MeUx.js       243.84 kB │ gzip: 76.86 kB
+
+✓ built in 396ms
+exit 0

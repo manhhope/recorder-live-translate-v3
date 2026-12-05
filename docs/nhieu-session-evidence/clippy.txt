@@ -1,0 +1,5 @@
+    Checking rlt-ai v3.0.5 (/Volumes/Node/JavisOS/brains/Recorder-live-translate/projects/rlt-nhieu-session/crates/rlt-ai)
+    Checking rlt-quick v3.0.5 (/Volumes/Node/JavisOS/brains/Recorder-live-translate/projects/rlt-nhieu-session/crates/rlt-quick)
+    Checking rlt-app v3.0.5 (/Volumes/Node/JavisOS/brains/Recorder-live-translate/projects/rlt-nhieu-session/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 5.25s
+exit 0

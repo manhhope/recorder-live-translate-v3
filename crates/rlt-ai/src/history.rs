@@ -39,6 +39,10 @@ pub struct Message {
     pub docs_used: Vec<MessageDocument>,
     /// Nhan trich dan hop le trong cau tra loi (`D1 p.3`); giao dien doi thanh chip.
     pub doc_refs: Vec<String>,
+    /// Session khac da dung cho tin tra loi nay (S2..S4); rong khi khong dung.
+    pub sessions_used: Vec<MessageSession>,
+    /// Nhan trich dan session khac trong cau tra loi (`S2 00:01:05`); giao dien doi thanh chip.
+    pub ses_refs: Vec<String>,
     /// So anh da gui kem tin nguoi dung nay (0 den 4). KHONG luu anh, hinh thu nho hay duong dan (AC-77.1).
     pub image_count: i64,
 }
@@ -50,6 +54,20 @@ pub struct MessageDocument {
     pub document_id: Option<i64>,
     pub document_name: String,
     pub chars_sent: i64,
+    pub chunks_used: i64,
+    pub chunks_total: i64,
+}
+
+/// Mot session phu da dung cho mot luot (`ai_message_sessions`). `session_id` rong khi session da bi xoa;
+/// `session_name` la ban chup ten luc gui.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+pub struct MessageSession {
+    pub label: String,
+    pub session_id: Option<String>,
+    pub session_name: String,
+    pub chars_sent: i64,
+    pub lines_used: i64,
+    pub lines_total: i64,
     pub chunks_used: i64,
     pub chunks_total: i64,
 }
@@ -75,6 +93,8 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
             .map(|v| v == 1),
         docs_used: Vec::new(),
         doc_refs: Vec::new(),
+        sessions_used: Vec::new(),
+        ses_refs: Vec::new(),
         image_count: r.get("image_count")?,
     })
 }
