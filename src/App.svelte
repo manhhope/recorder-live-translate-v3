@@ -13,6 +13,7 @@
   import { whatsNew, evaluateWhatsNew } from "./lib/whats-new.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
+  import { loadShareSpeakerNames } from "./lib/drive-prefs.ts";
   import { app, applyTheme, openAskPopup, type Screen } from "./lib/app.svelte.ts";
 
   const items: { id: Screen; icon: string; key: string }[] = [
@@ -22,6 +23,8 @@
   // Dong bo khay he thong voi ngon ngu hien tai va ap dung tuy chon giu may thuc da luu (loi thi bo qua: vo chua san sang).
   onMount(() => {
     void api.shellSetLocale(currentLocale()).catch(() => {});
+    // Lua chon "gui ten nguoi noi" nam o localStorage; day sang thread dong bo Javis (bo nho, khong luu DB). Loi thi bo qua.
+    void api.javisSaveConfig({ sendSpeakerNames: loadShareSpeakerNames() }).catch(() => {});
     if (localStorage.getItem(api.KEEP_AWAKE_KEY) === "1") void api.shellSetKeepAwake(true).catch(() => {});
     // Phim tat toan cuc Hoi AI (Rust: shell/mod.rs AskAiOpen) phat shell://deeplink {action: ask_ai}; deeplink rlt://ask-ai cung vay.
     // What's New: sau khi giao dien da ve xong (khung hinh ke tiep), hien mot lan neu phien ban doi so voi lan xem truoc.

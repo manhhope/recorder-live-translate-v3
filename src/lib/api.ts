@@ -157,6 +157,30 @@ export const importDotnetPick = () => invoke<ImportOut | null>("import_dotnet_pi
 export const driveConnectCancel = () => invoke<void>("drive_connect_cancel");
 export const driveSyncNow = (shareSpeakerNames = false) => invoke<DriveSyncAllOut>("drive_sync_now", { shareSpeakerNames });
 
+// ---- Dong bo truc tiep len Javis (ADR-23). Giao dien KHONG bao gio nhan lai token, chi `hasToken`. ----
+export type JavisState = "off" | "idle" | "pushing" | "backfill" | "ok" | "waiting_network" | "error";
+export interface JavisStatus {
+  state: JavisState; pending: number; failed: number; waitingNetwork: number; delivered: number;
+  lastDeliveredAt: string | null; lastErrorCode: string | null; backfillDone: number; backfillTotal: number;
+}
+export interface JavisBlock {
+  blockStart: string; part: string; state: string; lines: number; final: boolean; attempts: number;
+  lastErrorCode: string | null; lastHttpStatus: number | null; deliveredAt: string | null;
+}
+export interface JavisConfig {
+  enabled: boolean; baseUrl: string | null; hookId: string | null; brainLabel: string | null; intervalSec: number; blockMinutes: number;
+  sendTitle: boolean; consentValid: boolean; consentVersion: string; hasToken: boolean; status: JavisStatus; blocks: JavisBlock[];
+}
+export interface JavisConfigIn {
+  baseUrl?: string; hookId?: string; intervalSec?: number; blockMinutes?: number; sendTitle?: boolean; enabled?: boolean;
+  /** Chi gui di, khong bao gio nhan ve. Chuoi rong = giu token cu. */
+  token?: string; clearToken?: boolean; acceptConsent?: boolean; sendSpeakerNames?: boolean;
+}
+export interface JavisActionOut { ok: boolean; code: string; config: JavisConfig | null }
+export const javisGetConfig = () => invoke<JavisConfig>("javis_get_config");
+export const javisSaveConfig = (input: JavisConfigIn) => invoke<JavisConfig>("javis_save_config", { input });
+export const javisAction = (op: "test_connection" | "retry_now" | "disconnect") => invoke<JavisActionOut>("javis_action", { op });
+
 /** Ma loi tra ve la chuoi ngan (vd `key_missing`); dua ve mot khoa i18n `err.*`, khong ro thi `err.generic`. */
 export function errCode(e: unknown): string {
   const raw = typeof e === "string" ? e : (e as { message?: string })?.message ?? "unknown";
