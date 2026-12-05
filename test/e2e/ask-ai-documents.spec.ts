@@ -21,6 +21,12 @@ async function openAsk(rlt: Rlt, docConsent = true) {
   await rlt.btn("ask.consent.ok").click();
   await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
 }
+/** Danh sach tai lieu day du mac dinh AN (dong +N); mo bang cach bam dong tai lieu. */
+async function openTray(rlt: Rlt) {
+  const tray = rlt.page.getByTestId("doc-tray");
+  if (!(await tray.isVisible())) await rlt.page.getByTestId("doc-line").click();
+  await expect(tray).toBeVisible();
+}
 const fileInput = (rlt: Rlt) => rlt.page.getByTestId("doc-file-input");
 const imports = (rlt: Rlt) => rlt.page.evaluate(() => (window as any).__rlt.docImports ?? []);
 
@@ -34,6 +40,11 @@ test.describe("Hoi AI kem tai lieu", () => {
     await expect(rlt.btn("ask.chip.summary")).toBeDisabled();
     expect(await imports(rlt)).toEqual([]);
     await rlt.btn("ask.consent.ok", page.getByTestId("doc-consent")).click();
+    // Mac dinh chi hien MOT dong tom tat + chip +2; danh sach day du an cho den khi bam dong.
+    await expect(page.getByTestId("doc-line")).toBeVisible();
+    await expect(page.getByTestId("doc-more")).toHaveText("+2");
+    await expect(page.getByTestId("doc-tray")).toHaveCount(0);
+    await openTray(rlt);
     await expect(page.getByTestId("doc-row")).toHaveCount(3);
     await expect(page.getByTestId("doc-tray")).toContainText("en_text.pdf");
     await expect(page.getByTestId("doc-tray")).toContainText("vi_deck.pptx");
@@ -47,9 +58,14 @@ test.describe("Hoi AI kem tai lieu", () => {
     expect(imp[2].magic.startsWith("PK")).toBe(true);
     expect(imp.every((i: any) => i.bytes > 100 && i.conversation_id === null)).toBe(true);
 
-    // Da dong y: hop dong y het, dong thoi hien dong "gui tai lieu toi Gemini".
+    // Da dong y: hop dong y het; cau "tai lieu duoc gui toi Gemini" nam trong nut (i).
     await expect(page.getByTestId("doc-consent")).toHaveCount(0);
-    await expect(page.getByTestId("doc-strip")).toContainText(rlt.t("ask.doc.strip", { provider: rlt.t("ai.provider.gemini") }));
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("doc-tray")).toHaveCount(0);
+    await page.getByTestId("ask-info").click();
+    await expect(page.getByTestId("ask-info-pop")).toContainText(rlt.t("ask.doc.privacy", { provider: rlt.t("ai.provider.gemini") }));
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("ask-info-pop")).toHaveCount(0);
     await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
 
     await page.getByRole("textbox", { name: rlt.t("ask.input") }).fill("What do the documents say?");
@@ -114,8 +130,8 @@ test.describe("Hoi AI kem tai lieu", () => {
     expect((await imports(rlt)).length).toBe(0);
     await rlt.btn("ask.doc.dismiss", errs.first()).click();
     await expect(errs).toHaveCount(3);
-    // Khong co tai lieu nao vao khay, nen khong hoi dong y tai lieu.
-    await expect(page.getByTestId("doc-row")).toHaveCount(0);
+    // Khong co tai lieu nao vao khay, nen khong co dong tai lieu va khong hoi dong y tai lieu.
+    await expect(page.getByTestId("doc-line")).toHaveCount(0);
     await expect(page.getByTestId("doc-consent")).toHaveCount(0);
   });
 
@@ -123,12 +139,13 @@ test.describe("Hoi AI kem tai lieu", () => {
     await openAsk(rlt);
     const mk = (n: number) => ({ name: `doc${n}.pdf`, mimeType: "application/pdf", buffer: Buffer.from(`%PDF-1.4 ${n} ${"x".repeat(n)}`) });
     await fileInput(rlt).setInputFiles([1, 2, 3, 4, 5].map(mk));
-    await expect(page.getByTestId("doc-row")).toHaveCount(5);
+    await expect(page.getByTestId("doc-more")).toHaveText("+4");
     await fileInput(rlt).setInputFiles([mk(6)]);
     await expect(page.getByTestId("doc-row-err")).toContainText(rlt.t("ask.doc.err.max", { n: 5 }));
+    await openTray(rlt);
     await expect(page.getByTestId("doc-row")).toHaveCount(5);
 
-    // Khay 5 dong van nam trong popup va o nhap, nut gui khong bi day ra ngoai.
+    // Danh sach 5 dong la popover phu len khung chat: nam trong popup, khong day o nhap ra ngoai.
     const pop = await page.getByTestId("ask-popup").boundingBox();
     const tray = await page.getByTestId("doc-tray").boundingBox();
     const ta = await page.getByRole("textbox", { name: rlt.t("ask.input") }).boundingBox();
@@ -142,6 +159,7 @@ test.describe("Hoi AI kem tai lieu", () => {
     await page.getByTestId("doc-tray").getByRole("button", { name: /^Remove / }).first().click();
     await expect(page.getByTestId("doc-row")).toHaveCount(4);
     expect((await rlt.calls("ai_doc_detach")).length).toBe(0);
+    await page.keyboard.press("Escape");
 
     // Thu vien: doc1 con luu, them lai duoc; xoa can xac nhan.
     await rlt.btn("ask.doc.attach").click();
@@ -150,7 +168,10 @@ test.describe("Hoi AI kem tai lieu", () => {
     await expect(lib.getByTestId("lib-row")).toHaveCount(5);
     await lib.getByTestId("lib-row").first().getByRole("button", { name: rlt.t("ask.doc.lib.add") }).click();
     await rlt.btn("ask.doc.lib.back", lib).click();
+    await expect(page.getByTestId("doc-more")).toHaveText("+4");
+    await openTray(rlt);
     await expect(page.getByTestId("doc-row")).toHaveCount(5);
+    await page.keyboard.press("Escape");
     await rlt.btn("ask.doc.attach").click();
     await page.getByRole("menuitem").nth(1).click();
     await lib.getByTestId("lib-row").nth(1).getByRole("button", { name: rlt.t("ask.doc.lib.delete") }).click();
@@ -166,10 +187,12 @@ test.describe("Hoi AI kem tai lieu", () => {
     await rlt.btn("common.send").click();
     await expect(popup(rlt).locator(".msg.assistant")).toBeVisible();
     await fileInput(rlt).setInputFiles([DOCX]);
-    await expect(page.getByTestId("doc-row")).toHaveCount(1);
+    await expect(page.getByTestId("doc-line")).toBeVisible();
     expect((await imports(rlt))[0].conversation_id).toBe(1);
+    await openTray(rlt);
+    await expect(page.getByTestId("doc-row")).toHaveCount(1);
     await page.getByTestId("doc-tray").getByRole("button", { name: /^Remove / }).first().click();
-    await expect(page.getByTestId("doc-row")).toHaveCount(0);
+    await expect(page.getByTestId("doc-line")).toHaveCount(0);
     const d = await rlt.calls("ai_doc_detach");
     expect(d.length).toBe(1);
     expect(d[0].args).toEqual({ conversationId: 1, documentId: 1 });

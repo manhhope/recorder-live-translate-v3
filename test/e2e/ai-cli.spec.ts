@@ -23,8 +23,10 @@ for (const loc of ["en", "pt-PT"] as const) {
       await expect(ok).toBeEnabled();
       await ok.click();
       await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
-      // Ghi chu rui ro van con sau khi da dong y.
-      await expect(page.getByTestId("cli-risk")).toBeVisible();
+      // Sau khi dong y: ghi chu rui ro nam trong nut (i), mo ra la thay (mac dinh an cho popup gon).
+      await expect(page.getByTestId("info-cli-risk")).toHaveCount(0);
+      await page.getByTestId("ask-info").click();
+      await expect(page.getByTestId("info-cli-risk")).toHaveText(new RegExp(rlt.t("ask.cli.risk").slice(0, 20)));
     });
 
     test("Codex BAT mac dinh (3.0.6): co the Codex trong cai dat va trong o chon mac dinh, canh Claude", async ({ page, rlt }) => {

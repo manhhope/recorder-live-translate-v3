@@ -70,7 +70,7 @@ for (const locale of ["en", "pt-PT"] as const) {
       test("co chip trich dan tai lieu: bong bong (chua chip) va dong tai lieu da dung can trai", async ({ page, rlt }) => {
         await open(rlt, locale);
         await page.getByTestId("doc-file-input").setInputFiles([PDF]);
-        await expect(page.getByTestId("doc-row")).toHaveCount(1);
+        await expect(page.getByTestId("doc-line")).toBeVisible();
         await ask(rlt, "What do the documents say?");
         const chip = popup(rlt).locator(".msg.assistant .cite");
         await expect(chip).toHaveCount(1);

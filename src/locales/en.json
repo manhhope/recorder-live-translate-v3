@@ -1071,7 +1071,6 @@
   "ask.doc.greet.hint": "Attach a PDF, PPTX or DOCX and I will answer from it together with the transcript.",
   "ask.doc.tray.title": "Documents",
   "ask.doc.tray.count": "{n} of {max}",
-  "ask.doc.strip": "Documents are sent to {provider}",
   "ask.doc.converting": "Converting to Markdown...",
   "ask.doc.reused": "Already saved, not converted again",
   "ask.doc.meta.pages.one": "{n} page",
@@ -1126,5 +1125,18 @@
   "set.doc.consent.on": "Allowed",
   "set.doc.consent.off": "Not allowed yet",
   "set.doc.revoke": "Withdraw",
-  "ask.doc.prev.start": "Show from the beginning"
+  "ask.doc.prev.start": "Show from the beginning",
+  "ask.info": "Privacy and provider terms",
+  "ask.info.todo": "needs your attention",
+  "ask.model.short.codex": "ChatGPT / Codex",
+  "ask.model.short.claude": "Claude",
+  "ask.doc.line.show": "Show all documents",
+  "ask.doc.short.pages": "{n} pp",
+  "ask.doc.short.slides": "{n} sl",
+  "ask.doc.short.chars": "~{n} chars",
+  "ask.doc.waiting": "Waiting for your agreement",
+  "ask.clear.confirm.title": "Clear this chat history?",
+  "ask.clear.confirm.body": "All messages in this conversation will be deleted. This cannot be undone.",
+  "ask.clear.confirm.ok": "Clear",
+  "ask.clear.done": "Chat history cleared"
 }

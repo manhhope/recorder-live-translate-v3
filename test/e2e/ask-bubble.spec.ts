@@ -91,9 +91,9 @@ test.describe("Popup Hoi AI noi", () => {
     await fab(rlt).click();
     await askIsOpen(rlt);
     await pop(rlt).getByRole("button", { name: new RegExp("^" + rlt.t("ask.list.title")) }).click();
-    await expect(pop(rlt).getByRole("list", { name: rlt.t("ask.list.title") })).toBeVisible();
+    await expect(pop(rlt).getByRole("group", { name: rlt.t("ask.list.title") })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(pop(rlt).getByRole("list", { name: rlt.t("ask.list.title") })).toHaveCount(0);
+    await expect(pop(rlt).getByRole("group", { name: rlt.t("ask.list.title") })).toHaveCount(0);
     await askIsOpen(rlt);
     await page.keyboard.press("Escape");
     await askIsClosed(rlt);

@@ -43,16 +43,16 @@ for (const loc of ["en", "pt-PT"] as const) {
         await expect(box(rlt)).toContainText(rlt.t("ai.consent.doc.title", { provider: rlt.t("ai.provider.gemini") }));
         await expect(rlt.btn("ask.consent.ok", box(rlt))).toBeInViewport({ ratio: 1 });
         expect(await imports(rlt)).toEqual([]);
-        await expect(page.getByTestId("doc-row")).toHaveCount(0);
+        await expect(page.getByTestId("doc-line")).toContainText(rlt.t("ask.doc.waiting")); // dong tai lieu o trang thai cho dong y
         await expect(page.getByTestId("doc-row-err")).toHaveCount(0);
         await rlt.btn("ask.consent.ok", box(rlt)).click();
         await expect(box(rlt)).toHaveCount(0);
-        await expect(page.getByTestId("doc-row")).toHaveCount(1);
+        await expect(page.getByTestId("doc-line")).toBeVisible();
+        await expect.poll(async () => (await imports(rlt)).length).toBe(1);
         const imp = await imports(rlt);
         expect(imp.length).toBe(1);
         expect(imp[0].name).toBe("en_text.pdf");
         expect(imp[0].conversation_id).toBe(1);
-        await expect(page.getByTestId("doc-strip")).toBeVisible();
         expect((await rlt.calls("ai_doc_accept_consent")).map(c => c.args.provider)).toEqual(["gemini"]);
         expect(await rlt.unhandled()).toEqual([]);
       });
@@ -71,7 +71,8 @@ for (const loc of ["en", "pt-PT"] as const) {
       await expect(agree).toBeInViewport({ ratio: 1 });
       expect(await imports(rlt)).toEqual([]);
       await agree.click();
-      await expect(page.getByTestId("doc-row")).toHaveCount(1);
+      await expect(page.getByTestId("doc-line")).toBeVisible();
+      await expect.poll(async () => (await imports(rlt)).length).toBe(1);
       expect((await imports(rlt))[0].conversation_id).toBe(1);
       // Dong y rieng tung nha cung cap: chi Codex CLI, khong dong y ho nha khac.
       expect((await rlt.calls("ai_doc_accept_consent")).map(c => c.args.provider)).toEqual(["codex_cli"]);
@@ -81,16 +82,18 @@ for (const loc of ["en", "pt-PT"] as const) {
       await page.setViewportSize({ width: 640, height: 480 });
       await openChat(rlt, "gemini", { locale: loc });
       await page.evaluate(() => (window as any).__rlt.addLibDoc("saved.pdf"));
+      // Lan dau bam kep giay: hop Agree hien ngay (chua mo menu); bam Agree thi menu moi mo.
       await rlt.btn("ask.doc.attach").click();
+      await expect(box(rlt)).toBeVisible();
+      await rlt.btn("ask.consent.ok", box(rlt)).click();
+      await expect(box(rlt)).toHaveCount(0);
       await page.getByRole("menuitem", { name: new RegExp("^" + rlt.t("ask.doc.menu.saved", { n: 1 }).replace(/[()]/g, "\\$&")) }).click();
       const lib = page.getByTestId("doc-library");
       await lib.getByTestId("lib-row").first().getByRole("button", { name: rlt.t("ask.doc.lib.add") }).click();
-      await expect(box(rlt)).toBeVisible();
-      await expect(box(rlt)).toContainText(rlt.t("ai.consent.doc.title", { provider: rlt.t("ai.provider.gemini") }));
-      await expect(rlt.btn("ask.consent.ok", box(rlt))).toBeInViewport({ ratio: 1 });
-      await expect(page.getByTestId("doc-row")).toHaveCount(0);
-      await rlt.btn("ask.consent.ok", box(rlt)).click();
-      await expect(page.getByTestId("doc-row")).toHaveCount(1);
+      await expect(box(rlt)).toHaveCount(0);
+      await rlt.btn("ask.doc.lib.back", lib).click();
+      await expect(page.getByTestId("doc-line")).toBeVisible();
+      await page.getByTestId("doc-line").click();
       await expect(page.getByTestId("doc-tray")).toContainText("saved.pdf");
       expect((await rlt.calls("ai_doc_attach")).map(c => c.args)).toContainEqual({ conversationId: 1, documentId: 1 });
     });
@@ -116,15 +119,17 @@ test("cuoc chat chua co (chat moi): cung hoi dong y truoc khi nhap tai lieu", as
   await expect(box(rlt)).toBeVisible();
   expect(await imports(rlt)).toEqual([]);
   await rlt.btn("ask.consent.ok", box(rlt)).click();
-  await expect(page.getByTestId("doc-row")).toHaveCount(1);
+  await expect(page.getByTestId("doc-line")).toBeVisible();
+  await expect.poll(async () => (await imports(rlt)).length).toBe(1);
   expect((await imports(rlt))[0].conversation_id).toBeNull();
 });
 
 test("endpoint tuong thich tren may nay (loopback) khong bi hoi dong y tai lieu", async ({ page, rlt }) => {
   await openChat(rlt, "compat");
   await fileInput(rlt).setInputFiles([PDF]);
-  await expect(page.getByTestId("doc-row")).toHaveCount(1);
+  await expect(page.getByTestId("doc-line")).toBeVisible();
   await expect(box(rlt)).toHaveCount(0);
+  await expect.poll(async () => (await imports(rlt)).length).toBe(1);
   expect((await imports(rlt))[0].conversation_id).toBe(1);
   expect(await rlt.calls("ai_doc_accept_consent")).toEqual([]);
 });
@@ -132,6 +137,6 @@ test("endpoint tuong thich tren may nay (loopback) khong bi hoi dong y tai lieu"
 test("da dong y tu truoc (Cai dat): tai len khong hoi lai", async ({ page, rlt }) => {
   await openChat(rlt, "gemini", { aiDocConsent: { gemini: true } });
   await fileInput(rlt).setInputFiles([PDF]);
-  await expect(page.getByTestId("doc-row")).toHaveCount(1);
+  await expect(page.getByTestId("doc-line")).toBeVisible();
   await expect(box(rlt)).toHaveCount(0);
 });

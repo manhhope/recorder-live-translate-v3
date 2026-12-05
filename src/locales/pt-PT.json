@@ -1071,7 +1071,6 @@
   "ask.doc.greet.hint": "Anexe um PDF, PPTX ou DOCX e respondo com base nele e na transcrição.",
   "ask.doc.tray.title": "Documentos",
   "ask.doc.tray.count": "{n} de {max}",
-  "ask.doc.strip": "Os documentos são enviados para {provider}",
   "ask.doc.converting": "A converter para Markdown...",
   "ask.doc.reused": "Já guardado, não foi convertido de novo",
   "ask.doc.meta.pages.one": "{n} página",
@@ -1126,5 +1125,18 @@
   "set.doc.consent.on": "Permitido",
   "set.doc.consent.off": "Ainda não permitido",
   "set.doc.revoke": "Retirar",
-  "ask.doc.prev.start": "Mostrar desde o início"
+  "ask.doc.prev.start": "Mostrar desde o início",
+  "ask.info": "Privacidade e termos do fornecedor",
+  "ask.info.todo": "requer a sua atenção",
+  "ask.model.short.codex": "ChatGPT / Codex",
+  "ask.model.short.claude": "Claude",
+  "ask.doc.line.show": "Mostrar todos os documentos",
+  "ask.doc.short.pages": "{n} pág.",
+  "ask.doc.short.slides": "{n} diap.",
+  "ask.doc.short.chars": "~{n} car.",
+  "ask.doc.waiting": "À espera da sua aceitação",
+  "ask.clear.confirm.title": "Limpar o histórico desta conversa?",
+  "ask.clear.confirm.body": "Todas as mensagens desta conversa serão eliminadas. Não é possível anular.",
+  "ask.clear.confirm.ok": "Limpar",
+  "ask.clear.done": "Histórico da conversa limpo"
 }
