@@ -39,7 +39,11 @@ async fn read_request(sock: &mut tokio::net::TcpStream) -> String {
         if let Some(h) = text.find("\r\n\r\n") {
             let len = text[..h]
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
                 .unwrap_or(0);
             if buf.len() >= h + 4 + len {
                 break;
@@ -58,7 +62,9 @@ async fn fake(replies: Vec<Reply>) -> Fake {
     tokio::spawn(async move {
         let mut i = 0usize;
         loop {
-            let Ok((mut sock, _)) = listener.accept().await else { return };
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
             let reply = replies[i.min(replies.len() - 1)].clone();
             i += 1;
             let reqs = reqs.clone();
@@ -81,7 +87,9 @@ async fn fake(replies: Vec<Reply>) -> Fake {
                             .write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\ntransfer-encoding: chunked\r\n\r\n")
                             .await;
                         for c in chunks {
-                            let _ = sock.write_all(format!("{:x}\r\n{c}\r\n", c.len()).as_bytes()).await;
+                            let _ = sock
+                                .write_all(format!("{:x}\r\n{c}\r\n", c.len()).as_bytes())
+                                .await;
                             let _ = sock.flush().await;
                             tokio::time::sleep(gap).await;
                         }
@@ -127,11 +135,23 @@ fn ollama_stream() -> Reply {
 }
 
 fn req() -> ChatRequest {
-    ChatRequest { model: "m".into(), system: Some("sys".into()), messages: vec![ChatMessage::user("hi")], max_output_tokens: None, num_ctx: None }
+    ChatRequest {
+        model: "m".into(),
+        system: Some("sys".into()),
+        messages: vec![ChatMessage::user("hi")],
+        max_output_tokens: None,
+        num_ctx: None,
+    }
 }
 
-async fn run(kind: ProviderKind, url: &str, key: Option<&str>, timeout_ms: u64) -> (Result<Usage>, Vec<String>) {
-    let cfg = ProviderConfig::new(url, key.map(SecretValue::new)).with_timeout(Duration::from_millis(timeout_ms));
+async fn run(
+    kind: ProviderKind,
+    url: &str,
+    key: Option<&str>,
+    timeout_ms: u64,
+) -> (Result<Usage>, Vec<String>) {
+    let cfg = ProviderConfig::new(url, key.map(SecretValue::new))
+        .with_timeout(Duration::from_millis(timeout_ms));
     let p = make_provider(kind, cfg).unwrap();
     let mut deltas: Vec<String> = Vec::new();
     let mut sink = |d: &str| deltas.push(d.to_string());
@@ -146,11 +166,22 @@ async fn gemini_stream_ra_tung_manh_va_dung_header_khoa() {
     let f = fake(vec![gemini_stream()]).await;
     let (r, d) = run(ProviderKind::Gemini, &f.url, Some(KEY), 5000).await;
     assert_eq!(d, vec!["Xin ", "chao"]);
-    assert_eq!(r.unwrap(), Usage { input_tokens: Some(7), output_tokens: Some(2) });
+    assert_eq!(
+        r.unwrap(),
+        Usage {
+            input_tokens: Some(7),
+            output_tokens: Some(2)
+        }
+    );
     let rq = f.requests.lock().unwrap()[0].clone();
     assert!(rq.starts_with("POST /v1beta/models/m:streamGenerateContent?alt=sse"));
-    assert!(rq.to_ascii_lowercase().contains(&format!("x-goog-api-key: {}", KEY.to_ascii_lowercase())));
-    assert!(!rq.lines().next().unwrap().contains(KEY), "khoa khong duoc nam tren URL");
+    assert!(rq
+        .to_ascii_lowercase()
+        .contains(&format!("x-goog-api-key: {}", KEY.to_ascii_lowercase())));
+    assert!(
+        !rq.lines().next().unwrap().contains(KEY),
+        "khoa khong duoc nam tren URL"
+    );
 }
 
 #[tokio::test]
@@ -158,10 +189,19 @@ async fn openai_stream_ra_tung_manh_va_dung_bearer() {
     let f = fake(vec![openai_stream()]).await;
     let (r, d) = run(ProviderKind::OpenAi, &f.url, Some(KEY), 5000).await;
     assert_eq!(d, vec!["Xin ", "chao"]);
-    assert_eq!(r.unwrap(), Usage { input_tokens: Some(7), output_tokens: Some(2) });
+    assert_eq!(
+        r.unwrap(),
+        Usage {
+            input_tokens: Some(7),
+            output_tokens: Some(2)
+        }
+    );
     let rq = f.requests.lock().unwrap()[0].clone();
     assert!(rq.starts_with("POST /v1/chat/completions"));
-    assert!(rq.to_ascii_lowercase().contains(&format!("authorization: bearer {}", KEY.to_ascii_lowercase())));
+    assert!(rq.to_ascii_lowercase().contains(&format!(
+        "authorization: bearer {}",
+        KEY.to_ascii_lowercase()
+    )));
     assert!(rq.contains("\"stream\":true"));
 }
 
@@ -170,7 +210,13 @@ async fn ollama_stream_ndjson_khong_can_khoa() {
     let f = fake(vec![ollama_stream()]).await;
     let (r, d) = run(ProviderKind::Ollama, &f.url, None, 5000).await;
     assert_eq!(d, vec!["Xin ", "chao"]);
-    assert_eq!(r.unwrap(), Usage { input_tokens: Some(7), output_tokens: Some(2) });
+    assert_eq!(
+        r.unwrap(),
+        Usage {
+            input_tokens: Some(7),
+            output_tokens: Some(2)
+        }
+    );
     let rq = f.requests.lock().unwrap()[0].clone();
     assert!(rq.starts_with("POST /api/chat"));
     assert!(!rq.to_ascii_lowercase().contains("authorization"));
@@ -245,7 +291,11 @@ async fn timeout_khi_stream_im_lang_giua_chung() {
 
 #[tokio::test]
 async fn gemini_400_khoa_sai_la_unauthorized() {
-    let f = fake(vec![Reply::Status(400, "{\"error\":{\"message\":\"API key not valid\",\"status\":\"INVALID_ARGUMENT\"}}".into())]).await;
+    let f = fake(vec![Reply::Status(
+        400,
+        "{\"error\":{\"message\":\"API key not valid\",\"status\":\"INVALID_ARGUMENT\"}}".into(),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::Gemini, &f.url, Some(KEY), 5000).await;
     assert_eq!(r.unwrap_err(), AiError::Unauthorized);
 }
@@ -260,8 +310,16 @@ async fn khong_co_khoa_thi_khong_gui_gi() {
 
 #[tokio::test]
 async fn huy_giua_chung_tra_cancelled_nhanh() {
-    let f = fake(vec![Reply::Stream(vec!["data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n".into()], Duration::from_secs(10))]).await;
-    let p = make_provider(ProviderKind::OpenAi, ProviderConfig::new(&f.url, Some(SecretValue::new(KEY)))).unwrap();
+    let f = fake(vec![Reply::Stream(
+        vec!["data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n".into()],
+        Duration::from_secs(10),
+    )])
+    .await;
+    let p = make_provider(
+        ProviderKind::OpenAi,
+        ProviderConfig::new(&f.url, Some(SecretValue::new(KEY))),
+    )
+    .unwrap();
     let cancel = CancelFlag::new();
     let c2 = cancel.clone();
     tokio::spawn(async move {
@@ -279,7 +337,12 @@ async fn huy_giua_chung_tra_cancelled_nhanh() {
 fn debug_va_loi_khong_lo_khoa() {
     let cfg = ProviderConfig::new("http://x", Some(SecretValue::new(KEY)));
     assert!(!format!("{cfg:?}").contains(KEY));
-    for e in [AiError::Unauthorized, AiError::NoKey, AiError::Unreachable("x".into()), AiError::Timeout] {
+    for e in [
+        AiError::Unauthorized,
+        AiError::NoKey,
+        AiError::Unreachable("x".into()),
+        AiError::Timeout,
+    ] {
         assert!(!format!("{e} {e:?}").contains(KEY));
     }
 }
@@ -288,10 +351,29 @@ fn debug_va_loi_khong_lo_khoa() {
 
 fn service(ep: Endpoints) -> (AiService, Arc<InMemorySecretStore>) {
     let st = Store::open_in_memory().unwrap();
-    st.create_session(&NewSession::new(SID, "Hop", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
-    for (i, t) in ["Budget approved.", "Ana will send the report on Friday."].iter().enumerate() {
+    st.create_session(&NewSession::new(
+        SID,
+        "Hop",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
+    for (i, t) in ["Budget approved.", "Ana will send the report on Friday."]
+        .iter()
+        .enumerate()
+    {
         let i = i as i64 + 1;
-        st.insert_caption_line(&NewCaptionLine::speech(SID, i, "system", i * 1000, "en", t, Some("traducao"), "pt-PT")).unwrap();
+        st.insert_caption_line(&NewCaptionLine::speech(
+            SID,
+            i,
+            "system",
+            i * 1000,
+            "en",
+            t,
+            Some("traducao"),
+            "pt-PT",
+        ))
+        .unwrap();
     }
     let secrets = Arc::new(InMemorySecretStore::new());
     let svc = AiService::with_endpoints(st, secrets.clone(), ep);
@@ -299,7 +381,11 @@ fn service(ep: Endpoints) -> (AiService, Arc<InMemorySecretStore>) {
 }
 
 fn ep_openai(url: &str) -> Endpoints {
-    Endpoints { openai: Some(url.into()), timeout: Duration::from_millis(600), ..Endpoints::default() }
+    Endpoints {
+        openai: Some(url.into()),
+        timeout: Duration::from_millis(600),
+        ..Endpoints::default()
+    }
 }
 
 fn ready(svc: &AiService) {
@@ -329,15 +415,25 @@ async fn chat_nhieu_luot_luu_gan_bien_ban_va_ngu_canh_co_lich_su() {
     let f = fake(vec![openai_stream()]).await;
     let (svc, _) = service(ep_openai(&f.url));
     ready(&svc);
-    let a = ask(&svc, params(None, Some("Who sends the report?"), None)).await.unwrap();
+    let a = ask(&svc, params(None, Some("Who sends the report?"), None))
+        .await
+        .unwrap();
     assert_eq!(a.status, "completed");
     assert_eq!(a.text, "Xin chao");
-    let b = ask(&svc, params(None, Some("And when?"), Some(a.conversation_id))).await.unwrap();
+    let b = ask(
+        &svc,
+        params(None, Some("And when?"), Some(a.conversation_id)),
+    )
+    .await
+    .unwrap();
     assert_eq!(b.conversation_id, a.conversation_id);
 
     let msgs = svc.list_messages(a.conversation_id).unwrap();
     assert_eq!(msgs.len(), 4);
-    assert_eq!(msgs.iter().map(|m| m.role.as_str()).collect::<Vec<_>>(), ["user", "assistant", "user", "assistant"]);
+    assert_eq!(
+        msgs.iter().map(|m| m.role.as_str()).collect::<Vec<_>>(),
+        ["user", "assistant", "user", "assistant"]
+    );
     assert_eq!(svc.list_conversations(SID).unwrap().len(), 1);
 
     // luot 2 phai mang theo luot 1 (lich su) va noi dung bien ban
@@ -345,7 +441,10 @@ async fn chat_nhieu_luot_luu_gan_bien_ban_va_ngu_canh_co_lich_su() {
     assert!(second.contains("Who sends the report?") && second.contains("And when?"));
     assert!(second.contains("Ana will send the report on Friday."));
     let body = second.split("\r\n\r\n").nth(1).unwrap_or("");
-    assert!(!body.contains(KEY), "khoa khong duoc nam trong than yeu cau");
+    assert!(
+        !body.contains(KEY),
+        "khoa khong duoc nam trong than yeu cau"
+    );
 }
 
 #[tokio::test]
@@ -373,7 +472,15 @@ async fn loi_401_luu_tin_that_bai_va_thu_lai_thay_tai_cho() {
     assert_eq!(a.error_code.as_deref(), Some("provider_unauthorized"));
 
     let mut sink = |_: StreamUpdate| {};
-    let r = svc.retry(a.assistant_message_id, Some(ProviderKind::OpenAi), &CancelFlag::new(), &mut sink).await.unwrap();
+    let r = svc
+        .retry(
+            a.assistant_message_id,
+            Some(ProviderKind::OpenAi),
+            &CancelFlag::new(),
+            &mut sink,
+        )
+        .await
+        .unwrap();
     assert_eq!(r.status, "completed");
     assert_eq!(r.assistant_message_id, a.assistant_message_id);
     let msgs = svc.list_messages(a.conversation_id).unwrap();
@@ -389,7 +496,9 @@ async fn loi_429_va_timeout_duoc_luu_voi_ma_rieng() {
     ready(&svc);
     let a = ask(&svc, params(None, Some("one"), None)).await.unwrap();
     assert_eq!(a.error_code.as_deref(), Some("provider_rate_limited"));
-    let b = ask(&svc, params(None, Some("two"), Some(a.conversation_id))).await.unwrap();
+    let b = ask(&svc, params(None, Some("two"), Some(a.conversation_id)))
+        .await
+        .unwrap();
     assert_eq!(b.error_code.as_deref(), Some("provider_unreachable"));
 }
 
@@ -410,7 +519,9 @@ async fn chua_co_khoa_hoac_chua_dong_y_thi_khong_gui_va_khong_ghi() {
     let (svc, secrets) = service(ep_openai(&f.url));
     let e = ask(&svc, params(None, Some("x"), None)).await.unwrap_err();
     assert_eq!(e, AiError::NoKey);
-    secrets.set(SecretKind::OpenAi, &SecretValue::new(KEY)).unwrap();
+    secrets
+        .set(SecretKind::OpenAi, &SecretValue::new(KEY))
+        .unwrap();
     let e = ask(&svc, params(None, Some("x"), None)).await.unwrap_err();
     assert_eq!(e, AiError::ConsentRequired);
     assert!(f.requests.lock().unwrap().is_empty());
@@ -420,11 +531,19 @@ async fn chua_co_khoa_hoac_chua_dong_y_thi_khong_gui_va_khong_ghi() {
 #[tokio::test]
 async fn noi_dung_mo_hinh_di_qua_sanitizer_truoc_khi_luu() {
     let evil = "data: {\"choices\":[{\"delta\":{\"content\":\"ok <script>alert(1)</script><img src=x onerror=y>done\"}}]}\n\ndata: [DONE]\n\n";
-    let f = fake(vec![Reply::Stream(vec![evil.into()], Duration::from_millis(10))]).await;
+    let f = fake(vec![Reply::Stream(
+        vec![evil.into()],
+        Duration::from_millis(10),
+    )])
+    .await;
     let (svc, _) = service(ep_openai(&f.url));
     ready(&svc);
     let a = ask(&svc, params(None, Some("x"), None)).await.unwrap();
-    assert!(!a.text.contains('<') && !a.text.contains("alert"), "{}", a.text);
+    assert!(
+        !a.text.contains('<') && !a.text.contains("alert"),
+        "{}",
+        a.text
+    );
     let m = svc.list_messages(a.conversation_id).unwrap();
     assert!(!m[1].content.contains('<'));
 }
@@ -436,10 +555,30 @@ async fn cai_dat_khong_tra_khoa_ra_ngoai_chi_co_co_khong() {
     let s = svc.get_settings().unwrap();
     let json = serde_json::to_string(&s).unwrap();
     assert!(!json.contains(KEY));
-    assert!(s.providers.iter().find(|p| p.provider == ProviderKind::OpenAi).unwrap().has_key);
-    assert!(!s.providers.iter().find(|p| p.provider == ProviderKind::Gemini).unwrap().has_key);
+    assert!(
+        s.providers
+            .iter()
+            .find(|p| p.provider == ProviderKind::OpenAi)
+            .unwrap()
+            .has_key
+    );
+    assert!(
+        !s.providers
+            .iter()
+            .find(|p| p.provider == ProviderKind::Gemini)
+            .unwrap()
+            .has_key
+    );
     svc.clear_api_key(ProviderKind::OpenAi).unwrap();
-    assert!(!svc.get_settings().unwrap().providers.iter().find(|p| p.provider == ProviderKind::OpenAi).unwrap().has_key);
+    assert!(
+        !svc.get_settings()
+            .unwrap()
+            .providers
+            .iter()
+            .find(|p| p.provider == ProviderKind::OpenAi)
+            .unwrap()
+            .has_key
+    );
 }
 
 #[tokio::test]
@@ -447,7 +586,10 @@ async fn thu_ket_noi_bao_ma_loi() {
     let f = fake(vec![Reply::Status(401, "{}".into()), openai_stream()]).await;
     let (svc, _) = service(ep_openai(&f.url));
     ready(&svc);
-    assert_eq!(svc.test_connection(ProviderKind::OpenAi).await.unwrap_err(), AiError::Unauthorized);
+    assert_eq!(
+        svc.test_connection(ProviderKind::OpenAi).await.unwrap_err(),
+        AiError::Unauthorized
+    );
     assert!(svc.test_connection(ProviderKind::OpenAi).await.is_ok());
 }
 
@@ -457,14 +599,18 @@ fn img_req() -> ChatRequest {
     ChatRequest {
         model: "m".into(),
         system: None,
-        messages: vec![ChatMessage::user_with_images("doc chu", vec![ImagePart::new("image/png", vec![0xff, 0xfe, 0xfd])])],
+        messages: vec![ChatMessage::user_with_images(
+            "doc chu",
+            vec![ImagePart::new("image/png", vec![0xff, 0xfe, 0xfd])],
+        )],
         max_output_tokens: None,
         num_ctx: None,
     }
 }
 
 async fn run_img(kind: ProviderKind, url: &str, key: Option<&str>) -> Result<String> {
-    let cfg = ProviderConfig::new(url, key.map(SecretValue::new)).with_timeout(Duration::from_millis(3000));
+    let cfg = ProviderConfig::new(url, key.map(SecretValue::new))
+        .with_timeout(Duration::from_millis(3000));
     let p = make_provider(kind, cfg).unwrap();
     complete_text(p.as_ref(), &img_req(), &CancelFlag::new()).await
 }
@@ -472,15 +618,34 @@ async fn run_img(kind: ProviderKind, url: &str, key: Option<&str>) -> Result<Str
 #[tokio::test]
 async fn tin_co_anh_dung_dinh_dang_rieng_cua_tung_nha_cung_cap() {
     let g = fake(vec![gemini_stream()]).await;
-    assert_eq!(run_img(ProviderKind::Gemini, &g.url, Some(KEY)).await.unwrap(), "Xin chao");
-    assert!(g.requests.lock().unwrap()[0].contains("\"inline_data\":{\"data\":\"//79\",\"mime_type\":\"image/png\"}"));
+    assert_eq!(
+        run_img(ProviderKind::Gemini, &g.url, Some(KEY))
+            .await
+            .unwrap(),
+        "Xin chao"
+    );
+    assert!(g.requests.lock().unwrap()[0]
+        .contains("\"inline_data\":{\"data\":\"//79\",\"mime_type\":\"image/png\"}"));
 
     let o = fake(vec![openai_stream()]).await;
-    assert_eq!(run_img(ProviderKind::OpenAi, &o.url, Some(KEY)).await.unwrap(), "Xin chao");
-    assert!(o.requests.lock().unwrap()[0].contains("\"image_url\":{\"url\":\"data:image/png;base64,//79\"}"));
+    assert_eq!(
+        run_img(ProviderKind::OpenAi, &o.url, Some(KEY))
+            .await
+            .unwrap(),
+        "Xin chao"
+    );
+    assert!(o.requests.lock().unwrap()[0]
+        .contains("\"image_url\":{\"url\":\"data:image/png;base64,//79\"}"));
 
-    let l = fake(vec![Reply::Status(200, "{\"capabilities\":[\"vision\"]}".into()), ollama_stream()]).await;
-    assert_eq!(run_img(ProviderKind::Ollama, &l.url, None).await.unwrap(), "Xin chao");
+    let l = fake(vec![
+        Reply::Status(200, "{\"capabilities\":[\"vision\"]}".into()),
+        ollama_stream(),
+    ])
+    .await;
+    assert_eq!(
+        run_img(ProviderKind::Ollama, &l.url, None).await.unwrap(),
+        "Xin chao"
+    );
     assert!(l.requests.lock().unwrap()[1].contains("\"images\":[\"//79\"]"));
 }
 
@@ -499,12 +664,22 @@ async fn tin_khong_anh_van_nhu_cu_khong_co_truong_anh() {
 
 #[tokio::test]
 async fn ollama_khong_vision_va_khong_co_khoa_cho_nha_cung_cap_can_khoa() {
-    let l = fake(vec![Reply::Status(200, "{\"capabilities\":[\"completion\"]}".into())]).await;
-    assert_eq!(run_img(ProviderKind::Ollama, &l.url, None).await, Err(AiError::VisionUnsupported));
+    let l = fake(vec![Reply::Status(
+        200,
+        "{\"capabilities\":[\"completion\"]}".into(),
+    )])
+    .await;
+    assert_eq!(
+        run_img(ProviderKind::Ollama, &l.url, None).await,
+        Err(AiError::VisionUnsupported)
+    );
     assert_eq!(AiError::VisionUnsupported.code(), "provider_no_vision");
     assert_eq!(l.requests.lock().unwrap().len(), 1);
     let g = fake(vec![gemini_stream()]).await;
-    assert_eq!(run_img(ProviderKind::Gemini, &g.url, None).await, Err(AiError::NoKey));
+    assert_eq!(
+        run_img(ProviderKind::Gemini, &g.url, None).await,
+        Err(AiError::NoKey)
+    );
     assert!(g.requests.lock().unwrap().is_empty());
 }
 
@@ -524,11 +699,21 @@ fn sse(json: &str) -> Reply {
 /// `AiService::test_connection` cua Gemini tro vao may chu gia, dung khoa gia trong bo nho.
 async fn gemini_test(reply: Reply) -> (Result<()>, String) {
     let f = fake(vec![reply]).await;
-    let ep = Endpoints { gemini: Some(f.url.clone()), timeout: Duration::from_millis(800), ..Endpoints::default() };
+    let ep = Endpoints {
+        gemini: Some(f.url.clone()),
+        timeout: Duration::from_millis(800),
+        ..Endpoints::default()
+    };
     let (svc, _) = service(ep);
     svc.set_api_key(ProviderKind::Gemini, KEY).unwrap();
     let r = svc.test_connection(ProviderKind::Gemini).await;
-    let rq = f.requests.lock().unwrap().first().cloned().unwrap_or_default();
+    let rq = f
+        .requests
+        .lock()
+        .unwrap()
+        .first()
+        .cloned()
+        .unwrap_or_default();
     (r, rq)
 }
 
@@ -562,14 +747,46 @@ async fn gemini_test_max_tokens_khong_co_text_van_la_ket_noi_tot() {
 #[tokio::test]
 async fn gemini_loi_http_duoc_phan_biet() {
     let cases: Vec<(u16, &str, AiError)> = vec![
-        (400, r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#, AiError::Unauthorized),
-        (400, r#"{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}"#, AiError::Region),
-        (400, r#"{"error":{"code":400,"message":"Unknown thing","status":"INVALID_ARGUMENT"}}"#, AiError::Rejected("http 400".into())),
-        (403, r#"{"error":{"code":403,"message":"Method doesn't allow unregistered callers","status":"PERMISSION_DENIED"}}"#, AiError::Unauthorized),
-        (404, r#"{"error":{"code":404,"message":"models/gemini-x is not found for API version v1beta","status":"NOT_FOUND"}}"#, AiError::ModelNotFound),
-        (429, r#"{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}"#, AiError::QuotaExceeded),
-        (429, r#"{"error":{"code":429,"message":"Too many requests","status":"RESOURCE_EXHAUSTED"}}"#, AiError::RateLimited),
-        (503, r#"{"error":{"code":503,"status":"UNAVAILABLE"}}"#, AiError::Unreachable("http 503".into())),
+        (
+            400,
+            r#"{"error":{"code":400,"message":"API key not valid. Please pass a valid API key.","status":"INVALID_ARGUMENT","details":[{"reason":"API_KEY_INVALID"}]}}"#,
+            AiError::Unauthorized,
+        ),
+        (
+            400,
+            r#"{"error":{"code":400,"message":"User location is not supported for the API use.","status":"FAILED_PRECONDITION"}}"#,
+            AiError::Region,
+        ),
+        (
+            400,
+            r#"{"error":{"code":400,"message":"Unknown thing","status":"INVALID_ARGUMENT"}}"#,
+            AiError::Rejected("http 400".into()),
+        ),
+        (
+            403,
+            r#"{"error":{"code":403,"message":"Method doesn't allow unregistered callers","status":"PERMISSION_DENIED"}}"#,
+            AiError::Unauthorized,
+        ),
+        (
+            404,
+            r#"{"error":{"code":404,"message":"models/gemini-x is not found for API version v1beta","status":"NOT_FOUND"}}"#,
+            AiError::ModelNotFound,
+        ),
+        (
+            429,
+            r#"{"error":{"code":429,"message":"You exceeded your current quota, please check your plan and billing details.","status":"RESOURCE_EXHAUSTED"}}"#,
+            AiError::QuotaExceeded,
+        ),
+        (
+            429,
+            r#"{"error":{"code":429,"message":"Too many requests","status":"RESOURCE_EXHAUSTED"}}"#,
+            AiError::RateLimited,
+        ),
+        (
+            503,
+            r#"{"error":{"code":503,"status":"UNAVAILABLE"}}"#,
+            AiError::Unreachable("http 503".into()),
+        ),
     ];
     for (code, body, expect) in cases {
         let (r, rq) = gemini_test(Reply::Status(code, body.into())).await;
@@ -589,13 +806,20 @@ async fn gemini_prompt_feedback_block_reason_la_blocked() {
 
 #[tokio::test]
 async fn gemini_loi_nhet_trong_goi_sse_duoc_phan_loai() {
-    let (r, _) = gemini_test(sse(r#"{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"#)).await;
+    let (r, _) = gemini_test(sse(
+        r#"{"error":{"code":429,"message":"quota","status":"RESOURCE_EXHAUSTED"}}"#,
+    ))
+    .await;
     assert_eq!(r, Err(AiError::QuotaExceeded));
 }
 
 #[tokio::test]
 async fn gemini_chi_than_that_su_hong_moi_la_bad_response() {
-    let (r, _) = gemini_test(Reply::Stream(vec!["data: <html>proxy</html>\n\n".into()], Duration::from_millis(5))).await;
+    let (r, _) = gemini_test(Reply::Stream(
+        vec!["data: <html>proxy</html>\n\n".into()],
+        Duration::from_millis(5),
+    ))
+    .await;
     let e = r.unwrap_err();
     assert_eq!(e, AiError::BadResponse("json".into()));
     assert_eq!(e.code(), "provider_bad_response");
@@ -604,7 +828,11 @@ async fn gemini_chi_than_that_su_hong_moi_la_bad_response() {
 #[tokio::test]
 async fn gemini_mang_loi_va_than_rong() {
     // Cong dong: khong co may chu nao.
-    let ep = Endpoints { gemini: Some("http://127.0.0.1:1".into()), timeout: Duration::from_millis(800), ..Endpoints::default() };
+    let ep = Endpoints {
+        gemini: Some("http://127.0.0.1:1".into()),
+        timeout: Duration::from_millis(800),
+        ..Endpoints::default()
+    };
     let (svc, _) = service(ep);
     svc.set_api_key(ProviderKind::Gemini, KEY).unwrap();
     let e = svc.test_connection(ProviderKind::Gemini).await.unwrap_err();
@@ -617,16 +845,32 @@ async fn gemini_mang_loi_va_than_rong() {
 
 #[tokio::test]
 async fn openai_va_ollama_cung_phan_loai_loi() {
-    let f = fake(vec![Reply::Status(404, r#"{"error":{"code":"model_not_found"}}"#.into())]).await;
+    let f = fake(vec![Reply::Status(
+        404,
+        r#"{"error":{"code":"model_not_found"}}"#.into(),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::OpenAi, &f.url, Some(KEY), 5000).await;
     assert_eq!(r.unwrap_err(), AiError::ModelNotFound);
-    let f = fake(vec![Reply::Status(429, r#"{"error":{"code":"insufficient_quota"}}"#.into())]).await;
+    let f = fake(vec![Reply::Status(
+        429,
+        r#"{"error":{"code":"insufficient_quota"}}"#.into(),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::OpenAi, &f.url, Some(KEY), 5000).await;
     assert_eq!(r.unwrap_err(), AiError::QuotaExceeded);
-    let f = fake(vec![Reply::Status(404, r#"{"error":"model 'x' not found"}"#.into())]).await;
+    let f = fake(vec![Reply::Status(
+        404,
+        r#"{"error":"model 'x' not found"}"#.into(),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::Ollama, &f.url, None, 5000).await;
     assert_eq!(r.unwrap_err(), AiError::ModelNotFound);
-    let f = fake(vec![Reply::Stream(vec!["{\"error\":\"model 'x' not found\"}\n".into()], Duration::from_millis(5))]).await;
+    let f = fake(vec![Reply::Stream(
+        vec!["{\"error\":\"model 'x' not found\"}\n".into()],
+        Duration::from_millis(5),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::Ollama, &f.url, None, 5000).await;
     assert_eq!(r.unwrap_err(), AiError::ModelNotFound);
     let f = fake(vec![Reply::Status(400, "{}".into())]).await;
@@ -637,11 +881,18 @@ async fn openai_va_ollama_cung_phan_loai_loi() {
 // ---------- US-57: endpoint tuong thich OpenAI (LM Studio) ----------
 
 fn ep_compat(url: &str) -> Endpoints {
-    Endpoints { compat: Some(url.into()), timeout: Duration::from_millis(800), ..Endpoints::default() }
+    Endpoints {
+        compat: Some(url.into()),
+        timeout: Duration::from_millis(800),
+        ..Endpoints::default()
+    }
 }
 
 fn compat_params(text: &str) -> AskParams {
-    AskParams { provider: Some(ProviderKind::Compat), ..params(None, Some(text), None) }
+    AskParams {
+        provider: Some(ProviderKind::Compat),
+        ..params(None, Some(text), None)
+    }
 }
 
 fn set_compat(svc: &AiService, model: &str, url: Option<&str>) {
@@ -686,9 +937,15 @@ async fn compat_stream_kieu_lm_studio_khong_khoa_khong_gui_authorization() {
     let rq = f.requests.lock().unwrap()[0].clone();
     // URL goc khong co duong dan: tu them /v1, vi vay den /v1/chat/completions (AC-57.2).
     assert!(rq.starts_with("POST /v1/chat/completions"), "{rq}");
-    assert!(!rq.to_ascii_lowercase().contains("authorization"), "AC-57.3: khoa trong thi khong co header");
+    assert!(
+        !rq.to_ascii_lowercase().contains("authorization"),
+        "AC-57.3: khoa trong thi khong co header"
+    );
     assert!(rq.contains("\"stream\":true"));
-    assert!(!rq.contains("stream_options"), "may chu cu khong hieu stream_options");
+    assert!(
+        !rq.contains("stream_options"),
+        "may chu cu khong hieu stream_options"
+    );
 }
 
 #[tokio::test]
@@ -696,7 +953,11 @@ async fn compat_base_da_co_v1_khong_bi_noi_doi_v1() {
     let f = fake(vec![lmstudio_stream()]).await;
     let (r, _) = run(ProviderKind::Compat, &format!("{}/v1/", f.url), None, 5000).await;
     assert!(r.is_ok());
-    assert!(f.requests.lock().unwrap()[0].starts_with("POST /v1/chat/completions "), "{:?}", f.requests.lock().unwrap()[0]);
+    assert!(
+        f.requests.lock().unwrap()[0].starts_with("POST /v1/chat/completions "),
+        "{:?}",
+        f.requests.lock().unwrap()[0]
+    );
 }
 
 #[tokio::test]
@@ -705,8 +966,14 @@ async fn compat_co_khoa_thi_gui_bearer() {
     let (r, _) = run(ProviderKind::Compat, &f.url, Some(KEY), 5000).await;
     assert!(r.is_ok());
     let rq = f.requests.lock().unwrap()[0].clone();
-    assert!(rq.to_ascii_lowercase().contains(&format!("authorization: bearer {}", KEY.to_ascii_lowercase())));
-    assert!(!rq.lines().next().unwrap().contains(KEY), "khoa khong duoc nam tren URL");
+    assert!(rq.to_ascii_lowercase().contains(&format!(
+        "authorization: bearer {}",
+        KEY.to_ascii_lowercase()
+    )));
+    assert!(
+        !rq.lines().next().unwrap().contains(KEY),
+        "khoa khong duoc nam tren URL"
+    );
 }
 
 #[tokio::test]
@@ -715,9 +982,20 @@ async fn compat_hoi_ai_qua_service_luu_bien_ban_khong_can_khoa_va_dong_y() {
     let (svc, _) = service(ep_compat(&f.url));
     set_compat(&svc, "qwen2.5-7b-instruct", None);
     let s = svc.get_settings().unwrap();
-    let c = s.providers.iter().find(|p| p.provider == ProviderKind::Compat).unwrap();
-    assert_eq!(c.base_url.as_deref(), Some("http://localhost:1234/v1"), "AC-57.2: mac dinh LM Studio");
-    assert!(!c.has_key && c.consented, "loopback coi nhu da dong y, khoa trong van hop le");
+    let c = s
+        .providers
+        .iter()
+        .find(|p| p.provider == ProviderKind::Compat)
+        .unwrap();
+    assert_eq!(
+        c.base_url.as_deref(),
+        Some("http://localhost:1234/v1"),
+        "AC-57.2: mac dinh LM Studio"
+    );
+    assert!(
+        !c.has_key && c.consented,
+        "loopback coi nhu da dong y, khoa trong van hop le"
+    );
     let out = ask(&svc, compat_params("tom tat")).await.unwrap();
     assert_eq!(out.status, "completed", "{out:?}");
     assert_eq!(out.text, "Xin chao");
@@ -742,30 +1020,64 @@ async fn compat_may_chu_ngoai_loopback_can_dong_y_truoc() {
     let f = fake(vec![lmstudio_stream()]).await;
     let (svc, _) = service(ep_compat(&f.url));
     set_compat(&svc, "m", Some("https://llm.example.com/v1"));
-    assert_eq!(ask(&svc, compat_params("x")).await.unwrap_err(), AiError::ConsentRequired, "AC-57.10");
+    assert_eq!(
+        ask(&svc, compat_params("x")).await.unwrap_err(),
+        AiError::ConsentRequired,
+        "AC-57.10"
+    );
     assert!(f.requests.lock().unwrap().is_empty());
     svc.accept_consent(ProviderKind::Compat).unwrap();
-    assert_eq!(ask(&svc, compat_params("x")).await.unwrap().status, "completed");
+    assert_eq!(
+        ask(&svc, compat_params("x")).await.unwrap().status,
+        "completed"
+    );
 }
 
 #[tokio::test]
 async fn compat_luu_url_hop_le_va_tu_choi_url_xau() {
     let (svc, _) = service(Endpoints::default());
-    for ok in ["http://localhost:1234/v1", "http://192.168.1.20:1234/v1", "https://api.example.com/v1", "http://localhost:1234"] {
+    for ok in [
+        "http://localhost:1234/v1",
+        "http://192.168.1.20:1234/v1",
+        "https://api.example.com/v1",
+        "http://localhost:1234",
+    ] {
         set_compat(&svc, "m", Some(ok));
         let s = svc.get_settings().unwrap();
-        assert_eq!(s.providers.iter().find(|p| p.provider == ProviderKind::Compat).unwrap().base_url.as_deref(), Some(ok));
+        assert_eq!(
+            s.providers
+                .iter()
+                .find(|p| p.provider == ProviderKind::Compat)
+                .unwrap()
+                .base_url
+                .as_deref(),
+            Some(ok)
+        );
     }
-    for bad in ["ftp://x/v1", "localhost:1234", "http://user:pw@localhost:1234/v1", "http://a b/v1", "http://localhost:1234/v1?key=abc"] {
+    for bad in [
+        "ftp://x/v1",
+        "localhost:1234",
+        "http://user:pw@localhost:1234/v1",
+        "http://a b/v1",
+        "http://localhost:1234/v1?key=abc",
+    ] {
         let input = AiSettingsInput {
             default_provider: None,
             doc_context_max_chars: None,
             context_max_chars: 20_000,
             context_max_turns: 6,
-            providers: vec![ProviderInput { provider: ProviderKind::Compat, model_name: None, base_url: Some(bad.into()) }],
+            providers: vec![ProviderInput {
+                provider: ProviderKind::Compat,
+                model_name: None,
+                base_url: Some(bad.into()),
+            }],
             chip_prompts: vec![],
         };
-        assert_eq!(svc.save_settings(&input).unwrap_err(), AiError::InvalidInput("invalid_base_url".into()), "{bad}");
+        assert_eq!(
+            svc.save_settings(&input).unwrap_err(),
+            AiError::InvalidInput("invalid_base_url".into()),
+            "{bad}"
+        );
     }
 }
 
@@ -774,7 +1086,10 @@ async fn compat_liet_ke_model_tu_get_models() {
     let body = r#"{"object":"list","data":[{"id":"qwen2.5-7b-instruct","object":"model"},{"id":"llama-3.1-8b"},{"id":""},{"object":"model"}]}"#;
     let f = fake(vec![Reply::Status(200, body.into())]).await;
     let (svc, _) = service(ep_compat(&f.url));
-    assert_eq!(svc.list_models(ProviderKind::Compat).await.unwrap(), vec!["qwen2.5-7b-instruct", "llama-3.1-8b"]);
+    assert_eq!(
+        svc.list_models(ProviderKind::Compat).await.unwrap(),
+        vec!["qwen2.5-7b-instruct", "llama-3.1-8b"]
+    );
     let rq = f.requests.lock().unwrap()[0].clone();
     assert!(rq.starts_with("GET /v1/models "), "{rq}");
     assert!(!rq.to_ascii_lowercase().contains("authorization"));
@@ -782,22 +1097,56 @@ async fn compat_liet_ke_model_tu_get_models() {
 
 #[tokio::test]
 async fn compat_liet_ke_model_loi_thi_tra_ma_loi_de_giao_dien_cho_nhap_tay() {
-    let f = fake(vec![Reply::Status(404, "{}".into()), Reply::Status(200, "khong phai json".into()), Reply::Status(200, "{\"data\":[]}".into())]).await;
+    let f = fake(vec![
+        Reply::Status(404, "{}".into()),
+        Reply::Status(200, "khong phai json".into()),
+        Reply::Status(200, "{\"data\":[]}".into()),
+    ])
+    .await;
     let (svc, _) = service(ep_compat(&f.url));
     assert!(svc.list_models(ProviderKind::Compat).await.is_err(), "404");
-    assert!(matches!(svc.list_models(ProviderKind::Compat).await.unwrap_err(), AiError::BadResponse(_)), "json hong");
-    assert!(svc.list_models(ProviderKind::Compat).await.unwrap().is_empty(), "rong la hop le");
+    assert!(
+        matches!(
+            svc.list_models(ProviderKind::Compat).await.unwrap_err(),
+            AiError::BadResponse(_)
+        ),
+        "json hong"
+    );
+    assert!(
+        svc.list_models(ProviderKind::Compat)
+            .await
+            .unwrap()
+            .is_empty(),
+        "rong la hop le"
+    );
     let (svc2, _) = service(ep_compat("http://127.0.0.1:1"));
-    assert_eq!(svc2.list_models(ProviderKind::Compat).await.unwrap_err().code(), "provider_unreachable", "AC-57.7");
-    assert_eq!(svc2.list_models(ProviderKind::OpenAi).await.unwrap_err(), AiError::InvalidInput("provider_has_no_model_list".into()));
+    assert_eq!(
+        svc2.list_models(ProviderKind::Compat)
+            .await
+            .unwrap_err()
+            .code(),
+        "provider_unreachable",
+        "AC-57.7"
+    );
+    assert_eq!(
+        svc2.list_models(ProviderKind::OpenAi).await.unwrap_err(),
+        AiError::InvalidInput("provider_has_no_model_list".into())
+    );
 }
 
 #[tokio::test]
 async fn compat_danh_sach_model_gioi_han_200() {
     let data: Vec<String> = (0..300).map(|i| format!("{{\"id\":\"m{i}\"}}")).collect();
-    let f = fake(vec![Reply::Status(200, format!("{{\"data\":[{}]}}", data.join(",")))]).await;
+    let f = fake(vec![Reply::Status(
+        200,
+        format!("{{\"data\":[{}]}}", data.join(",")),
+    )])
+    .await;
     let (svc, _) = service(ep_compat(&f.url));
-    assert_eq!(svc.list_models(ProviderKind::Compat).await.unwrap().len(), 200);
+    assert_eq!(
+        svc.list_models(ProviderKind::Compat).await.unwrap().len(),
+        200
+    );
 }
 
 #[tokio::test]
@@ -806,19 +1155,37 @@ async fn compat_khoa_chi_vao_kho_khoa_khong_vao_json_cai_dat_hay_file_db() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("app.db");
     let st = Store::open(&path).unwrap();
-    st.create_session(&NewSession::new(SID, "Hop", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
+    st.create_session(&NewSession::new(
+        SID,
+        "Hop",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
     let secrets = Arc::new(InMemorySecretStore::new());
     let svc = AiService::with_endpoints(st, secrets.clone(), Endpoints::default());
     set_compat(&svc, "m", Some("http://localhost:1234/v1"));
     svc.set_api_key(ProviderKind::Compat, KEY).unwrap();
-    assert!(secrets.exists(SecretKind::CompatAi).unwrap(), "AC-57.8: nam o kho khoa");
+    assert!(
+        secrets.exists(SecretKind::CompatAi).unwrap(),
+        "AC-57.8: nam o kho khoa"
+    );
     let s = svc.get_settings().unwrap();
-    assert!(s.providers.iter().find(|p| p.provider == ProviderKind::Compat).unwrap().has_key);
+    assert!(
+        s.providers
+            .iter()
+            .find(|p| p.provider == ProviderKind::Compat)
+            .unwrap()
+            .has_key
+    );
     assert!(!serde_json::to_string(&s).unwrap().contains(KEY));
     drop(svc);
     for name in ["app.db", "app.db-wal"] {
         if let Ok(bytes) = std::fs::read(dir.join(name)) {
-            assert!(!String::from_utf8_lossy(&bytes).contains(KEY), "khoa lot vao {name}");
+            assert!(
+                !String::from_utf8_lossy(&bytes).contains(KEY),
+                "khoa lot vao {name}"
+            );
         }
     }
     std::fs::remove_dir_all(dir).ok();
@@ -826,7 +1193,11 @@ async fn compat_khoa_chi_vao_kho_khoa_khong_vao_json_cai_dat_hay_file_db() {
 
 #[tokio::test]
 async fn compat_loi_khong_chua_khoa_trong_thong_bao_hay_debug() {
-    let f = fake(vec![Reply::Status(401, format!("{{\"error\":\"bad key {KEY}\"}}"))]).await;
+    let f = fake(vec![Reply::Status(
+        401,
+        format!("{{\"error\":\"bad key {KEY}\"}}"),
+    )])
+    .await;
     let (r, _) = run(ProviderKind::Compat, &f.url, Some(KEY), 2000).await;
     let e = r.unwrap_err();
     assert!(!format!("{e} {e:?}").contains(KEY), "AC-57.9");
@@ -846,10 +1217,17 @@ async fn compat_khong_dung_cho_ocr_anh() {
         chip_prompts: vec![],
     };
     svc.save_settings(&input).unwrap();
-    assert_eq!(svc.ocr_target().unwrap_err(), AiError::NotConfigured, "US-57 chi cho Hoi AI");
+    assert_eq!(
+        svc.ocr_target().unwrap_err(),
+        AiError::NotConfigured,
+        "US-57 chi cho Hoi AI"
+    );
     input.default_provider = Some(ProviderKind::Ollama);
     svc.save_settings(&input).unwrap();
-    assert!(svc.ocr_target().is_ok(), "Ollama van dung duoc cho OCR nhu truoc");
+    assert!(
+        svc.ocr_target().is_ok(),
+        "Ollama van dung duoc cho OCR nhu truoc"
+    );
 }
 
 // ---------- Codex: BAT mac dinh tu 3.0.6 (chu quyet 2026-11-26, thay RV 🔴-2); Claude van bat (US-58, US-60) ----------
@@ -862,25 +1240,44 @@ fn codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc() {
     let (svc, _) = service(Endpoints::default());
     let s = svc.get_settings().unwrap();
     assert_eq!(s.providers.len(), ProviderKind::ALL.len());
-    let codex = s.providers.iter().find(|p| p.provider == ProviderKind::CodexCli).expect("Codex phai co trong cai dat");
+    let codex = s
+        .providers
+        .iter()
+        .find(|p| p.provider == ProviderKind::CodexCli)
+        .expect("Codex phai co trong cai dat");
     assert!(!codex.consented, "lan dau phai dong y roi moi gui");
     assert!(codex.has_key, "CLI khong dung khoa API");
-    assert!(s.providers.iter().any(|p| p.provider == ProviderKind::ClaudeCli));
+    assert!(s
+        .providers
+        .iter()
+        .any(|p| p.provider == ProviderKind::ClaudeCli));
     svc.accept_consent(ProviderKind::CodexCli).unwrap();
     // Duong dan tuyet doi hop le theo tung he dieu hanh (tren Windows "/usr/..." khong tuyet doi).
-    let abs = if cfg!(windows) { "C:\\tools\\codex.exe" } else { "/usr/local/bin/codex" };
+    let abs = if cfg!(windows) {
+        "C:\\tools\\codex.exe"
+    } else {
+        "/usr/local/bin/codex"
+    };
     let mut input = AiSettingsInput {
         default_provider: Some(ProviderKind::CodexCli),
         doc_context_max_chars: None,
         context_max_chars: s.context_max_chars,
         context_max_turns: s.context_max_turns,
-        providers: vec![ProviderInput { provider: ProviderKind::CodexCli, model_name: None, base_url: Some(abs.into()) }],
+        providers: vec![ProviderInput {
+            provider: ProviderKind::CodexCli,
+            model_name: None,
+            base_url: Some(abs.into()),
+        }],
         chip_prompts: s.chip_prompts.clone(),
     };
     svc.save_settings(&input).unwrap();
     let s2 = svc.get_settings().unwrap();
     assert_eq!(s2.default_provider, Some(ProviderKind::CodexCli));
-    let c2 = s2.providers.iter().find(|p| p.provider == ProviderKind::CodexCli).unwrap();
+    let c2 = s2
+        .providers
+        .iter()
+        .find(|p| p.provider == ProviderKind::CodexCli)
+        .unwrap();
     assert!(c2.consented);
     assert_eq!(c2.base_url.as_deref(), Some(abs));
     // Duong dan tuong doi bi tu choi nhu voi Claude.
@@ -893,11 +1290,22 @@ fn codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc() {
 #[test]
 fn co_codex_bat_mac_dinh_trong_cargo_toml() {
     for f in ["Cargo.toml", "../../src-tauri/Cargo.toml"] {
-        let t = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f)).unwrap();
-        let d: Vec<&str> = t.lines().map(str::trim).filter(|l| l.starts_with("default") && l.contains('=')).collect();
-        assert!(d.iter().any(|l| l.contains("\"codex-cli\"")), "{f}: `codex-cli` phai nam trong default: {d:?}");
+        let t = std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(f))
+            .unwrap();
+        let d: Vec<&str> = t
+            .lines()
+            .map(str::trim)
+            .filter(|l| l.starts_with("default") && l.contains('='))
+            .collect();
+        assert!(
+            d.iter().any(|l| l.contains("\"codex-cli\"")),
+            "{f}: `codex-cli` phai nam trong default: {d:?}"
+        );
     }
-    assert!(ProviderKind::CodexCli.is_enabled(), "ban build mac dinh phai bat Codex");
+    assert!(
+        ProviderKind::CodexCli.is_enabled(),
+        "ban build mac dinh phai bat Codex"
+    );
 }
 
 #[cfg(not(feature = "codex-cli"))]
@@ -907,8 +1315,18 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
     assert!(ProviderKind::ClaudeCli.is_enabled());
     let (svc, _) = service(Endpoints::default());
     let s = svc.get_settings().unwrap();
-    assert!(s.providers.iter().all(|p| p.provider != ProviderKind::CodexCli), "Codex khong duoc hien");
-    assert!(s.providers.iter().any(|p| p.provider == ProviderKind::ClaudeCli), "Claude van hien");
+    assert!(
+        s.providers
+            .iter()
+            .all(|p| p.provider != ProviderKind::CodexCli),
+        "Codex khong duoc hien"
+    );
+    assert!(
+        s.providers
+            .iter()
+            .any(|p| p.provider == ProviderKind::ClaudeCli),
+        "Claude van hien"
+    );
     // Khong chon lam mac dinh, khong luu cau hinh, khong dong y, khong thu ket noi.
     let mut input = AiSettingsInput {
         default_provider: Some(ProviderKind::CodexCli),
@@ -920,7 +1338,11 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
     };
     assert!(svc.save_settings(&input).is_err());
     input.default_provider = None;
-    input.providers = vec![ProviderInput { provider: ProviderKind::CodexCli, model_name: None, base_url: None }];
+    input.providers = vec![ProviderInput {
+        provider: ProviderKind::CodexCli,
+        model_name: None,
+        base_url: None,
+    }];
     assert!(svc.save_settings(&input).is_err());
     assert!(svc.accept_consent(ProviderKind::CodexCli).is_err());
     // Claude van luu va chon duoc.
@@ -928,12 +1350,20 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
     input.providers = vec![];
     input.default_provider = Some(ProviderKind::ClaudeCli);
     svc.save_settings(&input).unwrap();
-    assert_eq!(svc.get_settings().unwrap().default_provider, Some(ProviderKind::ClaudeCli));
+    assert_eq!(
+        svc.get_settings().unwrap().default_provider,
+        Some(ProviderKind::ClaudeCli)
+    );
 }
 
 #[cfg(not(feature = "codex-cli"))]
 #[tokio::test]
 async fn codex_tat_thi_thu_ket_noi_va_hoi_deu_bi_tu_choi() {
     let (svc, _) = service(Endpoints::default());
-    assert_eq!(svc.test_connection(ProviderKind::CodexCli).await.unwrap_err(), AiError::NotConfigured);
+    assert_eq!(
+        svc.test_connection(ProviderKind::CodexCli)
+            .await
+            .unwrap_err(),
+        AiError::NotConfigured
+    );
 }

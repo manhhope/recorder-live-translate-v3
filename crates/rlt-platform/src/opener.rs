@@ -5,8 +5,15 @@
 pub fn is_allowed_uri(uri: &str) -> bool {
     let lower = uri.to_ascii_lowercase();
     // Chi cho scheme cua chinh nen tang nay: Windows khong nhan `x-apple...`, macOS khong nhan `ms-settings`.
-    let os_scheme = if cfg!(windows) { "ms-settings:" } else { "x-apple.systempreferences:" };
-    ["http://", "https://", os_scheme].iter().any(|p| lower.starts_with(p)) && !uri.chars().any(|c| c.is_control())
+    let os_scheme = if cfg!(windows) {
+        "ms-settings:"
+    } else {
+        "x-apple.systempreferences:"
+    };
+    ["http://", "https://", os_scheme]
+        .iter()
+        .any(|p| lower.starts_with(p))
+        && !uri.chars().any(|c| c.is_control())
 }
 
 /// Mở `uri`. `false` nếu lược đồ không được phép hoặc hệ thống từ chối.
@@ -16,7 +23,11 @@ pub fn open_uri(uri: &str) -> bool {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("/usr/bin/open").arg(uri).status().map(|s| s.success()).unwrap_or(false)
+        std::process::Command::new("/usr/bin/open")
+            .arg(uri)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
     }
     #[cfg(windows)]
     {
@@ -36,7 +47,11 @@ pub fn open_dir(dir: &std::path::Path) -> bool {
     }
     #[cfg(target_os = "macos")]
     {
-        std::process::Command::new("/usr/bin/open").arg(dir).status().map(|s| s.success()).unwrap_or(false)
+        std::process::Command::new("/usr/bin/open")
+            .arg(dir)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false)
     }
     #[cfg(windows)]
     {
@@ -52,13 +67,33 @@ pub fn open_dir(dir: &std::path::Path) -> bool {
 fn shell_open(uri: &str) -> bool {
     #[link(name = "shell32")]
     extern "system" {
-        fn ShellExecuteW(hwnd: isize, verb: *const u16, file: *const u16, params: *const u16, dir: *const u16, show: i32) -> isize;
+        fn ShellExecuteW(
+            hwnd: isize,
+            verb: *const u16,
+            file: *const u16,
+            params: *const u16,
+            dir: *const u16,
+            show: i32,
+        ) -> isize;
     }
     const SW_SHOWNORMAL: i32 = 1;
-    let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+    let wide = |s: &str| {
+        s.encode_utf16()
+            .chain(std::iter::once(0))
+            .collect::<Vec<u16>>()
+    };
     let (verb, file) = (wide("open"), wide(uri));
     // SAFETY: chuoi ket thuc bang 0 song hon loi goi; cac tham so con lai la NULL. Gia tri tra > 32 la thanh cong.
-    let rc = unsafe { ShellExecuteW(0, verb.as_ptr(), file.as_ptr(), std::ptr::null(), std::ptr::null(), SW_SHOWNORMAL) };
+    let rc = unsafe {
+        ShellExecuteW(
+            0,
+            verb.as_ptr(),
+            file.as_ptr(),
+            std::ptr::null(),
+            std::ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
     rc > 32
 }
 
@@ -68,18 +103,36 @@ mod tests {
 
     #[test]
     fn allows_only_web_and_settings_schemes() {
-        for ok in ["https://example.com/a?b=1&c=2", "http://localhost:1234/x", "HTTPS://X.COM"] {
+        for ok in [
+            "https://example.com/a?b=1&c=2",
+            "http://localhost:1234/x",
+            "HTTPS://X.COM",
+        ] {
             assert!(is_allowed_uri(ok), "{ok}");
         }
-        for bad in ["", "file:///C:/Windows/System32/calc.exe", "javascript:alert(1)", "calc.exe", "cmd /c start", "https://a\nb", "C:\\x.exe"] {
+        for bad in [
+            "",
+            "file:///C:/Windows/System32/calc.exe",
+            "javascript:alert(1)",
+            "calc.exe",
+            "cmd /c start",
+            "https://a\nb",
+            "C:\\x.exe",
+        ] {
             assert!(!is_allowed_uri(bad), "{bad:?}");
         }
     }
 
     #[test]
     fn only_own_platform_settings_scheme_is_allowed() {
-        assert_eq!(is_allowed_uri("ms-settings:privacy-microphone"), cfg!(windows));
-        assert_eq!(is_allowed_uri("x-apple.systempreferences:com.apple.preference.security"), !cfg!(windows));
+        assert_eq!(
+            is_allowed_uri("ms-settings:privacy-microphone"),
+            cfg!(windows)
+        );
+        assert_eq!(
+            is_allowed_uri("x-apple.systempreferences:com.apple.preference.security"),
+            !cfg!(windows)
+        );
     }
 
     #[test]

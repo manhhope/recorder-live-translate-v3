@@ -17,7 +17,14 @@ pub const SCHEME: &str = "rlt";
 /// Trần độ dài; chuỗi 10.000 ký tự bị loại trước mọi phân tích (AC-53.3).
 pub const MAX_URL_LEN: usize = 2048;
 pub const MAX_ID_LEN: usize = 64;
-pub const SETTINGS_TABS: &[&str] = &["general", "soniox", "shortcuts", "system", "language", "usage"];
+pub const SETTINGS_TABS: &[&str] = &[
+    "general",
+    "soniox",
+    "shortcuts",
+    "system",
+    "language",
+    "usage",
+];
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "action", rename_all = "snake_case")]
@@ -54,10 +61,9 @@ pub fn parse(raw: &str) -> Result<DeepLinkAction, DeepLinkError> {
         return Err(DeepLinkError::NotRlt);
     }
     // Ký tự cấm trong toàn bộ phần sau scheme: điều khiển, khoảng trắng, `%`, `?`, `#`, `\`, `@`, `:`.
-    if rest
-        .chars()
-        .any(|c| c.is_control() || c.is_whitespace() || matches!(c, '%' | '?' | '#' | '\\' | '@' | ':'))
-        || !rest.is_ascii()
+    if rest.chars().any(|c| {
+        c.is_control() || c.is_whitespace() || matches!(c, '%' | '?' | '#' | '\\' | '@' | ':')
+    }) || !rest.is_ascii()
     {
         return Err(DeepLinkError::Malformed);
     }
@@ -90,13 +96,19 @@ pub fn parse(raw: &str) -> Result<DeepLinkAction, DeepLinkError> {
                 Err(DeepLinkError::BadArgument)
             }
         }
-        ("open" | "ask-ai", Some(_)) | ("session" | "settings", None) => Err(DeepLinkError::BadArgument),
+        ("open" | "ask-ai", Some(_)) | ("session" | "settings", None) => {
+            Err(DeepLinkError::BadArgument)
+        }
         _ => Err(DeepLinkError::UnsupportedAction),
     }
 }
 
 fn valid_id(id: &str) -> bool {
-    !id.is_empty() && id.len() <= MAX_ID_LEN && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    !id.is_empty()
+        && id.len() <= MAX_ID_LEN
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
 }
 
 /// Lấy các URL `rlt://` từ danh sách đối số dòng lệnh (instance thứ hai, hoặc khởi động có URL).
@@ -121,17 +133,44 @@ mod tests {
         assert_eq!(parse("rlt://open"), Ok(DeepLinkAction::App));
         assert_eq!(parse("RLT://Open/"), Ok(DeepLinkAction::App));
         assert_eq!(parse("rlt://ask-ai"), Ok(DeepLinkAction::AskAi));
-        // Hợp đồng với giao diện: App.svelte lắng nghe `shell://deeplink` và so `payload.action === "ask_ai"`.
-        assert_eq!(serde_json::to_string(&DeepLinkAction::AskAi).unwrap(), r#"{"action":"ask_ai"}"#);
-        assert_eq!(parse("rlt://session/abc-123_X"), Ok(DeepLinkAction::Session { id: "abc-123_X".into() }));
-        assert_eq!(parse("rlt://settings/shortcuts"), Ok(DeepLinkAction::Settings { tab: "shortcuts".into() }));
-        assert_eq!(parse("rlt://settings/SONIOX"), Ok(DeepLinkAction::Settings { tab: "soniox".into() }));
+        // ADR-22: shell (Rust) bắt `AskAi` và mở cửa sổ nổi, không phát sang cửa sổ chính; dạng tuần tự hoá giữ nguyên.
+        assert_eq!(
+            serde_json::to_string(&DeepLinkAction::AskAi).unwrap(),
+            r#"{"action":"ask_ai"}"#
+        );
+        assert_eq!(
+            parse("rlt://session/abc-123_X"),
+            Ok(DeepLinkAction::Session {
+                id: "abc-123_X".into()
+            })
+        );
+        assert_eq!(
+            parse("rlt://settings/shortcuts"),
+            Ok(DeepLinkAction::Settings {
+                tab: "shortcuts".into()
+            })
+        );
+        assert_eq!(
+            parse("rlt://settings/SONIOX"),
+            Ok(DeepLinkAction::Settings {
+                tab: "soniox".into()
+            })
+        );
         assert_eq!(parse("  rlt://open "), Ok(DeepLinkAction::App));
     }
 
     #[test]
     fn wrong_scheme_is_rejected() {
-        for u in ["http://open", "https://example.com/open", "rlt:open", "open", "", "javascript:alert(1)", "file:///etc/passwd", "rlts://open"] {
+        for u in [
+            "http://open",
+            "https://example.com/open",
+            "rlt:open",
+            "open",
+            "",
+            "javascript:alert(1)",
+            "file:///etc/passwd",
+            "rlts://open",
+        ] {
             assert!(parse(u).is_err(), "{u}");
         }
         assert_eq!(parse("http://open"), Err(DeepLinkError::NotRlt));
@@ -140,7 +179,13 @@ mod tests {
     #[test]
     fn actions_outside_the_closed_list_are_rejected() {
         // AC-53.2: 5 liên kết ngoài danh sách -> 5/5 bị bỏ qua.
-        for u in ["rlt://delete", "rlt://start-recording", "rlt://record", "rlt://export", "rlt://set-key"] {
+        for u in [
+            "rlt://delete",
+            "rlt://start-recording",
+            "rlt://record",
+            "rlt://export",
+            "rlt://set-key",
+        ] {
             assert_eq!(parse(u), Err(DeepLinkError::UnsupportedAction), "{u}");
         }
     }
@@ -177,7 +222,10 @@ mod tests {
     #[test]
     fn id_length_boundary() {
         assert!(parse(&format!("rlt://session/{}", "a".repeat(MAX_ID_LEN))).is_ok());
-        assert_eq!(parse(&format!("rlt://session/{}", "a".repeat(MAX_ID_LEN + 1))), Err(DeepLinkError::BadArgument));
+        assert_eq!(
+            parse(&format!("rlt://session/{}", "a".repeat(MAX_ID_LEN + 1))),
+            Err(DeepLinkError::BadArgument)
+        );
     }
 
     #[test]
@@ -194,7 +242,9 @@ mod tests {
         let all = [
             DeepLinkAction::App,
             DeepLinkAction::Session { id: "x".into() },
-            DeepLinkAction::Settings { tab: "general".into() },
+            DeepLinkAction::Settings {
+                tab: "general".into(),
+            },
             DeepLinkAction::AskAi,
         ];
         for a in all {
@@ -215,7 +265,16 @@ mod tests {
 
     #[test]
     fn extracts_urls_from_args() {
-        let args = ["/Applications/RLT.app/Contents/MacOS/rlt", "--minimized", "rlt://open", "RLT://session/1", "https://x.y"];
-        assert_eq!(urls_from_args(args), vec!["rlt://open".to_string(), "RLT://session/1".to_string()]);
+        let args = [
+            "/Applications/RLT.app/Contents/MacOS/rlt",
+            "--minimized",
+            "rlt://open",
+            "RLT://session/1",
+            "https://x.y",
+        ];
+        assert_eq!(
+            urls_from_args(args),
+            vec!["rlt://open".to_string(), "RLT://session/1".to_string()]
+        );
     }
 }

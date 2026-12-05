@@ -48,7 +48,10 @@ impl DocError {
     /// Phan mo ta (khong chua noi dung tai lieu) de gui qua helper.
     pub fn message(&self) -> String {
         match self {
-            DocError::Unsupported(m) | DocError::TooLarge(m) | DocError::EmptyText(m) | DocError::Corrupt(m) => m.clone(),
+            DocError::Unsupported(m)
+            | DocError::TooLarge(m)
+            | DocError::EmptyText(m)
+            | DocError::Corrupt(m) => m.clone(),
             DocError::Encrypted | DocError::Timeout => String::new(),
         }
     }

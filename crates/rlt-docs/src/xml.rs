@@ -54,7 +54,10 @@ impl Node {
     }
 
     pub fn attr(&self, ns: &str, name: &str) -> Option<&str> {
-        self.attrs.iter().find(|a| a.name == name && a.ns == ns).map(|a| a.value.as_str())
+        self.attrs
+            .iter()
+            .find(|a| a.name == name && a.ns == ns)
+            .map(|a| a.value.as_str())
     }
 
     pub fn elems(&self) -> impl Iterator<Item = &Node> {
@@ -94,7 +97,9 @@ impl Node {
 
     /// Dem phan tu thoa dieu kien trong cay con.
     pub fn count(&self, pred: &dyn Fn(&Node) -> bool) -> usize {
-        self.elems().map(|n| usize::from(pred(n)) + n.count(pred)).sum()
+        self.elems()
+            .map(|n| usize::from(pred(n)) + n.count(pred))
+            .sum()
     }
 }
 
@@ -114,7 +119,11 @@ fn keep_text(parent: &str, text: &str) -> bool {
     parent == "t" || !text.trim().is_empty()
 }
 
-fn make_node(reader: &NsReader<&[u8]>, e: &quick_xml::events::BytesStart<'_>, elem_ns: String) -> Result<Node> {
+fn make_node(
+    reader: &NsReader<&[u8]>,
+    e: &quick_xml::events::BytesStart<'_>,
+    elem_ns: String,
+) -> Result<Node> {
     let local = e.local_name().as_ref().to_string();
     let mut attrs = Vec::new();
     for a in e.attributes() {
@@ -127,10 +136,22 @@ fn make_node(reader: &NsReader<&[u8]>, e: &quick_xml::events::BytesStart<'_>, el
         let (ares, alocal) = reader.resolver().resolve_attribute(key);
         let ans = ns_of(&ares);
         let name = alocal.as_ref().to_string();
-        let value = a.normalized_value(quick_xml::XmlVersion::Implicit1_0).map_err(corrupt)?.into_owned();
-        attrs.push(Attr { ns: ans, name, value });
+        let value = a
+            .normalized_value(quick_xml::XmlVersion::Implicit1_0)
+            .map_err(corrupt)?
+            .into_owned();
+        attrs.push(Attr {
+            ns: ans,
+            name,
+            value,
+        });
     }
-    Ok(Node { ns: elem_ns, name: local, attrs, children: Vec::new() })
+    Ok(Node {
+        ns: elem_ns,
+        name: local,
+        attrs,
+        children: Vec::new(),
+    })
 }
 
 fn push_text(stack: &mut [Node], text: String, nodes: &mut usize, max_nodes: usize) -> Result<()> {
@@ -199,15 +220,21 @@ pub fn parse(bytes: &[u8], max_depth: usize, max_nodes: usize) -> Result<Node> {
                 attach(&mut stack, &mut root, node)?;
             }
             Event::End(_) => {
-                let node = stack.pop().ok_or_else(|| DocError::Corrupt("xml: unbalanced end tag".into()))?;
+                let node = stack
+                    .pop()
+                    .ok_or_else(|| DocError::Corrupt("xml: unbalanced end tag".into()))?;
                 attach(&mut stack, &mut root, node)?;
             }
             Event::Text(t) => {
-                let s = t.xml_content(quick_xml::XmlVersion::Implicit1_0).into_owned();
+                let s = t
+                    .xml_content(quick_xml::XmlVersion::Implicit1_0)
+                    .into_owned();
                 push_text(&mut stack, s, &mut nodes, max_nodes)?;
             }
             Event::CData(c) => {
-                let s = c.xml_content(quick_xml::XmlVersion::Implicit1_0).into_owned();
+                let s = c
+                    .xml_content(quick_xml::XmlVersion::Implicit1_0)
+                    .into_owned();
                 push_text(&mut stack, s, &mut nodes, max_nodes)?;
             }
             Event::GeneralRef(r) => {
@@ -225,7 +252,9 @@ pub fn parse(bytes: &[u8], max_depth: usize, max_nodes: usize) -> Result<Node> {
             Event::DocType(d) => {
                 let raw = d.as_bytes();
                 if raw.windows(6).any(|w| w.eq_ignore_ascii_case(b"ENTITY")) {
-                    return Err(DocError::Corrupt("xml: DTD with entity declarations is not allowed".into()));
+                    return Err(DocError::Corrupt(
+                        "xml: DTD with entity declarations is not allowed".into(),
+                    ));
                 }
             }
             Event::Eof => break,
@@ -244,7 +273,9 @@ mod tests {
 
     #[test]
     fn resolves_namespaces_by_uri_not_prefix() {
-        let xml = format!(r#"<?xml version="1.0"?><x:doc xmlns:x="{NS_W}"><x:p x:val="1">A &amp; B &#233;</x:p></x:doc>"#);
+        let xml = format!(
+            r#"<?xml version="1.0"?><x:doc xmlns:x="{NS_W}"><x:p x:val="1">A &amp; B &#233;</x:p></x:doc>"#
+        );
         let root = parse(xml.as_bytes(), 256, 1000).unwrap();
         assert!(root.is(NS_W, "doc"));
         let p = root.child(NS_W, "p").unwrap();
@@ -263,7 +294,10 @@ mod tests {
     #[test]
     fn entity_declaration_is_rejected() {
         let xml = r#"<?xml version="1.0"?><!DOCTYPE d [<!ENTITY a "bbbb">]><d>&a;</d>"#;
-        assert_eq!(parse(xml.as_bytes(), 256, 1000).unwrap_err().code(), "doc_corrupt");
+        assert_eq!(
+            parse(xml.as_bytes(), 256, 1000).unwrap_err().code(),
+            "doc_corrupt"
+        );
     }
 
     #[test]
@@ -275,14 +309,23 @@ mod tests {
     #[test]
     fn depth_limit() {
         let xml = format!("{}{}", "<a>".repeat(300), "</a>".repeat(300));
-        assert_eq!(parse(xml.as_bytes(), 256, 100_000).unwrap_err().code(), "doc_corrupt");
+        assert_eq!(
+            parse(xml.as_bytes(), 256, 100_000).unwrap_err().code(),
+            "doc_corrupt"
+        );
         assert!(parse(xml.as_bytes(), 400, 100_000).is_ok());
     }
 
     #[test]
     fn node_limit_and_malformed() {
-        assert_eq!(parse(b"<a><b/><b/><b/></a>", 256, 2).unwrap_err().code(), "doc_too_large");
-        assert_eq!(parse(b"<a><b></a>", 256, 100).unwrap_err().code(), "doc_corrupt");
+        assert_eq!(
+            parse(b"<a><b/><b/><b/></a>", 256, 2).unwrap_err().code(),
+            "doc_too_large"
+        );
+        assert_eq!(
+            parse(b"<a><b></a>", 256, 100).unwrap_err().code(),
+            "doc_corrupt"
+        );
         assert_eq!(parse(b"", 256, 100).unwrap_err().code(), "doc_corrupt");
         assert_eq!(parse(b"<a>", 256, 100).unwrap_err().code(), "doc_corrupt");
     }

@@ -140,7 +140,13 @@ impl SegmentTracker {
                 }
                 cur.stt_final_at = Some(now_ms);
                 // Chỉ tin nhãn trên token nguồn (nhánh này không gồm token dịch); câu dịch kế thừa nhãn câu gốc.
-                push_token(&mut cur.speaker_spans, t.speaker.as_deref(), t.start_ms, t.end_ms, &t.text);
+                push_token(
+                    &mut cur.speaker_spans,
+                    t.speaker.as_deref(),
+                    t.start_ms,
+                    t.end_ms,
+                    &t.text,
+                );
             }
         }
         for seg in &mut done {
@@ -151,9 +157,17 @@ impl SegmentTracker {
 
     /// Gán nhãn cho đoạn vừa chốt theo thứ tự chốt, nhìn lùi (câu trước), không nhìn tới.
     fn assign_speaker(&mut self, seg: &mut CompletedSegment) {
-        seg.speaker_label = resolve_label(&seg.speaker_spans, seg.stream_start_ms, self.prev_speaker.as_ref(), &self.smoothing);
+        seg.speaker_label = resolve_label(
+            &seg.speaker_spans,
+            seg.stream_start_ms,
+            self.prev_speaker.as_ref(),
+            &self.smoothing,
+        );
         if let Some(label) = &seg.speaker_label {
-            self.prev_speaker = Some(PrevLabel { label: label.clone(), end_ms: seg.stream_end_ms });
+            self.prev_speaker = Some(PrevLabel {
+                label: label.clone(),
+                end_ms: seg.stream_end_ms,
+            });
         }
     }
 
@@ -221,7 +235,10 @@ impl SegmentTracker {
         let mut source: Vec<&str> = Vec::new();
         let mut translation: Vec<&str> = Vec::new();
         let mut start = None;
-        for o in [self.held.as_ref(), self.awaiting.as_ref()].into_iter().flatten() {
+        for o in [self.held.as_ref(), self.awaiting.as_ref()]
+            .into_iter()
+            .flatten()
+        {
             if start.is_none() {
                 start = o.stream_start_ms;
             }
@@ -229,10 +246,18 @@ impl SegmentTracker {
             translation.push(o.translation.trim());
         }
         let cur_source = format!("{}{}", self.current.source, self.live_non_final);
-        let cur_tr = format!("{}{}", self.current.translation, self.live_non_final_translation);
+        let cur_tr = format!(
+            "{}{}",
+            self.current.translation, self.live_non_final_translation
+        );
         source.push(cur_source.trim());
         translation.push(cur_tr.trim());
-        let join = |v: Vec<&str>| v.into_iter().filter(|p| !p.is_empty()).collect::<Vec<_>>().join(" ");
+        let join = |v: Vec<&str>| {
+            v.into_iter()
+                .filter(|p| !p.is_empty())
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
         let source = join(source);
         if source.is_empty() {
             return None;
@@ -240,8 +265,13 @@ impl SegmentTracker {
         Some(LiveCaption {
             source,
             translation: join(translation),
-            lang: self.live_lang.clone().or_else(|| self.current.first_lang.clone()),
-            start_ms: start.or(self.live_start_ms).or(self.current.stream_start_ms),
+            lang: self
+                .live_lang
+                .clone()
+                .or_else(|| self.current.first_lang.clone()),
+            start_ms: start
+                .or(self.live_start_ms)
+                .or(self.current.stream_start_ms),
             end_ms: self.live_end_ms.or(self.current.stream_end_ms),
         })
     }
@@ -346,13 +376,31 @@ mod live_tests {
         }
     }
     fn tr(text: &str, fin: bool) -> SttToken {
-        SttToken { text: text.into(), start_ms: None, end_ms: None, is_final: fin, language: Some("pt".into()), translation_status: TranslationStatus::Translation, speaker: None }
+        SttToken {
+            text: text.into(),
+            start_ms: None,
+            end_ms: None,
+            is_final: fin,
+            language: Some("pt".into()),
+            translation_status: TranslationStatus::Translation,
+            speaker: None,
+        }
     }
     fn end() -> SttToken {
-        SttToken { text: END_TEXT.into(), start_ms: None, end_ms: None, is_final: true, language: None, translation_status: TranslationStatus::None, speaker: None }
+        SttToken {
+            text: END_TEXT.into(),
+            start_ms: None,
+            end_ms: None,
+            is_final: true,
+            language: None,
+            translation_status: TranslationStatus::None,
+            speaker: None,
+        }
     }
     fn live(t: &mut SegmentTracker) -> Option<(String, String)> {
-        t.take_live_update().flatten().map(|l| (l.source, l.translation))
+        t.take_live_update()
+            .flatten()
+            .map(|l| (l.source, l.translation))
     }
 
     use crate::token::END_TEXT;
@@ -404,7 +452,11 @@ mod live_tests {
         t.take_live_update();
         let done = t.on_tokens(&[src("Hello.", true, 0), tr("Ola.", true), end()], 2);
         assert_eq!(done.len(), 1);
-        assert_eq!(t.take_live_update(), Some(None), "chữ tạm phải bị xoá sau khi đoạn chốt");
+        assert_eq!(
+            t.take_live_update(),
+            Some(None),
+            "chữ tạm phải bị xoá sau khi đoạn chốt"
+        );
     }
 
     #[test]
@@ -417,7 +469,11 @@ mod live_tests {
         // Dịch non-final của câu đó, rồi câu sau bắt đầu nói: hai câu cùng hiện, đúng thứ tự.
         t.on_tokens(&[tr("Um", false), src("Two", false, 500)], 2);
         let l = t.take_live_update().flatten().unwrap();
-        assert!(l.source.starts_with("One.") && l.source.ends_with("Two"), "{}", l.source);
+        assert!(
+            l.source.starts_with("One.") && l.source.ends_with("Two"),
+            "{}",
+            l.source
+        );
         // Dịch final tới: đoạn 1 chốt, phần còn lại chỉ là câu 2.
         let done = t.on_tokens(&[tr("Um.", true), src("Two.", true, 500), end()], 3);
         assert_eq!(done.len(), 1);
@@ -489,7 +545,10 @@ mod live_tests {
         let mut flicker = spk("Hello ", 0, 3000, Some("2"));
         flicker.is_final = false;
         t.on_tokens(&[flicker], 1);
-        let done = t.on_tokens(&[spk("Hello.", 0, 3000, Some("1")), tr("Ola.", true), end()], 2);
+        let done = t.on_tokens(
+            &[spk("Hello.", 0, 3000, Some("1")), tr("Ola.", true), end()],
+            2,
+        );
         assert_eq!(done[0].speaker_label.as_deref(), Some("1"));
         assert_eq!(done[0].speaker_spans.len(), 1);
     }
@@ -497,21 +556,52 @@ mod live_tests {
     #[test]
     fn short_sentence_keeps_the_previous_label_and_unlabelled_sentence_inherits_within_pause() {
         let mut t = SegmentTracker::new();
-        assert_eq!(label_of(&mut t, &[spk("A long first sentence here.", 0, 5000, Some("1"))]).as_deref(), Some("1"));
+        assert_eq!(
+            label_of(
+                &mut t,
+                &[spk("A long first sentence here.", 0, 5000, Some("1"))]
+            )
+            .as_deref(),
+            Some("1")
+        );
         // "Yes." 500 ms nhãn "2": câu ngắn khác nhãn câu trước nên giữ "1".
-        assert_eq!(label_of(&mut t, &[spk("Yes.", 5200, 5700, Some("2"))]).as_deref(), Some("1"));
+        assert_eq!(
+            label_of(&mut t, &[spk("Yes.", 5200, 5700, Some("2"))]).as_deref(),
+            Some("1")
+        );
         // Câu không mang nhãn, nghỉ 1,3 s: kế thừa.
-        assert_eq!(label_of(&mut t, &[spk("No label here at all.", 7000, 9000, None)]).as_deref(), Some("1"));
+        assert_eq!(
+            label_of(&mut t, &[spk("No label here at all.", 7000, 9000, None)]).as_deref(),
+            Some("1")
+        );
         // Câu dài nhãn "2": được tin.
-        assert_eq!(label_of(&mut t, &[spk("A long answer from someone else.", 9500, 14000, Some("2"))]).as_deref(), Some("2"));
+        assert_eq!(
+            label_of(
+                &mut t,
+                &[spk(
+                    "A long answer from someone else.",
+                    9500,
+                    14000,
+                    Some("2")
+                )]
+            )
+            .as_deref(),
+            Some("2")
+        );
         // Nghỉ 20 s rồi câu không nhãn: không bịa.
-        assert_eq!(label_of(&mut t, &[spk("Much later.", 34_000, 36_000, None)]), None);
+        assert_eq!(
+            label_of(&mut t, &[spk("Much later.", 34_000, 36_000, None)]),
+            None
+        );
     }
 
     #[test]
     fn flush_ends_the_stream_so_the_next_stream_does_not_inherit_labels() {
         let mut t = SegmentTracker::new();
-        assert_eq!(label_of(&mut t, &[spk("First stream sentence.", 0, 5000, Some("1"))]).as_deref(), Some("1"));
+        assert_eq!(
+            label_of(&mut t, &[spk("First stream sentence.", 0, 5000, Some("1"))]).as_deref(),
+            Some("1")
+        );
         // Cuối luồng: đoạn dở chưa có <end> vẫn được gán nhãn khi flush.
         t.on_tokens(&[spk("Dangling words here.", 5100, 7000, Some("1"))], 2);
         let rest = t.flush();
@@ -519,20 +609,32 @@ mod live_tests {
         assert_eq!(rest[0].speaker_label.as_deref(), Some("1"));
         // Luồng mới: nhãn "1" ở đây có thể là người khác. Câu ngắn nhãn "2" KHÔNG bị kéo về "1" của luồng cũ,
         // và câu không nhãn không kế thừa qua luồng.
-        assert_eq!(label_of(&mut t, &[spk("Yes.", 100, 600, Some("2"))]).as_deref(), Some("2"));
+        assert_eq!(
+            label_of(&mut t, &[spk("Yes.", 100, 600, Some("2"))]).as_deref(),
+            Some("2")
+        );
         let mut t2 = SegmentTracker::new();
         label_of(&mut t2, &[spk("Old stream.", 0, 3000, Some("1"))]);
         t2.flush();
-        assert_eq!(label_of(&mut t2, &[spk("Nothing labelled.", 3500, 5000, None)]), None);
+        assert_eq!(
+            label_of(&mut t2, &[spk("Nothing labelled.", 3500, 5000, None)]),
+            None
+        );
     }
 
     #[test]
     fn waiting_for_translation_segments_are_labelled_in_closing_order() {
         let mut t = SegmentTracker::new();
         // `<end>` đến trước bản dịch: đoạn chờ dịch, chưa có nhãn cho tới khi đóng.
-        let done = t.on_tokens(&[spk("One sentence long enough.", 0, 4000, Some("3")), end()], 1);
+        let done = t.on_tokens(
+            &[spk("One sentence long enough.", 0, 4000, Some("3")), end()],
+            1,
+        );
         assert!(done.is_empty());
-        let done = t.on_tokens(&[tr("Um.", true), spk("Two.", 4100, 4500, Some("4")), end()], 2);
+        let done = t.on_tokens(
+            &[tr("Um.", true), spk("Two.", 4100, 4500, Some("4")), end()],
+            2,
+        );
         assert_eq!(done[0].speaker_label.as_deref(), Some("3"));
         let rest = t.flush();
         // Câu hai ngắn nhãn khác nhãn câu một nên giữ "3".

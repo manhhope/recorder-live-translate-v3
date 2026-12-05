@@ -16,7 +16,10 @@ use crate::{Output, Warning};
 const PRESENTATION: &str = "ppt/presentation.xml";
 
 fn placeholder_type(sp: &Node) -> Option<&str> {
-    sp.child(NS_P, "nvSpPr")?.child(NS_P, "nvPr")?.child(NS_P, "ph")?.attr("", "type")
+    sp.child(NS_P, "nvSpPr")?
+        .child(NS_P, "nvPr")?
+        .child(NS_P, "ph")?
+        .attr("", "type")
 }
 
 fn is_chrome_placeholder(t: Option<&str>) -> bool {
@@ -75,9 +78,16 @@ fn table_to_markdown(tbl: &Node) -> Option<String> {
             if truthy(tc.attr("", "hMerge")) {
                 continue;
             }
-            let span = tc.attr("", "gridSpan").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).clamp(1, 64);
+            let span = tc
+                .attr("", "gridSpan")
+                .and_then(|v| v.parse::<usize>().ok())
+                .unwrap_or(1)
+                .clamp(1, 64);
             let value = if truthy(tc.attr("", "vMerge")) {
-                grid.last().and_then(|prev| prev.get(row.len())).cloned().unwrap_or_default()
+                grid.last()
+                    .and_then(|prev| prev.get(row.len()))
+                    .cloned()
+                    .unwrap_or_default()
             } else {
                 let lines = tc.child(NS_A, "txBody").map(text_lines).unwrap_or_default();
                 escape_cell(&lines.join(" / "))
@@ -124,7 +134,9 @@ fn walk_shapes(tree: &Node, out: &mut SlideParts) {
                     if is_chrome_placeholder(ph) {
                         continue;
                     }
-                    let Some(tx) = ch.child(NS_P, "txBody") else { continue };
+                    let Some(tx) = ch.child(NS_P, "txBody") else {
+                        continue;
+                    };
                     let lines = text_lines(tx);
                     if lines.is_empty() {
                         continue;
@@ -156,7 +168,10 @@ fn walk_shapes(tree: &Node, out: &mut SlideParts) {
 /// Ghi chu nguoi noi: chu cua placeholder `body` trong notesSlide.
 fn notes_text(notes: &Node) -> Vec<String> {
     let mut lines = Vec::new();
-    if let Some(tree) = notes.child(NS_P, "cSld").and_then(|c| c.child(NS_P, "spTree")) {
+    if let Some(tree) = notes
+        .child(NS_P, "cSld")
+        .and_then(|c| c.child(NS_P, "spTree"))
+    {
         collect_notes(tree, &mut lines);
     }
     lines
@@ -183,7 +198,11 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         .ok_or_else(|| DocError::Corrupt("pptx: missing ppt/presentation.xml".into()))?;
     let rels = match pkg.read_xml("ppt/_rels/presentation.xml.rels")? {
         Some(r) => relationships(&r),
-        None => return Err(DocError::Corrupt("pptx: missing presentation relationships".into())),
+        None => {
+            return Err(DocError::Corrupt(
+                "pptx: missing presentation relationships".into(),
+            ))
+        }
     };
     let ids: Vec<String> = pres
         .child(NS_P, "sldIdLst")
@@ -198,7 +217,11 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         return Err(DocError::Corrupt("pptx: no slides listed".into()));
     }
     if ids.len() > limits.max_pages {
-        return Err(DocError::TooLarge(format!("pptx has {} slides (limit {})", ids.len(), limits.max_pages)));
+        return Err(DocError::TooLarge(format!(
+            "pptx has {} slides (limit {})",
+            ids.len(),
+            limits.max_pages
+        )));
     }
 
     let mut md = String::new();
@@ -209,7 +232,10 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
     for (i, rid) in ids.iter().enumerate() {
         deadline.check()?;
         let n = i + 1;
-        let Some(slide_path) = rels.get(rid).and_then(|(t, _)| resolve_target(PRESENTATION, t)) else {
+        let Some(slide_path) = rels
+            .get(rid)
+            .and_then(|(t, _)| resolve_target(PRESENTATION, t))
+        else {
             failed += 1;
             continue;
         };
@@ -250,14 +276,26 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         }
 
         let mut parts = SlideParts::default();
-        if let Some(tree) = slide.child(NS_P, "cSld").and_then(|c| c.child(NS_P, "spTree")) {
+        if let Some(tree) = slide
+            .child(NS_P, "cSld")
+            .and_then(|c| c.child(NS_P, "spTree"))
+        {
             walk_shapes(tree, &mut parts);
         }
-        if parts.title.is_none() && parts.texts.is_empty() && parts.tables.is_empty() && notes_lines.is_empty() {
+        if parts.title.is_none()
+            && parts.texts.is_empty()
+            && parts.tables.is_empty()
+            && notes_lines.is_empty()
+        {
             continue;
         }
         text_chars += parts.title.as_deref().map_or(0, |t| t.chars().count())
-            + parts.texts.iter().chain(parts.tables.iter()).map(|t| t.chars().count()).sum::<usize>()
+            + parts
+                .texts
+                .iter()
+                .chain(parts.tables.iter())
+                .map(|t| t.chars().count())
+                .sum::<usize>()
             + notes_lines.iter().map(|t| t.chars().count()).sum::<usize>();
 
         md.push_str(&format!("<!-- s:{n} -->\n"));
@@ -277,7 +315,10 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
             md.push('\n');
         }
         if md.chars().count() > limits.max_md_chars {
-            return Err(DocError::TooLarge(format!("converted text exceeds {} characters", limits.max_md_chars)));
+            return Err(DocError::TooLarge(format!(
+                "converted text exceeds {} characters",
+                limits.max_md_chars
+            )));
         }
     }
     if failed == ids.len() {
@@ -297,5 +338,9 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
     if failed > 0 {
         warnings.push(Warning::PagesFailed(failed));
     }
-    Ok(Output { markdown: collapse_blank_lines(&md), page_count: Some(ids.len()), warnings })
+    Ok(Output {
+        markdown: collapse_blank_lines(&md),
+        page_count: Some(ids.len()),
+        warnings,
+    })
 }

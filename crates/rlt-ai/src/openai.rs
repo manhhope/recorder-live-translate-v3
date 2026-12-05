@@ -19,13 +19,23 @@ pub struct OpenAi {
 
 impl OpenAi {
     pub fn new(http: reqwest::Client, cfg: ProviderConfig) -> Self {
-        Self { http, cfg, kind: ProviderKind::OpenAi, chat_path: "/v1/chat/completions" }
+        Self {
+            http,
+            cfg,
+            kind: ProviderKind::OpenAi,
+            chat_path: "/v1/chat/completions",
+        }
     }
 
     /// Endpoint tuong thich do nguoi dung chon: `base_url` la dia chi goc da gom `/v1` (them neu thieu).
     pub fn compat(http: reqwest::Client, mut cfg: ProviderConfig) -> Self {
         cfg.base_url = crate::compat::normalize_base(&cfg.base_url);
-        Self { http, cfg, kind: ProviderKind::Compat, chat_path: "/chat/completions" }
+        Self {
+            http,
+            cfg,
+            kind: ProviderKind::Compat,
+            chat_path: "/chat/completions",
+        }
     }
 }
 
@@ -35,7 +45,11 @@ pub(crate) fn chat_messages(req: &ChatRequest) -> Vec<Value> {
         out.push(json!({ "role": "system", "content": s }));
     }
     for m in &req.messages {
-        let role = if m.role == Role::User { "user" } else { "assistant" };
+        let role = if m.role == Role::User {
+            "user"
+        } else {
+            "assistant"
+        };
         if m.images.is_empty() {
             out.push(json!({ "role": role, "content": m.content }));
         } else {
@@ -76,7 +90,9 @@ impl LlmProvider for OpenAi {
         if self.kind == ProviderKind::OpenAi {
             body["stream_options"] = json!({ "include_usage": true });
         }
-        let mut rb = self.http.post(format!("{}{}", self.cfg.base_url, self.chat_path));
+        let mut rb = self
+            .http
+            .post(format!("{}{}", self.cfg.base_url, self.chat_path));
         if let Some(k) = key {
             rb = rb.bearer_auth(k);
         }
@@ -84,14 +100,22 @@ impl LlmProvider for OpenAi {
         let resp = send(rb, self.cfg.timeout, cancel, false).await?;
         let mut usage = Usage::default();
         read_lines(resp, self.cfg.timeout, cancel, |line| {
-            let Some(data) = line.strip_prefix("data:") else { return Ok(false) };
+            let Some(data) = line.strip_prefix("data:") else {
+                return Ok(false);
+            };
             let data = data.trim();
             if data == "[DONE]" {
                 return Ok(true);
             }
-            let v: Value = serde_json::from_str(data).map_err(|_| AiError::BadResponse("json".into()))?;
+            let v: Value =
+                serde_json::from_str(data).map_err(|_| AiError::BadResponse("json".into()))?;
             if v["error"].is_object() {
-                return Err(crate::http::classify_status(400, &v["error"].to_string(), false, false));
+                return Err(crate::http::classify_status(
+                    400,
+                    &v["error"].to_string(),
+                    false,
+                    false,
+                ));
             }
             if let Some(t) = v["choices"][0]["delta"]["content"].as_str() {
                 if !t.is_empty() {

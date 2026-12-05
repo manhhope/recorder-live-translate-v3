@@ -25,7 +25,9 @@ pub mod queue;
 pub mod toolbar;
 pub mod translator;
 
+pub use deepl::DeepLTranslator;
 pub use error::TranslateError;
 pub use queue::{CancelToken, JobOutcome, Origin, TranslateQueue};
-pub use deepl::DeepLTranslator;
-pub use translator::{SonioxWsTranslator, TextTranslator, TranslateRequest, Translation, TranslatorStatus, MAX_CHARS};
+pub use translator::{
+    SonioxWsTranslator, TextTranslator, TranslateRequest, Translation, TranslatorStatus, MAX_CHARS,
+};

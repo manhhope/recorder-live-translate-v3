@@ -40,8 +40,8 @@ impl MicPermission {
 mod mac {
     use super::MicPermission;
     use block2::RcBlock;
-    use objc2::runtime::{AnyClass, Bool};
     use objc2::msg_send;
+    use objc2::runtime::{AnyClass, Bool};
     use objc2_foundation::NSString;
     use std::sync::mpsc;
     use std::time::Duration;
@@ -61,7 +61,9 @@ mod mac {
 
     /// Bundle chính có khoá mô tả quyền micro không. `.app` đóng gói thì có; chạy `cargo run` trần (không bundle) thì không.
     pub fn has_usage_description() -> bool {
-        let Some(cls) = AnyClass::get(c"NSBundle") else { return false };
+        let Some(cls) = AnyClass::get(c"NSBundle") else {
+            return false;
+        };
         let key = NSString::from_str(USAGE_KEY);
         // SAFETY: `mainBundle` -> NSBundle*, `objectForInfoDictionaryKey:` nhận NSString*, trả id (có thể nil).
         unsafe {
@@ -69,13 +71,16 @@ mod mac {
             if bundle.is_null() {
                 return false;
             }
-            let v: *mut objc2::runtime::AnyObject = msg_send![bundle, objectForInfoDictionaryKey: &*key];
+            let v: *mut objc2::runtime::AnyObject =
+                msg_send![bundle, objectForInfoDictionaryKey: &*key];
             !v.is_null()
         }
     }
 
     pub fn status() -> MicPermission {
-        let Some(cls) = device_class() else { return MicPermission::Denied };
+        let Some(cls) = device_class() else {
+            return MicPermission::Denied;
+        };
         let media = NSString::from_str(MEDIA_AUDIO);
         // SAFETY: `authorizationStatusForMediaType:` là phương thức lớp nhận NSString và trả NSInteger.
         let raw: isize = unsafe { msg_send![cls, authorizationStatusForMediaType: &*media] };
@@ -91,7 +96,9 @@ mod mac {
         if !has_usage_description() {
             return Err("mic_usage_description_missing");
         }
-        let Some(cls) = device_class() else { return Ok(MicPermission::Denied) };
+        let Some(cls) = device_class() else {
+            return Ok(MicPermission::Denied);
+        };
         let media = NSString::from_str(MEDIA_AUDIO);
         let (tx, rx) = mpsc::channel::<bool>();
         let block = RcBlock::new(move |granted: Bool| {
@@ -99,7 +106,8 @@ mod mac {
         });
         // SAFETY: chữ ký `requestAccessForMediaType:completionHandler:` là (NSString*, void(^)(BOOL)).
         unsafe {
-            let _: () = msg_send![cls, requestAccessForMediaType: &*media, completionHandler: &*block];
+            let _: () =
+                msg_send![cls, requestAccessForMediaType: &*media, completionHandler: &*block];
         }
         let _ = rx.recv_timeout(wait);
         Ok(status())
@@ -123,7 +131,15 @@ mod win {
 
     #[link(name = "advapi32")]
     extern "system" {
-        fn RegGetValueW(hkey: isize, sub_key: *const u16, value: *const u16, flags: u32, ty: *mut u32, data: *mut u16, len: *mut u32) -> i32;
+        fn RegGetValueW(
+            hkey: isize,
+            sub_key: *const u16,
+            value: *const u16,
+            flags: u32,
+            ty: *mut u32,
+            data: *mut u16,
+            len: *mut u32,
+        ) -> i32;
     }
     const HKEY_CURRENT_USER: isize = 0x8000_0001u32 as i32 as isize;
     const HKEY_LOCAL_MACHINE: isize = 0x8000_0002u32 as i32 as isize;
@@ -147,7 +163,17 @@ mod win {
         let mut buf = [0u16; 32];
         let mut len = (buf.len() * 2) as u32;
         // SAFETY: con tro tro toi bo dem cuc bo; `len` la so byte cua bo dem; chuoi ket thuc bang 0.
-        let rc = unsafe { RegGetValueW(root, sub.as_ptr(), val.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), buf.as_mut_ptr(), &mut len) };
+        let rc = unsafe {
+            RegGetValueW(
+                root,
+                sub.as_ptr(),
+                val.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                buf.as_mut_ptr(),
+                &mut len,
+            )
+        };
         if rc != 0 {
             return None;
         }
@@ -159,10 +185,23 @@ mod win {
     /// Chinh sach may (HKLM) thang nguoi dung (HKCU): ai Deny thi la Deny.
     pub fn status() -> MicPermission {
         let (m, u) = (read(HKEY_LOCAL_MACHINE), read(HKEY_CURRENT_USER));
-        let (dm, du) = (read_at(HKEY_LOCAL_MACHINE, SUBKEY_DESKTOP), read_at(HKEY_CURRENT_USER, SUBKEY_DESKTOP));
-        crate::diag_hook::emit("permission", &format!("mic_consent hklm={m:?} hkcu={u:?} desktop_hklm={dm:?} desktop_hkcu={du:?}"));
-        let denied = [m, u, dm, du].into_iter().flatten().any(|v| mic_permission_from_consent(Some(&v)) != MicPermission::Authorized);
-        if denied { MicPermission::Denied } else { MicPermission::Authorized }
+        let (dm, du) = (
+            read_at(HKEY_LOCAL_MACHINE, SUBKEY_DESKTOP),
+            read_at(HKEY_CURRENT_USER, SUBKEY_DESKTOP),
+        );
+        crate::diag_hook::emit(
+            "permission",
+            &format!("mic_consent hklm={m:?} hkcu={u:?} desktop_hklm={dm:?} desktop_hkcu={du:?}"),
+        );
+        let denied = [m, u, dm, du]
+            .into_iter()
+            .flatten()
+            .any(|v| mic_permission_from_consent(Some(&v)) != MicPermission::Authorized);
+        if denied {
+            MicPermission::Denied
+        } else {
+            MicPermission::Authorized
+        }
     }
 }
 
@@ -221,7 +260,10 @@ mod tests {
 
     #[test]
     fn maps_every_av_status() {
-        assert_eq!(MicPermission::from_av_status(0), MicPermission::NotDetermined);
+        assert_eq!(
+            MicPermission::from_av_status(0),
+            MicPermission::NotDetermined
+        );
         assert_eq!(MicPermission::from_av_status(1), MicPermission::Restricted);
         assert_eq!(MicPermission::from_av_status(2), MicPermission::Denied);
         assert_eq!(MicPermission::from_av_status(3), MicPermission::Authorized);
@@ -230,18 +272,33 @@ mod tests {
     #[test]
     fn windows_consent_value_maps_to_permission() {
         assert_eq!(mic_permission_from_consent(None), MicPermission::Authorized);
-        assert_eq!(mic_permission_from_consent(Some("Allow")), MicPermission::Authorized);
-        assert_eq!(mic_permission_from_consent(Some("allow")), MicPermission::Authorized);
-        assert_eq!(mic_permission_from_consent(Some("Deny")), MicPermission::Denied);
+        assert_eq!(
+            mic_permission_from_consent(Some("Allow")),
+            MicPermission::Authorized
+        );
+        assert_eq!(
+            mic_permission_from_consent(Some("allow")),
+            MicPermission::Authorized
+        );
+        assert_eq!(
+            mic_permission_from_consent(Some("Deny")),
+            MicPermission::Denied
+        );
         assert_eq!(mic_permission_from_consent(Some("")), MicPermission::Denied);
-        assert_eq!(mic_permission_from_consent(Some("???")), MicPermission::Denied);
+        assert_eq!(
+            mic_permission_from_consent(Some("???")),
+            MicPermission::Denied
+        );
     }
 
     /// Doc registry that (chi doc). Gia tri phu thuoc may nen chi kiem hop le; CHUA chay tren Windows that.
     #[cfg(windows)]
     #[test]
     fn windows_real_status_query_is_authorized_or_denied() {
-        assert!(matches!(mic_permission(), MicPermission::Authorized | MicPermission::Denied));
+        assert!(matches!(
+            mic_permission(),
+            MicPermission::Authorized | MicPermission::Denied
+        ));
     }
 
     #[test]
@@ -271,7 +328,10 @@ mod tests {
     #[test]
     fn request_without_usage_description_returns_error_instead_of_aborting() {
         if mic_permission() == MicPermission::NotDetermined {
-            assert_eq!(request_mic_permission(std::time::Duration::from_millis(10)), Err("mic_usage_description_missing"));
+            assert_eq!(
+                request_mic_permission(std::time::Duration::from_millis(10)),
+                Err("mic_usage_description_missing")
+            );
         } else {
             assert!(request_mic_permission(std::time::Duration::from_millis(10)).is_ok());
         }

@@ -10,7 +10,10 @@ mod models;
 mod quick;
 mod store;
 
-pub use documents::{sha256_hex, DocFiles, DocStats, DocUse, Document, NewDocument, SweepReport, DOC_DIR, MAX_DOCS_PER_CONVERSATION};
+pub use documents::{
+    sha256_hex, DocFiles, DocStats, DocUse, Document, NewDocument, SweepReport, DOC_DIR,
+    MAX_DOCS_PER_CONVERSATION,
+};
 pub use error::{Result, StoreError};
 pub use migrate::{migrations, SCHEMA_SQL};
 pub use models::*;

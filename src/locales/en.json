@@ -362,6 +362,8 @@
   "shell.shortcut.err.invalid": "That shortcut is not valid. Use at least one modifier key and one other key.",
   "shell.shortcut.err.unavailable": "That shortcut is taken by the system or another app, so it was not saved.",
   "shell.shortcut.err.unknown": "Unknown shortcut action.",
+  "shell.shortcut.err.modifiers": "Letters and digits need at least two modifier keys (for example Ctrl+Alt+K).",
+  "shell.tray.askai": "Ask AI",
   "shell.tray.idle": "Not recording",
   "shell.tray.open": "Open Recorder Live Translate",
   "shell.tray.quit": "Quit",

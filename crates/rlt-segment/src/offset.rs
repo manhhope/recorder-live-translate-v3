@@ -16,7 +16,12 @@ pub struct DropCompensator {
 
 impl DropCompensator {
     pub fn new(sample_rate: u32, stream_offset_ms: i64) -> Self {
-        Self { sample_rate, stream_offset_ms, sent_samples: 0, drops: Vec::new() }
+        Self {
+            sample_rate,
+            stream_offset_ms,
+            sent_samples: 0,
+            drops: Vec::new(),
+        }
     }
 
     /// Một khung đã gửi tới Soniox.
@@ -44,7 +49,12 @@ impl DropCompensator {
     /// Mốc thật (ms từ đầu phiên) của token có `start_ms` do Soniox báo trên luồng này.
     pub fn offset_ms(&self, start_ms: i64) -> i64 {
         let pos_samples = (start_ms.max(0) as u64) * u64::from(self.sample_rate) / 1000;
-        let before: u64 = self.drops.iter().filter(|d| d.0 <= pos_samples).map(|d| d.1).sum();
+        let before: u64 = self
+            .drops
+            .iter()
+            .filter(|d| d.0 <= pos_samples)
+            .map(|d| d.1)
+            .sum();
         self.stream_offset_ms + start_ms + self.ms(before)
     }
 

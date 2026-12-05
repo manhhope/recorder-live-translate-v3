@@ -123,7 +123,11 @@ async fn spawn_server(scripts: Vec<Script>) -> Server {
                                     }
                                 }
                                 Message::Text(t) if t.as_str().is_empty() => {
-                                    ws.send(Message::Text(r#"{"tokens":[],"finished":true}"#.into())).await.ok();
+                                    ws.send(Message::Text(
+                                        r#"{"tokens":[],"finished":true}"#.into(),
+                                    ))
+                                    .await
+                                    .ok();
                                     ws.close(None).await.ok();
                                     return;
                                 }
@@ -145,10 +149,16 @@ async fn spawn_server(scripts: Vec<Script>) -> Server {
                                             return; // drop: TCP cắt, không có khung Close
                                         }
                                         if matches!(script, Script::CutSpeaker) {
-                                            ws.send(Message::Text(CUT_SPEAKER_MSG.into())).await.ok();
+                                            ws.send(Message::Text(CUT_SPEAKER_MSG.into()))
+                                                .await
+                                                .ok();
                                             return;
                                         }
-                                        let msg = if matches!(script, Script::Speakers) { SPEAKERS_MSG } else { TOKENS_MSG };
+                                        let msg = if matches!(script, Script::Speakers) {
+                                            SPEAKERS_MSG
+                                        } else {
+                                            TOKENS_MSG
+                                        };
                                         ws.send(Message::Text(msg.into())).await.ok();
                                     }
                                 }
@@ -213,7 +223,12 @@ fn start(url: &str) -> Run {
 fn start_diar(url: &str, speaker_diarization: bool) -> Run {
     let (audio, arx) = mpsc::channel(16);
     let (etx, events) = mpsc::channel(64);
-    let task = tokio::spawn(run_session(settings_diar(url, speaker_diarization), Auth::new(FAKE_KEY), arx, etx));
+    let task = tokio::spawn(run_session(
+        settings_diar(url, speaker_diarization),
+        Auth::new(FAKE_KEY),
+        arx,
+        etx,
+    ));
     Run {
         audio,
         events,
@@ -273,7 +288,12 @@ async fn scenario_tokens_flow_into_segment_tracker() {
             stream_offset_ms: 0
         }
     );
-    let Event::Segment { segment, offset_ms, stream_epoch } = next(&mut run).await else {
+    let Event::Segment {
+        segment,
+        offset_ms,
+        stream_epoch,
+    } = next(&mut run).await
+    else {
         panic!("can Segment")
     };
     assert_eq!(stream_epoch, 0, "luong dau la epoch 0");
@@ -360,10 +380,18 @@ async fn scenario_network_cut_reconnects_and_keeps_offset() {
         }
     );
     // Luồng bị cắt khi đoạn "Partial" còn dở: flush ra thành Segment rồi báo nối lại.
-    let Event::Segment { segment, stream_epoch, .. } = next(&mut run).await else {
+    let Event::Segment {
+        segment,
+        stream_epoch,
+        ..
+    } = next(&mut run).await
+    else {
         panic!("can Segment")
     };
-    assert_eq!(stream_epoch, 0, "doan dang do khi luong 0 dut van thuoc epoch 0");
+    assert_eq!(
+        stream_epoch, 0,
+        "doan dang do khi luong 0 dut van thuoc epoch 0"
+    );
     assert_eq!(segment.source_text, "Partial");
     assert!(matches!(
         next(&mut run).await,
@@ -381,7 +409,12 @@ async fn scenario_network_cut_reconnects_and_keeps_offset() {
     );
 
     run.audio.send(vec![0u8; FRAME]).await.unwrap();
-    let Event::Segment { segment, offset_ms, stream_epoch } = next(&mut run).await else {
+    let Event::Segment {
+        segment,
+        offset_ms,
+        stream_epoch,
+    } = next(&mut run).await
+    else {
         panic!("can Segment")
     };
     assert_eq!(stream_epoch, 1, "sau khi noi lai: epoch tang");
@@ -427,7 +460,9 @@ async fn scenario_non_final_text_is_emitted_before_final_and_replaced() {
     // Thu cho tới khi đoạn hoàn chỉnh và lệnh xoá chữ tạm sau nó đều đã tới.
     loop {
         match next_any(&mut run).await {
-            Event::Partial { live: Some(l), .. } => seen.push(format!("{}|{}", l.source, l.translation)),
+            Event::Partial { live: Some(l), .. } => {
+                seen.push(format!("{}|{}", l.source, l.translation))
+            }
             Event::Partial { live: None, .. } => {
                 seen.push("CLEAR".into());
                 break;
@@ -480,11 +515,20 @@ async fn scenario_flag_on_sends_the_flag_and_segments_carry_the_speaker_of_sourc
     let mut run = start_diar(&server.url, true);
     run.audio.send(vec![0u8; FRAME]).await.unwrap();
     assert!(matches!(next(&mut run).await, Event::Connected { .. }));
-    let Event::Segment { segment, stream_epoch, .. } = next(&mut run).await else {
+    let Event::Segment {
+        segment,
+        stream_epoch,
+        ..
+    } = next(&mut run).await
+    else {
         panic!("can Segment")
     };
     assert_eq!(stream_epoch, 0);
-    assert_eq!(segment.speaker_label.as_deref(), Some("1"), "chi tin nhan tren token goc; nhan '9' tren token dich bi bo");
+    assert_eq!(
+        segment.speaker_label.as_deref(),
+        Some("1"),
+        "chi tin nhan tren token goc; nhan '9' tren token dich bi bo"
+    );
     assert_eq!(segment.translated_text, "Ola mundo.");
     end_audio(&mut run);
     assert_eq!(next(&mut run).await, Event::Finished);
@@ -496,7 +540,12 @@ async fn scenario_flag_on_sends_the_flag_and_segments_carry_the_speaker_of_sourc
 /// Đứt luồng hai lần liên tiếp: epoch 0, 1, 2; nhãn "1" ở mỗi luồng là người có thể khác nhau nên phải đi kèm epoch.
 #[tokio::test]
 async fn scenario_epoch_increases_on_every_new_stream_and_labels_do_not_cross_streams() {
-    let server = spawn_server(vec![Script::CutSpeaker, Script::CutSpeaker, Script::Speakers]).await;
+    let server = spawn_server(vec![
+        Script::CutSpeaker,
+        Script::CutSpeaker,
+        Script::Speakers,
+    ])
+    .await;
     let mut run = start_diar(&server.url, true);
     run.audio.send(vec![0u8; FRAME]).await.unwrap();
 
@@ -504,7 +553,11 @@ async fn scenario_epoch_increases_on_every_new_stream_and_labels_do_not_cross_st
     let mut labels = Vec::new();
     while epochs.len() < 3 {
         match next(&mut run).await {
-            Event::Segment { segment, stream_epoch, .. } => {
+            Event::Segment {
+                segment,
+                stream_epoch,
+                ..
+            } => {
                 epochs.push(stream_epoch);
                 labels.push(segment.speaker_label.clone());
             }
@@ -515,7 +568,11 @@ async fn scenario_epoch_increases_on_every_new_stream_and_labels_do_not_cross_st
         let _ = run.audio.try_send(vec![0u8; FRAME]);
     }
     assert_eq!(epochs, vec![0, 1, 2], "epoch tang moi lan mo luong moi");
-    assert_eq!(labels, vec![Some("1".to_string()); 3], "nhan '1' o ca ba luong: chi khoa (epoch, nhan) moi phan biet duoc");
+    assert_eq!(
+        labels,
+        vec![Some("1".to_string()); 3],
+        "nhan '1' o ca ba luong: chi khoa (epoch, nhan) moi phan biet duoc"
+    );
     end_audio(&mut run);
     assert_eq!(next(&mut run).await, Event::Finished);
     assert!(run.task.await.unwrap().is_ok());
@@ -534,7 +591,11 @@ async fn scenario_400_json_config_error_is_rejected_not_network() {
         panic!("can Failed(Rejected 400)")
     };
     tokio::time::sleep(Duration::from_millis(300)).await;
-    assert_eq!(server.seen.lock().unwrap().auth.len(), 1, "400 khong duoc noi lai");
+    assert_eq!(
+        server.seen.lock().unwrap().auth.len(),
+        1,
+        "400 khong duoc noi lai"
+    );
 }
 
 /// Soniox đóng bằng khung Close (không có JSON lỗi): vẫn là Network (nối lại) nhưng lý do ghi rõ mã và lý do đóng.
@@ -544,7 +605,11 @@ async fn scenario_close_frame_without_json_keeps_code_and_reason_in_network_deta
     let mut run = start(&server.url);
     run.audio.send(vec![0u8; FRAME]).await.unwrap();
     assert!(matches!(next(&mut run).await, Event::Connected { .. }));
-    let Event::Reconnecting { error: SonioxError::Network(m), .. } = next(&mut run).await else {
+    let Event::Reconnecting {
+        error: SonioxError::Network(m),
+        ..
+    } = next(&mut run).await
+    else {
         panic!("can Reconnecting(Network)")
     };
     assert!(m.starts_with("stream/closed:"), "{m}");

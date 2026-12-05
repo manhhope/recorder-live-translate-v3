@@ -2,7 +2,10 @@
 //! `ContentMode`, anh chup vung DA DINH KEM chen ngay giua cac dong dung moc timeline (dong truoc anh khi bang moc).
 //! Anh chua dinh kem khong vao file. Doc tung anh tu dia roi giai phong ngay (khong nap ca 200 anh cung luc).
 
-use crate::export::{hms, line_texts, load, speaker, speaker_name, speakers_header, timeline, ContentMode, Item, Labels, Missing};
+use crate::export::{
+    hms, line_texts, load, speaker, speaker_name, speakers_header, timeline, ContentMode, Item,
+    Labels, Missing,
+};
 use crate::zipmini::ZipWriter;
 use crate::Result;
 use rlt_store::Store;
@@ -38,13 +41,40 @@ struct Style {
     indent: u32,
 }
 
-const BODY: Style = Style { color: "000000", size: 22, bold: false, italic: false, indent: 0 };
-const META: Style = Style { color: "666666", size: 18, bold: false, italic: false, indent: 0 };
-const TRANS: Style = Style { color: "1F4E79", size: 22, bold: false, italic: true, indent: 360 };
-const TITLE: Style = Style { color: "000000", size: 36, bold: true, italic: false, indent: 0 };
+const BODY: Style = Style {
+    color: "000000",
+    size: 22,
+    bold: false,
+    italic: false,
+    indent: 0,
+};
+const META: Style = Style {
+    color: "666666",
+    size: 18,
+    bold: false,
+    italic: false,
+    indent: 0,
+};
+const TRANS: Style = Style {
+    color: "1F4E79",
+    size: 22,
+    bold: false,
+    italic: true,
+    indent: 360,
+};
+const TITLE: Style = Style {
+    color: "000000",
+    size: 36,
+    bold: true,
+    italic: false,
+    indent: 0,
+};
 
 fn para(st: &Style, text: &str) -> String {
-    let mut rpr = format!("<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/>", st.color, st.size);
+    let mut rpr = format!(
+        "<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/>",
+        st.color, st.size
+    );
     if st.bold {
         rpr.insert_str(0, "<w:b/>");
     }
@@ -70,7 +100,13 @@ fn para_speaker(before: &str, name: &str, after: &str) -> String {
             esc(t)
         )
     };
-    format!("<w:p><w:pPr><w:spacing w:after=\"60\"/><w:ind w:left=\"{}\"/></w:pPr>{}{}{}</w:p>", META.indent, run(false, before), run(true, name), run(false, after))
+    format!(
+        "<w:p><w:pPr><w:spacing w:after=\"60\"/><w:ind w:left=\"{}\"/></w:pPr>{}{}{}</w:p>",
+        META.indent,
+        run(false, before),
+        run(true, name),
+        run(false, after)
+    )
 }
 
 /// (rong, cao) px cua anh PNG tu IHDR; `None` neu khong phai PNG.
@@ -86,8 +122,13 @@ fn png_size(b: &[u8]) -> Option<(i64, i64)> {
 /// Kich thuoc hien thi (EMU): vua 15 x 12 cm, giu ti le, khong phong to anh nho.
 pub fn fit_emu(w_px: i64, h_px: i64) -> (i64, i64) {
     let (w, h) = (w_px.max(1) * EMU_PER_PX, h_px.max(1) * EMU_PER_PX);
-    let scale = (MAX_W_EMU as f64 / w as f64).min(MAX_H_EMU as f64 / h as f64).min(1.0);
-    (((w as f64) * scale).round() as i64, ((h as f64) * scale).round() as i64)
+    let scale = (MAX_W_EMU as f64 / w as f64)
+        .min(MAX_H_EMU as f64 / h as f64)
+        .min(1.0);
+    (
+        ((w as f64) * scale).round() as i64,
+        ((h as f64) * scale).round() as i64,
+    )
 }
 
 fn image_para(rid: usize, n: usize, cx: i64, cy: i64, name: &str, alt: &str) -> String {
@@ -106,21 +147,43 @@ fn image_para(rid: usize, n: usize, cx: i64, cy: i64, name: &str, alt: &str) -> 
 
 /// Duong dan anh trong DB phai la tuong doi va nam trong `data_dir`.
 fn safe_rel(p: &str) -> bool {
-    !p.is_empty() && !p.starts_with('/') && !p.contains('\\') && !p.split('/').any(|c| c == ".." || c.contains(':'))
+    !p.is_empty()
+        && !p.starts_with('/')
+        && !p.contains('\\')
+        && !p.split('/').any(|c| c == ".." || c.contains(':'))
 }
 
 /// Dung file .docx cua mot phien. `data_dir`: goc de doi `screen_captures.file_path` (tuong doi) ra file that.
-pub fn export_docx(store: &Store, session_id: &str, labels: &Labels, mode: ContentMode, data_dir: &Path) -> Result<Vec<u8>> {
+pub fn export_docx(
+    store: &Store,
+    session_id: &str,
+    labels: &Labels,
+    mode: ContentMode,
+    data_dir: &Path,
+) -> Result<Vec<u8>> {
     export_docx_report(store, session_id, labels, mode, data_dir).map(|(b, _)| b)
 }
 
 /// Nhu `export_docx`, kem so anh DA DINH KEM nhung khong doc duoc (mat file / duong dan khong hop le): khong bo qua im lang (`export_image_missing`).
-pub fn export_docx_report(store: &Store, session_id: &str, labels: &Labels, mode: ContentMode, data_dir: &Path) -> Result<(Vec<u8>, usize)> {
+pub fn export_docx_report(
+    store: &Store,
+    session_id: &str,
+    labels: &Labels,
+    mode: ContentMode,
+    data_dir: &Path,
+) -> Result<(Vec<u8>, usize)> {
     export_docx_opts(store, session_id, labels, mode, data_dir, true)
 }
 
 /// Nhu `export_docx_report`, them `with_speakers`: ten nguoi noi in dam sau nhan nguon (ADR-20, `exp.speakers`).
-pub fn export_docx_opts(store: &Store, session_id: &str, labels: &Labels, mode: ContentMode, data_dir: &Path, with_speakers: bool) -> Result<(Vec<u8>, usize)> {
+pub fn export_docx_opts(
+    store: &Store,
+    session_id: &str,
+    labels: &Labels,
+    mode: ContentMode,
+    data_dir: &Path,
+    with_speakers: bool,
+) -> Result<(Vec<u8>, usize)> {
     let mut missing = 0usize;
     let d = load(store, session_id, with_speakers)?;
     let mut body = String::new();
@@ -140,15 +203,35 @@ pub fn export_docx_opts(store: &Store, session_id: &str, labels: &Labels, mode: 
     for it in timeline(&d) {
         match it {
             Item::Line(l) if l.line_type == "gap" => {
-                content.push_str(&para(&META, &format!("[{}] {}", hms(l.offset_ms), labels.gap)));
+                content.push_str(&para(
+                    &META,
+                    &format!("[{}] {}", hms(l.offset_ms), labels.gap),
+                ));
             }
             Item::Line(l) => {
                 let mark = d.marks.get(&l.caption_line_id);
                 let star = if mark.is_some() { "[*] " } else { "" };
-                let lang = l.source_lang.as_deref().filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default();
+                let lang = l
+                    .source_lang
+                    .as_deref()
+                    .filter(|s| !s.is_empty())
+                    .map(|s| format!(" ({s})"))
+                    .unwrap_or_default();
                 match speaker_name(&d, l, labels) {
-                    Some(n) => content.push_str(&para_speaker(&format!("{star}[{}] {} · ", hms(l.offset_ms), speaker(l, labels)), &n, &lang)),
-                    None => content.push_str(&para(&META, &format!("{star}[{}] {}{}", hms(l.offset_ms), speaker(l, labels), lang))),
+                    Some(n) => content.push_str(&para_speaker(
+                        &format!("{star}[{}] {} · ", hms(l.offset_ms), speaker(l, labels)),
+                        &n,
+                        &lang,
+                    )),
+                    None => content.push_str(&para(
+                        &META,
+                        &format!(
+                            "{star}[{}] {}{}",
+                            hms(l.offset_ms),
+                            speaker(l, labels),
+                            lang
+                        ),
+                    )),
                 }
                 let (src, tr) = line_texts(l, mode, labels, Missing::Always);
                 if let Some(s) = src.filter(|s| !s.is_empty()) {
@@ -163,12 +246,20 @@ pub fn export_docx_opts(store: &Store, session_id: &str, labels: &Labels, mode: 
             }
             Item::Capture(c) => {
                 let caption = format!("{} {}", labels.capture, hms(c.offset_ms));
-                let read = if safe_rel(&c.file_path) { std::fs::read(data_dir.join(&c.file_path)).ok() } else { None };
+                let read = if safe_rel(&c.file_path) {
+                    std::fs::read(data_dir.join(&c.file_path)).ok()
+                } else {
+                    None
+                };
                 match read {
                     None => missing += 1,
                     Some(bytes) => {
                         let lower = c.file_path.to_lowercase();
-                        let ext = if lower.ends_with(".jpg") || lower.ends_with(".jpeg") { "jpeg" } else { "png" };
+                        let ext = if lower.ends_with(".jpg") || lower.ends_with(".jpeg") {
+                            "jpeg"
+                        } else {
+                            "png"
+                        };
                         let (w, h) = png_size(&bytes).unwrap_or((c.width_px, c.height_px));
                         let (cx, cy) = fit_emu(w, h);
                         let n = media.len() + 1;

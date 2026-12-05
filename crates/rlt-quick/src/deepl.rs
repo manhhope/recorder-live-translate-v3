@@ -60,8 +60,8 @@ pub fn map_lang(code: &str, target: bool) -> Option<&'static str> {
 
 fn simple(b: &str) -> Option<&'static str> {
     const LANGS: &[&str] = &[
-        "AR", "BG", "CS", "DA", "DE", "EL", "ES", "ET", "FI", "FR", "HU", "ID", "IT", "JA", "KO", "LT", "LV", "NB", "NL", "PL", "RO", "RU", "SK", "SL",
-        "SV", "TR", "UK",
+        "AR", "BG", "CS", "DA", "DE", "EL", "ES", "ET", "FI", "FR", "HU", "ID", "IT", "JA", "KO",
+        "LT", "LV", "NB", "NL", "PL", "RO", "RU", "SK", "SL", "SV", "TR", "UK",
     ];
     let up = b.to_ascii_uppercase();
     LANGS.iter().copied().find(|l| *l == up)
@@ -99,7 +99,11 @@ fn split_pieces(text: &str, limit: usize) -> Vec<(String, String)> {
         let parts = split_long(rest_trim, limit);
         let n = parts.len();
         for (i, (p, sep)) in parts.into_iter().enumerate() {
-            let tail = if i + 1 == n { format!("{sep}{trail}{nl}") } else { sep };
+            let tail = if i + 1 == n {
+                format!("{sep}{trail}{nl}")
+            } else {
+                sep
+            };
             out.push((p, tail));
         }
     }
@@ -107,7 +111,9 @@ fn split_pieces(text: &str, limit: usize) -> Vec<(String, String)> {
 }
 
 fn esc_len(s: &str) -> usize {
-    serde_json::to_string(s).map(|j| j.len() - 2).unwrap_or(s.len() * 6)
+    serde_json::to_string(s)
+        .map(|j| j.len() - 2)
+        .unwrap_or(s.len() * 6)
 }
 
 /// Cat mot dong dai: o ranh gioi cau/khoang trang, cuoi cung theo ky tu. Tra `(doan, khoang-trang-sau)`.
@@ -136,7 +142,10 @@ fn split_long(s: &str, limit: usize) -> Vec<(String, String)> {
                 last_space = Some(i);
             }
         }
-        let cut = last_sentence.or(last_space).filter(|c| *c > 0).unwrap_or(end.max(rest.chars().next().map_or(0, char::len_utf8)));
+        let cut = last_sentence
+            .or(last_space)
+            .filter(|c| *c > 0)
+            .unwrap_or(end.max(rest.chars().next().map_or(0, char::len_utf8)));
         let (head, tail) = rest.split_at(cut);
         let head_trim = head.trim_end();
         let sep_head = &head[head_trim.len()..];
@@ -192,7 +201,13 @@ impl std::fmt::Debug for DeepLTranslator {
 
 impl DeepLTranslator {
     pub fn new(keys: KeyProvider) -> Self {
-        Self { keys, base_url: None, timeout: DEFAULT_TIMEOUT, max_texts: MAX_TEXTS_PER_REQUEST, max_bytes: MAX_REQUEST_BYTES }
+        Self {
+            keys,
+            base_url: None,
+            timeout: DEFAULT_TIMEOUT,
+            max_texts: MAX_TEXTS_PER_REQUEST,
+            max_bytes: MAX_REQUEST_BYTES,
+        }
     }
 
     /// Ghi de dia chi may chu (test voi server gia). San pham khong dung.
@@ -214,11 +229,16 @@ impl DeepLTranslator {
     }
 
     fn client(&self) -> Result<reqwest::blocking::Client, TranslateError> {
-        reqwest::blocking::Client::builder().timeout(self.timeout).build().map_err(|_| TranslateError::Network)
+        reqwest::blocking::Client::builder()
+            .timeout(self.timeout)
+            .build()
+            .map_err(|_| TranslateError::Network)
     }
 
     fn base(&self, key: &ApiKey) -> String {
-        self.base_url.clone().unwrap_or_else(|| endpoint_for_key(key.expose()).to_string())
+        self.base_url
+            .clone()
+            .unwrap_or_else(|| endpoint_for_key(key.expose()).to_string())
     }
 
     fn post_batch(
@@ -242,16 +262,32 @@ impl DeepLTranslator {
             .map_err(map_send_err)?;
         let status = resp.status().as_u16();
         check_status(status)?;
-        let v: serde_json::Value = resp.bytes().ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
-        let arr = v.get("translations").and_then(|t| t.as_array()).ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
+        let v: serde_json::Value = resp
+            .bytes()
+            .ok()
+            .and_then(|b| serde_json::from_slice(&b).ok())
+            .ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
+        let arr = v
+            .get("translations")
+            .and_then(|t| t.as_array())
+            .ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
         if arr.len() != texts.len() {
             return Err(TranslateError::Provider("bad_response".into()));
         }
         let mut out = Vec::with_capacity(arr.len());
         for t in arr {
-            out.push(t.get("text").and_then(|x| x.as_str()).ok_or_else(|| TranslateError::Provider("bad_response".into()))?.to_string());
+            out.push(
+                t.get("text")
+                    .and_then(|x| x.as_str())
+                    .ok_or_else(|| TranslateError::Provider("bad_response".into()))?
+                    .to_string(),
+            );
         }
-        let det = arr.first().and_then(|t| t.get("detected_source_language")).and_then(|d| d.as_str()).map(|d| d.to_ascii_lowercase());
+        let det = arr
+            .first()
+            .and_then(|t| t.get("detected_source_language"))
+            .and_then(|d| d.as_str())
+            .map(|d| d.to_ascii_lowercase());
         Ok((out, det))
     }
 }
@@ -278,7 +314,11 @@ fn check_status(status: u16) -> Result<(), TranslateError> {
 }
 
 impl TextTranslator for DeepLTranslator {
-    fn translate(&self, req: &TranslateRequest, cancel: &CancelToken) -> Result<Translation, TranslateError> {
+    fn translate(
+        &self,
+        req: &TranslateRequest,
+        cancel: &CancelToken,
+    ) -> Result<Translation, TranslateError> {
         req.validate()?;
         if cancel.is_cancelled() {
             return Err(TranslateError::Cancelled);
@@ -287,14 +327,22 @@ impl TextTranslator for DeepLTranslator {
             Some(k) if !k.expose().trim().is_empty() => k,
             _ => return Err(TranslateError::NotConfigured),
         };
-        let target = map_lang(&req.target_lang, true).ok_or_else(|| TranslateError::Provider("unsupported_lang".into()))?;
+        let target = map_lang(&req.target_lang, true)
+            .ok_or_else(|| TranslateError::Provider("unsupported_lang".into()))?;
         let source = match req.source_lang.as_deref() {
             None => None,
-            Some(s) => Some(map_lang(s, false).ok_or_else(|| TranslateError::Provider("unsupported_lang".into()))?),
+            Some(s) => Some(
+                map_lang(s, false)
+                    .ok_or_else(|| TranslateError::Provider("unsupported_lang".into()))?,
+            ),
         };
         // Moi phan chia theo gioi han cua tung doan: de du cho khung JSON, doan toi da bang nua goi.
         let pieces = split_pieces(&req.text, (self.max_bytes / 2).max(8));
-        let to_send: Vec<String> = pieces.iter().map(|(p, _)| p.clone()).filter(|p| !p.is_empty()).collect();
+        let to_send: Vec<String> = pieces
+            .iter()
+            .map(|(p, _)| p.clone())
+            .filter(|p| !p.is_empty())
+            .collect();
         let client = self.client()?;
         let mut translated: Vec<String> = Vec::with_capacity(to_send.len());
         let mut detected = None;
@@ -316,11 +364,21 @@ impl TextTranslator for DeepLTranslator {
         let mut text = String::new();
         for (p, sep) in &pieces {
             if !p.is_empty() {
-                text.push_str(&it.next().ok_or_else(|| TranslateError::Provider("bad_response".into()))?);
+                text.push_str(
+                    &it.next()
+                        .ok_or_else(|| TranslateError::Provider("bad_response".into()))?,
+                );
             }
             text.push_str(sep);
         }
-        Ok(Translation { text, detected_lang: if req.source_lang.is_none() { detected } else { None } })
+        Ok(Translation {
+            text,
+            detected_lang: if req.source_lang.is_none() {
+                detected
+            } else {
+                None
+            },
+        })
     }
 
     fn status(&self) -> TranslatorStatus {
@@ -336,17 +394,41 @@ pub struct Usage {
 }
 
 /// Goi `/v2/usage` (dung cho nut Thu ket noi). Chan: goi tu luong nen. `base_url` = `None` -> chon theo khoa.
-pub fn fetch_usage(key: &ApiKey, base_url: Option<&str>, timeout: Duration) -> Result<Usage, TranslateError> {
+pub fn fetch_usage(
+    key: &ApiKey,
+    base_url: Option<&str>,
+    timeout: Duration,
+) -> Result<Usage, TranslateError> {
     if key.expose().trim().is_empty() {
         return Err(TranslateError::NotConfigured);
     }
-    let client = reqwest::blocking::Client::builder().timeout(timeout).build().map_err(|_| TranslateError::Network)?;
-    let base = base_url.map(|b| b.trim_end_matches('/').to_string()).unwrap_or_else(|| endpoint_for_key(key.expose()).to_string());
-    let resp = client.get(format!("{base}/v2/usage")).header("Authorization", format!("DeepL-Auth-Key {}", key.expose())).send().map_err(map_send_err)?;
+    let client = reqwest::blocking::Client::builder()
+        .timeout(timeout)
+        .build()
+        .map_err(|_| TranslateError::Network)?;
+    let base = base_url
+        .map(|b| b.trim_end_matches('/').to_string())
+        .unwrap_or_else(|| endpoint_for_key(key.expose()).to_string());
+    let resp = client
+        .get(format!("{base}/v2/usage"))
+        .header("Authorization", format!("DeepL-Auth-Key {}", key.expose()))
+        .send()
+        .map_err(map_send_err)?;
     check_status(resp.status().as_u16())?;
-    let v: serde_json::Value = resp.bytes().ok().and_then(|b| serde_json::from_slice(&b).ok()).ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
-    let n = |k: &str| v.get(k).and_then(|x| x.as_u64()).ok_or_else(|| TranslateError::Provider("bad_response".into()));
-    Ok(Usage { character_count: n("character_count")?, character_limit: n("character_limit")? })
+    let v: serde_json::Value = resp
+        .bytes()
+        .ok()
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .ok_or_else(|| TranslateError::Provider("bad_response".into()))?;
+    let n = |k: &str| {
+        v.get(k)
+            .and_then(|x| x.as_u64())
+            .ok_or_else(|| TranslateError::Provider("bad_response".into()))
+    };
+    Ok(Usage {
+        character_count: n("character_count")?,
+        character_limit: n("character_limit")?,
+    })
 }
 
 #[cfg(test)]

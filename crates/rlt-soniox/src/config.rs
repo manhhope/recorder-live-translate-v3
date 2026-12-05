@@ -146,7 +146,15 @@ mod tests {
 
     #[test]
     fn soniox_code_keeps_primary_subtag_only() {
-        for (i, o) in [("pt-PT", "pt"), ("pt-BR", "pt"), ("zh-Hans", "zh"), ("zh_TW", "zh"), ("en", "en"), ("VI", "vi"), (" ja ", "ja")] {
+        for (i, o) in [
+            ("pt-PT", "pt"),
+            ("pt-BR", "pt"),
+            ("zh-Hans", "zh"),
+            ("zh_TW", "zh"),
+            ("en", "en"),
+            ("VI", "vi"),
+            (" ja ", "ja"),
+        ] {
             assert_eq!(soniox_code(i), o);
         }
     }
@@ -189,7 +197,11 @@ mod tests {
         let mut v_off: Value = serde_json::from_str(&off.start_message()).unwrap();
         let v_on: Value = serde_json::from_str(&on.start_message()).unwrap();
         assert_eq!(v_on["enable_speaker_diarization"], json!(true));
-        assert_eq!(v_on["enable_endpoint_detection"], json!(true), "van giu endpoint (ADR-20 quyet dinh 2)");
+        assert_eq!(
+            v_on["enable_endpoint_detection"],
+            json!(true),
+            "van giu endpoint (ADR-20 quyet dinh 2)"
+        );
         assert_eq!(v_on["max_endpoint_delay_ms"], json!(700));
         v_off
             .as_object_mut()

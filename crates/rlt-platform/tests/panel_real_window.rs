@@ -17,13 +17,29 @@ fn main() {
         return;
     }
     let exe = std::env::current_exe().unwrap();
-    let run = |mode: &str| Command::new(&exe).env("RLT_PANEL_CHILD", mode).output().unwrap();
+    let run = |mode: &str| {
+        Command::new(&exe)
+            .env("RLT_PANEL_CHILD", mode)
+            .output()
+            .unwrap()
+    };
     let good = run("good");
-    println!("good: {:?} {}", good.status, String::from_utf8_lossy(&good.stderr));
+    println!(
+        "good: {:?} {}",
+        good.status,
+        String::from_utf8_lossy(&good.stderr)
+    );
     let bad = run("bad");
-    println!("bad: {:?} {}", bad.status, String::from_utf8_lossy(&bad.stderr));
+    println!(
+        "bad: {:?} {}",
+        bad.status,
+        String::from_utf8_lossy(&bad.stderr)
+    );
     assert!(good.status.success(), "co restore_class van abort");
-    assert!(!bad.status.success(), "khong tai hien duoc loi khi bo restore_class (test khong chung minh gi)");
+    assert!(
+        !bad.status.success(),
+        "khong tai hien duoc loi khi bo restore_class (test khong chung minh gi)"
+    );
     println!("panel_real_window: ok");
 }
 

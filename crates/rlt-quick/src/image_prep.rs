@@ -26,7 +26,13 @@ pub struct PreparedImage {
 
 impl std::fmt::Debug for PreparedImage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "PreparedImage({}, {} byte, resized={})", self.mime, self.bytes.len(), self.resized)
+        write!(
+            f,
+            "PreparedImage({}, {} byte, resized={})",
+            self.mime,
+            self.bytes.len(),
+            self.resized
+        )
     }
 }
 
@@ -43,7 +49,11 @@ pub fn prepare(bytes: &[u8]) -> Result<PreparedImage, OcrError> {
         prepare_png(bytes)
     } else if bytes.starts_with(&[0xFF, 0xD8, 0xFF]) {
         if bytes.len() <= MAX_SEND_BYTES {
-            Ok(PreparedImage { mime: "image/jpeg", bytes: bytes.to_vec(), resized: false })
+            Ok(PreparedImage {
+                mime: "image/jpeg",
+                bytes: bytes.to_vec(),
+                resized: false,
+            })
         } else {
             Err(OcrError::ImageTooLarge)
         }
@@ -72,11 +82,19 @@ fn prepare_png(bytes: &[u8]) -> Result<PreparedImage, OcrError> {
     if w.max(h) <= MAX_SIDE && bytes.len() <= MAX_SEND_BYTES {
         // Van giai ma het mot lan de chac chan anh hop le truoc khi gui ra ngoai.
         let mut buf = vec![0; reader.output_buffer_size()];
-        reader.next_frame(&mut buf).map_err(|_| OcrError::BadImage)?;
-        return Ok(PreparedImage { mime: "image/png", bytes: bytes.to_vec(), resized: false });
+        reader
+            .next_frame(&mut buf)
+            .map_err(|_| OcrError::BadImage)?;
+        return Ok(PreparedImage {
+            mime: "image/png",
+            bytes: bytes.to_vec(),
+            resized: false,
+        });
     }
     let mut buf = vec![0; reader.output_buffer_size()];
-    let frame = reader.next_frame(&mut buf).map_err(|_| OcrError::BadImage)?;
+    let frame = reader
+        .next_frame(&mut buf)
+        .map_err(|_| OcrError::BadImage)?;
     let rgb = to_rgb(&buf[..frame.buffer_size()], w, h, frame.color_type)?;
 
     // Buoc 1: ve canh dai <= MAX_SIDE. Buoc 2: con qua nang thi giam 25% moi vong toi MIN_SIDE.
@@ -85,7 +103,11 @@ fn prepare_png(bytes: &[u8]) -> Result<PreparedImage, OcrError> {
         let scaled = scale_to(&rgb, target);
         let out = encode_png(&scaled)?;
         if out.len() <= MAX_SEND_BYTES {
-            return Ok(PreparedImage { mime: "image/png", bytes: out, resized: true });
+            return Ok(PreparedImage {
+                mime: "image/png",
+                bytes: out,
+                resized: true,
+            });
         }
         let next = target * 3 / 4;
         if next < MIN_SIDE {
@@ -98,12 +120,17 @@ fn prepare_png(bytes: &[u8]) -> Result<PreparedImage, OcrError> {
 fn to_rgb(buf: &[u8], w: u32, h: u32, ct: png::ColorType) -> Result<Rgb, OcrError> {
     let n = (w as usize) * (h as usize);
     let mut px = Vec::with_capacity(n * 3);
-    let over_white = |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
+    let over_white =
+        |c: u8, a: u8| ((u16::from(c) * u16::from(a) + 255 * (255 - u16::from(a))) / 255) as u8;
     match ct {
         png::ColorType::Rgb if buf.len() >= n * 3 => px.extend_from_slice(&buf[..n * 3]),
         png::ColorType::Rgba if buf.len() >= n * 4 => {
             for p in buf[..n * 4].as_chunks::<4>().0 {
-                px.extend([over_white(p[0], p[3]), over_white(p[1], p[3]), over_white(p[2], p[3])]);
+                px.extend([
+                    over_white(p[0], p[3]),
+                    over_white(p[1], p[3]),
+                    over_white(p[2], p[3]),
+                ]);
             }
         }
         png::ColorType::Grayscale if buf.len() >= n => {
@@ -126,17 +153,25 @@ fn to_rgb(buf: &[u8], w: u32, h: u32, ct: png::ColorType) -> Result<Rgb, OcrErro
 fn scale_to(src: &Rgb, target: u32) -> Rgb {
     let long = src.w.max(src.h);
     if target >= long {
-        return Rgb { w: src.w, h: src.h, px: src.px.clone() };
+        return Rgb {
+            w: src.w,
+            h: src.h,
+            px: src.px.clone(),
+        };
     }
     let dw = ((u64::from(src.w) * u64::from(target)) / u64::from(long)).max(1) as u32;
     let dh = ((u64::from(src.h) * u64::from(target)) / u64::from(long)).max(1) as u32;
     let mut px = Vec::with_capacity((dw as usize) * (dh as usize) * 3);
     for y in 0..dh {
         let y0 = (u64::from(y) * u64::from(src.h) / u64::from(dh)) as u32;
-        let y1 = ((u64::from(y + 1) * u64::from(src.h) / u64::from(dh)) as u32).max(y0 + 1).min(src.h);
+        let y1 = ((u64::from(y + 1) * u64::from(src.h) / u64::from(dh)) as u32)
+            .max(y0 + 1)
+            .min(src.h);
         for x in 0..dw {
             let x0 = (u64::from(x) * u64::from(src.w) / u64::from(dw)) as u32;
-            let x1 = ((u64::from(x + 1) * u64::from(src.w) / u64::from(dw)) as u32).max(x0 + 1).min(src.w);
+            let x1 = ((u64::from(x + 1) * u64::from(src.w) / u64::from(dw)) as u32)
+                .max(x0 + 1)
+                .min(src.w);
             let mut acc = [0u64; 3];
             for sy in y0..y1 {
                 for sx in x0..x1 {
@@ -160,7 +195,8 @@ fn encode_png(img: &Rgb) -> Result<Vec<u8>, OcrError> {
         enc.set_color(png::ColorType::Rgb);
         enc.set_depth(png::BitDepth::Eight);
         let mut w = enc.write_header().map_err(|_| OcrError::BadImage)?;
-        w.write_image_data(&img.px).map_err(|_| OcrError::BadImage)?;
+        w.write_image_data(&img.px)
+            .map_err(|_| OcrError::BadImage)?;
     }
     Ok(out)
 }
@@ -210,7 +246,9 @@ mod tests {
 
     #[test]
     fn anh_rong_thi_thu_nho_ve_canh_dai_toi_da_giu_ti_le() {
-        let p = make_png(4096, 1024, png::ColorType::Rgb, |x, _| vec![(x / 16) as u8, 0, 0]);
+        let p = make_png(4096, 1024, png::ColorType::Rgb, |x, _| {
+            vec![(x / 16) as u8, 0, 0]
+        });
         let r = prepare(&p).unwrap();
         assert!(r.resized);
         assert_eq!(dims(&r.bytes), (2048, 512));
@@ -233,7 +271,9 @@ mod tests {
     fn anh_xam_va_xam_alpha_duoc_doi_sang_rgb() {
         let g = make_png(2500, 4, png::ColorType::Grayscale, |_, _| vec![77]);
         assert_eq!(dims(&prepare(&g).unwrap().bytes).0, 2048);
-        let ga = make_png(2500, 4, png::ColorType::GrayscaleAlpha, |_, _| vec![77, 255]);
+        let ga = make_png(2500, 4, png::ColorType::GrayscaleAlpha, |_, _| {
+            vec![77, 255]
+        });
         assert_eq!(dims(&prepare(&ga).unwrap().bytes).0, 2048);
     }
 
@@ -241,7 +281,11 @@ mod tests {
     fn anh_nang_hon_han_byte_duoc_nen_lai_den_khi_vua() {
         // 2000x2000 nhieu: ~12 MB sau ma hoa, canh <= 2048 nen chi qua nang ve byte.
         let p = make_png(2000, 2000, png::ColorType::Rgb, noise);
-        assert!(p.len() > MAX_SEND_BYTES, "dau vao phai nang hon han: {}", p.len());
+        assert!(
+            p.len() > MAX_SEND_BYTES,
+            "dau vao phai nang hon han: {}",
+            p.len()
+        );
         let r = prepare(&p).unwrap();
         assert!(r.resized);
         assert!(r.bytes.len() <= MAX_SEND_BYTES);
@@ -252,7 +296,10 @@ mod tests {
     fn dau_vao_hong_hoac_khong_phai_anh_bi_tu_choi() {
         assert_eq!(prepare(&[]), Err(OcrError::BadImage));
         assert_eq!(prepare(b"khong phai anh"), Err(OcrError::BadImage));
-        assert_eq!(prepare(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]), Err(OcrError::BadImage));
+        assert_eq!(
+            prepare(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3]),
+            Err(OcrError::BadImage)
+        );
     }
 
     #[test]
@@ -279,7 +326,14 @@ mod tests {
 
     #[test]
     fn debug_khong_lo_noi_dung_anh() {
-        let r = PreparedImage { mime: "image/png", bytes: vec![1, 2, 3], resized: true };
-        assert_eq!(format!("{r:?}"), "PreparedImage(image/png, 3 byte, resized=true)");
+        let r = PreparedImage {
+            mime: "image/png",
+            bytes: vec![1, 2, 3],
+            resized: true,
+        };
+        assert_eq!(
+            format!("{r:?}"),
+            "PreparedImage(image/png, 3 byte, resized=true)"
+        );
     }
 }

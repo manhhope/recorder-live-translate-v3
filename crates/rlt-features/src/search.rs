@@ -19,7 +19,12 @@ impl SearchResults {
 /// Tim trong dong bien ban (chu goc va chu dich), ghi chu, thuat ngu.
 /// `session_id = Some(..)` gioi han bien ban trong mot phien (ghi chu va thuat ngu van tim chung).
 /// Chuoi nguoi dung go duoc dua ve cum trong ngoac kep nen cac ky tu FTS (`AND`, `*`, `-`, `"`) khong gay loi.
-pub fn search_all(store: &Store, query: &str, session_id: Option<&str>, limit: i64) -> Result<SearchResults> {
+pub fn search_all(
+    store: &Store,
+    query: &str,
+    session_id: Option<&str>,
+    limit: i64,
+) -> Result<SearchResults> {
     Ok(SearchResults {
         lines: store.search_caption_lines(query, session_id, limit)?,
         notes: store
@@ -32,6 +37,11 @@ pub fn search_all(store: &Store, query: &str, session_id: Option<&str>, limit: i
 }
 
 /// Chi tim dong bien ban.
-pub fn search_lines(store: &Store, query: &str, session_id: Option<&str>, limit: i64) -> Result<Vec<SearchHit>> {
+pub fn search_lines(
+    store: &Store,
+    query: &str,
+    session_id: Option<&str>,
+    limit: i64,
+) -> Result<Vec<SearchHit>> {
     Ok(store.search_caption_lines(query, session_id, limit)?)
 }

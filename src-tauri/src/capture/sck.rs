@@ -37,7 +37,11 @@ pub fn request_permission() -> bool {
 }
 
 /// Chụp vùng `px` (pixel thật, gốc trên trái màn) trên màn `monitor`, bỏ các cửa sổ có số trong `own_windows`.
-pub fn capture(monitor: &MonitorInfo, px: PixelRect, own_windows: &[u32]) -> Result<Rgba, CaptureError> {
+pub fn capture(
+    monitor: &MonitorInfo,
+    px: PixelRect,
+    own_windows: &[u32],
+) -> Result<Rgba, CaptureError> {
     if !has_permission() {
         return Err(CaptureError::NoPermission);
     }
@@ -54,15 +58,30 @@ pub fn capture(monitor: &MonitorInfo, px: PixelRect, own_windows: &[u32]) -> Res
         })
         .ok_or(CaptureError::NoDisplay)?;
     let windows = content.windows();
-    let excluded: Vec<&SCWindow> = windows.iter().filter(|w| own_windows.contains(&w.window_id())).collect();
-    let filter = SCContentFilter::create().with_display(&display).with_excluding_windows(&excluded).build().map_err(|e| CaptureError::Sck(e.to_string()))?;
+    let excluded: Vec<&SCWindow> = windows
+        .iter()
+        .filter(|w| own_windows.contains(&w.window_id()))
+        .collect();
+    let filter = SCContentFilter::create()
+        .with_display(&display)
+        .with_excluding_windows(&excluded)
+        .build()
+        .map_err(|e| CaptureError::Sck(e.to_string()))?;
     let sc = monitor.scale;
     let cfg = SCStreamConfiguration::new()
-        .with_source_rect(CGRect::new(px.x as f64 / sc, px.y as f64 / sc, px.w as f64 / sc, px.h as f64 / sc))
+        .with_source_rect(CGRect::new(
+            px.x as f64 / sc,
+            px.y as f64 / sc,
+            px.w as f64 / sc,
+            px.h as f64 / sc,
+        ))
         .with_width(px.w)
         .with_height(px.h);
-    let img = SCScreenshotManager::capture_image(&filter, &cfg).map_err(|e| CaptureError::Sck(e.to_string()))?;
+    let img = SCScreenshotManager::capture_image(&filter, &cfg)
+        .map_err(|e| CaptureError::Sck(e.to_string()))?;
     let (w, h) = (img.width() as u32, img.height() as u32);
-    let data = img.rgba_data().map_err(|e| CaptureError::Sck(e.to_string()))?;
+    let data = img
+        .rgba_data()
+        .map_err(|e| CaptureError::Sck(e.to_string()))?;
     Rgba::new(w, h, data).map_err(|e| CaptureError::Sck(format!("{e:?}")))
 }

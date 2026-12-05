@@ -75,19 +75,33 @@ pub fn local_utc_offset_secs(epoch_secs: i64) -> i64 {
     #[link(name = "kernel32")]
     extern "system" {
         fn FileTimeToSystemTime(ft: *const FileTime, st: *mut SystemTime) -> i32;
-        fn SystemTimeToTzSpecificLocalTime(tz: *const u8, utc: *const SystemTime, local: *mut SystemTime) -> i32;
+        fn SystemTimeToTzSpecificLocalTime(
+            tz: *const u8,
+            utc: *const SystemTime,
+            local: *mut SystemTime,
+        ) -> i32;
         fn SystemTimeToFileTime(st: *const SystemTime, ft: *mut FileTime) -> i32;
     }
     // 100 ns tu 1601-01-01; 11_644_473_600 s giua 1601 va 1970.
-    let Some(ticks) = epoch_secs.checked_add(11_644_473_600).and_then(|s| s.checked_mul(10_000_000)) else {
+    let Some(ticks) = epoch_secs
+        .checked_add(11_644_473_600)
+        .and_then(|s| s.checked_mul(10_000_000))
+    else {
         return 0;
     };
     if ticks < 0 {
         return 0;
     }
     let ticks = ticks as u64;
-    let ft = FileTime { low: ticks as u32, high: (ticks >> 32) as u32 };
-    let (mut utc, mut local, mut back) = (SystemTime::default(), SystemTime::default(), FileTime::default());
+    let ft = FileTime {
+        low: ticks as u32,
+        high: (ticks >> 32) as u32,
+    };
+    let (mut utc, mut local, mut back) = (
+        SystemTime::default(),
+        SystemTime::default(),
+        FileTime::default(),
+    );
     // SAFETY: moi con tro tro toi bien cuc bo con song; tz = NULL nghia la mui gio hien hanh cua may.
     let ok = unsafe {
         FileTimeToSystemTime(&ft, &mut utc) != 0
@@ -156,26 +170,54 @@ impl PriceTable {
     /// JSON dang:
     /// `{"updated":"2026-11-14","providers":{"soniox":{"audio_hour_usd":0.12,"chars_million_usd":0.0, ...}}}`
     pub fn from_json(text: &str) -> Result<Self> {
-        let v: Value = serde_json::from_str(text).map_err(|_| FeatureError::Invalid("price_table_json"))?;
-        let updated = v["updated"].as_str().ok_or(FeatureError::Invalid("price_table_updated"))?.to_string();
-        let provs = v["providers"].as_object().ok_or(FeatureError::Invalid("price_table_providers"))?;
-        let mut t = PriceTable { updated, audio_hour: vec![], chars_million: vec![], in_million: vec![], out_million: vec![] };
-        let micros = |p: &Value, k: &str| -> i64 { (p[k].as_f64().unwrap_or(0.0) * 1_000_000.0).round() as i64 };
+        let v: Value =
+            serde_json::from_str(text).map_err(|_| FeatureError::Invalid("price_table_json"))?;
+        let updated = v["updated"]
+            .as_str()
+            .ok_or(FeatureError::Invalid("price_table_updated"))?
+            .to_string();
+        let provs = v["providers"]
+            .as_object()
+            .ok_or(FeatureError::Invalid("price_table_providers"))?;
+        let mut t = PriceTable {
+            updated,
+            audio_hour: vec![],
+            chars_million: vec![],
+            in_million: vec![],
+            out_million: vec![],
+        };
+        let micros = |p: &Value, k: &str| -> i64 {
+            (p[k].as_f64().unwrap_or(0.0) * 1_000_000.0).round() as i64
+        };
         for (name, p) in provs {
-            t.audio_hour.push((name.clone(), micros(p, "audio_hour_usd")));
-            t.chars_million.push((name.clone(), micros(p, "chars_million_usd")));
-            t.in_million.push((name.clone(), micros(p, "input_million_usd")));
-            t.out_million.push((name.clone(), micros(p, "output_million_usd")));
+            t.audio_hour
+                .push((name.clone(), micros(p, "audio_hour_usd")));
+            t.chars_million
+                .push((name.clone(), micros(p, "chars_million_usd")));
+            t.in_million
+                .push((name.clone(), micros(p, "input_million_usd")));
+            t.out_million
+                .push((name.clone(), micros(p, "output_million_usd")));
         }
         Ok(t)
     }
 
     fn get(list: &[(String, i64)], provider: &str) -> i64 {
-        list.iter().find(|(n, _)| n == provider).map(|(_, v)| *v).unwrap_or(0)
+        list.iter()
+            .find(|(n, _)| n == provider)
+            .map(|(_, v)| *v)
+            .unwrap_or(0)
     }
 
     /// Chi phi uoc tinh (micro-USD), lam tron xuong; nha cung cap khong co gia = 0.
-    pub fn estimate(&self, provider: &str, audio_ms: i64, chars: i64, input_tokens: i64, output_tokens: i64) -> i64 {
+    pub fn estimate(
+        &self,
+        provider: &str,
+        audio_ms: i64,
+        chars: i64,
+        input_tokens: i64,
+        output_tokens: i64,
+    ) -> i64 {
         let a = audio_ms as i128 * Self::get(&self.audio_hour, provider) as i128 / 3_600_000;
         let c = chars as i128 * Self::get(&self.chars_million, provider) as i128 / 1_000_000;
         let i = input_tokens as i128 * Self::get(&self.in_million, provider) as i128 / 1_000_000;
@@ -224,7 +266,12 @@ pub struct DailyUsage {
 }
 
 /// Mac dinh dung `v_usage_daily` (cung nguon cho the Usage Logs va tab Muc dung, AC-32.9).
-pub fn daily(store: &Store, from_date: &str, to_date: &str, provider: Option<&str>) -> Result<Vec<DailyUsage>> {
+pub fn daily(
+    store: &Store,
+    from_date: &str,
+    to_date: &str,
+    provider: Option<&str>,
+) -> Result<Vec<DailyUsage>> {
     let mut st = store.conn().prepare(
         "SELECT local_date, provider, usage_kind, call_count, audio_ms, chars_translated,
                 input_tokens, output_tokens, est_cost_usd_micros
@@ -292,12 +339,20 @@ pub fn week_start(store: &Store, local_date: &str) -> Result<String> {
 }
 
 /// Bay ngay cua tuan (Thu Hai toi Chu Nhat), moi ngay mot hang (0 neu khong co du lieu), va tong tuan.
-pub fn week_chart(store: &Store, any_date_in_week: &str, provider: Option<&str>) -> Result<(Vec<(String, UsageTotals)>, UsageTotals)> {
+pub fn week_chart(
+    store: &Store,
+    any_date_in_week: &str,
+    provider: Option<&str>,
+) -> Result<(Vec<(String, UsageTotals)>, UsageTotals)> {
     let start = week_start(store, any_date_in_week)?;
     let mut days = Vec::new();
     let mut sum = UsageTotals::default();
     for i in 0..7 {
-        let d: String = store.conn().query_row("SELECT date(?1, ?2)", params![start, format!("+{i} days")], |r| r.get(0))?;
+        let d: String = store.conn().query_row(
+            "SELECT date(?1, ?2)",
+            params![start, format!("+{i} days")],
+            |r| r.get(0),
+        )?;
         let t = day_totals(store, &d, provider)?;
         sum.call_count += t.call_count;
         sum.audio_ms += t.audio_ms;
@@ -313,14 +368,27 @@ pub fn week_chart(store: &Store, any_date_in_week: &str, provider: Option<&str>)
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UsageWarning {
     /// Chi phi cua phien trong 1 gio gan nhat vuot tran moi gio (AC-24.9).
-    HourlyCap { session_id: String, cost_micros: i64, cap_micros: i64 },
+    HourlyCap {
+        session_id: String,
+        cost_micros: i64,
+        cap_micros: i64,
+    },
     /// Chi phi trong ngay vuot tran theo ngay (AC-32.5).
-    DailyCap { local_date: String, cost_micros: i64, cap_micros: i64 },
+    DailyCap {
+        local_date: String,
+        cost_micros: i64,
+        cap_micros: i64,
+    },
 }
 
 /// Doi chieu chi phi voi tran trong `settings` va tra ve CANH BAO. Khong chan, khong dung phien.
 /// `now`: ISO 8601 UTC; `local_date`: ngay theo mui gio may.
-pub fn check_caps(store: &Store, now: &str, local_date: &str, session_id: Option<&str>) -> Result<Vec<UsageWarning>> {
+pub fn check_caps(
+    store: &Store,
+    now: &str,
+    local_date: &str,
+    session_id: Option<&str>,
+) -> Result<Vec<UsageWarning>> {
     let conn = store.conn();
     let (hour_cents, day_cents): (i64, Option<i64>) = conn.query_row(
         "SELECT cost_cap_usd_cents_per_hour, cost_cap_usd_cents_per_day FROM settings WHERE settings_id = 1",
@@ -338,14 +406,22 @@ pub fn check_caps(store: &Store, now: &str, local_date: &str, session_id: Option
         )?;
         let cap = hour_cents * MICROS_PER_CENT;
         if cost > cap {
-            out.push(UsageWarning::HourlyCap { session_id: sid.to_string(), cost_micros: cost, cap_micros: cap });
+            out.push(UsageWarning::HourlyCap {
+                session_id: sid.to_string(),
+                cost_micros: cost,
+                cap_micros: cap,
+            });
         }
     }
     if let Some(c) = day_cents {
         let cost = day_totals(store, local_date, None)?.est_cost_usd_micros;
         let cap = c * MICROS_PER_CENT;
         if cost > cap {
-            out.push(UsageWarning::DailyCap { local_date: local_date.to_string(), cost_micros: cost, cap_micros: cap });
+            out.push(UsageWarning::DailyCap {
+                local_date: local_date.to_string(),
+                cost_micros: cost,
+                cap_micros: cap,
+            });
         }
     }
     Ok(out)
@@ -367,19 +443,35 @@ fn csv_field(s: &str) -> String {
 /// CSV (AC-32.6, AC-32.10): thoi diem, nha cung cap, loai, giay am thanh, ky tu, chi phi uoc tinh (USD), nguon.
 /// Du lieu o day luon la `local_estimate` (bang `usage_logs` cuc bo). 100% dong du 7 cot.
 pub fn export_csv(store: &Store) -> Result<String> {
-    let mut out = String::from("occurred_at,provider,usage_kind,audio_seconds,chars_translated,est_cost_usd,source\n");
+    let mut out = String::from(
+        "occurred_at,provider,usage_kind,audio_seconds,chars_translated,est_cost_usd,source\n",
+    );
     let mut st = store.conn().prepare(
         "SELECT occurred_at, provider, usage_kind, audio_ms, chars_translated, est_cost_usd_micros
          FROM usage_logs ORDER BY occurred_at, usage_log_id",
     )?;
     let rows = st.query_map([], |r| {
-        Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, i64>(3)?, r.get::<_, i64>(4)?, r.get::<_, i64>(5)?))
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, String>(2)?,
+            r.get::<_, i64>(3)?,
+            r.get::<_, i64>(4)?,
+            r.get::<_, i64>(5)?,
+        ))
     })?;
     for row in rows {
         let (t, p, k, a, c, m) = row?;
         out.push_str(&format!(
             "{},{},{},{}.{:03},{},{}.{:06},local_estimate\n",
-            csv_field(&t), csv_field(&p), csv_field(&k), a / 1000, a % 1000, c, m / 1_000_000, m % 1_000_000
+            csv_field(&t),
+            csv_field(&p),
+            csv_field(&k),
+            a / 1000,
+            a % 1000,
+            c,
+            m / 1_000_000,
+            m % 1_000_000
         ));
     }
     Ok(out)

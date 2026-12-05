@@ -65,7 +65,11 @@ pub struct NewCaptionLine {
 
 impl NewCaptionLine {
     /// Gan nguoi noi cho dong (giu nguyen chu ky `speech` de khong pha cho goi).
-    pub fn with_speaker(mut self, speaker_key: Option<String>, speaker_spans_json: Option<String>) -> Self {
+    pub fn with_speaker(
+        mut self,
+        speaker_key: Option<String>,
+        speaker_spans_json: Option<String>,
+    ) -> Self {
         self.speaker_key = speaker_key;
         self.speaker_spans_json = speaker_spans_json;
         self

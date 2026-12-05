@@ -39,11 +39,17 @@ async fn spawn_tls_server() -> u16 {
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
         loop {
-            let Ok((tcp, _)) = listener.accept().await else { return };
+            let Ok((tcp, _)) = listener.accept().await else {
+                return;
+            };
             let acceptor = acceptor.clone();
             tokio::spawn(async move {
-                let Ok(tls) = acceptor.accept(tcp).await else { return };
-                let Ok(mut ws) = tokio_tungstenite::accept_async(tls).await else { return };
+                let Ok(tls) = acceptor.accept(tcp).await else {
+                    return;
+                };
+                let Ok(mut ws) = tokio_tungstenite::accept_async(tls).await else {
+                    return;
+                };
                 if let Some(Ok(Message::Text(_))) = ws.next().await {
                     ws.send(Message::Text(r#"{"tokens":[],"finished":true}"#.into()))
                         .await
@@ -128,6 +134,7 @@ async fn refused_and_dns_failures_are_labelled() {
     assert!(msg.starts_with("connect/tcp_refused:"), "{msg}");
 
     // Tên không phân giải được (.invalid không bao giờ tồn tại, RFC 2606).
-    let msg = network_msg(&run_until_end("wss://rlt-khong-ton-tai.invalid/transcribe-websocket").await);
+    let msg =
+        network_msg(&run_until_end("wss://rlt-khong-ton-tai.invalid/transcribe-websocket").await);
     assert!(msg.starts_with("connect/dns:"), "{msg}");
 }

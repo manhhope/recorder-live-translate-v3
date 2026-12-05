@@ -25,17 +25,23 @@ pub fn to_mono(channels: &[&[f32]], interleaved_channels: usize) -> Vec<f32> {
 
 /// Hạ (hoặc đổi) tần số lấy mẫu theo luồng: gọi `process` nhiều lần, trạng thái giữ giữa các lần.
 pub struct Resampler {
-    step: f64,         // số mẫu vào mỗi mẫu ra = in_rate / out_rate
-    pos: f64,          // vị trí mẫu ra kế tiếp, tính theo chỉ số mẫu vào của đợt hiện tại
+    step: f64,          // số mẫu vào mỗi mẫu ra = in_rate / out_rate
+    pos: f64,           // vị trí mẫu ra kế tiếp, tính theo chỉ số mẫu vào của đợt hiện tại
     carry: Option<f32>, // mẫu cuối của đợt trước (để nội suy qua ranh giới)
-    taps: usize,       // độ rộng lọc trung bình trước khi nội suy
-    hist: Vec<f32>,    // taps-1 mẫu thô cuối của đợt trước (trạng thái bộ lọc)
+    taps: usize,        // độ rộng lọc trung bình trước khi nội suy
+    hist: Vec<f32>,     // taps-1 mẫu thô cuối của đợt trước (trạng thái bộ lọc)
 }
 
 impl Resampler {
     pub fn new(in_rate: u32, out_rate: u32) -> Self {
         let step = in_rate as f64 / out_rate as f64;
-        Self { step, pos: 0.0, carry: None, taps: step.floor().max(1.0) as usize, hist: Vec::new() }
+        Self {
+            step,
+            pos: 0.0,
+            carry: None,
+            taps: step.floor().max(1.0) as usize,
+            hist: Vec::new(),
+        }
     }
 
     pub fn process(&mut self, input: &[f32]) -> Vec<f32> {
@@ -57,7 +63,9 @@ impl Resampler {
         self.hist = raw[raw.len().saturating_sub(keep)..].to_vec();
         // dựng dãy: [carry] + filtered, chỉ số 0 = carry nếu có
         let mut buf = Vec::with_capacity(filtered.len() + 1);
-        if let Some(c) = self.carry { buf.push(c); }
+        if let Some(c) = self.carry {
+            buf.push(c);
+        }
         buf.extend_from_slice(&filtered);
         let mut out = Vec::new();
         let mut p = self.pos;
@@ -91,7 +99,11 @@ pub fn rms_i16(samples: &[i16]) -> (f64, f64) {
     }
     let sum: f64 = samples.iter().map(|&s| (s as f64 / 32768.0).powi(2)).sum();
     let rms = (sum / samples.len() as f64).sqrt();
-    let db = if rms > 0.0 { 20.0 * rms.log10() } else { -200.0 };
+    let db = if rms > 0.0 {
+        20.0 * rms.log10()
+    } else {
+        -200.0
+    };
     (rms, db)
 }
 
@@ -176,7 +188,10 @@ mod tests {
 
     #[test]
     fn f32_to_i16_clamps_and_rounds() {
-        assert_eq!(f32_to_i16(&[0.0, 1.0, -1.0, 2.0, -2.0]), vec![0, 32767, -32767, 32767, -32767]);
+        assert_eq!(
+            f32_to_i16(&[0.0, 1.0, -1.0, 2.0, -2.0]),
+            vec![0, 32767, -32767, 32767, -32767]
+        );
     }
 
     #[test]

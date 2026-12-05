@@ -61,7 +61,11 @@ pub struct TappedSource {
 
 impl TappedSource {
     pub fn new(inner: Box<dyn AudioSource>, on_level: LevelFn) -> Self {
-        Self { inner, on_level, pump: None }
+        Self {
+            inner,
+            on_level,
+            pump: None,
+        }
     }
 }
 
@@ -144,7 +148,8 @@ impl AudioSource for MixedSource {
         let thread = std::thread::Builder::new()
             .name("rlt-mix".into())
             .spawn(move || {
-                let (mut qa, mut qb): (VecDeque<PcmFrame>, VecDeque<PcmFrame>) = (VecDeque::new(), VecDeque::new());
+                let (mut qa, mut qb): (VecDeque<PcmFrame>, VecDeque<PcmFrame>) =
+                    (VecDeque::new(), VecDeque::new());
                 let t0 = std::time::Instant::now();
                 let (mut first, mut solo_logged) = ([false; 2], [false; 2]);
                 loop {
@@ -160,7 +165,14 @@ impl AudioSource for MixedSource {
                     for (i, q) in [&qa, &qb].into_iter().enumerate() {
                         if !first[i] && !q.is_empty() {
                             first[i] = true;
-                            crate::diag_hook::emit("mix", &format!("first_frame side={} at_ms={}", ["system", "mic"][i], t0.elapsed().as_millis()));
+                            crate::diag_hook::emit(
+                                "mix",
+                                &format!(
+                                    "first_frame side={} at_ms={}",
+                                    ["system", "mic"][i],
+                                    t0.elapsed().as_millis()
+                                ),
+                            );
                         }
                     }
                     while let (Some(x), Some(y)) = (qa.front(), qb.front()) {
@@ -174,7 +186,15 @@ impl AudioSource for MixedSource {
                         if q.len() > SOLO_AFTER_FRAMES && !solo_logged[i] {
                             solo_logged[i] = true;
                             // Mot nguon khong phat khung trong ~300 ms: nguon con lai bi day mot minh (nghi mic/system im).
-                            crate::diag_hook::emit("mix", &format!("solo side={} at_ms={} other_first_frame={}", ["system", "mic"][i], t0.elapsed().as_millis(), first[1 - i]));
+                            crate::diag_hook::emit(
+                                "mix",
+                                &format!(
+                                    "solo side={} at_ms={} other_first_frame={}",
+                                    ["system", "mic"][i],
+                                    t0.elapsed().as_millis(),
+                                    first[1 - i]
+                                ),
+                            );
                         }
                         while q.len() > SOLO_AFTER_FRAMES || (stopping && !q.is_empty()) {
                             if let Some(f) = q.pop_front() {
@@ -219,7 +239,9 @@ mod tests {
     impl Fake {
         fn push(&self, v: i16) {
             if let Some(s) = &*self.0.lock().unwrap() {
-                let _ = s.send(AudioMessage::Frame(PcmFrame { samples: vec![v; 1600] }));
+                let _ = s.send(AudioMessage::Frame(PcmFrame {
+                    samples: vec![v; 1600],
+                }));
             }
         }
     }
@@ -233,8 +255,12 @@ mod tests {
 
     #[test]
     fn mix_adds_and_saturates() {
-        let a = PcmFrame { samples: vec![30000, -30000, 5] };
-        let b = PcmFrame { samples: vec![30000, -30000] };
+        let a = PcmFrame {
+            samples: vec![30000, -30000, 5],
+        };
+        let b = PcmFrame {
+            samples: vec![30000, -30000],
+        };
         assert_eq!(mix_frames(&a, &b).samples, vec![i16::MAX, i16::MIN, 5]);
     }
 
@@ -243,7 +269,10 @@ mod tests {
         let fake = Fake::default();
         let levels = Arc::new(Mutex::new(Vec::new()));
         let l2 = levels.clone();
-        let mut t = TappedSource::new(Box::new(fake.clone()), Arc::new(move |l| l2.lock().unwrap().push(l)));
+        let mut t = TappedSource::new(
+            Box::new(fake.clone()),
+            Arc::new(move |l| l2.lock().unwrap().push(l)),
+        );
         let (tx, mut rx) = unbounded_channel();
         t.start(tx).unwrap();
         fake.push(16384);
@@ -302,7 +331,11 @@ mod tests {
             }
         };
         wait(&mut rx, &mut out, 2);
-        assert_eq!(out, vec![100, 100], "system di mot minh khi mic tre qua 300 ms");
+        assert_eq!(
+            out,
+            vec![100, 100],
+            "system di mot minh khi mic tre qua 300 ms"
+        );
         for _ in 0..3 {
             fb.push(200); // mic bat kip
         }
@@ -313,6 +346,10 @@ mod tests {
                 out.push(f.samples[0]);
             }
         });
-        assert_eq!(out[2..], [300, 300, 300], "mic tro lai thi duoc cong voi system, khong bi mat");
+        assert_eq!(
+            out[2..],
+            [300, 300, 300],
+            "mic tro lai thi duoc cong voi system, khong bi mat"
+        );
     }
 }

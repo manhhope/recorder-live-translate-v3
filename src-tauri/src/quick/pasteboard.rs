@@ -25,7 +25,10 @@ impl ClipboardBackend for SystemPasteboard {
                 let mut entries = Vec::new();
                 for t in item.types().iter() {
                     if let Some(d) = item.dataForType(&t) {
-                        entries.push(ClipEntry { uti: t.to_string(), data: d.to_vec() });
+                        entries.push(ClipEntry {
+                            uti: t.to_string(),
+                            data: d.to_vec(),
+                        });
                     }
                 }
                 out.push(ClipItem { entries });
@@ -60,7 +63,8 @@ impl ClipboardBackend for SystemPasteboard {
     }
 
     fn read_text(&self) -> Option<String> {
-        pb().stringForType(unsafe { NSPasteboardTypeString }).map(|s| s.to_string())
+        pb().stringForType(unsafe { NSPasteboardTypeString })
+            .map(|s| s.to_string())
     }
 
     fn write_text(&self, text: &str) -> Result<i64, ClipboardError> {

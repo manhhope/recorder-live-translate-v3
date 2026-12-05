@@ -30,7 +30,10 @@ impl Rect {
         self.y + self.h
     }
     pub fn center(&self) -> Point {
-        Point { x: self.x + self.w / 2.0, y: self.y + self.h / 2.0 }
+        Point {
+            x: self.x + self.w / 2.0,
+            y: self.y + self.h / 2.0,
+        }
     }
     pub fn area(&self) -> f64 {
         self.w.max(0.0) * self.h.max(0.0)
@@ -59,7 +62,10 @@ pub struct MonitorInfo {
 /// Khoá màn hình. Hai màn cùng model cùng độ phân giải sẽ trùng khoá: chấp nhận được, vì khi đó vị trí
 /// tương đối trong màn vẫn dùng đúng cho cả hai (xem `remembered_placement`: chọn màn đầu tiên khớp).
 pub fn monitor_key(name: Option<&str>, width_px: u32, height_px: u32, scale: f64) -> String {
-    let n = name.map(str::trim).filter(|s| !s.is_empty()).unwrap_or("display");
+    let n = name
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .unwrap_or("display");
     format!("{n}|{width_px}x{height_px}@{scale:.2}")
 }
 
@@ -88,7 +94,9 @@ pub fn monitor_for_rect(monitors: &[MonitorInfo], r: &Rect) -> Option<usize> {
     monitors
         .iter()
         .enumerate()
-        .min_by(|(_, a), (_, b)| dist2(a.bounds.center(), c).total_cmp(&dist2(b.bounds.center(), c)))
+        .min_by(|(_, a), (_, b)| {
+            dist2(a.bounds.center(), c).total_cmp(&dist2(b.bounds.center(), c))
+        })
         .map(|(i, _)| i)
 }
 
@@ -115,12 +123,26 @@ pub struct Placement {
 /// Ghi lại vị trí hiện tại của cửa sổ `r` (theo màn nó đang nằm nhiều nhất). None nếu không có màn.
 pub fn placement_of(monitors: &[MonitorInfo], r: &Rect) -> Option<Placement> {
     let m = &monitors[monitor_for_rect(monitors, r)?];
-    Some(Placement { monitor_key: m.key.clone(), dx: r.x - m.bounds.x, dy: r.y - m.bounds.y, w: r.w, h: r.h })
+    Some(Placement {
+        monitor_key: m.key.clone(),
+        dx: r.x - m.bounds.x,
+        dy: r.y - m.bounds.y,
+        w: r.w,
+        h: r.h,
+    })
 }
 
 /// Vị trí mặc định: giữa đáy màn, cách mép dưới `margin`.
 pub fn default_rect(bounds: &Rect, w: f64, h: f64, margin: f64) -> Rect {
-    fit_into(Rect::new(bounds.x + (bounds.w - w) / 2.0, bounds.bottom() - h - margin, w, h), bounds)
+    fit_into(
+        Rect::new(
+            bounds.x + (bounds.w - w) / 2.0,
+            bounds.bottom() - h - margin,
+            w,
+            h,
+        ),
+        bounds,
+    )
 }
 
 /// Khôi phục: tìm đúng màn theo khoá; mất màn đó (rút cáp) thì dùng màn chính (phần tử đầu) và vẫn giữ
@@ -134,7 +156,10 @@ pub fn remembered_placement(
 ) -> Option<(usize, Rect)> {
     let primary = monitors.first()?;
     let Some(p) = saved else {
-        return Some((0, default_rect(&primary.bounds, default_size.0, default_size.1, margin)));
+        return Some((
+            0,
+            default_rect(&primary.bounds, default_size.0, default_size.1, margin),
+        ));
     };
     if let Some(i) = monitors.iter().position(|m| m.key == p.monitor_key) {
         let b = &monitors[i].bounds;
@@ -142,8 +167,13 @@ pub fn remembered_placement(
     }
     let b = &primary.bounds;
     let moved = Rect::new(b.x + p.dx, b.y + p.dy, p.w, p.h);
-    let inside = moved.right() <= b.right() && moved.bottom() <= b.bottom() && p.dx >= 0.0 && p.dy >= 0.0;
-    let r = if inside { moved } else { default_rect(b, p.w, p.h, margin) };
+    let inside =
+        moved.right() <= b.right() && moved.bottom() <= b.bottom() && p.dx >= 0.0 && p.dy >= 0.0;
+    let r = if inside {
+        moved
+    } else {
+        default_rect(b, p.w, p.h, margin)
+    };
     Some((0, fit_into(r, b)))
 }
 
@@ -151,7 +181,12 @@ pub fn remembered_placement(
 
 /// Hình chữ nhật từ hai điểm kéo chuột, theo bất kỳ hướng nào.
 pub fn normalize_drag(a: Point, b: Point) -> Rect {
-    Rect::new(a.x.min(b.x), a.y.min(b.y), (a.x - b.x).abs(), (a.y - b.y).abs())
+    Rect::new(
+        a.x.min(b.x),
+        a.y.min(b.y),
+        (a.x - b.x).abs(),
+        (a.y - b.y).abs(),
+    )
 }
 
 /// Vùng theo pixel thật của màn (đã nhân tỉ lệ Retina), toạ độ tương đối góc trên trái màn.
@@ -180,7 +215,9 @@ pub fn region_to_pixels(
 ) -> Result<(usize, PixelRect), RegionError> {
     let idx = monitor_at_point(monitors, start).ok_or(RegionError::Empty)?;
     let m = &monitors[idx];
-    let clipped = normalize_drag(start, end).intersect(&m.bounds).ok_or(RegionError::Empty)?;
+    let clipped = normalize_drag(start, end)
+        .intersect(&m.bounds)
+        .ok_or(RegionError::Empty)?;
     let px = PixelRect {
         x: ((clipped.x - m.bounds.x) * m.scale).round() as u32,
         y: ((clipped.y - m.bounds.y) * m.scale).round() as u32,
@@ -198,24 +235,44 @@ mod tests {
     use super::*;
 
     fn mon(name: &str, x: f64, y: f64, w: f64, h: f64, scale: f64) -> MonitorInfo {
-        MonitorInfo { key: monitor_key(Some(name), (w * scale) as u32, (h * scale) as u32, scale), bounds: Rect::new(x, y, w, h), scale }
+        MonitorInfo {
+            key: monitor_key(Some(name), (w * scale) as u32, (h * scale) as u32, scale),
+            bounds: Rect::new(x, y, w, h),
+            scale,
+        }
     }
     fn two() -> Vec<MonitorInfo> {
-        vec![mon("Built-in", 0.0, 0.0, 1512.0, 982.0, 2.0), mon("DELL", 1512.0, -200.0, 1920.0, 1080.0, 1.0)]
+        vec![
+            mon("Built-in", 0.0, 0.0, 1512.0, 982.0, 2.0),
+            mon("DELL", 1512.0, -200.0, 1920.0, 1080.0, 1.0),
+        ]
     }
 
     #[test]
     fn rect_basics_and_half_open_contains() {
         let r = Rect::new(0.0, 0.0, 10.0, 10.0);
         assert!(r.contains(Point { x: 0.0, y: 0.0 }));
-        assert!(!r.contains(Point { x: 10.0, y: 5.0 }), "canh phai khong thuoc rect");
-        assert_eq!(r.intersect(&Rect::new(5.0, 5.0, 10.0, 10.0)), Some(Rect::new(5.0, 5.0, 5.0, 5.0)));
-        assert_eq!(r.intersect(&Rect::new(10.0, 0.0, 5.0, 5.0)), None, "chi cham canh thi khong giao");
+        assert!(
+            !r.contains(Point { x: 10.0, y: 5.0 }),
+            "canh phai khong thuoc rect"
+        );
+        assert_eq!(
+            r.intersect(&Rect::new(5.0, 5.0, 10.0, 10.0)),
+            Some(Rect::new(5.0, 5.0, 5.0, 5.0))
+        );
+        assert_eq!(
+            r.intersect(&Rect::new(10.0, 0.0, 5.0, 5.0)),
+            None,
+            "chi cham canh thi khong giao"
+        );
     }
 
     #[test]
     fn monitor_key_is_stable_and_handles_missing_name() {
-        assert_eq!(monitor_key(Some(" DELL U2720 "), 2560, 1440, 1.0), "DELL U2720|2560x1440@1.00");
+        assert_eq!(
+            monitor_key(Some(" DELL U2720 "), 2560, 1440, 1.0),
+            "DELL U2720|2560x1440@1.00"
+        );
         assert_eq!(monitor_key(None, 100, 50, 2.0), "display|100x50@2.00");
         assert_eq!(monitor_key(Some("  "), 100, 50, 2.0), "display|100x50@2.00");
     }
@@ -226,24 +283,52 @@ mod tests {
         assert_eq!(monitor_at_point(&m, Point { x: 10.0, y: 10.0 }), Some(0));
         assert_eq!(monitor_at_point(&m, Point { x: 1511.9, y: 10.0 }), Some(0));
         assert_eq!(monitor_at_point(&m, Point { x: 1512.0, y: 10.0 }), Some(1));
-        assert_eq!(monitor_at_point(&m, Point { x: 1600.0, y: -150.0 }), Some(1), "man phu nam cao hon man chinh");
+        assert_eq!(
+            monitor_at_point(
+                &m,
+                Point {
+                    x: 1600.0,
+                    y: -150.0
+                }
+            ),
+            Some(1),
+            "man phu nam cao hon man chinh"
+        );
         assert_eq!(monitor_at_point(&m, Point { x: 9999.0, y: 0.0 }), None);
     }
 
     #[test]
     fn rect_picks_largest_overlap_else_nearest() {
         let m = two();
-        assert_eq!(monitor_for_rect(&m, &Rect::new(1400.0, 100.0, 300.0, 100.0)), Some(1), "188 px tren man 2 > 112 px tren man 1");
-        assert_eq!(monitor_for_rect(&m, &Rect::new(1450.0, 100.0, 100.0, 100.0)), Some(0), "62 px man 1 vs 38 px man 2");
-        assert_eq!(monitor_for_rect(&m, &Rect::new(5000.0, 0.0, 10.0, 10.0)), Some(1), "ngoai moi man: chon man gan nhat");
+        assert_eq!(
+            monitor_for_rect(&m, &Rect::new(1400.0, 100.0, 300.0, 100.0)),
+            Some(1),
+            "188 px tren man 2 > 112 px tren man 1"
+        );
+        assert_eq!(
+            monitor_for_rect(&m, &Rect::new(1450.0, 100.0, 100.0, 100.0)),
+            Some(0),
+            "62 px man 1 vs 38 px man 2"
+        );
+        assert_eq!(
+            monitor_for_rect(&m, &Rect::new(5000.0, 0.0, 10.0, 10.0)),
+            Some(1),
+            "ngoai moi man: chon man gan nhat"
+        );
         assert_eq!(monitor_for_rect(&[], &Rect::new(0.0, 0.0, 1.0, 1.0)), None);
     }
 
     #[test]
     fn fit_into_clamps_size_and_position() {
         let b = Rect::new(0.0, 0.0, 800.0, 600.0);
-        assert_eq!(fit_into(Rect::new(-50.0, 590.0, 100.0, 50.0), &b), Rect::new(0.0, 550.0, 100.0, 50.0));
-        assert_eq!(fit_into(Rect::new(0.0, 0.0, 2000.0, 100.0), &b), Rect::new(0.0, 0.0, 800.0, 100.0));
+        assert_eq!(
+            fit_into(Rect::new(-50.0, 590.0, 100.0, 50.0), &b),
+            Rect::new(0.0, 550.0, 100.0, 50.0)
+        );
+        assert_eq!(
+            fit_into(Rect::new(0.0, 0.0, 2000.0, 100.0), &b),
+            Rect::new(0.0, 0.0, 800.0, 100.0)
+        );
     }
 
     #[test]
@@ -275,8 +360,15 @@ mod tests {
         let (i, r) = remembered_placement(&only_primary, Some(&p), (600.0, 120.0), 48.0).unwrap();
         assert_eq!(i, 0);
         let b = only_primary[0].bounds;
-        assert!(r.x >= b.x && r.right() <= b.right() && r.y >= b.y && r.bottom() <= b.bottom(), "{r:?} phai nam tron trong man chinh");
-        assert_eq!(r.y, b.bottom() - 120.0 - 48.0, "tuot khoi man moi thi dat mac dinh giua day");
+        assert!(
+            r.x >= b.x && r.right() <= b.right() && r.y >= b.y && r.bottom() <= b.bottom(),
+            "{r:?} phai nam tron trong man chinh"
+        );
+        assert_eq!(
+            r.y,
+            b.bottom() - 120.0 - 48.0,
+            "tuot khoi man moi thi dat mac dinh giua day"
+        );
     }
 
     #[test]
@@ -290,7 +382,13 @@ mod tests {
     #[test]
     fn saved_size_larger_than_new_monitor_is_shrunk() {
         let m = vec![mon("Small", 0.0, 0.0, 400.0, 300.0, 1.0)];
-        let p = Placement { monitor_key: "gone".into(), dx: 0.0, dy: 0.0, w: 900.0, h: 100.0 };
+        let p = Placement {
+            monitor_key: "gone".into(),
+            dx: 0.0,
+            dy: 0.0,
+            w: 900.0,
+            h: 100.0,
+        };
         let (_, r) = remembered_placement(&m, Some(&p), (600.0, 120.0), 48.0).unwrap();
         assert_eq!(r.w, 400.0);
     }
@@ -306,22 +404,83 @@ mod tests {
     #[test]
     fn region_scales_by_retina_factor_of_the_start_monitor() {
         let m = two();
-        let (i, px) = region_to_pixels(&m, Point { x: 100.0, y: 50.0 }, Point { x: 300.0, y: 150.0 }).unwrap();
+        let (i, px) = region_to_pixels(
+            &m,
+            Point { x: 100.0, y: 50.0 },
+            Point { x: 300.0, y: 150.0 },
+        )
+        .unwrap();
         assert_eq!(i, 0);
-        assert_eq!(px, PixelRect { x: 200, y: 100, w: 400, h: 200 });
-        let (i, px) = region_to_pixels(&m, Point { x: 1612.0, y: 0.0 }, Point { x: 1812.0, y: 100.0 }).unwrap();
+        assert_eq!(
+            px,
+            PixelRect {
+                x: 200,
+                y: 100,
+                w: 400,
+                h: 200
+            }
+        );
+        let (i, px) = region_to_pixels(
+            &m,
+            Point { x: 1612.0, y: 0.0 },
+            Point {
+                x: 1812.0,
+                y: 100.0,
+            },
+        )
+        .unwrap();
         assert_eq!(i, 1);
-        assert_eq!(px, PixelRect { x: 100, y: 200, w: 200, h: 100 }, "man 1x: khong nhan doi, goc man phu y=-200");
+        assert_eq!(
+            px,
+            PixelRect {
+                x: 100,
+                y: 200,
+                w: 200,
+                h: 100
+            },
+            "man 1x: khong nhan doi, goc man phu y=-200"
+        );
     }
 
     #[test]
     fn region_spanning_two_monitors_keeps_only_start_monitor_part() {
         let m = two();
-        let (i, px) = region_to_pixels(&m, Point { x: 1400.0, y: 100.0 }, Point { x: 1700.0, y: 300.0 }).unwrap();
+        let (i, px) = region_to_pixels(
+            &m,
+            Point {
+                x: 1400.0,
+                y: 100.0,
+            },
+            Point {
+                x: 1700.0,
+                y: 300.0,
+            },
+        )
+        .unwrap();
         assert_eq!(i, 0);
-        assert_eq!(px, PixelRect { x: 2800, y: 200, w: 224, h: 400 }, "chi 112 pt tren man 1, nhan 2");
+        assert_eq!(
+            px,
+            PixelRect {
+                x: 2800,
+                y: 200,
+                w: 224,
+                h: 400
+            },
+            "chi 112 pt tren man 1, nhan 2"
+        );
         // keo nguoc tu man 2 sang man 1
-        let (i, px) = region_to_pixels(&m, Point { x: 1700.0, y: 100.0 }, Point { x: 1400.0, y: 300.0 }).unwrap();
+        let (i, px) = region_to_pixels(
+            &m,
+            Point {
+                x: 1700.0,
+                y: 100.0,
+            },
+            Point {
+                x: 1400.0,
+                y: 300.0,
+            },
+        )
+        .unwrap();
         assert_eq!(i, 1);
         assert_eq!(px.w, 188);
     }
@@ -330,19 +489,55 @@ mod tests {
     fn region_too_small_or_outside_is_rejected() {
         let m = two();
         // 24x24 pt tren man 2x = 48x48 px < 50
-        assert_eq!(region_to_pixels(&m, Point { x: 10.0, y: 10.0 }, Point { x: 34.0, y: 34.0 }), Err(RegionError::TooSmall));
+        assert_eq!(
+            region_to_pixels(&m, Point { x: 10.0, y: 10.0 }, Point { x: 34.0, y: 34.0 }),
+            Err(RegionError::TooSmall)
+        );
         // 25x25 pt tren man 2x = 50x50 px: du
-        assert!(region_to_pixels(&m, Point { x: 10.0, y: 10.0 }, Point { x: 35.0, y: 35.0 }).is_ok());
+        assert!(
+            region_to_pixels(&m, Point { x: 10.0, y: 10.0 }, Point { x: 35.0, y: 35.0 }).is_ok()
+        );
         // 49x49 pt tren man 1x
-        assert_eq!(region_to_pixels(&m, Point { x: 1600.0, y: 0.0 }, Point { x: 1649.0, y: 49.0 }), Err(RegionError::TooSmall));
-        assert_eq!(region_to_pixels(&m, Point { x: 9000.0, y: 0.0 }, Point { x: 9100.0, y: 100.0 }), Err(RegionError::Empty));
-        assert_eq!(region_to_pixels(&[], Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 100.0 }), Err(RegionError::Empty));
+        assert_eq!(
+            region_to_pixels(
+                &m,
+                Point { x: 1600.0, y: 0.0 },
+                Point { x: 1649.0, y: 49.0 }
+            ),
+            Err(RegionError::TooSmall)
+        );
+        assert_eq!(
+            region_to_pixels(
+                &m,
+                Point { x: 9000.0, y: 0.0 },
+                Point {
+                    x: 9100.0,
+                    y: 100.0
+                }
+            ),
+            Err(RegionError::Empty)
+        );
+        assert_eq!(
+            region_to_pixels(&[], Point { x: 0.0, y: 0.0 }, Point { x: 100.0, y: 100.0 }),
+            Err(RegionError::Empty)
+        );
     }
 
     #[test]
     fn region_is_clipped_to_the_screen_edge() {
         let m = two();
-        let (_, px) = region_to_pixels(&m, Point { x: 1400.0, y: 900.0 }, Point { x: 1500.0, y: 2000.0 }).unwrap();
+        let (_, px) = region_to_pixels(
+            &m,
+            Point {
+                x: 1400.0,
+                y: 900.0,
+            },
+            Point {
+                x: 1500.0,
+                y: 2000.0,
+            },
+        )
+        .unwrap();
         assert_eq!(px.y + px.h, 982 * 2, "khong vuot day man hinh");
     }
 }

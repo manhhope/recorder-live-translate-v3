@@ -65,8 +65,12 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         error_code: r.get("error_code")?,
         input_tokens: r.get("input_tokens")?,
         output_tokens: r.get("output_tokens")?,
-        context_truncated: r.get::<_, Option<i64>>("context_truncated")?.map(|v| v == 1),
-        context_doc_truncated: r.get::<_, Option<i64>>("context_doc_truncated")?.map(|v| v == 1),
+        context_truncated: r
+            .get::<_, Option<i64>>("context_truncated")?
+            .map(|v| v == 1),
+        context_doc_truncated: r
+            .get::<_, Option<i64>>("context_doc_truncated")?
+            .map(|v| v == 1),
         docs_used: Vec::new(),
         doc_refs: Vec::new(),
     })
@@ -75,7 +79,13 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
 const MSG_COLS: &str = "ai_message_id, ai_conversation_id, role, reply_to_message_id, chip_kind, content, \
      message_status, model_name, error_code, input_tokens, output_tokens, context_truncated, context_doc_truncated";
 
-pub fn create_conversation(st: &Store, session_id: &str, provider: &str, model: &str, title: &str) -> Result<i64> {
+pub fn create_conversation(
+    st: &Store,
+    session_id: &str,
+    provider: &str,
+    model: &str,
+    title: &str,
+) -> Result<i64> {
     let title: String = title.chars().take(60).collect();
     st.conn().execute(
         &format!(
@@ -116,26 +126,38 @@ pub fn list_conversations(st: &Store, session_id: &str) -> Result<Vec<Conversati
         "SELECT ai_conversation_id, session_id, provider, model_name, title, updated_at \
          FROM ai_conversations WHERE session_id = ?1 ORDER BY updated_at DESC, ai_conversation_id DESC",
     )?;
-    let rows = stmt.query_map([session_id], conv_from)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let rows = stmt
+        .query_map([session_id], conv_from)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
 
 pub fn count_conversations(st: &Store, session_id: &str) -> Result<i64> {
-    Ok(st.conn().query_row("SELECT count(*) FROM ai_conversations WHERE session_id = ?1", [session_id], |r| r.get(0))?)
+    Ok(st.conn().query_row(
+        "SELECT count(*) FROM ai_conversations WHERE session_id = ?1",
+        [session_id],
+        |r| r.get(0),
+    )?)
 }
 
 pub fn list_messages(st: &Store, conversation_id: i64) -> Result<Vec<Message>> {
     let mut stmt = st.conn().prepare(&format!(
         "SELECT {MSG_COLS} FROM ai_messages WHERE ai_conversation_id = ?1 ORDER BY ai_message_id"
     ))?;
-    let rows = stmt.query_map([conversation_id], message_from)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let rows = stmt
+        .query_map([conversation_id], message_from)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
 
 pub fn get_message(st: &Store, id: i64) -> Result<Option<Message>> {
     Ok(st
         .conn()
-        .query_row(&format!("SELECT {MSG_COLS} FROM ai_messages WHERE ai_message_id = ?1"), [id], message_from)
+        .query_row(
+            &format!("SELECT {MSG_COLS} FROM ai_messages WHERE ai_message_id = ?1"),
+            [id],
+            message_from,
+        )
         .optional()?)
 }
 
@@ -182,7 +204,13 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
     Ok(st.conn().last_insert_rowid())
 }
 
-pub fn insert_assistant_pending(st: &Store, conv: i64, session_id: &str, reply_to: i64, model: &str) -> Result<i64> {
+pub fn insert_assistant_pending(
+    st: &Store,
+    conv: i64,
+    session_id: &str,
+    reply_to: i64,
+    model: &str,
+) -> Result<i64> {
     st.conn().execute(
         &format!(
             "INSERT INTO ai_messages (ai_conversation_id, session_id, role, reply_to_message_id, content, \
@@ -203,7 +231,13 @@ pub fn reset_assistant(st: &Store, id: i64, model: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn complete_assistant(st: &Store, id: i64, content: &str, input: Option<i64>, output: Option<i64>) -> Result<()> {
+pub fn complete_assistant(
+    st: &Store,
+    id: i64,
+    content: &str,
+    input: Option<i64>,
+    output: Option<i64>,
+) -> Result<()> {
     st.conn().execute(
         &format!(
             "UPDATE ai_messages SET content = ?2, message_status = 'completed', error_code = NULL, \
@@ -224,7 +258,10 @@ pub fn fail_assistant(st: &Store, id: i64, partial: &str, code: &str) -> Result<
 }
 
 fn touch(st: &Store, conv: i64) -> Result<()> {
-    st.conn().execute(&format!("UPDATE ai_conversations SET updated_at = {NOW} WHERE ai_conversation_id = ?1"), [conv])?;
+    st.conn().execute(
+        &format!("UPDATE ai_conversations SET updated_at = {NOW} WHERE ai_conversation_id = ?1"),
+        [conv],
+    )?;
     Ok(())
 }
 
@@ -234,24 +271,42 @@ pub fn touch_conversation(st: &Store, conv: i64) -> Result<()> {
 
 /// Xoa lich su chat (AC-46.4): xoa moi tin, giu cuoc chat de tiep tuc.
 pub fn clear_history(st: &Store, conv: i64) -> Result<usize> {
-    let n: i64 = st.conn().query_row("SELECT count(*) FROM ai_messages WHERE ai_conversation_id = ?1", [conv], |r| r.get(0))?;
-    st.conn().execute("DELETE FROM ai_messages WHERE ai_conversation_id = ?1", [conv])?;
+    let n: i64 = st.conn().query_row(
+        "SELECT count(*) FROM ai_messages WHERE ai_conversation_id = ?1",
+        [conv],
+        |r| r.get(0),
+    )?;
+    st.conn().execute(
+        "DELETE FROM ai_messages WHERE ai_conversation_id = ?1",
+        [conv],
+    )?;
     touch(st, conv)?;
     Ok(n as usize)
 }
 
 pub fn delete_conversation(st: &Store, conv: i64) -> Result<bool> {
-    Ok(st.conn().execute("DELETE FROM ai_conversations WHERE ai_conversation_id = ?1", [conv])? > 0)
+    Ok(st.conn().execute(
+        "DELETE FROM ai_conversations WHERE ai_conversation_id = ?1",
+        [conv],
+    )? > 0)
 }
 
 /// Cac luot da hoan tat truoc `before_message_id`, toi da `max_turns` cap hoi dap gan nhat.
-pub fn recent_completed(st: &Store, conv: i64, before_message_id: i64, max_turns: i64) -> Result<Vec<Message>> {
+pub fn recent_completed(
+    st: &Store,
+    conv: i64,
+    before_message_id: i64,
+    max_turns: i64,
+) -> Result<Vec<Message>> {
     let mut stmt = st.conn().prepare(&format!(
         "SELECT {MSG_COLS} FROM ai_messages WHERE ai_conversation_id = ?1 AND ai_message_id < ?2 \
          AND message_status = 'completed' ORDER BY ai_message_id DESC LIMIT ?3"
     ))?;
     let mut rows = stmt
-        .query_map(params![conv, before_message_id, max_turns * 2], message_from)?
+        .query_map(
+            params![conv, before_message_id, max_turns * 2],
+            message_from,
+        )?
         .collect::<rusqlite::Result<Vec<_>>>()?;
     rows.reverse();
     Ok(rows)

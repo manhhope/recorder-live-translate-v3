@@ -35,16 +35,28 @@ fn safe_entry_name(name: &str) -> bool {
 
 impl<'a> Package<'a> {
     pub(crate) fn open(bytes: &'a [u8], limits: &Limits) -> Result<Self> {
-        let mut archive = ZipArchive::new(Cursor::new(bytes)).map_err(|e| DocError::Corrupt(format!("zip: {e}")))?;
+        let mut archive = ZipArchive::new(Cursor::new(bytes))
+            .map_err(|e| DocError::Corrupt(format!("zip: {e}")))?;
         if archive.len() > limits.max_zip_entries {
-            return Err(DocError::TooLarge(format!("zip has {} entries (limit {})", archive.len(), limits.max_zip_entries)));
+            return Err(DocError::TooLarge(format!(
+                "zip has {} entries (limit {})",
+                archive.len(),
+                limits.max_zip_entries
+            )));
         }
         let mut names = Vec::with_capacity(archive.len());
         for i in 0..archive.len() {
-            let f = archive.by_index_raw(i).map_err(|e| DocError::Corrupt(format!("zip entry: {e}")))?;
-            let name = f.name().map_err(|e| DocError::Corrupt(format!("zip entry name: {e}")))?.into_owned();
+            let f = archive
+                .by_index_raw(i)
+                .map_err(|e| DocError::Corrupt(format!("zip entry: {e}")))?;
+            let name = f
+                .name()
+                .map_err(|e| DocError::Corrupt(format!("zip entry name: {e}")))?
+                .into_owned();
             if !safe_entry_name(&name) {
-                return Err(DocError::Corrupt("zip has an entry with an unsafe path".into()));
+                return Err(DocError::Corrupt(
+                    "zip has an entry with an unsafe path".into(),
+                ));
             }
             names.push(name);
         }
@@ -72,14 +84,24 @@ impl<'a> Package<'a> {
         };
         // kich thuoc khai bao chi dung de tu choi som; gioi han that la `take`
         if file.size() > self.max_entry {
-            return Err(DocError::TooLarge(format!("zip entry declares {} bytes (limit {})", file.size(), self.max_entry)));
+            return Err(DocError::TooLarge(format!(
+                "zip entry declares {} bytes (limit {})",
+                file.size(),
+                self.max_entry
+            )));
         }
-        let budget = self.max_entry.min(self.max_total.saturating_sub(self.read_total));
+        let budget = self
+            .max_entry
+            .min(self.max_total.saturating_sub(self.read_total));
         let mut out = Vec::with_capacity(file.size().min(budget).min(1 << 20) as usize);
         let mut limited = file.take(budget + 1);
-        limited.read_to_end(&mut out).map_err(|e| DocError::Corrupt(format!("zip read: {e}")))?;
+        limited
+            .read_to_end(&mut out)
+            .map_err(|e| DocError::Corrupt(format!("zip read: {e}")))?;
         if out.len() as u64 > budget {
-            return Err(DocError::TooLarge("zip entry expands beyond the limit (possible zip bomb)".into()));
+            return Err(DocError::TooLarge(
+                "zip entry expands beyond the limit (possible zip bomb)".into(),
+            ));
         }
         self.read_total += out.len() as u64;
         Ok(Some(out))
@@ -97,11 +119,19 @@ impl<'a> Package<'a> {
 pub(crate) fn relationships(rels: &Node) -> BTreeMap<String, (String, String)> {
     let mut m = BTreeMap::new();
     for r in rels.elems().filter(|n| n.name == "Relationship") {
-        if r.attr("", "TargetMode").is_some_and(|v| v.eq_ignore_ascii_case("external")) {
+        if r.attr("", "TargetMode")
+            .is_some_and(|v| v.eq_ignore_ascii_case("external"))
+        {
             continue;
         }
         if let (Some(id), Some(target)) = (r.attr("", "Id"), r.attr("", "Target")) {
-            m.insert(id.to_string(), (target.to_string(), r.attr("", "Type").unwrap_or("").to_string()));
+            m.insert(
+                id.to_string(),
+                (
+                    target.to_string(),
+                    r.attr("", "Type").unwrap_or("").to_string(),
+                ),
+            );
         }
     }
     m
@@ -133,10 +163,22 @@ mod tests {
 
     #[test]
     fn resolves_relative_and_absolute_targets() {
-        assert_eq!(resolve_target("ppt/presentation.xml", "slides/slide1.xml").as_deref(), Some("ppt/slides/slide1.xml"));
-        assert_eq!(resolve_target("ppt/slides/slide1.xml", "../notesSlides/notesSlide1.xml").as_deref(), Some("ppt/notesSlides/notesSlide1.xml"));
-        assert_eq!(resolve_target("ppt/presentation.xml", "/ppt/slides/slide2.xml").as_deref(), Some("ppt/slides/slide2.xml"));
-        assert_eq!(resolve_target("ppt/presentation.xml", "../../etc/passwd"), None);
+        assert_eq!(
+            resolve_target("ppt/presentation.xml", "slides/slide1.xml").as_deref(),
+            Some("ppt/slides/slide1.xml")
+        );
+        assert_eq!(
+            resolve_target("ppt/slides/slide1.xml", "../notesSlides/notesSlide1.xml").as_deref(),
+            Some("ppt/notesSlides/notesSlide1.xml")
+        );
+        assert_eq!(
+            resolve_target("ppt/presentation.xml", "/ppt/slides/slide2.xml").as_deref(),
+            Some("ppt/slides/slide2.xml")
+        );
+        assert_eq!(
+            resolve_target("ppt/presentation.xml", "../../etc/passwd"),
+            None
+        );
     }
 
     #[test]

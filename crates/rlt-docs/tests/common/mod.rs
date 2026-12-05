@@ -9,7 +9,11 @@ use zip::ZipWriter;
 pub fn zip_of(entries: &[(&str, Vec<u8>)]) -> Vec<u8> {
     let mut w = ZipWriter::new(std::io::Cursor::new(Vec::new()));
     for (name, data) in entries {
-        w.start_file(*name, SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated)).unwrap();
+        w.start_file(
+            *name,
+            SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated),
+        )
+        .unwrap();
         w.write_all(data).unwrap();
     }
     w.finish().unwrap().into_inner()
@@ -22,12 +26,17 @@ pub const A_NS: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
 pub const P_NS: &str = "http://schemas.openxmlformats.org/presentationml/2006/main";
 
 pub fn xml_escape(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// Mot doan `w:p` chi co mot run chu.
 pub fn wp(text: &str) -> String {
-    format!(r#"<w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, xml_escape(text))
+    format!(
+        r#"<w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#,
+        xml_escape(text)
+    )
 }
 
 pub fn docx_with(body: &str, extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
@@ -64,7 +73,11 @@ pub fn a_para(text: &str) -> String {
 
 /// Hop chu `p:sp`; `ph` la kieu placeholder (title, body, sldNum...), "" neu khong co.
 pub fn p_sp(ph: &str, paras: &[String]) -> String {
-    let ph_xml = if ph.is_empty() { String::new() } else { format!(r#"<p:ph type="{ph}"/>"#) };
+    let ph_xml = if ph.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<p:ph type="{ph}"/>"#)
+    };
     format!(
         r#"<p:sp><p:nvSpPr><p:cNvPr id="2" name="x"/><p:cNvSpPr/><p:nvPr>{ph_xml}</p:nvPr></p:nvSpPr><p:spPr/><p:txBody><a:bodyPr/>{}</p:txBody></p:sp>"#,
         paras.concat()
@@ -76,7 +89,10 @@ pub fn p_table(rows: &[&[&str]]) -> String {
     for r in rows {
         t.push_str("<a:tr>");
         for c in *r {
-            t.push_str(&format!(r#"<a:tc><a:txBody><a:bodyPr/>{}</a:txBody></a:tc>"#, a_para(c)));
+            t.push_str(&format!(
+                r#"<a:tc><a:txBody><a:bodyPr/>{}</a:txBody></a:tc>"#,
+                a_para(c)
+            ));
         }
         t.push_str("</a:tr>");
     }
@@ -99,7 +115,9 @@ pub fn notes_xml(text: &[&str]) -> Vec<u8> {
 }
 
 pub fn rels_xml(rels: &[(&str, &str, &str)]) -> Vec<u8> {
-    let mut s = String::from(r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#);
+    let mut s = String::from(
+        r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">"#,
+    );
     for (id, ty, target) in rels {
         s.push_str(&format!(r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{ty}" Target="{target}"/>"#));
     }
@@ -108,14 +126,27 @@ pub fn rels_xml(rels: &[(&str, &str, &str)]) -> Vec<u8> {
 }
 
 /// `slides`: (ten tep trong ppt/slides/, noi dung); `order`: thu tu trong sldIdLst theo chi so cua `slides`.
-pub fn pptx_with(slides: &[(&str, Vec<u8>)], order: &[usize], extra: &[(&str, Vec<u8>)]) -> Vec<u8> {
-    let ids: String = order.iter().map(|i| format!(r#"<p:sldId id="{}" r:id="rId{}"/>"#, 256 + i, 10 + i)).collect();
+pub fn pptx_with(
+    slides: &[(&str, Vec<u8>)],
+    order: &[usize],
+    extra: &[(&str, Vec<u8>)],
+) -> Vec<u8> {
+    let ids: String = order
+        .iter()
+        .map(|i| format!(r#"<p:sldId id="{}" r:id="rId{}"/>"#, 256 + i, 10 + i))
+        .collect();
     let pres = format!(
         r#"<?xml version="1.0"?><p:presentation xmlns:a="{A_NS}" xmlns:p="{P_NS}" xmlns:r="{R_NS}"><p:sldIdLst>{ids}</p:sldIdLst></p:presentation>"#
     );
-    let rel_rows: Vec<(String, String)> =
-        slides.iter().enumerate().map(|(i, (name, _))| (format!("rId{}", 10 + i), format!("slides/{name}"))).collect();
-    let rel_refs: Vec<(&str, &str, &str)> = rel_rows.iter().map(|(a, b)| (a.as_str(), "slide", b.as_str())).collect();
+    let rel_rows: Vec<(String, String)> = slides
+        .iter()
+        .enumerate()
+        .map(|(i, (name, _))| (format!("rId{}", 10 + i), format!("slides/{name}")))
+        .collect();
+    let rel_refs: Vec<(&str, &str, &str)> = rel_rows
+        .iter()
+        .map(|(a, b)| (a.as_str(), "slide", b.as_str()))
+        .collect();
     let mut entries: Vec<(String, Vec<u8>)> = vec![
         ("[Content_Types].xml".into(), br#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>"#.to_vec()),
         ("ppt/presentation.xml".into(), pres.into_bytes()),
@@ -127,7 +158,10 @@ pub fn pptx_with(slides: &[(&str, Vec<u8>)], order: &[usize], extra: &[(&str, Ve
     for (n, d) in extra {
         entries.push((n.to_string(), d.clone()));
     }
-    let borrowed: Vec<(&str, Vec<u8>)> = entries.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+    let borrowed: Vec<(&str, Vec<u8>)> = entries
+        .iter()
+        .map(|(n, d)| (n.as_str(), d.clone()))
+        .collect();
     zip_of(&borrowed)
 }
 
@@ -135,7 +169,10 @@ pub fn pptx_with(slides: &[(&str, Vec<u8>)], order: &[usize], extra: &[(&str, Ve
 
 fn utf16_hex(c: char) -> String {
     let mut buf = [0u16; 2];
-    c.encode_utf16(&mut buf).iter().map(|u| format!("{u:04X}")).collect()
+    c.encode_utf16(&mut buf)
+        .iter()
+        .map(|u| format!("{u:04X}"))
+        .collect()
 }
 
 /// PDF toi thieu: moi phan tu cua `pages` la van ban cua mot trang (xuong dong bang `\n`).
@@ -167,7 +204,9 @@ pub fn pdf_of(pages: &[&str]) -> Vec<u8> {
     // doi tuong: 1 Catalog, 2 Pages, 3 Type0, 4 CIDFont, 5 ToUnicode, 6 FontDescriptor, roi (trang, noi dung) tung cap
     let n = pages.len();
     let first_page = 7;
-    let kids: String = (0..n).map(|i| format!("{} 0 R ", first_page + 2 * i)).collect();
+    let kids: String = (0..n)
+        .map(|i| format!("{} 0 R ", first_page + 2 * i))
+        .collect();
     let mut objs: Vec<Vec<u8>> = vec![
         b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
         format!("<< /Type /Pages /Kids [{kids}] /Count {n} >>").into_bytes(),
@@ -193,7 +232,14 @@ pub fn pdf_of(pages: &[&str]) -> Vec<u8> {
             )
             .into_bytes(),
         );
-        objs.push(format!("<< /Length {} >>\nstream\n{}endstream", content.len(), content).into_bytes());
+        objs.push(
+            format!(
+                "<< /Length {} >>\nstream\n{}endstream",
+                content.len(),
+                content
+            )
+            .into_bytes(),
+        );
     }
     raw_pdf(&objs)
 }
@@ -212,7 +258,13 @@ pub fn raw_pdf(objs: &[Vec<u8>]) -> Vec<u8> {
     for o in &offsets {
         out.extend_from_slice(format!("{o:010} 00000 n \n").as_bytes());
     }
-    out.extend_from_slice(format!("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n", objs.len() + 1).as_bytes());
+    out.extend_from_slice(
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            objs.len() + 1
+        )
+        .as_bytes(),
+    );
     out
 }
 
@@ -225,6 +277,8 @@ pub fn vi_page(seed: usize) -> String {
         "Các hạng mục ưu tiên: đồng bộ Drive, hỏi AI về tài liệu, xuất biên bản",
     ];
     let mut v: Vec<String> = lines.iter().map(|l| l.to_string()).collect();
-    v.push(format!("Trang số {seed}: ghi chú riêng của trang này, đủ dài để không bị coi là ảnh quét."));
+    v.push(format!(
+        "Trang số {seed}: ghi chú riêng của trang này, đủ dài để không bị coi là ảnh quét."
+    ));
     v.join("\n")
 }

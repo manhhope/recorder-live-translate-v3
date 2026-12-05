@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shortcut-suspend"
+description = "Enables the shortcut_suspend command without any pre-configured scope."
+commands.allow = ["shortcut_suspend"]
+
+[[permission]]
+identifier = "deny-shortcut-suspend"
+description = "Denies the shortcut_suspend command without any pre-configured scope."
+commands.deny = ["shortcut_suspend"]

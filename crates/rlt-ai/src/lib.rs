@@ -13,9 +13,9 @@ pub mod docs;
 pub mod error;
 pub mod gemini;
 pub mod history;
+mod http;
 pub mod install;
 pub mod login;
-mod http;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
@@ -24,12 +24,13 @@ pub mod service;
 pub mod settings;
 pub mod summary;
 
+pub use doc_service::{DeleteOutcome, DocStatsDto, DocumentDto, Preview};
 pub use error::{AiError, Result};
 pub use provider::complete_text;
 pub use provider::{
-    make_provider, CancelFlag, ChatMessage, ChatRequest, ImagePart, LlmProvider, ProviderConfig, ProviderKind, Role, Usage,
+    make_provider, CancelFlag, ChatMessage, ChatRequest, ImagePart, LlmProvider, ProviderConfig,
+    ProviderKind, Role, Usage,
 };
 pub use sanitize::sanitize_model_output;
-pub use doc_service::{DeleteOutcome, DocStatsDto, DocumentDto, Preview};
 pub use service::{AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamUpdate};
 pub use settings::{AiSettings, AiSettingsInput, Chip};

@@ -85,12 +85,16 @@ fn register_functions(conn: &Connection) -> Result<()> {
         Ok(ctx.get::<Option<String>>(0)?.map(|s| normalize_lang(&s)))
     })?;
     conn.create_scalar_function("rlt_lang_array", 1, flags, |ctx| {
-        let Some(s) = ctx.get::<Option<String>>(0)? else { return Ok(None) };
+        let Some(s) = ctx.get::<Option<String>>(0)? else {
+            return Ok(None);
+        };
         Ok(Some(match serde_json::from_str::<serde_json::Value>(&s) {
             Ok(serde_json::Value::Array(a)) => serde_json::Value::Array(
                 a.into_iter()
                     .map(|v| match v {
-                        serde_json::Value::String(x) => serde_json::Value::String(normalize_lang(&x)),
+                        serde_json::Value::String(x) => {
+                            serde_json::Value::String(normalize_lang(&x))
+                        }
                         other => other,
                     })
                     .collect(),
@@ -133,13 +137,19 @@ fn copy_to_temp(src: &Path) -> Result<(TempDir, PathBuf)> {
 }
 
 fn columns(conn: &Connection, table: &str, schema: &str) -> Result<Vec<String>> {
-    let mut st = conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}', '{schema}')"))?;
+    let mut st = conn.prepare(&format!(
+        "SELECT name FROM pragma_table_info('{table}', '{schema}')"
+    ))?;
     let rows = st.query_map([], |r| r.get::<_, String>(0))?;
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
 fn count(conn: &Connection, schema: &str, table: &str) -> Result<i64> {
-    Ok(conn.query_row(&format!("SELECT count(*) FROM {schema}.{table}"), [], |r| r.get(0))?)
+    Ok(
+        conn.query_row(&format!("SELECT count(*) FROM {schema}.{table}"), [], |r| {
+            r.get(0)
+        })?,
+    )
 }
 
 /// Cot v3 co cach chuyen rieng (thay cho chep nguyen): `(cot v3, bieu thuc SELECT tren bang nguon `s`)`.
@@ -186,12 +196,23 @@ fn insert_sql(conn: &Connection, table: &str) -> Result<String> {
             exprs.push(format!("s.\"{c}\""));
         }
     }
-    let verb = if REPLACE_TABLES.contains(&table) { "INSERT OR REPLACE" } else { "INSERT" };
+    let verb = if REPLACE_TABLES.contains(&table) {
+        "INSERT OR REPLACE"
+    } else {
+        "INSERT"
+    };
     // Bang WITHOUT ROWID (chi ai_message_citations) khong co rowid: sap theo hai cot dau.
-    let order = if table == "ai_message_citations" { "1, 2" } else { "s.rowid" };
+    let order = if table == "ai_message_citations" {
+        "1, 2"
+    } else {
+        "s.rowid"
+    };
     Ok(format!(
         "{verb} INTO main.{table} ({}) SELECT {} FROM dotnet.{table} AS s ORDER BY {order}",
-        cols.iter().map(|c| format!("\"{c}\"")).collect::<Vec<_>>().join(", "),
+        cols.iter()
+            .map(|c| format!("\"{c}\""))
+            .collect::<Vec<_>>()
+            .join(", "),
         exprs.join(", ")
     ))
 }
@@ -209,7 +230,10 @@ pub fn import_from_dotnet(store: &Store, dotnet_db: &Path) -> Result<ImportRepor
         }
     }
     let (_guard, copy) = copy_to_temp(dotnet_db)?;
-    conn.execute("ATTACH DATABASE ?1 AS dotnet", [copy.to_string_lossy().as_ref()])?;
+    conn.execute(
+        "ATTACH DATABASE ?1 AS dotnet",
+        [copy.to_string_lossy().as_ref()],
+    )?;
     let result = run_import(conn);
     // DETACH ngoai transaction; loi o day khong che loi that cua nhap.
     let detach = conn.execute_batch("DETACH DATABASE dotnet");
@@ -221,7 +245,9 @@ pub fn import_from_dotnet(store: &Store, dotnet_db: &Path) -> Result<ImportRepor
 fn run_import(conn: &Connection) -> Result<ImportReport> {
     let ver: i64 = conn.query_row("PRAGMA dotnet.user_version", [], |r| r.get(0))?;
     if ver != SUPPORTED_DOTNET_USER_VERSION {
-        return Err(FeatureError::Import(format!("dotnet_user_version_{ver}_unsupported")));
+        return Err(FeatureError::Import(format!(
+            "dotnet_user_version_{ver}_unsupported"
+        )));
     }
     // Lay cau lenh truoc khi mo transaction de loi cau truc khong de lai gi.
     let mut plan = Vec::new();
@@ -237,17 +263,31 @@ fn run_import(conn: &Connection) -> Result<ImportReport> {
             conn.execute(sql, [])
                 .map_err(|e| FeatureError::Import(format!("bang {t}: {e}")))?;
             let after = count(conn, "main", t)?;
-            let ok = if REPLACE_TABLES.contains(t) { after >= source_rows } else { after - before == source_rows };
+            let ok = if REPLACE_TABLES.contains(t) {
+                after >= source_rows
+            } else {
+                after - before == source_rows
+            };
             if !ok {
                 return Err(FeatureError::Import(format!(
                     "bang {t}: lech so dong (nguon {source_rows}, truoc {before}, sau {after})"
                 )));
             }
-            tables.push(TableReport { table: (*t).to_string(), source_rows, before, after });
+            tables.push(TableReport {
+                table: (*t).to_string(),
+                source_rows,
+                before,
+                after,
+            });
         }
-        let violations: i64 = conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+        let violations: i64 =
+            conn.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })?;
         if violations > 0 {
-            return Err(FeatureError::Import(format!("foreign_key_check: {violations} vi pham")));
+            return Err(FeatureError::Import(format!(
+                "foreign_key_check: {violations} vi pham"
+            )));
         }
         Ok(ImportReport { tables })
     })();

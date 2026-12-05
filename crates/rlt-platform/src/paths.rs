@@ -6,10 +6,19 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 /// Hàm thuần để test: nhận giá trị môi trường đã đọc sẵn.
-pub fn data_dir_with(identifier: &str, os: Os, home: Option<OsString>, appdata: Option<OsString>) -> Option<PathBuf> {
+pub fn data_dir_with(
+    identifier: &str,
+    os: Os,
+    home: Option<OsString>,
+    appdata: Option<OsString>,
+) -> Option<PathBuf> {
     match os {
         Os::Windows => appdata.map(|a| PathBuf::from(a).join(identifier)),
-        Os::MacOs => home.map(|h| PathBuf::from(h).join("Library/Application Support").join(identifier)),
+        Os::MacOs => home.map(|h| {
+            PathBuf::from(h)
+                .join("Library/Application Support")
+                .join(identifier)
+        }),
         Os::Other => home.map(|h| PathBuf::from(h).join(".local/share").join(identifier)),
     }
 }
@@ -48,12 +57,21 @@ mod tests {
     #[test]
     fn macos_uses_application_support() {
         let p = data_dir_with(ID, Os::MacOs, Some("/Users/a".into()), None).unwrap();
-        assert_eq!(p, PathBuf::from("/Users/a/Library/Application Support").join(ID));
+        assert_eq!(
+            p,
+            PathBuf::from("/Users/a/Library/Application Support").join(ID)
+        );
     }
 
     #[test]
     fn windows_uses_appdata_and_ignores_home() {
-        let p = data_dir_with(ID, Os::Windows, Some("C:\\Users\\a".into()), Some("C:\\Users\\a\\AppData\\Roaming".into())).unwrap();
+        let p = data_dir_with(
+            ID,
+            Os::Windows,
+            Some("C:\\Users\\a".into()),
+            Some("C:\\Users\\a\\AppData\\Roaming".into()),
+        )
+        .unwrap();
         assert_eq!(p, PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join(ID));
         assert!(data_dir_with(ID, Os::Windows, Some("C:\\Users\\a".into()), None).is_none());
     }

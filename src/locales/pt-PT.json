@@ -362,6 +362,8 @@
   "shell.shortcut.err.invalid": "Este atalho não é válido. Use pelo menos uma tecla modificadora e outra tecla.",
   "shell.shortcut.err.unavailable": "Este atalho está ocupado pelo sistema ou por outra aplicação, por isso não foi guardado.",
   "shell.shortcut.err.unknown": "Ação de atalho desconhecida.",
+  "shell.shortcut.err.modifiers": "Letras e números precisam de pelo menos duas teclas modificadoras (por exemplo Ctrl+Alt+K).",
+  "shell.tray.askai": "Perguntar à IA",
   "shell.tray.idle": "Sem gravação",
   "shell.tray.open": "Abrir o Recorder Live Translate",
   "shell.tray.quit": "Sair",

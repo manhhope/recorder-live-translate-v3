@@ -57,22 +57,45 @@ fn affinity_never_uses_the_black_image_monitor_mode() {
 fn consent_registry_value_fails_closed() {
     assert_eq!(mic_permission_from_consent(None), MicPermission::Authorized);
     for v in ["Allow", "ALLOW", "allow"] {
-        assert_eq!(mic_permission_from_consent(Some(v)), MicPermission::Authorized, "{v}");
+        assert_eq!(
+            mic_permission_from_consent(Some(v)),
+            MicPermission::Authorized,
+            "{v}"
+        );
     }
-    for v in ["Deny", "deny", "", " Allow", "Allow ", "Allowed", "0", "Prompt", "\0"] {
-        assert_eq!(mic_permission_from_consent(Some(v)), MicPermission::Denied, "{v:?}");
+    for v in [
+        "Deny", "deny", "", " Allow", "Allow ", "Allowed", "0", "Prompt", "\0",
+    ] {
+        assert_eq!(
+            mic_permission_from_consent(Some(v)),
+            MicPermission::Denied,
+            "{v:?}"
+        );
     }
 }
 
 #[test]
 fn opener_rejects_every_non_web_scheme_and_control_chars() {
     for bad in [
-        "file:///C:/Windows/System32/cmd.exe", "javascript:alert(1)", "data:text/html,x", "ftp://x", "\\\\host\\share\\a.exe",
-        "C:\\Windows\\notepad.exe", "ms-msdt:/id", "search-ms:query=a", "https://a.com\r\nX: y", "https://a\0.com", " https://a.com", "",
+        "file:///C:/Windows/System32/cmd.exe",
+        "javascript:alert(1)",
+        "data:text/html,x",
+        "ftp://x",
+        "\\\\host\\share\\a.exe",
+        "C:\\Windows\\notepad.exe",
+        "ms-msdt:/id",
+        "search-ms:query=a",
+        "https://a.com\r\nX: y",
+        "https://a\0.com",
+        " https://a.com",
+        "",
     ] {
         assert!(!is_allowed_uri(bad), "{bad:?}");
     }
-    for ok in ["https://accounts.google.com/o/oauth2/v2/auth?x=1&y=2", "http://127.0.0.1:8080/cb"] {
+    for ok in [
+        "https://accounts.google.com/o/oauth2/v2/auth?x=1&y=2",
+        "http://127.0.0.1:8080/cb",
+    ] {
         assert!(is_allowed_uri(ok), "{ok}");
     }
 }
@@ -83,17 +106,26 @@ fn data_dir_per_os_and_missing_env() {
     let w = data_dir_with(ID, Os::Windows, None, Some("D:\\Roam ing".into())).unwrap();
     assert!(w.ends_with(ID));
     assert!(data_dir_with(ID, Os::MacOs, None, Some("x".into())).is_none());
-    assert!(data_dir_with(ID, Os::Other, Some("/h".into()), None).unwrap().starts_with("/h/.local/share"));
+    assert!(data_dir_with(ID, Os::Other, Some("/h".into()), None)
+        .unwrap()
+        .starts_with("/h/.local/share"));
 }
 
 #[test]
 fn silence_clock_fills_gap_once_and_not_below_threshold() {
     let mut c = SilenceClock::new();
     c.fed(CAPTURE_RATE as usize); // 1 s
-    assert_eq!(c.take_fill(Duration::from_millis(1000 + FILL_THRESHOLD_MS - 1)), 0);
+    assert_eq!(
+        c.take_fill(Duration::from_millis(1000 + FILL_THRESHOLD_MS - 1)),
+        0
+    );
     let fill = c.take_fill(Duration::from_millis(2000));
     assert_eq!(fill, CAPTURE_RATE as usize);
-    assert_eq!(c.take_fill(Duration::from_millis(2000)), 0, "khong chen hai lan");
+    assert_eq!(
+        c.take_fill(Duration::from_millis(2000)),
+        0,
+        "khong chen hai lan"
+    );
     assert_eq!(c.fed_frames(), 2 * u64::from(CAPTURE_RATE));
     // Dong ho khong chay lui: elapsed nho hon da day thi khong chen.
     assert_eq!(c.take_fill(Duration::from_millis(10)), 0);

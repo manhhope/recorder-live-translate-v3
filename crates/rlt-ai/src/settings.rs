@@ -113,22 +113,36 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
         )?;
         providers.push(ProviderSettings {
             provider: kind,
-            model_name: model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| kind.default_model().to_string()),
+            model_name: model
+                .filter(|m| !m.trim().is_empty())
+                .unwrap_or_else(|| kind.default_model().to_string()),
             base_url: if kind.is_cli() {
                 url.clone().filter(|u| !u.trim().is_empty())
             } else if kind.has_custom_url() {
-                Some(url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| kind.default_base_url().to_string()))
+                Some(
+                    url.clone()
+                        .filter(|u| !u.is_empty())
+                        .unwrap_or_else(|| kind.default_base_url().to_string()),
+                )
             } else {
                 None
             },
             // Ollama khong co khoa; endpoint tuong thich co khoa tuy chon nen chi bao co/khong that.
-            has_key: if kind == ProviderKind::Ollama || kind.is_cli() { true } else { has_key(kind) },
+            has_key: if kind == ProviderKind::Ollama || kind.is_cli() {
+                true
+            } else {
+                has_key(kind)
+            },
             consented: match kind {
                 ProviderKind::Ollama => true,
                 // Loopback (LM Studio tren may nay) khong gui du lieu ra ngoai: coi nhu da dong y (AC-57.10).
                 ProviderKind::Compat => {
                     consent.is_some()
-                        || crate::compat::is_loopback(url.as_deref().filter(|u| !u.is_empty()).unwrap_or(kind.default_base_url()))
+                        || crate::compat::is_loopback(
+                            url.as_deref()
+                                .filter(|u| !u.is_empty())
+                                .unwrap_or(kind.default_base_url()),
+                        )
                 }
                 _ => consent.is_some(),
             },
@@ -137,12 +151,18 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
     }
     let mut chip_prompts = Vec::new();
     for chip in Chip::ALL {
-        let p: Option<String> =
-            st.conn().query_row("SELECT prompt_text FROM ai_chip_prompts WHERE chip_kind = ?1", [chip.as_str()], |r| r.get(0))?;
+        let p: Option<String> = st.conn().query_row(
+            "SELECT prompt_text FROM ai_chip_prompts WHERE chip_kind = ?1",
+            [chip.as_str()],
+            |r| r.get(0),
+        )?;
         chip_prompts.push(ChipPrompt { chip, prompt: p });
     }
     Ok(AiSettings {
-        default_provider: dp.as_deref().and_then(ProviderKind::parse).filter(|k| k.is_enabled()),
+        default_provider: dp
+            .as_deref()
+            .and_then(ProviderKind::parse)
+            .filter(|k| k.is_enabled()),
         context_max_chars: chars,
         doc_context_max_chars: doc_chars,
         context_max_turns: turns,
@@ -155,34 +175,50 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
 /// `::1`). Moi dia chi khac, va moi nha cung cap dam may/CLI, can dong y rieng (ADR-21 muc 6.3).
 fn doc_needs_no_consent(kind: ProviderKind, url: Option<&str>) -> bool {
     match kind {
-        ProviderKind::Ollama | ProviderKind::Compat => {
-            crate::compat::is_loopback(url.filter(|u| !u.is_empty()).unwrap_or(kind.default_base_url()))
-        }
+        ProviderKind::Ollama | ProviderKind::Compat => crate::compat::is_loopback(
+            url.filter(|u| !u.is_empty())
+                .unwrap_or(kind.default_base_url()),
+        ),
         _ => false,
     }
 }
 
 fn valid_base_url(u: &str) -> bool {
-    (u.starts_with("http://") || u.starts_with("https://")) && u.len() <= 500 && !u.contains(char::is_whitespace)
+    (u.starts_with("http://") || u.starts_with("https://"))
+        && u.len() <= 500
+        && !u.contains(char::is_whitespace)
 }
 
 pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
     if !(2000..=200_000).contains(&input.context_max_chars) {
-        return Err(AiError::InvalidInput("context_max_chars_out_of_range".into()));
+        return Err(AiError::InvalidInput(
+            "context_max_chars_out_of_range".into(),
+        ));
     }
-    if input.doc_context_max_chars.is_some_and(|v| !DOC_CONTEXT_RANGE.contains(&v)) {
-        return Err(AiError::InvalidInput("doc_context_max_chars_out_of_range".into()));
+    if input
+        .doc_context_max_chars
+        .is_some_and(|v| !DOC_CONTEXT_RANGE.contains(&v))
+    {
+        return Err(AiError::InvalidInput(
+            "doc_context_max_chars_out_of_range".into(),
+        ));
     }
     if !(0..=20).contains(&input.context_max_turns) {
-        return Err(AiError::InvalidInput("context_max_turns_out_of_range".into()));
+        return Err(AiError::InvalidInput(
+            "context_max_turns_out_of_range".into(),
+        ));
     }
-    if input.default_provider.is_some_and(|k| !k.is_enabled()) || input.providers.iter().any(|p| !p.provider.is_enabled()) {
+    if input.default_provider.is_some_and(|k| !k.is_enabled())
+        || input.providers.iter().any(|p| !p.provider.is_enabled())
+    {
         return Err(AiError::InvalidInput("provider_disabled".into()));
     }
     for p in &input.providers {
         if let Some(u) = p.base_url.as_deref().filter(|u| !u.is_empty()) {
             let ok = match p.provider {
-                ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => crate::cli::validate_path_override(u).is_ok(),
+                ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => {
+                    crate::cli::validate_path_override(u).is_ok()
+                }
                 ProviderKind::Ollama => valid_base_url(u),
                 ProviderKind::Compat => crate::compat::validate_base_url(u).is_ok(),
                 _ => false,
@@ -212,8 +248,16 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
         conn.execute(&format!("UPDATE settings SET ai_doc_context_max_chars = ?1, updated_at = {NOW} WHERE settings_id = 1"), [v])?;
     }
     for p in &input.providers {
-        let model = p.model_name.as_deref().map(str::trim).filter(|m| !m.is_empty());
-        let url = if p.provider.has_custom_url() { p.base_url.as_deref().filter(|u| !u.is_empty()) } else { None };
+        let model = p
+            .model_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty());
+        let url = if p.provider.has_custom_url() {
+            p.base_url.as_deref().filter(|u| !u.is_empty())
+        } else {
+            None
+        };
         conn.execute(
             &format!("UPDATE ai_provider_settings SET model_name = ?2, base_url = ?3, updated_at = {NOW} WHERE provider = ?1"),
             params![p.provider.as_str(), model, url],

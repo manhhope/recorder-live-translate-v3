@@ -42,7 +42,9 @@ pub fn detect(bytes: &[u8]) -> Result<Format> {
         return Err(DocError::Corrupt("empty file".into()));
     }
     let head = &bytes[..bytes.len().min(PDF_WINDOW)];
-    if head.windows(5).any(|w| w == b"%PDF-") && (bytes.starts_with(b"%PDF-") || !bytes.starts_with(&ZIP_MAGIC)) {
+    if head.windows(5).any(|w| w == b"%PDF-")
+        && (bytes.starts_with(b"%PDF-") || !bytes.starts_with(&ZIP_MAGIC))
+    {
         return Ok(Format::Pdf);
     }
     if bytes.starts_with(&OLE_MAGIC) {
@@ -51,15 +53,22 @@ pub fn detect(bytes: &[u8]) -> Result<Format> {
         ));
     }
     if bytes.starts_with(&ZIP_MAGIC) {
-        let archive = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| DocError::Corrupt(format!("zip: {e}")))?;
-        let has = |name: &str| archive.file_names().any(|n| matches!(n, Ok(ref n) if n == name));
+        let archive = zip::ZipArchive::new(Cursor::new(bytes))
+            .map_err(|e| DocError::Corrupt(format!("zip: {e}")))?;
+        let has = |name: &str| {
+            archive
+                .file_names()
+                .any(|n| matches!(n, Ok(ref n) if n == name))
+        };
         if has("word/document.xml") {
             return Ok(Format::Docx);
         }
         if has("ppt/presentation.xml") {
             return Ok(Format::Pptx);
         }
-        return Err(DocError::Unsupported("zip archive is not a DOCX or PPTX".into()));
+        return Err(DocError::Unsupported(
+            "zip archive is not a DOCX or PPTX".into(),
+        ));
     }
     Err(DocError::Unsupported("not a PDF, DOCX or PPTX file".into()))
 }
@@ -71,7 +80,10 @@ mod tests {
     #[test]
     fn rejects_empty_and_unknown() {
         assert_eq!(detect(b"").unwrap_err().code(), "doc_corrupt");
-        assert_eq!(detect(b"hello world").unwrap_err().code(), "doc_unsupported");
+        assert_eq!(
+            detect(b"hello world").unwrap_err().code(),
+            "doc_unsupported"
+        );
     }
 
     #[test]
@@ -91,6 +103,9 @@ mod tests {
 
     #[test]
     fn broken_zip_is_corrupt() {
-        assert_eq!(detect(b"PK\x03\x04garbage").unwrap_err().code(), "doc_corrupt");
+        assert_eq!(
+            detect(b"PK\x03\x04garbage").unwrap_err().code(),
+            "doc_corrupt"
+        );
     }
 }

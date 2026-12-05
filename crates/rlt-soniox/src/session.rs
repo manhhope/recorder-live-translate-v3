@@ -248,8 +248,14 @@ async fn emit_live(
     let Some(live) = tracker.take_live_update() else {
         return true;
     };
-    let offset_ms = live.as_ref().and_then(|l| l.start_ms).map(|s| comp.offset_ms(s));
-    events.send(Event::Partial { live, offset_ms }).await.is_ok()
+    let offset_ms = live
+        .as_ref()
+        .and_then(|l| l.start_ms)
+        .map(|s| comp.offset_ms(s));
+    events
+        .send(Event::Partial { live, offset_ms })
+        .await
+        .is_ok()
 }
 
 async fn emit_segment(
@@ -260,7 +266,11 @@ async fn emit_segment(
 ) -> bool {
     let offset_ms = segment.stream_start_ms.map(|s| comp.offset_ms(s));
     events
-        .send(Event::Segment { segment, offset_ms, stream_epoch })
+        .send(Event::Segment {
+            segment,
+            offset_ms,
+            stream_epoch,
+        })
         .await
         .is_ok()
 }
@@ -276,17 +286,31 @@ pub fn ws_error_kind(e: &WsError) -> &'static str {
         WsError::ConnectionClosed | WsError::AlreadyClosed => "closed",
         WsError::Io(io) => {
             let chain = error_chain(io).to_lowercase();
-            if chain.contains("certificate") || chain.contains("unknownissuer") || chain.contains("notvalidforname") {
+            if chain.contains("certificate")
+                || chain.contains("unknownissuer")
+                || chain.contains("notvalidforname")
+            {
                 "tls_cert"
-            } else if chain.contains("tls") || chain.contains("alert") || chain.contains("handshake") || chain.contains("close_notify") {
+            } else if chain.contains("tls")
+                || chain.contains("alert")
+                || chain.contains("handshake")
+                || chain.contains("close_notify")
+            {
                 "tls"
-            } else if chain.contains("failed to lookup") || chain.contains("nodename nor servname") || chain.contains("no such host") || chain.contains("11001") || chain.contains("no address associated") {
+            } else if chain.contains("failed to lookup")
+                || chain.contains("nodename nor servname")
+                || chain.contains("no such host")
+                || chain.contains("11001")
+                || chain.contains("no address associated")
+            {
                 "dns"
             } else {
                 match io.kind() {
                     std::io::ErrorKind::ConnectionRefused => "tcp_refused",
                     std::io::ErrorKind::TimedOut => "tcp_timeout",
-                    std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::ConnectionAborted | std::io::ErrorKind::UnexpectedEof => "reset",
+                    std::io::ErrorKind::ConnectionReset
+                    | std::io::ErrorKind::ConnectionAborted
+                    | std::io::ErrorKind::UnexpectedEof => "reset",
                     _ => "io",
                 }
             }

@@ -135,7 +135,12 @@ impl DocFiles {
 
     /// `rel` luon do `rel_path` hoac cot `md_path` (da CHECK: khong `..`, khong `/` dau, khong `:`) sinh ra.
     fn abs(&self, rel: &str) -> Result<PathBuf> {
-        if rel.starts_with('/') || rel.contains("..") || rel.contains('\\') || rel.contains(':') || !rel.starts_with("documents/") {
+        if rel.starts_with('/')
+            || rel.contains("..")
+            || rel.contains('\\')
+            || rel.contains(':')
+            || !rel.starts_with("documents/")
+        {
             return Err(StoreError::Doc("doc_missing"));
         }
         Ok(self.root.join(rel))
@@ -179,13 +184,21 @@ impl DocFiles {
         let mut report = SweepReport::default();
         let known: std::collections::HashSet<String> = {
             let mut stmt = store.conn().prepare("SELECT md_path FROM ai_documents")?;
-            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect::<rusqlite::Result<_>>()?;
+            let rows = stmt
+                .query_map([], |r| r.get::<_, String>(0))?
+                .collect::<rusqlite::Result<_>>()?;
             rows
         };
-        let Ok(rd) = fs::read_dir(self.dir()) else { return Ok(report) };
+        let Ok(rd) = fs::read_dir(self.dir()) else {
+            return Ok(report);
+        };
         for entry in rd.flatten() {
-            let Some(name) = entry.file_name().to_str().map(str::to_owned) else { continue };
-            let Some(is_tmp) = doc_file_kind(&name) else { continue };
+            let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+                continue;
+            };
+            let Some(is_tmp) = doc_file_kind(&name) else {
+                continue;
+            };
             if !entry.file_type().map(|t| t.is_file()).unwrap_or(false) {
                 continue;
             }
@@ -193,7 +206,9 @@ impl DocFiles {
                 if fs::remove_file(entry.path()).is_ok() {
                     report.tmp_removed += 1;
                 }
-            } else if !known.contains(&format!("{DOC_DIR}/{name}")) && fs::remove_file(entry.path()).is_ok() {
+            } else if !known.contains(&format!("{DOC_DIR}/{name}"))
+                && fs::remove_file(entry.path()).is_ok()
+            {
                 report.orphans_removed += 1;
             }
         }
@@ -209,39 +224,69 @@ impl Store {
     pub fn find_document_by_content(&self, content_sha256: &str) -> Result<Option<Document>> {
         Ok(self
             .conn()
-            .query_row(&format!("SELECT {DOC_COLS} FROM ai_documents WHERE content_sha256 = ?1"), [content_sha256], doc_from)
+            .query_row(
+                &format!("SELECT {DOC_COLS} FROM ai_documents WHERE content_sha256 = ?1"),
+                [content_sha256],
+                doc_from,
+            )
             .optional()?)
     }
 
     pub fn get_document(&self, id: i64) -> Result<Option<Document>> {
-        Ok(self.conn().query_row(&format!("SELECT {DOC_COLS} FROM ai_documents WHERE document_id = ?1"), [id], doc_from).optional()?)
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("SELECT {DOC_COLS} FROM ai_documents WHERE document_id = ?1"),
+                [id],
+                doc_from,
+            )
+            .optional()?)
     }
 
     /// Thu vien: moi nhat truoc.
     pub fn list_documents(&self) -> Result<Vec<Document>> {
-        let mut stmt = self.conn().prepare(&format!("SELECT {DOC_COLS} FROM ai_documents ORDER BY created_at DESC, document_id DESC"))?;
-        let rows = stmt.query_map([], doc_from)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let mut stmt = self.conn().prepare(&format!(
+            "SELECT {DOC_COLS} FROM ai_documents ORDER BY created_at DESC, document_id DESC"
+        ))?;
+        let rows = stmt
+            .query_map([], doc_from)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
     /// Tai lieu gan vao mot cuoc hoi thoai, theo thu tu gan (D1, D2... lay theo thu tu nay).
     pub fn list_attached_documents(&self, conversation_id: i64) -> Result<Vec<Document>> {
-        let cols = DOC_COLS.split(", ").map(|c| format!("d.{c}")).collect::<Vec<_>>().join(", ");
+        let cols = DOC_COLS
+            .split(", ")
+            .map(|c| format!("d.{c}"))
+            .collect::<Vec<_>>()
+            .join(", ");
         let mut stmt = self.conn().prepare(&format!(
             "SELECT {cols} FROM ai_conversation_documents a JOIN ai_documents d ON d.document_id = a.document_id \
              WHERE a.conversation_id = ?1 ORDER BY a.attached_at, d.document_id"
         ))?;
-        let rows = stmt.query_map([conversation_id], doc_from)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        let rows = stmt
+            .query_map([conversation_id], doc_from)?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
     }
 
     pub fn count_attached_documents(&self, conversation_id: i64) -> Result<i64> {
-        Ok(self.conn().query_row("SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = ?1", [conversation_id], |r| r.get(0))?)
+        Ok(self.conn().query_row(
+            "SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = ?1",
+            [conversation_id],
+            |r| r.get(0),
+        )?)
     }
 
     /// Them tai lieu da chuyen doi: dong DB va tep `.md` cung thanh cong hoac cung khong.
     /// Thu tu: chen dong (chua commit) -> ghi `.tmp` -> doi ten -> cap nhat `md_path` -> commit.
-    pub fn add_document(&self, files: &DocFiles, new: &NewDocument, markdown: &str) -> Result<Document> {
+    pub fn add_document(
+        &self,
+        files: &DocFiles,
+        new: &NewDocument,
+        markdown: &str,
+    ) -> Result<Document> {
         let md_sha = sha256_hex(markdown.as_bytes());
         let md_chars = markdown.chars().count() as i64;
         let est_tokens = (md_chars + 2) / 3;
@@ -259,7 +304,10 @@ impl Store {
         let rel = DocFiles::rel_path(id);
         files.write_atomic(&rel, markdown)?;
         let finish = (|| -> Result<()> {
-            tx.execute("UPDATE ai_documents SET md_path = ?2 WHERE document_id = ?1", params![id, rel])?;
+            tx.execute(
+                "UPDATE ai_documents SET md_path = ?2 WHERE document_id = ?1",
+                params![id, rel],
+            )?;
             tx.commit()?;
             Ok(())
         })();
@@ -267,7 +315,8 @@ impl Store {
             files.remove(&rel);
             return Err(e);
         }
-        self.get_document(id)?.ok_or(StoreError::NotFound("document"))
+        self.get_document(id)?
+            .ok_or(StoreError::NotFound("document"))
     }
 
     /// Gan idempotent. Qua 5 tai lieu: `doc_limit_reached`.
@@ -286,7 +335,9 @@ impl Store {
         );
         match res {
             Ok(_) => Ok(()),
-            Err(e) if e.to_string().contains("ai_doc_limit_reached") => Err(StoreError::Doc("doc_limit_reached")),
+            Err(e) if e.to_string().contains("ai_doc_limit_reached") => {
+                Err(StoreError::Doc("doc_limit_reached"))
+            }
             Err(e) => Err(e.into()),
         }
     }
@@ -299,16 +350,27 @@ impl Store {
     }
 
     pub fn touch_document(&self, document_id: i64) -> Result<()> {
-        self.conn().execute(&format!("UPDATE ai_documents SET last_used_at = {NOW} WHERE document_id = ?1"), [document_id])?;
+        self.conn().execute(
+            &format!("UPDATE ai_documents SET last_used_at = {NOW} WHERE document_id = ?1"),
+            [document_id],
+        )?;
         Ok(())
     }
 
     /// Xoa dong DB (CASCADE sang bang gan) roi xoa tep. `None` = khong co tai lieu; `Some(n)` = so cuoc hoi thoai bi go.
     pub fn delete_document(&self, files: &DocFiles, document_id: i64) -> Result<Option<usize>> {
-        let Some(doc) = self.get_document(document_id)? else { return Ok(None) };
-        let detached: i64 =
-            self.conn().query_row("SELECT count(*) FROM ai_conversation_documents WHERE document_id = ?1", [document_id], |r| r.get(0))?;
-        self.conn().execute("DELETE FROM ai_documents WHERE document_id = ?1", [document_id])?;
+        let Some(doc) = self.get_document(document_id)? else {
+            return Ok(None);
+        };
+        let detached: i64 = self.conn().query_row(
+            "SELECT count(*) FROM ai_conversation_documents WHERE document_id = ?1",
+            [document_id],
+            |r| r.get(0),
+        )?;
+        self.conn().execute(
+            "DELETE FROM ai_documents WHERE document_id = ?1",
+            [document_id],
+        )?;
         files.remove(&doc.md_path);
         Ok(Some(detached as usize))
     }
@@ -323,7 +385,10 @@ impl Store {
 
     /// Ghi lai cac tai lieu da dung cho mot tin nhan (thay the dong cu: dung cho "Thu lai").
     pub fn replace_message_documents(&self, message_id: i64, uses: &[DocUse]) -> Result<()> {
-        self.conn().execute("DELETE FROM ai_message_documents WHERE message_id = ?1", [message_id])?;
+        self.conn().execute(
+            "DELETE FROM ai_message_documents WHERE message_id = ?1",
+            [message_id],
+        )?;
         for u in uses {
             self.conn().execute(
                 "INSERT INTO ai_message_documents (message_id, document_id, document_name, chars_sent, chunks_used, chunks_total) \
@@ -341,7 +406,13 @@ impl Store {
         )?;
         let rows = stmt
             .query_map([message_id], |r| {
-                Ok(DocUse { document_id: r.get(0)?, document_name: r.get(1)?, chars_sent: r.get(2)?, chunks_used: r.get(3)?, chunks_total: r.get(4)? })
+                Ok(DocUse {
+                    document_id: r.get(0)?,
+                    document_name: r.get(1)?,
+                    chars_sent: r.get(2)?,
+                    chunks_used: r.get(3)?,
+                    chunks_total: r.get(4)?,
+                })
             })?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
@@ -364,7 +435,13 @@ mod tests {
     #[test]
     fn abs_rejects_escapes() {
         let f = DocFiles::new("/tmp/x");
-        for bad in ["/etc/passwd", "documents/../x.md", "documents\\x.md", "C:/x.md", "other/00000001.md"] {
+        for bad in [
+            "/etc/passwd",
+            "documents/../x.md",
+            "documents\\x.md",
+            "C:/x.md",
+            "other/00000001.md",
+        ] {
             assert!(f.abs(bad).is_err(), "{bad}");
         }
         assert!(f.abs("documents/00000001.md").is_ok());

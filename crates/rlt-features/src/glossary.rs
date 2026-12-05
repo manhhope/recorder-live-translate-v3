@@ -138,7 +138,12 @@ pub fn add_term(store: &Store, t: &NewTerm) -> Result<i64> {
     Ok(conn.last_insert_rowid())
 }
 
-fn find_duplicate(store: &Store, term: &str, source_lang: &str, target_lang: &str) -> Result<Option<i64>> {
+fn find_duplicate(
+    store: &Store,
+    term: &str,
+    source_lang: &str,
+    target_lang: &str,
+) -> Result<Option<i64>> {
     Ok(store
         .conn()
         .query_row(
@@ -151,7 +156,13 @@ fn find_duplicate(store: &Store, term: &str, source_lang: &str, target_lang: &st
         .optional()?)
 }
 
-pub fn update_term(store: &Store, id: i64, term_source: &str, term_target: Option<&str>, keep: bool) -> Result<()> {
+pub fn update_term(
+    store: &Store,
+    id: i64,
+    term_source: &str,
+    term_target: Option<&str>,
+    keep: bool,
+) -> Result<()> {
     if !len_ok(term_source) || term_target.is_some_and(|t| !len_ok(t)) {
         return Err(FeatureError::Invalid("glossary_term_length"));
     }
@@ -172,11 +183,16 @@ pub fn update_term(store: &Store, id: i64, term_source: &str, term_target: Optio
 }
 
 pub fn delete_term(store: &Store, id: i64) -> Result<bool> {
-    Ok(store.conn().execute("DELETE FROM glossary_terms WHERE glossary_term_id = ?1", [id])? > 0)
+    Ok(store.conn().execute(
+        "DELETE FROM glossary_terms WHERE glossary_term_id = ?1",
+        [id],
+    )? > 0)
 }
 
 pub fn count_terms(store: &Store) -> Result<i64> {
-    Ok(store.conn().query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0))?)
+    Ok(store
+        .conn()
+        .query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0))?)
 }
 
 /// Thu tu uu tien AC-04.1 (c): last_used_at moi nhat truoc (chua dung xep sau), roi updated_at, roi id lon hon.
@@ -248,7 +264,12 @@ fn split_csv_line(line: &str) -> Vec<String> {
 
 /// Nhap CSV 2 cot (nguon, dich) trong MOT transaction. Cot dich de trong = giu nguyen.
 /// Dong dau la tieu de neu cot 1 la `en`/`source`/`term` (khong phan biet hoa thuong).
-pub fn import_csv(store: &Store, csv: &str, source_lang: &str, target_lang: &str) -> Result<CsvReport> {
+pub fn import_csv(
+    store: &Store,
+    csv: &str,
+    source_lang: &str,
+    target_lang: &str,
+) -> Result<CsvReport> {
     let conn = store.conn();
     let mut report = CsvReport::default();
     conn.execute_batch("BEGIN IMMEDIATE")?;
@@ -260,7 +281,12 @@ pub fn import_csv(store: &Store, csv: &str, source_lang: &str, target_lang: &str
                 continue;
             }
             let cols = split_csv_line(line);
-            if i == 0 && matches!(cols[0].trim().to_lowercase().as_str(), "en" | "source" | "term") {
+            if i == 0
+                && matches!(
+                    cols[0].trim().to_lowercase().as_str(),
+                    "en" | "source" | "term"
+                )
+            {
                 continue;
             }
             if cols.len() != 2 {
@@ -277,7 +303,9 @@ pub fn import_csv(store: &Store, csv: &str, source_lang: &str, target_lang: &str
             match add_term(store, &t) {
                 Ok(_) => report.imported += 1,
                 Err(FeatureError::Duplicate(_)) => report.duplicate_lines.push(line_no),
-                Err(FeatureError::Invalid("glossary_full")) => return Err(FeatureError::Invalid("glossary_full")),
+                Err(FeatureError::Invalid("glossary_full")) => {
+                    return Err(FeatureError::Invalid("glossary_full"))
+                }
                 Err(FeatureError::Invalid(_)) => report.invalid_lines.push(line_no),
                 Err(e) => return Err(e),
             }
@@ -313,11 +341,20 @@ pub struct SonioxContext {
 /// cung so muc, cung thu tu. Chi lay muc cua cap ngon ngu dich `target_lang`; `listen_langs` rong
 /// = moi ngon ngu nguon. Gui tung muc theo thu tu uu tien tu khi muc ke tiep lam JSON vuot
 /// `MAX_CONTEXT_CHARS`; tu muc dau tien khong vua tro di KHONG gui them (khong nhat muc ngan hon).
-pub fn build_soniox_context(store: &Store, target_lang: &str, listen_langs: &[String]) -> Result<SonioxContext> {
+pub fn build_soniox_context(
+    store: &Store,
+    target_lang: &str,
+    listen_langs: &[String],
+) -> Result<SonioxContext> {
     let terms: Vec<GlossaryTerm> = list_terms(store)?
         .into_iter()
         .filter(|t| t.target_lang.eq_ignore_ascii_case(target_lang))
-        .filter(|t| listen_langs.is_empty() || listen_langs.iter().any(|l| l.eq_ignore_ascii_case(&t.source_lang)))
+        .filter(|t| {
+            listen_langs.is_empty()
+                || listen_langs
+                    .iter()
+                    .any(|l| l.eq_ignore_ascii_case(&t.source_lang))
+        })
         .collect();
     let total = terms.len();
     let mut src: Vec<Value> = Vec::new();
@@ -327,11 +364,16 @@ pub fn build_soniox_context(store: &Store, target_lang: &str, listen_langs: &[St
         let target = if t.is_keep_original {
             t.term_source.clone()
         } else {
-            t.term_target.clone().unwrap_or_else(|| t.term_source.clone())
+            t.term_target
+                .clone()
+                .unwrap_or_else(|| t.term_source.clone())
         };
         src.push(json!(t.term_source));
         pairs.push(json!({"source": t.term_source, "target": target}));
-        let size = json!({"terms": src, "translation_terms": pairs}).to_string().chars().count();
+        let size = json!({"terms": src, "translation_terms": pairs})
+            .to_string()
+            .chars()
+            .count();
         if size > MAX_CONTEXT_CHARS {
             src.pop();
             pairs.pop();
@@ -345,7 +387,12 @@ pub fn build_soniox_context(store: &Store, target_lang: &str, listen_langs: &[St
     } else {
         Some(json!({"terms": src, "translation_terms": pairs}))
     };
-    Ok(SonioxContext { context, sent, skipped: total - sent, sent_ids: ids })
+    Ok(SonioxContext {
+        context,
+        sent,
+        skipped: total - sent,
+        sent_ids: ids,
+    })
 }
 
 // ---------------------------------------------------------------- Tu moi gap (AC-19.6) va luu nhanh (AC-19.4, 19.7)
@@ -365,14 +412,18 @@ pub fn detect_new_words(store: &Store, session_id: &str, lang: &str, now: &str) 
     // key (chu thuong) -> (so lan, chu hien thi, dong dau)
     let mut counts: HashMap<String, (i64, String, i64)> = HashMap::new();
     for l in &lines {
-        let Some(text) = l.source_text.as_deref() else { continue };
+        let Some(text) = l.source_text.as_deref() else {
+            continue;
+        };
         for (idx, raw) in text.split_whitespace().enumerate() {
             let w = raw.trim_matches(|c: char| !c.is_alphanumeric());
             let starts_upper = w.chars().next().is_some_and(char::is_uppercase);
             if idx == 0 || w.chars().count() < 2 || !starts_upper {
                 continue; // dau cau co the viet hoa; chi tinh chu giua cau
             }
-            let e = counts.entry(w.to_lowercase()).or_insert((0, w.to_string(), l.caption_line_id));
+            let e = counts
+                .entry(w.to_lowercase())
+                .or_insert((0, w.to_string(), l.caption_line_id));
             e.0 += 1;
         }
     }
