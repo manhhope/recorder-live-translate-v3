@@ -1199,7 +1199,7 @@
   "set.javis.hook": "ID do hook",
   "set.javis.token": "Token",
   "set.javis.token.saved": "Token guardado no cofre do sistema",
-  "set.javis.token.note": "O token fica guardado apenas no Keychain ou no Gestor de Credenciais e nunca volta a ser mostrado.",
+  "set.javis.token.note": "O token fica guardado apenas no Keychain e nunca volta a ser mostrado.",
   "set.javis.brain": "Brain de destino",
   "set.javis.brain.note": "O brain é definido pelo hook no lado do Javis.",
   "set.javis.live": "Sincronização em direto",

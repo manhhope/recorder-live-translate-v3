@@ -1199,7 +1199,7 @@
   "set.javis.hook": "Hook ID",
   "set.javis.token": "Token",
   "set.javis.token.saved": "Token saved in the system keychain",
-  "set.javis.token.note": "The token is stored only in the Keychain or Credential Manager and is never shown again.",
+  "set.javis.token.note": "The token is stored only in the Keychain and is never shown again.",
   "set.javis.brain": "Target brain",
   "set.javis.brain.note": "The brain is set by the hook on the Javis side.",
   "set.javis.live": "Live sync",

@@ -576,26 +576,28 @@ impl EndpointError {
     }
 }
 
-fn host_class(host: &str) -> (bool, bool) {
-    // (loopback, mang noi bo)
-    let h = host
-        .trim_matches(|c| c == '[' || c == ']')
-        .to_ascii_lowercase();
-    if h == "localhost" || h == "::1" || h.starts_with("127.") {
-        return (true, false);
+/// Phan loai may chu bang IP/ten that (khong so tien to chuoi): (loopback, mang noi bo).
+/// Loopback chi gom 127.0.0.0/8, `::1` va ten `localhost`; `127.evil.com` la ten mien thuong.
+/// IPv4 viet khong chuan (`0x7f.1`, `127.1`, so thap phan don) bi tu choi o `endpoint_url`.
+fn host_class(host: &url::Host<&str>) -> (bool, bool) {
+    match host {
+        url::Host::Ipv4(a) => (a.is_loopback(), a.is_private() || a.is_link_local()),
+        url::Host::Ipv6(a) => (a.is_loopback(), false),
+        url::Host::Domain(d) => {
+            let d = d.to_ascii_lowercase();
+            (d == "localhost", d.ends_with(".local"))
+        }
     }
-    if h.ends_with(".local") {
-        return (false, true);
-    }
-    let p: Vec<u8> = h.split('.').filter_map(|x| x.parse().ok()).collect();
-    if p.len() == 4 && h.split('.').count() == 4 {
-        let lan = p[0] == 10
-            || (p[0] == 172 && (16..=31).contains(&p[1]))
-            || (p[0] == 192 && p[1] == 168)
-            || (p[0] == 169 && p[1] == 254);
-        return (false, lan);
-    }
-    (false, false)
+}
+
+/// Phan may chu nhu nguoi dung go (truoc khi crate `url` chuan hoa). Dung de bat IPv4 viet khong chuan.
+/// Thong tin dang nhap da bi `endpoint_url` loai truoc do, nen phan quyen chi con `host[:port]`.
+fn raw_host(input: &str) -> Option<&str> {
+    let rest = &input[input.find("://")? + 3..];
+    let auth = rest
+        .split(|c| matches!(c, '/' | '\\' | '?' | '#'))
+        .next()?;
+    Some(auth.rsplit_once(':').map_or(auth, |(h, _)| h))
 }
 
 /// Tach `https://host/hooks/wh_xxx` thanh (goc, ma hook); chap nhan ca dia chi goc.
@@ -618,7 +620,7 @@ pub fn endpoint_url(
     lan_confirmed: bool,
 ) -> std::result::Result<String, EndpointError> {
     let u = url::Url::parse(base_url.trim()).map_err(|_| EndpointError::Url)?;
-    let host = u.host_str().ok_or(EndpointError::Url)?.to_string();
+    let host = u.host().ok_or(EndpointError::Url)?;
     if !u.username().is_empty()
         || u.password().is_some()
         || u.query().is_some()
@@ -629,6 +631,12 @@ pub fn endpoint_url(
     match u.scheme() {
         "https" => {}
         "http" => {
+            if let url::Host::Ipv4(a) = &host {
+                // `http://0x7f.1` duoc crate url doi thanh 127.0.0.1; khong chap nhan dang viet khuat.
+                if raw_host(base_url.trim()) != Some(a.to_string().as_str()) {
+                    return Err(EndpointError::Insecure);
+                }
+            }
             let (loop_, lan) = host_class(&host);
             if !(loop_ || (lan && lan_confirmed)) {
                 return Err(EndpointError::Insecure);
@@ -691,10 +699,17 @@ impl ReqwestClient {
 
 impl JavisClient for ReqwestClient {
     fn post(&self, token: &SecretValue, req: &HttpRequest<'_>) -> HttpOutcome {
+        // F-03: danh dau gia tri header la nhay cam de reqwest/hyper khong bao gio in no (Debug in "Sensitive").
+        let Ok(mut auth) =
+            reqwest::header::HeaderValue::from_str(&format!("Bearer {}", token.expose()))
+        else {
+            return HttpOutcome::Network(NetKind::Other);
+        };
+        auth.set_sensitive(true);
         let mut b = self
             .http
             .post(req.url)
-            .header("Authorization", format!("Bearer {}", token.expose()))
+            .header(reqwest::header::AUTHORIZATION, auth)
             .header("Content-Type", "application/json")
             .body(req.body.to_string());
         if let Some(k) = req.idem_key {
@@ -976,6 +991,8 @@ pub fn accept_consent(store: &Store) -> std::result::Result<JavisSettings, Strin
 /// Ngat ket noi: xoa hang doi va moi cot `javis_*` (token xoa o noi goi, vi nam trong Keychain). AC-85.4, M6.
 pub fn disconnect(store: &Store) -> Result<()> {
     let c = store.conn();
+    // F-06: ghi de trang SQLite da xoa de `base_url`/`hook_id` cu khong con nam trong trang trong cua file.
+    c.execute_batch("PRAGMA secure_delete=ON")?;
     c.execute_batch("BEGIN IMMEDIATE")?;
     let r: rusqlite::Result<()> = (|| {
         c.execute("DELETE FROM javis_sync_blocks", [])?;
@@ -2470,6 +2487,84 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_loopback_la_ip_that_khong_phai_tien_to_chuoi() {
+        // F-1: chi 127.0.0.0/8, ::1 va `localhost` moi duoc http khi chua xac nhan LAN.
+        for ok in [
+            "http://localhost:7777",
+            "http://LOCALHOST",
+            "http://127.0.0.1",
+            "http://127.0.0.1:7777/",
+            "http://127.255.255.254:80",
+            "http://[::1]:7777",
+        ] {
+            assert!(endpoint_url(ok, "wh_abc", false).is_ok(), "{ok}");
+        }
+        for bad in [
+            "http://127.evil.com",
+            "http://127.evil.example.com:7777",
+            "http://127.0.0.1.evil.com",
+            "http://localhost.evil.com",
+            "http://0x7f.1",
+            "http://0x7f.0.0.1",
+            "http://127.1",
+            "http://2130706433",
+            "http://017700000001",
+            "http://[::2]",
+            "http://10.evil.com",
+            "http://192.168.1.20.evil.com",
+        ] {
+            assert_eq!(
+                endpoint_url(bad, "wh_abc", false),
+                Err(EndpointError::Insecure),
+                "{bad}"
+            );
+            // Xac nhan LAN khong mo cua cho cac dia chi gia loopback.
+            assert!(endpoint_url(bad, "wh_abc", true).is_err(), "{bad} (lan)");
+        }
+        // Dia chi co thong tin dang nhap: host that la evil.com, bi tu choi du la http hay https.
+        for bad in [
+            "http://127.0.0.1@evil.com",
+            "http://127.0.0.1:80@evil.com",
+            "https://127.0.0.1@evil.com",
+            "http://localhost@evil.com",
+        ] {
+            assert_eq!(
+                endpoint_url(bad, "wh_abc", true),
+                Err(EndpointError::Url),
+                "{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn endpoint_lan_chi_khi_da_xac_nhan() {
+        for lan in [
+            "http://10.0.0.5:7777",
+            "http://172.16.0.1",
+            "http://172.31.255.1",
+            "http://192.168.1.20:7777",
+            "http://169.254.1.1",
+            "http://mayban.local:7777",
+        ] {
+            assert_eq!(
+                endpoint_url(lan, "wh_abc", false),
+                Err(EndpointError::Insecure),
+                "{lan}"
+            );
+            assert!(endpoint_url(lan, "wh_abc", true).is_ok(), "{lan}");
+        }
+        for not_lan in ["http://172.32.0.1", "http://172.15.0.1", "http://192.169.1.1", "http://11.0.0.1"] {
+            assert_eq!(
+                endpoint_url(not_lan, "wh_abc", true),
+                Err(EndpointError::Insecure),
+                "{not_lan}"
+            );
+        }
+        // https luon hop le, khong can xac nhan.
+        assert!(endpoint_url("https://127.evil.com", "wh_abc", false).is_ok());
+    }
+
+    #[test]
     fn endpoint_rules() {
         assert!(endpoint_url("https://javis.test", "wh_abc", false).is_ok());
         assert_eq!(
@@ -3091,6 +3186,8 @@ mod tests {
         assert!(!list_rows(&st, None).unwrap().is_empty());
         disconnect(&st).unwrap();
         assert!(list_rows(&st, None).unwrap().is_empty());
+        let sd: i64 = st.conn().query_row("PRAGMA secure_delete", [], |r| r.get(0)).unwrap();
+        assert_eq!(sd, 1, "F-06: trang da xoa phai bi ghi de");
         let s = load_settings(&st).unwrap();
         assert_eq!(
             s,

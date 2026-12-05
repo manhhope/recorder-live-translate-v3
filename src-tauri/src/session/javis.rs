@@ -259,6 +259,23 @@ pub async fn javis_action(j: State<'_, JavisState>, op: String) -> Res<ActionOut
         .map_err(|_| "javis.worker".to_string())?
 }
 
+/// Ngat ket noi (F-02): xoa token TRUOC va LUON thu ca hai buoc, buoc DB loi khong de token nam lai trong Keychain.
+/// Moi closure tra `true` khi xoa xong. Loi kho bi mat uu tien hon loi DB khi ca hai cung hong.
+fn disconnect_all(
+    delete_token: impl FnOnce() -> bool,
+    reset_db: impl FnOnce() -> bool,
+) -> Res<()> {
+    let token_ok = delete_token();
+    let db_ok = reset_db();
+    if !token_ok {
+        return Err("javis.keychain".to_string());
+    }
+    if !db_ok {
+        return Err("javis.storage".to_string());
+    }
+    Ok(())
+}
+
 fn action_blocking(j: &JavisState, op: &str) -> Res<ActionOut> {
     let store = open(&j.db_path)?;
     match op {
@@ -281,11 +298,40 @@ fn action_blocking(j: &JavisState, op: &str) -> Res<ActionOut> {
         }
         "disconnect" => {
             // Xoa hang doi + moi cot `javis_*` va token (AC-85.4). Thread nen duoc danh thuc de thay cong tac da tat.
-            js::disconnect(&store).map_err(|_| "javis.storage".to_string())?;
-            j.secrets.delete(SecretKind::JavisToken).map_err(|_| "javis.keychain".to_string())?;
+            disconnect_all(
+                || j.secrets.delete(SecretKind::JavisToken).is_ok(),
+                || js::disconnect(&store).is_ok(),
+            )?;
             j.handle.wake(js::Wake::Poke);
             Ok(ActionOut { ok: true, code: "javis.ok".into(), config: Some(config_out(j, &store)?) })
         }
         _ => Err("javis.bad_op".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::disconnect_all;
+    use std::cell::Cell;
+
+    #[test]
+    fn disconnect_xoa_token_ke_ca_khi_buoc_db_loi() {
+        let token_deleted = Cell::new(false);
+        let r = disconnect_all(|| { token_deleted.set(true); true }, || false);
+        assert!(token_deleted.get(), "token phai bi xoa du DB loi");
+        assert_eq!(r, Err("javis.storage".to_string()));
+    }
+
+    #[test]
+    fn disconnect_van_xoa_db_khi_token_loi_va_bao_loi_keychain() {
+        let db_reset = Cell::new(false);
+        let r = disconnect_all(|| false, || { db_reset.set(true); true });
+        assert!(db_reset.get());
+        assert_eq!(r, Err("javis.keychain".to_string()));
+    }
+
+    #[test]
+    fn disconnect_ca_hai_xong_thi_ok() {
+        assert_eq!(disconnect_all(|| true, || true), Ok(()));
     }
 }
