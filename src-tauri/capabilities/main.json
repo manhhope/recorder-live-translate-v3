@@ -99,6 +99,7 @@
     "allow-ai-image-remove",
     "allow-ai-image-accept-consent",
     "allow-ai-image-revoke-consent",
+    "allow-ai-ses-revoke-consent",
     "allow-session-start",
     "allow-session-pause",
     "allow-session-resume",
