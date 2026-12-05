@@ -185,18 +185,19 @@ export function errKeyOf(code: string, known: (key: string) => boolean): string 
 export const driveKeyOf = (status: string) => "ses.drive." + status.replace(/_/g, "");
 
 // ---- Cai dat: vo ung dung, phim tat, phu de, thuat ngu, DeepL, quyen (M3 loi goi giao dien) ----
-export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture";
+export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture" | "subtitle_toggle" | "record_toggle";
 export interface ShortcutStatus { action: ShortcutAction; accelerator: string; enabled: boolean; registered: boolean; error_key: string | null; error_detail: string | null }
 export type DisplayMode = "bilingual" | "translation_only" | "source_only";
 export interface SubtitleSettings { display_mode: DisplayMode; font_size_pt: number; source_color: string; translation_color: string; opacity_percent: number; hidden_from_capture: boolean }
 export interface TermInput { termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
 export interface DeeplUsage { character_count: number; character_limit: number }
 
-export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture"];
+export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture", "subtitle_toggle", "record_toggle"];
 /** Mac dinh cua Rust (`ShortcutAction::default_accelerator`); dung de nut "Dat lai". */
 export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = {
   quick_translate: "CommandOrControl+Shift+T", inline_translate: "CommandOrControl+Shift+I",
   ask_ai: "CommandOrControl+Shift+A", region_capture: "CommandOrControl+Shift+S",
+  subtitle_toggle: "CommandOrControl+Alt+L", record_toggle: "CommandOrControl+Alt+R",
 };
 /** Khoa i18n `set.sc.a.*` cua mot hanh dong (khoa i18n khong chua dau gach duoi). */
 export const shortcutKeyOf = (a: ShortcutAction) => "set.sc.a." + a.replace(/_/g, "");

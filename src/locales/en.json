@@ -633,6 +633,8 @@
   "set.sc.a.inlinetranslate": "Translate selected text in place",
   "set.sc.a.askai": "Ask AI",
   "set.sc.a.regioncapture": "Capture a region",
+  "set.sc.a.subtitletoggle": "Show or hide the subtitle window",
+  "set.sc.a.recordtoggle": "Start or stop recording",
   "set.sc.change": "Change",
   "set.sc.reset": "Reset",
   "set.sc.press": "Press the new combination...",

@@ -112,6 +112,10 @@ export function installTauriMock(seed: MockSeed): void {
     nextConv: 1,
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
+    shortcuts: [
+      ["quick_translate", "CommandOrControl+Shift+T"], ["inline_translate", "CommandOrControl+Shift+I"], ["ask_ai", "CommandOrControl+Shift+A"],
+      ["region_capture", "CommandOrControl+Shift+S"], ["subtitle_toggle", "CommandOrControl+Alt+L"], ["record_toggle", "CommandOrControl+Alt+R"],
+    ].map(([action, accelerator]) => ({ action, accelerator, enabled: true, registered: true, error_key: null, error_detail: null })) as any[],
     speakerLabels: seed.speakerLabels ?? false,
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
@@ -331,7 +335,10 @@ export function installTauriMock(seed: MockSeed): void {
     autostart_set: (a: any) => !!a.enabled,
     core_version: () => "0.1.0",
     quick_ax_status: () => state.perms.ax,
-    shortcuts_status: () => ["quick_translate", "inline_translate", "ask_ai", "region_capture"].map((action, i) => ({ action, accelerator: ["CmdOrCtrl+Shift+T", "CmdOrCtrl+Shift+I", "CmdOrCtrl+Shift+A", "CmdOrCtrl+Shift+R"][i], enabled: true, registered: true, error_key: null, error_detail: null })),
+    // Dung dang tra ve that cua Rust (shell/shortcuts.rs): 6 hanh dong, phim mac dinh that, co trang thai.
+    shortcuts_status: () => clone(state.shortcuts),
+    shortcut_rebind: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.accelerator = a.accelerator; s.registered = s.enabled; } return clone(state.shortcuts); },
+    shortcut_set_enabled: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.enabled = !!a.enabled; s.registered = !!a.enabled; } return clone(state.shortcuts); },
     subtitle_font_step: () => undefined,
     subtitle_set_color: () => undefined,
     subtitle_set_opacity: () => undefined,

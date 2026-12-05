@@ -12,6 +12,8 @@
   let capturing = $state<ShortcutAction | null>(null);
   let msg = $state<{ action: ShortcutAction; text: string } | null>(null);
   let loadErr = $state(false);
+  // Hanh dong moi cua Rust ma giao dien chua biet mac dinh: khong duoc de vo ca tab (canonicalAccel(undefined) nem loi luc ve).
+  const defaultOf = (s: ShortcutStatus) => api.SHORTCUT_DEFAULTS[s.action] ?? s.accelerator;
 
   onMount(async () => { try { list = await api.shortcutsStatus(); } catch { loadErr = true; } });
   // Dang gan phim: Esc huy viec gan truoc, khong dong popup Hoi AI dang mo (so lop Esc, ADR-19). Phim van duoc onKey bat o duoi.
@@ -64,8 +66,8 @@
         {:else}
           <button type="button" class="btn sm" onclick={() => (capturing = s.action)}>{$_("set.sc.change")}</button>
         {/if}
-        <button type="button" class="btn sm ghost" disabled={canonicalAccel(s.accelerator) === canonicalAccel(api.SHORTCUT_DEFAULTS[s.action])}
-          onclick={() => apply(s.action, api.SHORTCUT_DEFAULTS[s.action])}><Icon name="refresh" />{$_("set.sc.reset")}</button>
+        <button type="button" class="btn sm ghost" disabled={canonicalAccel(s.accelerator) === canonicalAccel(defaultOf(s))}
+          onclick={() => apply(s.action, defaultOf(s))}><Icon name="refresh" />{$_("set.sc.reset")}</button>
         <input type="checkbox" class="chk" role="switch" aria-label={$_("set.sc.enabled")} title={$_("set.sc.enabled")} checked={s.enabled}
           onchange={(e) => setEnabled(s.action, e.currentTarget.checked)} />
       </div>
