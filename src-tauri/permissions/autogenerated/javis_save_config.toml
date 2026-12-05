@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-save-config"
+description = "Enables the javis_save_config command without any pre-configured scope."
+commands.allow = ["javis_save_config"]
+
+[[permission]]
+identifier = "deny-javis-save-config"
+description = "Denies the javis_save_config command without any pre-configured scope."
+commands.deny = ["javis_save_config"]

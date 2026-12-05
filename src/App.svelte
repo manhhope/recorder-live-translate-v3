@@ -15,6 +15,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { get } from "svelte/store";
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
+  import { loadShareSpeakerNames } from "./lib/drive-prefs.ts";
   import { app, applyTheme, syncAskTarget, type Screen, type SettingsTabId } from "./lib/app.svelte.ts";
   import { noticeDetail, noticeText, type NoticePayload } from "./lib/notice.ts";
   import { showToast } from "./lib/toast.svelte.ts";
@@ -27,12 +28,14 @@
   // Dong bo khay he thong voi ngon ngu hien tai va ap dung tuy chon giu may thuc da luu (loi thi bo qua: vo chua san sang).
   onMount(() => {
     void api.shellSetLocale(currentLocale()).catch(() => {});
+    // Lua chon "gui ten nguoi noi" nam o localStorage; day sang thread dong bo Javis (bo nho, khong luu DB). Loi thi bo qua.
+    void api.javisSaveConfig({ sendSpeakerNames: loadShareSpeakerNames() }).catch(() => {});
     if (localStorage.getItem(api.KEEP_AWAKE_KEY) === "1") void api.shellSetKeepAwake(true).catch(() => {});
     // What's New: sau khi giao dien da ve xong (khung hinh ke tiep), hien mot lan neu phien ban doi so voi lan xem truoc.
     // Thu tu: Welcome cap quyen truoc (chi khi con quyen bat buoc chua cap), What's New sau; Welcome dong xong thi tu goi What's New.
     requestAnimationFrame(() => { void evaluatePermWelcome().then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew()); });
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "about"];
+    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about"];
     const unsub = [
       // Phim tat Hoi AI mo cua so rieng o Rust; man chinh chi con nhan lenh "mo Cai dat" tu cua so do (the Chua cau hinh).
       listen<{ action?: string; tab?: string }>("shell://deeplink", e => {

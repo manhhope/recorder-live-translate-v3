@@ -320,6 +320,7 @@ pub fn audio_start_code(e: &AudioError) -> &'static str {
 
 /// Che moi chuoi dai giong khoa (>= 20 ky tu chu/so/-/_) va cat ngan: log khong bao gio chua khoa hay bi mat.
 pub fn scrub_log(s: &str) -> String {
+    let s = &mask_bearer(s);
     let mut out = String::new();
     let mut tok = String::new();
     let flush = |tok: &mut String, out: &mut String| {
@@ -340,6 +341,38 @@ pub fn scrub_log(s: &str) -> String {
     }
     flush(&mut tok, &mut out);
     out.chars().take(200).collect()
+}
+
+/// Che gia tri sau `Bearer ` hoac `Authorization:` du ngan hay dai (ma Javis co the ngan hon 20 ky tu, ADR-23).
+fn mask_bearer(s: &str) -> String {
+    let lower = s.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < s.len() {
+        let rest = &lower[i..];
+        let key = ["bearer ", "authorization:", "authorization="].into_iter().find(|k| rest.starts_with(k));
+        if let Some(k) = key {
+            out.push_str(&s[i..i + k.len()]);
+            i += k.len();
+            // bo qua khoang trang roi nuot het mot "tu" (cho "Authorization: Bearer x" thi tu dau la Bearer, vong sau xu ly tiep)
+            while i < s.len() && s.as_bytes()[i] == b' ' {
+                out.push(' ');
+                i += 1;
+            }
+            if lower[i..].starts_with("bearer ") {
+                continue;
+            }
+            while i < s.len() && !s.as_bytes()[i].is_ascii_whitespace() && s.as_bytes()[i] != b'"' && s.as_bytes()[i] != b'\'' {
+                i += 1;
+            }
+            out.push_str("[che]");
+        } else {
+            let ch = s[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
 }
 
 fn log_dir() -> Option<std::path::PathBuf> {
@@ -1078,11 +1111,14 @@ async fn pump(
                     drained,
                 });
                 sink(UiEvent::State { state: "idle" });
+                // Dong bo Javis: gui khoi `final` ngay khi phien dung (AC-80.8); khong lam gi neu cong tac tat.
+                super::javis::wake_poke();
             }
         }
     }
     let _ = finished;
     *active.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    super::javis::wake_poke();
     if audio_ms > 0 {
         let now = rlt_core::session::iso_now();
         let rec = UsageRecord {
@@ -1356,6 +1392,17 @@ mod tests {
             "{d}"
         );
         assert!(!d.contains("0123456789abcdefghij"), "{d}");
+    }
+
+    #[test]
+    fn scrub_log_masks_short_bearer_and_authorization() {
+        let r = scrub_log("send failed Authorization: Bearer abc123 code 401");
+        assert!(!r.contains("abc123"), "{r}");
+        let r = scrub_log("header authorization=tok-9 x");
+        assert!(!r.contains("tok-9"), "{r}");
+        let r = scrub_log("HTTP bearer SHORTSECRET end");
+        assert!(!r.contains("SHORTSECRET") && r.contains("end"), "{r}");
+        assert!(scrub_log("Bearer abc").contains("[che]"));
     }
 
     #[test]

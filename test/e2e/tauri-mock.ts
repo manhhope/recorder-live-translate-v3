@@ -50,6 +50,9 @@ export interface MockSeed {
   permWelcomeOff?: boolean;
   // Ban cap nhat ma update_check bao (US-33). Khong dat = khong co ban moi.
   update?: { version: string; notes?: string } | null;
+  // Dong bo Javis (ADR-23): cau hinh ban dau (ghi de len mac dinh TAT, chua co token) va ket qua cua thu ket noi.
+  javis?: Record<string, any>;
+  javisTest?: { ok: boolean; code: string };
   driveSyncAll?: { total: number; synced: number; failed: number; waiting: number; oauthConnected: boolean };
   // Doi tuong ban dau cua cua so Hoi AI noi (lenh ask_target): trang `ask-ai.html` doc cai nay. Khong dat = chua co phien nao.
   askTarget?: { sessionId: string | null; summary?: boolean };
@@ -132,6 +135,13 @@ export function installTauriMock(seed: MockSeed): void {
     liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
+    // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
+    javis: {
+      enabled: false, baseUrl: null, hookId: null, brainLabel: null, intervalSec: 15, blockMinutes: 30, sendTitle: true,
+      consentValid: false, consentVersion: "2026-12", hasToken: false, blocks: [],
+      status: { state: "off", pending: 0, failed: 0, waitingNetwork: 0, delivered: 0, lastDeliveredAt: null, lastErrorCode: null, backfillDone: 0, backfillTotal: 0 },
+      ...(seed.javis ?? {}),
+    } as any,
   };
   const rlt: any = { calls: [] as { cmd: string; args: any }[], unhandled: [] as string[], state, fail: { ...seed.fail }, delay: {} as Record<string, number> };
   w.__rlt = rlt;
@@ -392,6 +402,34 @@ export function installTauriMock(seed: MockSeed): void {
     drive_connect_cancel: () => { rlt.driveFinish?.("drive_auth_cancelled"); },
     drive_disconnect: () => { state.drive = { ...state.drive, state: "disconnected", email: null }; return { revoked: true }; },
     drive_sync_now: () => seed.driveSyncAll ?? { total: 2, synced: 2, failed: 0, waiting: 0, oauthConnected: true },
+    javis_get_config: () => clone(state.javis),
+    javis_save_config: (a: any) => {
+      const i = a.input ?? {}, j = state.javis;
+      if (i.baseUrl !== undefined) j.baseUrl = i.baseUrl;
+      if (i.hookId !== undefined) j.hookId = i.hookId;
+      if (i.intervalSec !== undefined) { if (i.intervalSec < 5 || i.intervalSec > 60) throw "javis.interval_invalid"; j.intervalSec = i.intervalSec; }
+      if (i.blockMinutes !== undefined) { if (i.blockMinutes < 10 || i.blockMinutes > 60) throw "javis.block_invalid"; j.blockMinutes = i.blockMinutes; }
+      if (i.sendTitle !== undefined) j.sendTitle = i.sendTitle;
+      if (i.clearToken) j.hasToken = false;
+      if (typeof i.token === "string" && i.token.trim()) j.hasToken = true;
+      if (i.acceptConsent) j.consentValid = true;
+      if (i.enabled === true) {
+        if (!j.hasToken) throw "javis.no_token";
+        if (!j.consentValid) throw "javis.consent_required";
+        j.enabled = true; j.status = { ...j.status, state: "idle" };
+      } else if (i.enabled === false) { j.enabled = false; j.status = { ...j.status, state: "off" }; }
+      return clone(j);
+    },
+    javis_action: (a: any) => {
+      const j = state.javis;
+      if (a.op === "disconnect") {
+        state.javis = { ...j, enabled: false, baseUrl: null, hookId: null, hasToken: false, consentValid: false, blocks: [], status: { ...j.status, state: "off", pending: 0 } };
+        return { ok: true, code: "javis.ok", config: clone(state.javis) };
+      }
+      if (a.op === "retry_now") return { ok: true, code: "javis.ok", config: clone(j) };
+      const r = seed.javisTest ?? { ok: true, code: "javis.ok" };
+      return { ok: r.ok, code: r.code, config: clone(j) };
+    },
     deepl_has_key: () => false,
     drive_sync: () => ({ status: "not_connected", attempts: 0, oauthConnected: false }),
     import_dotnet_pick: () => ({ totalRows: 12, tables: [["sessions", 12]] }),
