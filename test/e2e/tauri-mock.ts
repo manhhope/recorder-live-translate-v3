@@ -16,6 +16,8 @@ export interface MockSeed {
   aiKeys: { gemini: boolean; openai: boolean; compat?: boolean };
   // Nha cung cap da dong y gui TAI LIEU tu truoc (mac dinh khong ai: phai bam Dong y o hop dong y, giong ban that).
   aiDocConsent?: Record<string, boolean>;
+  // Nha cung cap da dong y gui ANH tu truoc (rieng voi tai lieu, ADR-22 QD-9).
+  aiImageConsent?: Record<string, boolean>;
   sessions: unknown[];
   details: Record<string, unknown>;
   // Lenh -> ma loi se bi tu choi (chuoi ngan nhu Rust). Doi duoc trong luc chay bang __rlt.fail.
@@ -105,6 +107,10 @@ export function installTauriMock(seed: MockSeed): void {
     aiConsent: {} as Record<string, boolean>,
     // Tai lieu (ADR-21): thu vien gia, gan theo cuoc chat, dong y rieng cho tai lieu.
     aiDocConsent: { ...(seed.aiDocConsent ?? {}) } as Record<string, boolean>,
+    // Anh dan vao (ADR-22 phan 3): kho RAM gia; anh chi o day, KHONG vao lich su (tin chi co `image_count`).
+    aiImageConsent: { ...(seed.aiImageConsent ?? {}) } as Record<string, boolean>,
+    images: [] as { id: number; bytes: number }[],
+    nextImage: 1,
     docs: [] as any[],
     docAttached: {} as Record<number, number[]>,
     nextDoc: 1,
@@ -170,6 +176,9 @@ export function installTauriMock(seed: MockSeed): void {
       // Loopback (LM Studio tren may nay) coi nhu da dong y (AC-57.10); dia chi khac can dong y.
       // Ollama/compat o may nay (loopback) khong can dong y gui tai lieu; con lai can dong y rieng.
       doc_consented: !!state.aiDocConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
+      // Loopback (Ollama/compat o may nay) khong can dong y gui anh; Ollama Cloud va moi CLI thi can. CLI Claude/Antigravity/Codex chua doc anh.
+      image_consented: !!state.aiImageConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
+      accepts_images: !(p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli"),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
@@ -521,6 +530,24 @@ export function installTauriMock(seed: MockSeed): void {
       const at = key ? full.indexOf(`-- ${key.startsWith("s:") ? "slide " + key.slice(2) : "p." + key.slice(2)} --`) : -1;
       return { text: Array.from(full).slice(a.offset, a.offset + a.limit).join(""), total_chars: full.length, offset: a.offset, anchor_offset: at >= 0 ? at : null };
     },
+    // ---- Anh dan vao (ADR-22 phan 3). Than nhi phan tho, kiem dinh dang bang byte dau (khong tin Content-Type). ----
+    ai_image_add: (a) => {
+      const bytes: Uint8Array = a;
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const jpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      if (!png && !jpg) throw "image_format";
+      if (state.images.length >= 4) throw "image_too_many";
+      if (state.images.reduce((s: number, i: any) => s + i.bytes, 0) + bytes.length > 10 * 1024 * 1024) throw "image_total_too_big";
+      const id = state.nextImage++;
+      state.images.push({ id, bytes: bytes.length });
+      rlt.imageAdds = (rlt.imageAdds ?? []).concat([{ bytes: bytes.length, mime: png ? "image/png" : "image/jpeg" }]);
+      const big = bytes.length > 1_000_000;
+      return { image_id: id, mime: png ? "image/png" : "image/jpeg", width: big ? 2048 : 640, height: big ? 1152 : 480, bytes: bytes.length, resized: big,
+        thumb: png ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" : null };
+    },
+    ai_image_remove: (a) => { const n = state.images.length; state.images = state.images.filter((i: any) => i.id !== a.imageId); return state.images.length < n; },
+    ai_image_accept_consent: (a) => { state.aiImageConsent[a.provider] = true; },
+    ai_image_revoke_consent: (a) => { state.aiImageConsent[a.provider] = false; },
     ai_doc_accept_consent: (a) => { state.aiDocConsent[a.provider] = true; },
     ai_doc_revoke_consent: (a) => { state.aiDocConsent[a.provider] = false; },
     ai_doc_stats: () => ({ count: state.docs.length, total_md_chars: state.docs.reduce((n: number, d: any) => n + d.md_chars, 0), total_original_bytes: state.docs.reduce((n: number, d: any) => n + d.original_bytes, 0) }),
@@ -559,6 +586,14 @@ export function installTauriMock(seed: MockSeed): void {
         state.convs.push(conv); state.msgs[conv.conversation_id] = [];
       }
       const list = state.msgs[conv.conversation_id];
+      // Cong gui anh, dung thu tu cua Rust: anh con ton tai -> nha cung cap doc duoc anh -> da dong y gui anh. Khong bao gio gui chu khong.
+      const imgIds: number[] = p.attach_image_ids ?? [];
+      if (imgIds.length) {
+        const prov = aiSettings().providers.find((x: any) => x.provider === (p.provider ?? "gemini"));
+        if (!imgIds.every(id => state.images.some((i: any) => i.id === id))) throw "image_expired";
+        if (!prov?.accepts_images) throw "provider_no_vision";
+        if (!prov?.image_consented) throw "image_consent_required";
+      }
       const attachIds: number[] = p.attach_document_ids ?? [];
       if (attachIds.length || (state.docAttached[conv.conversation_id] ?? []).length) {
         if (!docConsentOk(p.provider ?? "gemini")) throw "doc_consent_required";
@@ -567,9 +602,11 @@ export function installTauriMock(seed: MockSeed): void {
       }
       const mk = (role: string, content: string, chip: string | null, reply: number | null) => ({
         message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: chip,
-        content, status: "completed", model_name: null, error_code: null, context_truncated: null,
+        content, status: "completed", model_name: null, error_code: null, context_truncated: null, image_count: 0,
       });
       const u = mk("user", p.text ?? p.chip, p.chip, null);
+      u.image_count = imgIds.length;
+      state.images = state.images.filter((i: any) => !imgIds.includes(i.id));
       let reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
       const used = (state.docAttached[conv.conversation_id] ?? []).map((id: number, i: number) => ({ d: state.docs.find((x: any) => x.document_id === id), label: "D" + (i + 1) }));
       // Co tai lieu: tra loi co trich dan [D1 p.1] / [D2 slide 2] / [D3 §Intro]; "[D9 p.1]" la nhan khong co that nen KHONG thanh chip.
@@ -581,7 +618,7 @@ export function installTauriMock(seed: MockSeed): void {
         ai.doc_refs = refs; ai.context_doc_truncated = true;
       }
       list.push(u, ai);
-      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [] }]);
+      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds }]);
       const ch = a.onUpdate?.id;
       // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
       if (rlt.aiHold) {

@@ -7,6 +7,7 @@
   import { pushLayer } from "../lib/layers.svelte.ts";
   import * as api from "./api.ts";
   import SummaryCard from "./SummaryCard.svelte";
+  import ImageTray from "./ImageTray.svelte";
   import DocTray, { type PendingDoc, type WaitingDoc } from "./DocTray.svelte";
   import DocLibrary from "./DocLibrary.svelte";
   import DocPreview from "./DocPreview.svelte";
@@ -52,6 +53,13 @@
   let scroller: HTMLElement | undefined = $state();
   let taEl: HTMLTextAreaElement | undefined = $state();
   let rootEl: HTMLElement | undefined = $state();
+
+  // Anh dan vao (ADR-22 phan 3). `imgs` = anh trong khay (byte o lai trong RAM cua Rust, o day chi con anh thu nho);
+  // `imgPrep` = so anh dang chuan bi; `imgNote` = thong bao tam (loi hoac "da thu nho"); `imgAsk` = hop dong y gui anh dang mo.
+  let imgs = $state<api.ImageAdded[]>([]);
+  let imgPrep = $state(0);
+  let imgNote = $state<{ key: string; values?: Record<string, string | number>; info?: boolean } | null>(null);
+  let imgAsk = $state(false);
 
   // Tai lieu (ADR-21). `docs` = khay (dang gan vao cuoc chat, hoac cho gan khi chua co cuoc chat); `pend` = dong dang chuyen doi / loi.
   let docs = $state<api.DocumentDto[]>([]);
@@ -116,7 +124,15 @@
   const docConsentMissing = () => ready && !!cur && !cur.doc_consented;
   const converting = $derived(pend.some(p => !p.errKey));
   const docFull = $derived(docs.length + pend.filter(p => !p.errKey).length >= api.DOC_MAX_PER_CHAT);
-  const blocked = $derived(busy || !ready || needConsent || needDocConsent || converting);
+  // Anh: nha cung cap khong doc duoc anh -> chan Gui va bao ro (khong bao gio bo anh roi gui chu); chua dong y gui anh -> hoi truoc khi gui.
+  const imgNoVision = $derived(imgs.length > 0 && !!cur && !cur.accepts_images);
+  const imgFull = $derived(imgs.length + imgPrep >= api.IMG_MAX);
+  const imgMsg = $derived<{ key: string; values?: Record<string, string | number>; info?: boolean } | null>(
+    imgNote ?? (imgNoVision ? { key: api.imgErrKey("provider_no_vision", provider), values: { provider: pname } }
+      : imgs.length > 0 && !input.trim() ? { key: "ask.img.need_text" } : null));
+  const imgConsentTitle = $derived($_("ask.img.consent_title", { values: { provider: pname } }));
+  const imgConsentBody = $derived($_("ask.img.consent_body", { values: { provider: pname } }));
+  const blocked = $derived(busy || !ready || needConsent || needDocConsent || converting || imgPrep > 0 || imgNoVision || imgAsk);
   const canClear = $derived(!busy && convId !== null && msgs.length > 0);
   const sname = $derived(!provider ? $_("ask.model.none") : provider === "codex_cli" ? $_("ask.model.short.codex") : provider === "claude_cli" ? $_("ask.model.short.claude") : $_(api.providerLabelKey(provider)));
   // Chip nha cung cap: ho phach = dang nhap CLI, xanh = san sang, do = thieu khoa. Khong chi dung mau: ten day du nam trong tooltip va danh sach chon.
@@ -132,8 +148,10 @@
   const consentBody = $derived(cli ? $_(api.cliKey("ai.consent.cli.body", provider)) : $_("ai.consent.body", { values: { provider: pname } }));
   const docConsentTitle = $derived($_("ai.consent.doc.title", { values: { provider: pname } }));
   const docConsentBody = $derived(cli ? $_("ai.consent.doc.cli.body") : $_("ai.consent.doc.body", { values: { provider: pname } }));
+  /** Nha cung cap doc duoc anh khong: Gemini/OpenAI co; Ollama/tuong thich tuy model; con lai theo backend. */
+  const capKey = (p: api.ProviderSettings) => !p.accepts_images ? "ask.img.capability_no" : p.provider === "ollama" || p.provider === "compat" ? "ask.img.capability_unknown" : "ask.img.capability_yes";
   function optLabel(p: api.ProviderSettings): string {
-    const n = $_(api.providerLabelKey(p.provider));
+    const n = $_(api.providerLabelKey(p.provider)) + (imgs.length > 0 ? " · " + $_(capKey(p)) : "");
     if (api.isCli(p.provider)) return "⚠ " + n;
     if (p.provider === "compat") return p.model_name.trim() ? n : n + " · " + $_("ask.model.nomodel");
     return p.has_key ? n : n + " · " + $_("ask.model.nokey");
@@ -170,7 +188,10 @@
     scrollDown();
   }
 
-  async function run(job: (onUpdate: (u: api.StreamUpdate) => void) => Promise<api.AskOutcome>, optimistic: Message[]) {
+  /** Chuoi loi co bien (nha cung cap, so anh toi da) de cac ma `image_*` / `provider_no_vision` khong hien `{provider}` tho. */
+  const errText = (code: string | null | undefined) => $_(api.imgErrKey(code, provider), { values: { provider: pname, max: api.IMG_MAX, size: "" } });
+
+  async function run(job: (onUpdate: (u: api.StreamUpdate) => void) => Promise<api.AskOutcome>, optimistic: Message[], sentImgs: number[] = []) {
     if (busy) return;
     busy = true; errCode = null;
     const before = msgs;
@@ -178,11 +199,16 @@
     scrollDown();
     try {
       const out = await job(patch);
+      // Tin da duoc tao: anh gan vao tin do (Thu lai dung lai o phia Rust), khay trong.
+      if (sentImgs.length) imgs = imgs.filter(i => !sentImgs.includes(i.image_id));
       convId = out.conversation_id;
       msgs = await api.listMessages(out.conversation_id);
       convs = await api.listConversations(active);
     } catch (e) {
       msgs = before; errCode = String(e);
+      // Anh het han (da bi go o phia Rust): bo khoi khay de nguoi dung dan lai. Chua dong y gui anh: hoi, khong hien nhu loi.
+      if (errCode === "image_expired") imgs = [];
+      if (errCode === "image_consent_required") { imgAsk = true; errCode = null; }
       if (convId !== null) {
         msgs = await api.listMessages(convId).catch(() => before);
         if (String(e).startsWith("doc_")) docs = await api.docListAttached(convId).catch(() => docs);
@@ -193,12 +219,15 @@
   function startAsk(chip: ChipKind | null) {
     const text = chip ? null : input.trim();
     if (!chip && !text) return;
-    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [] };
+    const ids = chip ? [] : imgs.map(i => i.image_id);
+    if (ids.length && cur && !cur.image_consented) { imgAsk = true; return; }
+    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id) };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids };
     if (!chip) input = "";
     stubAi.message_id = -2;
-    run(onUpdate => api.ask(params, onUpdate), [stubUser, stubAi]);
+    imgNote = null;
+    run(onUpdate => api.ask(params, onUpdate), [stubUser, stubAi], ids);
   }
   function doRetry() {
     if (!lastFailed) return;
@@ -252,6 +281,49 @@
   $effect(() => { if (needDocConsent && (waiting || docAsk)) return pushLayer("ask-doc-consent", cancelWaiting); });
   // Hop dong y moi hien: dua tieu diem vao do de nguoi dung thay va bam duoc ngay (ke ca cua so nho).
   $effect(() => { if (needDocConsent) void tick().then(() => { consentEl?.scrollIntoView?.({ block: "nearest" }); consentEl?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus(); }); });
+  async function agreeImages() {
+    if (!provider || (cli && !riskAck)) return;
+    try { await api.imageAcceptConsent(provider); } catch (e) { errCode = String(e); return; }
+    riskAck = false; imgAsk = false;
+    settings = await api.getSettings();
+    startAsk(null);
+  }
+  /** Huy hop dong y anh (nut Huy hoac Esc): anh van o trong khay, chua gui gi. */
+  function cancelImgAsk() { imgAsk = false; riskAck = false; void tick().then(() => taEl?.focus()); }
+  $effect(() => { if (imgAsk) return pushLayer("ask-img-consent", cancelImgAsk); });
+  $effect(() => { if (imgAsk) void tick().then(() => { consentEl?.scrollIntoView?.({ block: "nearest" }); consentEl?.querySelector<HTMLElement>("input, button:not([disabled])")?.focus(); }); });
+  $effect(() => { if (imgs.length === 0) imgAsk = false; });
+
+  // ---- Anh dan vao: chi tu su kien `paste` cua o chat, khong quyen clipboard (ADR-22 QD-6) ----
+  async function onPaste(e: ClipboardEvent) {
+    const dt = e.clipboardData;
+    // Co chu thi giu hanh vi dan chu mac dinh (kem anh cung khong lam gi them); khong co anh PNG/JPEG hop le thi khong lam gi.
+    if (dt?.getData("text/plain")) return;
+    const files = api.imagesFromClipboard(dt);
+    if (!files.length) return;
+    e.preventDefault();
+    imgNote = null;
+    for (const f of files) {
+      if (imgs.length + imgPrep >= api.IMG_MAX) { imgNote = { key: "ask.img.too_many", values: { max: api.IMG_MAX } }; return; }
+      if (f.size > api.IMG_MAX_BYTES) { imgNote = { key: "ask.img.too_big", values: { size: fmtMb(f.size), max: fmtMb(api.IMG_MAX_BYTES) } }; continue; }
+      imgPrep++;
+      try {
+        const a = await api.imageAdd(f);
+        imgs = [...imgs, a];
+        if (a.resized) imgNote = { key: "ask.img.shrunk", values: { w: a.width, h: a.height }, info: true };
+      } catch (er) {
+        const code = String(er);
+        imgNote = { key: api.errKey(code, provider) === "ai.err.generic" ? "ask.img.err.generic" : api.errKey(code, provider), values: { max: api.IMG_MAX, size: fmtMb(f.size) } };
+      } finally { imgPrep--; }
+    }
+  }
+  async function removeImg(id: number) {
+    try { await api.imageRemove(id); } catch { /* da khong con: bo khoi khay la du */ }
+    imgs = imgs.filter(i => i.image_id !== id);
+    imgNote = null;
+    void tick().then(() => taEl?.focus());
+  }
+
   async function agree() {
     if (!provider || (cli && !riskAck)) return;
     await api.acceptConsent(provider);
@@ -360,7 +432,7 @@
     copiedTimer = setTimeout(() => (copiedId = null), 1500);
   }
 
-  onDestroy(() => { clearTimeout(copiedTimer); clearTimeout(toastTimer); });
+  onDestroy(() => { clearTimeout(copiedTimer); clearTimeout(toastTimer); for (const i of imgs) void api.imageRemove(i.image_id).catch(() => {}); });
   onMount(() => { reload().catch(e => (errCode = String(e))); });
 </script>
 
@@ -455,6 +527,12 @@
               <button type="button" class="cp" class:done={done} title={$_(done ? "ask.copied" : "ask.copy")} aria-label={$_(done ? "ask.copied" : "ask.copy")} onclick={() => copy(m.message_id, m.content)}><Icon name={done ? "check" : "copy"} /></button>
             {/if}
           </div>
+          {#if m.role === "user" && (m.image_count ?? 0) > 0}
+            <div class="used" data-testid="img-chip">
+              <span>{$_((m.image_count ?? 0) === 1 ? "ask.img.sent_one" : "ask.img.sent_many", { values: { n: m.image_count } })}</span>
+              {#if msgs.some(o => o.role === "user" && o.message_id > m.message_id)}<span>{$_("ask.img.sent_old")}</span>{/if}
+            </div>
+          {/if}
           {#if m.role === "assistant" && m.docs_used?.length}
             <div class="used" data-testid="doc-used">
               <span>{$_(m.docs_used.length === 1 ? "ask.doc.used.one" : "ask.doc.used.other", { values: { n: m.docs_used.length } })}</span>
@@ -464,18 +542,28 @@
           {/if}
           {#if m.status === "failed"}
             <div class="err" role="alert">
-              <span class="et"><Icon name="warn" /><span>{$_(api.errKey(m.error_code, provider))} {$_("ask.err.keep")}</span></span>
+              <span class="et"><Icon name="warn" /><span>{errText(m.error_code)} {$_("ask.err.keep")}</span></span>
               {#if lastFailed && m.message_id === lastFailed.message_id}<button type="button" class="btn sm" disabled={busy} onclick={doRetry}><Icon name="refresh" />{$_("common.retry")}</button>{/if}
             </div>
           {/if}
         </div>
       {/each}
-      {#if errCode && !lastFailed}<div class="err" role="alert"><span class="et"><Icon name="warn" /><span>{$_(api.errKey(errCode, provider))}</span></span></div>{/if}
+      {#if errCode && !lastFailed}<div class="err" role="alert"><span class="et"><Icon name="warn" /><span>{errText(errCode)}</span></span></div>{/if}
     </div>
 
     <!-- Tam dong y: nam sat day khung chat, ngay tren o nhap, phu len chat (khong day bo cuc). -->
     {#if needConsent && provider}
       {@render provConsent()}
+    {:else if imgAsk && provider}
+      <div class="sheet" role="alertdialog" aria-labelledby="ask-sheet-t" aria-describedby="ask-sheet-b" data-testid="img-consent" bind:this={consentEl}>
+        <b id="ask-sheet-t">{imgConsentTitle}</b>
+        <p id="ask-sheet-b">{imgConsentBody}</p>
+        {#if cli}<label class="ack"><input type="checkbox" bind:checked={riskAck} />{$_("ai.consent.cli.check")}</label>{/if}
+        <div class="ba">
+          <button type="button" class="btn sm ghost" onclick={cancelImgAsk}>{$_("common.cancel")}</button>
+          <button type="button" class="btn sm primary" disabled={cli && !riskAck} onclick={agreeImages}>{$_("ask.img.consent_accept")}</button>
+        </div>
+      </div>
     {:else if needDocConsent && provider}
       <div class="sheet" role="alertdialog" aria-labelledby="ask-sheet-t" aria-describedby="ask-sheet-b" data-testid="doc-consent" bind:this={consentEl}>
         <b id="ask-sheet-t">{docConsentTitle}</b>
@@ -495,15 +583,22 @@
         onEmpty={() => closePop(false)} onDismiss={key => (pend = pend.filter(p => p.key !== key))}
         onOpen={id => (preview = { id, name: docs.find(d => d.document_id === id)?.display_name ?? "", anchor: null })} info={infoBtn} />
     {/if}
+    {#if imgMsg}
+      <div class="inote" class:info={imgMsg.info} role={imgMsg.info ? "status" : "alert"} data-testid={imgMsg.info ? "img-info" : "img-error"}>
+        <Icon name={imgMsg.info ? "info" : "warn"} /><span>{$_(imgMsg.key, { values: imgMsg.values })}</span>
+        {#if imgNote}<button type="button" class="btn icon sm ghost" aria-label={$_("common.close")} title={$_("common.close")} onclick={() => (imgNote = null)}><Icon name="close" /></button>{/if}
+      </div>
+    {/if}
+    <ImageTray images={imgs} preparing={imgPrep} onRemove={removeImg} />
     <div class="chips" role="group" aria-label={$_("ai.chips")}>
       {#each CHIPS as c (c.kind)}
-        <button type="button" class="btn sm pill" disabled={blocked} onclick={() => startAsk(c.kind)}>{$_(c.label)}</button>
+        <button type="button" class="btn sm pill" disabled={blocked || imgs.length > 0} onclick={() => startAsk(c.kind)}>{$_(c.label)}</button>
       {/each}
       {#if !lineShown}<span class="iwr">{@render infoBtn()}</span>{/if}
     </div>
     <div class="inbox">
       <button type="button" class="btn icon ghost" bind:this={clipEl} data-pop-zone="attach" aria-haspopup="menu" aria-expanded={pop === "attach"} aria-label={$_("ask.doc.attach")} title={$_("ask.doc.attach")} disabled={!ready} onclick={clipClick} onkeydown={onClipKey}><Icon name="clip" /></button>
-      <textarea class="ta" rows="1" maxlength={MAX} placeholder={$_(settings && !ready ? "ask.pop.nokey.input" : "ask.input")} aria-label={$_("ask.input")} bind:this={taEl} bind:value={input} onkeydown={onKey} disabled={!ready || needConsent}></textarea>
+      <textarea class="ta" rows="1" maxlength={MAX} placeholder={$_(settings && !ready ? "ask.pop.nokey.input" : "ask.input")} aria-label={$_("ask.input")} bind:this={taEl} bind:value={input} onkeydown={onKey} onpaste={onPaste} disabled={!ready || needConsent}></textarea>
       {#if busy}
         <button type="button" class="sendb stop" aria-label={$_("ai.stop")} title={$_("ai.stop")} onclick={() => api.cancelAsk()}><Icon name="stop" /></button>
       {:else}
@@ -515,6 +610,7 @@
           <button type="button" class="mi" role="menuitem" tabindex="-1" aria-disabled={docFull} onclick={() => { if (!docFull) fileEl?.click(); }}><Icon name="upload" />{$_("ask.doc.menu.upload")}</button>
           <button type="button" class="mi" role="menuitem" tabindex="-1" onclick={() => { pop = null; libOpen = true; }}><Icon name="book" />{$_("ask.doc.menu.saved", { values: { n: libCount } })}</button>
           <p class="hint">{$_("ask.doc.formats", { values: { max: fmtMb(api.DOC_MAX_FILE_BYTES) } })}</p>
+          <p class="hint" data-testid="img-paste-hint">{$_("ask.img.paste_hint")}</p>
           {#if docFull}<p class="hint e">{$_("ask.doc.err.max", { values: { n: api.DOC_MAX_PER_CHAT } })}</p>{/if}
         </div>
       {/if}
@@ -632,6 +728,11 @@
   .inbox:focus-within{border-color:var(--rlt-acc,var(--rlt-fill));box-shadow:0 0 0 1px var(--rlt-acc,var(--rlt-fill))}
   .inbox .ta{flex:1;min-width:0;height:28px;min-height:0;border:0;outline:0;background:transparent;resize:none;padding:4px;line-height:20px;overflow:hidden}
   .inbox .ta::placeholder{color:var(--rlt-text2)}
+  .inote{display:flex;gap:6px;align-items:flex-start;padding:5px 8px;border:1px solid var(--rlt-warn);border-radius:var(--rlt-rb);font-size:11px;line-height:1.4;color:var(--rlt-text2);text-align:left}
+  .inote.info{border-color:var(--rlt-line)}
+  .inote span{flex:1;min-width:0}
+  .inote :global(.i){flex:none;margin-top:1px;color:var(--rlt-warn)}
+  .inote.info :global(.i){color:var(--rlt-text2)}
   .sendb{flex:none;width:28px;height:28px;border-radius:8px;border:0;background:var(--rlt-fill);color:var(--rlt-onfill);display:grid;place-items:center;padding:0;cursor:pointer}
   .sendb.stop{background:var(--rlt-ctl);color:var(--rlt-text);border:1px solid var(--rlt-line)}
   .sendb.stop :global(.i){fill:currentColor}

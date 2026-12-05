@@ -499,4 +499,22 @@ mod tests {
         assert_eq!(b64(b"Ma"), "TWE=");
         assert_eq!(b64(b"M"), "TQ==");
     }
+
+    /// Spike S9 (ADR-22): thoi gian `prepare_chat` va dinh RAM tren anh man hinh 1920x1080 va 3840x2160.
+    /// Chay: `/usr/bin/time -l cargo test -p rlt-quick --release s9_ -- --ignored --nocapture --test-threads=1`.
+    #[test]
+    #[ignore = "spike S9: do thoi gian/RAM, khong phai kiem tra dung sai"]
+    fn s9_do_thoi_gian_prepare_chat() {
+        for (w, h) in [(1920u32, 1080u32), (3840, 2160)] {
+            // Anh giong man hinh: nen mau lien (nen PNG tot) co chu/nhieu nhe.
+            let png = make_png(w, h, png::ColorType::Rgb, |x, y| {
+                let n = if (x / 7 + y / 11) % 5 == 0 { 40 } else { 0 };
+                vec![(x * 255 / w) as u8, (y * 255 / h) as u8, 128u8.saturating_add(n)]
+            });
+            let t = std::time::Instant::now();
+            let c = prepare_chat(&png).expect("prepare_chat");
+            let ms = t.elapsed().as_millis();
+            println!("S9 {w}x{h}: png vao {} KiB -> ra {}x{} {} KiB, thumb {}, {ms} ms", png.len() / 1024, c.width, c.height, c.prepared.bytes.len() / 1024, c.thumb.is_some());
+        }
+    }
 }

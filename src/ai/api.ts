@@ -5,8 +5,9 @@ import { Channel, invoke } from "@tauri-apps/api/core";
 export type Provider = "gemini" | "openai" | "ollama" | "compat" | "claude_cli" | "codex_cli" | "antigravity_cli";
 export type ChipKind = "summary" | "explain" | "action_items";
 
+// `image_consented`: dong y gui ANH (rieng); `accepts_images`: nha cung cap doc duoc anh (nguon: backend, khong tu doan).
 // `doc_consented`: dong y gui TAI LIEU toi nha cung cap nay (rieng voi `consented` cho ban ghi). Ollama o may nay khong can.
-export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean }
+export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean; image_consented: boolean; accepts_images: boolean }
 export interface ChipPrompt { chip: ChipKind; prompt: string | null }
 export interface AiSettings {
   default_provider: Provider | null; context_max_chars: number; doc_context_max_chars: number; context_max_turns: number;
@@ -24,6 +25,8 @@ export interface Message {
   model_name: string | null; error_code: string | null; context_truncated: boolean | null;
   // Tai lieu (ADR-21): chi co o tin tra loi sau khi hoi kem tai lieu.
   context_doc_truncated?: boolean | null; docs_used?: MessageDocument[]; doc_refs?: string[];
+  // Anh (ADR-22 phan 3): chi SO anh da gui kem tin nguoi dung; anh khong luu o dau ca.
+  image_count?: number;
 }
 export interface MessageDocument { label: string; document_id: number | null; document_name: string; chars_sent: number; chunks_used: number; chunks_total: number }
 export interface StreamUpdate { assistant_message_id: number; text: string }
@@ -31,7 +34,7 @@ export interface AskOutcome {
   conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string;
   doc_refs?: string[]; context_doc_truncated?: boolean;
 }
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[] }
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[] }
 
 // Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
 // `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
@@ -119,6 +122,14 @@ const ERR_KEY: Record<string, string> = {
   doc_limit_reached: "ai.err.doc.limit",
   doc_missing: "ai.err.doc.missing",
   doc_consent_required: "ai.err.doc.consent",
+  provider_no_vision: "ask.img.no_vision",
+  image_too_many: "ask.img.too_many",
+  image_too_big: "ask.img.too_big",
+  image_total_too_big: "ask.img.total_too_big",
+  image_format: "ask.img.bad_format",
+  image_read_failed: "ask.img.read_failed",
+  image_expired: "ask.img.expired",
+  image_consent_required: "ask.img.consent_title",
 };
 // Loi cua CLI: ban Codex co chuoi rieng (".codex"), de thong bao goi dung ten chuong trinh.
 export const errKey = (code: string | null | undefined, provider?: Provider | null): string => {
@@ -126,6 +137,10 @@ export const errKey = (code: string | null | undefined, provider?: Provider | nu
   const k = (code && ERR_KEY[code]) || "ai.err.generic";
   return k.startsWith("ai.err.cli.") ? k + cliSuffix(provider) : k;
 };
+// Ma loi anh co bien ({provider}, {max}, {size}); CLI khong doc duoc anh dung cau rieng (`no_vision_cli`).
+export const imgErrKey = (code: string | null | undefined, provider?: Provider | null): string =>
+  code === "provider_no_vision" && isCli(provider) ? "ask.img.no_vision_cli" : errKey(code, provider);
+export const isImageErr = (code: string | null | undefined): boolean => !!code && (code.startsWith("image_") || code === "provider_no_vision");
 export const providerLabelKey = (p: Provider) => `ai.provider.${p.replace("_", "")}`;
 // Chuoi giao dien cua CLI theo nha cung cap: "claude_cli" -> "...cli", "codex_cli" -> "...cli.codex".
 export const cliKey = (base: string, p: Provider | null | undefined) => base + cliSuffix(p);
@@ -232,3 +247,30 @@ export const docStats = () => invoke<DocStats>("ai_doc_stats");
 
 /** Uoc tinh token theo cung cong thuc voi phia Rust (ky tu / 3), dung cho thanh ngan sach. */
 export const docBudgetTokens = (chars: number): number => Math.round(chars / 3);
+
+// ---------- Anh dan vao Hoi AI (ADR-22 QD-6..QD-10, US-74..79) ----------
+// Anh chi vao tu su kien `paste` cua o chat (khong quyen clipboard). Byte anh di sang Rust dang nhi phan tho, o lai trong RAM,
+// KHONG vao lich su hay dia. Giao dien chi giu `image_id` va anh thu nho de xem.
+export interface ImageAdded { image_id: number; mime: string; width: number; height: number; bytes: number; resized: boolean; thumb: string | null }
+export const IMG_MAX = 4;
+export const IMG_MAX_BYTES = 32 * 1024 * 1024;
+const IMG_MIMES = ["image/png", "image/jpeg"];
+/** Chi PNG va JPEG; cac dinh dang khac (gif, webp, bmp...) bi bo qua o buoc dan. */
+export const isPastableImage = (f: { type: string }): boolean => IMG_MIMES.includes(f.type.toLowerCase());
+/** Lay cac tep anh PNG/JPEG tu clipboardData cua su kien dan (rong neu khong co anh hop le). */
+export function imagesFromClipboard(dt: DataTransfer | null | undefined): File[] {
+  const out: File[] = [];
+  for (const it of Array.from(dt?.items ?? [])) {
+    if (it.kind !== "file") continue;
+    const f = it.getAsFile();
+    if (f && isPastableImage(f)) out.push(f);
+  }
+  if (!out.length) for (const f of Array.from(dt?.files ?? [])) if (isPastableImage(f)) out.push(f);
+  return out;
+}
+export async function imageAdd(file: Blob): Promise<ImageAdded> {
+  return invoke<ImageAdded>("ai_image_add", new Uint8Array(await file.arrayBuffer()));
+}
+export const imageRemove = (imageId: number) => invoke<boolean>("ai_image_remove", { imageId });
+export const imageAcceptConsent = (provider: Provider) => invoke<void>("ai_image_accept_consent", { provider });
+export const imageRevokeConsent = (provider: Provider) => invoke<void>("ai_image_revoke_consent", { provider });

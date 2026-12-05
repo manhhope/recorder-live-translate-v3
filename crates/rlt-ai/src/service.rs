@@ -767,7 +767,8 @@ impl AiService {
     ) -> Result<AskOutcome> {
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
-        let (conv, user_id, session_id, dc, images) = {
+        // Doc tin, cuoc chat va tin goc trong mot lan khoa; khoa duoc tha truoc khi lay anh/dong y (check_image_gate tu khoa lai).
+        let (m, user_id, c, user) = {
             let st = self.db();
             let m = history::get_message(&st, assistant_message_id)?
                 .filter(|m| m.role == "assistant" && m.status == "failed")
@@ -780,20 +781,21 @@ impl AiService {
             // Tai lieu duoc dung lai tu dau (co the da doi/xoa): tep mat bao `doc_missing` truoc khi dat lai tin.
             let user = history::get_message(&st, user_id)?
                 .ok_or_else(|| AiError::InvalidInput("not_a_failed_message".into()))?;
-            // Tin goc co anh: gan lai DUNG cac anh do (AC-77.4). Mat anh thi `image_expired`, khong gui chu rieng.
-            let images = if user.image_count > 0 {
-                let ids = self.images.ids_of_message(user_id);
-                if ids.len() as i64 != user.image_count {
-                    return Err(AiError::Image("image_expired"));
-                }
-                let parts = self.images.get(&ids)?;
-                drop(st);
-                let gate = self.check_image_gate(kind);
-                gate?;
-                parts
-            } else {
-                Vec::new()
-            };
+            (m, user_id, c, user)
+        };
+        // Tin goc co anh: gan lai DUNG cac anh do (AC-77.4). Mat anh thi `image_expired`, khong gui chu rieng.
+        let images = if user.image_count > 0 {
+            let ids = self.images.ids_of_message(user_id);
+            if ids.len() as i64 != user.image_count {
+                return Err(AiError::Image("image_expired"));
+            }
+            let parts = self.images.get(&ids)?;
+            self.check_image_gate(kind)?;
+            parts
+        } else {
+            Vec::new()
+        };
+        let (conv, session_id, dc) = {
             let st = self.db();
             let cfg = settings::load(&st, |_| true)?;
             let dc = self.prepare_docs(
@@ -807,7 +809,7 @@ impl AiService {
             )?;
             self.record_doc_use(&st, user_id, &dc)?;
             history::reset_assistant(&st, assistant_message_id, &model)?;
-            (m.conversation_id, user_id, c.session_id, dc, images)
+            (m.conversation_id, c.session_id, dc)
         };
         let ctx_text = {
             let st = self.db();

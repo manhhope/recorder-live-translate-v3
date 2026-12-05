@@ -62,6 +62,9 @@ pub struct ProviderSettings {
     /// Da dong y gui ANH toi nha cung cap nay (rieng voi `consented` va `doc_consented`). Chi Ollama/Compat o loopback
     /// duoc mien; Ollama Cloud va moi CLI KHONG duoc mien (ADR-22 QD-9).
     pub image_consented: bool,
+    /// Nha cung cap nay doc duoc anh dinh kem (nguon su that: `service::accepts_images`). Giao dien dung de canh bao, khong tu doan.
+    #[serde(default)]
+    pub accepts_images: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -155,6 +158,7 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
             },
             doc_consented: doc_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
             image_consented: image_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
+            accepts_images: crate::service::accepts_images(kind),
         });
     }
     let mut chip_prompts = Vec::new();

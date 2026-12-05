@@ -69,6 +69,11 @@
   const LOOPBACK = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
   const docConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.doc_consented ?? false }))
     .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl)) || (r.p === "compat" && LOOPBACK.test(compatUrl)) })));
+  // Dong y gui ANH (ADR-22 QD-9): rieng tung nha cung cap; Ollama/tuong thich o may nay khong can. Thu hoi chi o cua so main.
+  const imgConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.image_consented ?? false, can: s?.providers.find(x => x.provider === p)?.accepts_images ?? false }))
+    .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl)) || (r.p === "compat" && LOOPBACK.test(compatUrl)) }))
+    .filter(r => r.can));
+  async function revokeImages(p: Provider) { try { await api.imageRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
   async function revokeDocs(p: Provider) { try { await api.docRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
   async function firstLoad() {
     loading = true; loadErr = null;
@@ -456,6 +461,11 @@
     <div class="rw"><b>{$_("set.doc.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
       <div class="rr"><span class="hint">{$_(r.on ? "set.doc.consent.on" : "set.doc.consent.off")}</span>
         {#if r.on && !r.local}<button type="button" class="btn sm" onclick={() => revokeDocs(r.p)}>{$_("set.doc.revoke")}</button>{/if}</div></div>
+  {/each}
+  {#each imgConsentRows as r (r.p)}
+    <div class="rw" data-testid="img-consent-row"><b>{$_("set.img.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
+      <div class="rr"><span class="hint">{$_(r.on ? "set.img.consent.on" : "set.img.consent.off")}</span>
+        {#if r.on && !r.local}<button type="button" class="btn sm" data-testid={`img-revoke-${r.p}`} onclick={() => revokeImages(r.p)}>{$_("ask.img.consent_revoke")}</button>{/if}</div></div>
   {/each}
 </div>
 
