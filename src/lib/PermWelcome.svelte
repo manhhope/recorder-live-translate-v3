@@ -8,6 +8,7 @@
   import { isAllowed, type PermKey } from "./perm-welcome.ts";
   import { permWelcome, closePermWelcome, refreshPerms, allowMic, openPane, restartNow } from "./perm-welcome.svelte.ts";
   import { pushLayer } from "./layers.svelte.ts";
+  import { APP_AUTHOR } from "./author.ts";
 
   let root = $state<HTMLElement>();
   let okBtn = $state<HTMLButtonElement>();
@@ -79,6 +80,7 @@
       {/each}
       {#if permWelcome.errCode}<span class="bd rec" role="alert"><Icon name="warn" />{$_(errKey(permWelcome.errCode))}</span>{/if}
       {#if permWelcome.err}<span class="bd rec" role="alert"><Icon name="warn" />{$_("pw.err")}</span>{/if}
+      <span class="hint pw-author" data-testid="pw-author">{$_("pw.author", { values: { name: APP_AUTHOR } })}</span>
     </div>
     <footer class="wn-f pw-f">
       <label class="pw-off"><input type="checkbox" bind:checked={permWelcome.off} />{$_("pw.dontshow")}</label>
