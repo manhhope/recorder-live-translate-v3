@@ -121,7 +121,7 @@ pub struct AiService {
 }
 
 /// Nha cung cap nao nhan anh (ADR-22 QD-3). Claude va Antigravity CLI khong co cach dua anh vao: bao ngay, khong goi CLI.
-/// Codex nhan anh qua `exec -i` (tep tam, xem `cli.rs`) nhung CHI khi spike S4 dat (`cli::CODEX_IMAGES`).
+/// Codex nhan anh qua `exec -i` (tep tam, xem `cli.rs`) qua cong `cli::CODEX_IMAGES` (spike S4 dat tren macOS; Windows chua kiem).
 pub fn accepts_images(k: ProviderKind) -> bool {
     match k {
         ProviderKind::ClaudeCli | ProviderKind::AntigravityCli => false,

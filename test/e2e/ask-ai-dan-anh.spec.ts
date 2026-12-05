@@ -144,12 +144,12 @@ for (const locale of ["en", "pt-PT"] as const) {
       await paste(rlt, [{ kind: "png", size: 200 }]);
       await rlt.page.locator("textarea.ta").fill("read this");
       await expect(send(rlt)).toBeEnabled();
-      await rlt.page.getByLabel(rlt.t("ask.model.pick")).selectOption("codex_cli");
+      await rlt.page.getByLabel(rlt.t("ask.model.pick")).selectOption("claude_cli");
       const sheet = rlt.page.getByRole("alertdialog").first();
       await sheet.getByLabel(rlt.t("ai.consent.cli.check")).check();
       await rlt.btn("ask.consent.ok", sheet).click();
       const err = rlt.page.getByTestId("img-error");
-      await expect(err).toContainText(rlt.t("ask.img.no_vision_cli").replace("{provider}", rlt.t("ai.provider.codexcli")));
+      await expect(err).toContainText(rlt.t("ask.img.no_vision_cli").replace("{provider}", rlt.t("ai.provider.claudecli")));
       await expect(send(rlt)).toBeDisabled();
       await expect(rlt.page.getByTestId("img-thumb-1")).toBeVisible(); // anh van o trong khay
       expect(await asks(rlt)).toEqual([]);
@@ -159,7 +159,33 @@ for (const locale of ["en", "pt-PT"] as const) {
       await expect(rlt.page.getByTestId("img-thumb-1")).toBeVisible();
     });
 
-    test("T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong", async ({ rlt }) => {
+test("T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho Codex, roi moi gui kem image_id; dong y cua Gemini khong mo Codex", async ({ rlt }) => {
+      await openChat(rlt, locale, { aiImageConsent: { gemini: true } });
+      await paste(rlt, [{ kind: "png", size: 200 }]);
+      await rlt.page.locator("textarea.ta").fill("what colour is this?");
+      await rlt.page.getByLabel(rlt.t("ask.model.pick")).selectOption("codex_cli");
+      const sheet = rlt.page.getByRole("alertdialog").first();
+      await sheet.getByLabel(rlt.t("ai.consent.cli.check")).check();
+      await rlt.btn("ask.consent.ok", sheet).click();
+      await expect(rlt.page.getByTestId("img-error")).toHaveCount(0); // khong con bao "khong doc duoc anh"
+      await expect(send(rlt)).toBeEnabled();
+      await send(rlt).click();
+      const box = rlt.page.getByTestId("img-consent");
+      await expect(box).toBeVisible(); // dong y gui anh cua Gemini KHONG mo Codex
+      await expect(box).toContainText(rlt.t("ask.img.consent_title").replace("{provider}", rlt.t("ai.provider.codexcli")));
+      expect(await asks(rlt)).toEqual([]);
+      await expect(rlt.btn("ask.img.consent_accept", box)).toBeDisabled(); // CLI: can tick o xac nhan truoc
+      await box.getByLabel(rlt.t("ai.consent.cli.check")).check();
+      await rlt.btn("ask.img.consent_accept", box).click();
+      await expect(rlt.page.getByTestId("img-chip")).toContainText(rlt.t("ask.img.sent_one"));
+      const a = await asks(rlt);
+      expect(a.length).toBe(1);
+      expect((await rlt.calls("ai_ask"))[0].args.params.provider).toBe("codex_cli");
+      expect(a[0].attach_image_ids).toEqual([1]);
+      expect((await rlt.calls("ai_image_accept_consent"))[0].args).toEqual({ provider: "codex_cli" });
+    });
+
+        test("T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong", async ({ rlt }) => {
       await openChat(rlt, locale, { aiImageConsent: { gemini: true } });
       await paste(rlt, [{ kind: "png", size: 200 }]);
       await expect(rlt.page.getByTestId("img-thumb-1")).toBeVisible(); // doi anh vao xong (lenh IPC bat dong bo) roi moi go

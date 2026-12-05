@@ -387,7 +387,8 @@ async fn ollama_co_vision_gui_anh_trong_truong_images() {
 async fn cli_khong_nhan_anh_bao_ngay_khong_ghi_gi() {
     assert!(!service::accepts_images(ProviderKind::ClaudeCli));
     assert!(!service::accepts_images(ProviderKind::AntigravityCli));
-    // Codex chi nhan anh khi spike S4 dat (`cli::CODEX_IMAGES`).
+    // Codex nhan anh sau khi spike S4 dat (`cli::CODEX_IMAGES`), van phai qua dong y gui anh theo nha cung cap.
+    assert!(service::accepts_images(ProviderKind::CodexCli));
     assert_eq!(service::accepts_images(ProviderKind::CodexCli), cli::CODEX_IMAGES);
     for k in [
         ProviderKind::Gemini,
@@ -397,6 +398,39 @@ async fn cli_khong_nhan_anh_bao_ngay_khong_ghi_gi() {
     ] {
         assert!(service::accepts_images(k));
     }
+}
+
+/// Codex nhan anh (`CODEX_IMAGES`) nhung van phai co dong y gui anh THEO nha cung cap: chua dong y thi dung truoc khi
+/// chay CLI (duong dan CLI khong tro toi dau ca, nen neu cong khong chan thi se loi `cli_not_installed`).
+#[tokio::test]
+async fn codex_nhan_anh_nhung_chua_dong_y_gui_anh_thi_chan_truoc_khi_chay_cli() {
+    assert!(service::accepts_images(ProviderKind::CodexCli));
+    let svc = service(Endpoints::default());
+    svc.accept_consent(ProviderKind::CodexCli).unwrap();
+    svc.accept_doc_consent(ProviderKind::CodexCli).unwrap(); // dong y tai lieu KHONG mo duoc anh
+    let id = add_img(&svc);
+    let e = ask(
+        &svc,
+        params("Gi day?", vec![id], ProviderKind::CodexCli, None),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.code(), "image_consent_required");
+    assert!(svc.list_conversations(SID).unwrap().is_empty());
+    assert_eq!(
+        svc.images().len(),
+        1,
+        "anh van o khay de gui lai sau khi dong y"
+    );
+    // Dong y cua nha cung cap khac khong mo duoc Codex.
+    svc.accept_image_consent(ProviderKind::OpenAi).unwrap();
+    let e = ask(
+        &svc,
+        params("Gi day?", vec![id], ProviderKind::CodexCli, None),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(e.code(), "image_consent_required");
 }
 
 #[tokio::test]

@@ -186,9 +186,9 @@ export function installTauriMock(seed: MockSeed): void {
       // Loopback (LM Studio tren may nay) coi nhu da dong y (AC-57.10); dia chi khac can dong y.
       // Ollama/compat o may nay (loopback) khong can dong y gui tai lieu; con lai can dong y rieng.
       doc_consented: !!state.aiDocConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
-      // Loopback (Ollama/compat o may nay) khong can dong y gui anh; Ollama Cloud va moi CLI thi can. CLI Claude/Antigravity/Codex chua doc anh.
+      // Loopback (Ollama/compat o may nay) khong can dong y gui anh; Ollama Cloud va moi CLI thi can. CLI Claude/Antigravity chua doc anh; Codex doc anh qua `exec -i` (cli::CODEX_IMAGES).
       image_consented: !!state.aiImageConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
-      accepts_images: !(p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli"),
+      accepts_images: !(p === "claude_cli" || p === "antigravity_cli"),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),

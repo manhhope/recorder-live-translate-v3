@@ -316,7 +316,7 @@ pub fn agy_args() -> Vec<String> {
 
 /// `codex exec` kem anh (ADR-22 QD-8): moi tep la mot `-i <tep>` dat TRUOC `-- -`. `-i` nhan nhieu gia tri, nen
 /// neu de `-` (doc prompt tu stdin) dung sau `-i` no se bi nuot thanh ten tep; `--` chan dieu do. CHUA kiem
-/// chung voi codex that (spike S4): xem `CODEX_IMAGES`.
+/// chung voi codex that 0.166.0 (spike S4 dat, 2026-12-05): xem `CODEX_IMAGES` va `docs/codex-images-bao-cao.md`.
 pub fn codex_args_with_images(files: &[PathBuf]) -> Vec<String> {
     let mut a: Vec<String> = codex_args();
     a.pop(); // bo "-" cuoi
@@ -329,9 +329,11 @@ pub fn codex_args_with_images(files: &[PathBuf]) -> Vec<String> {
     a
 }
 
-/// Codex CLI co nhan anh qua `exec -i` hay khong. TAT cho den khi spike S4 (chay `codex exec -i` that voi dang
-/// nhap that) dat. Duong dan ma (tep tam, xoa chac chan) da co va duoc kiem bang CLI gia; chi can doi hang nay.
-pub const CODEX_IMAGES: bool = false;
+/// Codex CLI co nhan anh qua `exec -i` hay khong. BAT sau spike S4 (2026-12-05, codex-cli 0.166.0, macOS, dang nhap
+/// that): codex doc duoc anh, `--ephemeral` khong de lai ban sao anh trong `~/.codex`, tep tam bi xoa o moi ket cuc.
+/// Phan Windows (ten nguoi dung co dau, Defender quet tep tam) CHUA KIEM. Van phai co dong y gui anh theo nha cung
+/// cap (`AiService::check_image_gate`).
+pub const CODEX_IMAGES: bool = true;
 
 pub fn run_args(kind: CliKind) -> Vec<String> {
     match kind {
@@ -1179,6 +1181,24 @@ mod tests {
     }
 
     #[test]
+    fn codex_kem_anh_giu_ephemeral_chi_doc_va_chan_dau_tep() {
+        let a =
+            codex_args_with_images(&[PathBuf::from("/t/img-1.png"), PathBuf::from("/t/img-2.jpg")]);
+        // `--ephemeral`: codex khong chep anh/ban ghi vao ~/.codex (spike S4, docs/codex-images-bao-cao.md).
+        assert!(a.contains(&"--ephemeral".to_string()));
+        assert!(a
+            .windows(2)
+            .any(|w| w[0] == "--sandbox" && w[1] == "read-only"));
+        let i = a.iter().position(|x| x == "-i").unwrap();
+        assert_eq!(a[i + 1], "/t/img-1.png");
+        assert_eq!(a[i + 2], "-i");
+        assert_eq!(a[i + 3], "/t/img-2.jpg");
+        // `--` chan `-` (doc stdin) khoi bi `-i` nuot thanh ten tep.
+        let n = a.len();
+        assert_eq!(&a[n - 2..], ["--", "-"]);
+    }
+
+    #[test]
     fn codex_doc_stdin_va_chi_doc() {
         let a = codex_args();
         assert_eq!(a.last().unwrap(), "-");
@@ -1380,6 +1400,149 @@ mod tests {
         );
         assert_eq!(CliKind::of(ProviderKind::CodexCli), Some(CliKind::Codex));
         assert_eq!(CliKind::of(ProviderKind::ClaudeCli), Some(CliKind::Claude));
+    }
+
+    /// Spike S4 voi codex THAT (da dang nhap). Mac dinh bi `#[ignore]` (can mang, dang nhap, ton luot dung).
+    /// Chay: `cargo test -p rlt-ai --lib real_codex -- --ignored --test-threads=1 --nocapture`.
+    #[cfg(unix)]
+    mod real_codex {
+        use super::*;
+
+        /// Anh PNG do 64x64, 178 byte, khong chua du lieu that.
+        const RED_PNG: &[u8] = &[
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x40, 0x08, 0x02, 0x00, 0x00,
+            0x00, 0x25, 0x0b, 0xe6, 0x89, 0x00, 0x00, 0x00, 0x79, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9c, 0xed, 0xcf, 0x41, 0x09, 0x00, 0x30, 0x0c, 0xc0, 0xc0, 0x2a, 0xa9, 0x7f, 0x51,
+            0x13, 0x33, 0x11, 0x7b, 0x1c, 0x83, 0x40, 0x04, 0x5c, 0xe6, 0xec, 0x7e, 0xdd, 0x70,
+            0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a,
+            0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16,
+            0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05,
+            0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41,
+            0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0,
+            0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34,
+            0xa0, 0x05, 0x8f, 0x5d, 0xcf, 0x2c, 0x81, 0x00, 0x39, 0x7c, 0x94, 0x53, 0x00, 0x00,
+            0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ];
+
+        fn img_dirs() -> Vec<PathBuf> {
+            let me = format!("{IMG_PREFIX}{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(&me))
+                .map(|e| e.path())
+                .collect()
+        }
+
+        fn work_dirs() -> usize {
+            let me = format!("{TMP_PREFIX}{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(&me))
+                .count()
+        }
+
+        fn rq(png: Vec<u8>) -> ChatRequest {
+            let mut r = req(None, "Day la anh thu nghiem, khong co du lieu that. Anh nay mau gi? Tra loi mot cau ngan.");
+            r.messages[0].images.push(crate::provider::ImagePart {
+                mime: "image/png".into(),
+                data: png,
+            });
+            r
+        }
+
+        fn provider(idle_s: u64) -> CliProvider {
+            // Khong co duong dan tay: tim `codex` y het app.
+            CliProvider::new(
+                ProviderKind::CodexCli,
+                String::new(),
+                Duration::from_secs(idle_s),
+            )
+            .with_codex_images(true)
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn thanh_cong_codex_that_doc_duoc_anh_va_tep_bi_xoa() {
+            let t = Instant::now();
+            let mut got = String::new();
+            let mut sink = |s: &str| got.push_str(s);
+            let r = provider(120)
+                .stream_chat(&rq(RED_PNG.to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-OK ket qua={r:?} do_tre_ms={} tra_loi={got:?}",
+                t.elapsed().as_millis()
+            );
+            r.unwrap();
+            let l = got.to_lowercase();
+            assert!(
+                l.contains("đỏ") || l.contains("red") || l.contains("do"),
+                "{got}"
+            );
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn bam_dung_giua_chung_codex_that_tep_bi_xoa() {
+            let p = provider(120);
+            let cancel = CancelFlag::new();
+            let c2 = cancel.clone();
+            tokio::spawn(async move {
+                // Doi toi khi thu muc anh xuat hien (codex da duoc goi), roi huy sau 1,2 giay.
+                tokio::time::sleep(Duration::from_millis(1200)).await;
+                c2.cancel();
+            });
+            let mut sink = |_: &str| {};
+            let t = Instant::now();
+            let r = p
+                .stream_chat(&rq(RED_PNG.to_vec()), &cancel, &mut sink)
+                .await;
+            println!("S4-STOP ket qua={r:?} sau_ms={}", t.elapsed().as_millis());
+            assert!(matches!(r, Err(AiError::Cancelled)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn loi_het_han_im_lang_codex_that_tep_bi_xoa() {
+            // Han im lang 1 giay: codex that chua kip tra loi, app kill cay tien trinh va bao CliTimeout.
+            let mut sink = |_: &str| {};
+            let t = Instant::now();
+            let r = provider(1)
+                .stream_chat(&rq(RED_PNG.to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-TIMEOUT ket qua={r:?} sau_ms={}",
+                t.elapsed().as_millis()
+            );
+            assert!(matches!(r, Err(AiError::CliTimeout)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn loi_anh_hong_codex_that_tep_bi_xoa() {
+            // Tep ten .png nhung noi dung khong phai anh: codex tu xu ly; du ket cuc la gi, tep tam phai mat.
+            let mut got = String::new();
+            let mut sink = |s: &str| got.push_str(s);
+            let t = Instant::now();
+            let r = provider(120)
+                .stream_chat(&rq(b"not a png".to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-BADIMG ket qua={r:?} do_tre_ms={} tra_loi={got:?}",
+                t.elapsed().as_millis()
+            );
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
     }
 
     #[cfg(unix)]
