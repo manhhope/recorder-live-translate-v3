@@ -195,9 +195,18 @@
   $effect(() => { const want = sessionId; if (want !== untrack(() => active) && !busy) untrack(() => switchSession(want)); });
   async function open(id: number) {
     convId = id; pop = null; errCode = null; pend = []; preview = null;
-    msgs = await api.listMessages(id);
-    docs = await api.docListAttached(id).catch(() => []);
-    ses = await loadSes(id);
+    // B-2a: doi phien (hoac mo cuoc khac) giua cac lan await thi bo ket qua cu, khong ghi de khay cua phien moi.
+    const sid = active;
+    const stale = () => sid !== active || convId !== id;
+    const m = await api.listMessages(id);
+    if (stale()) return;
+    msgs = m;
+    const d = await api.docListAttached(id).catch(() => []);
+    if (stale()) return;
+    docs = d;
+    const s = await loadSes(id);
+    if (stale()) return;
+    ses = s;
     sesPrev = null;
     await scrollDown();
   }
