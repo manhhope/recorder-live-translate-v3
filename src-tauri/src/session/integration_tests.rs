@@ -1314,6 +1314,47 @@ async fn poisoned_store_lock_reports_storage_not_network() {
     assert!(!err.starts_with("network"), "{err}");
 }
 
+/// Loi ban test-integration-123: phien cu ket `recording` -> bam phien moi bao `UNIQUE constraint failed: sessions.status`.
+/// Chua phuc hoi: ma `session_stuck` (khong phai chuoi sqlite tho). Sau phuc hoi luc khoi dong: phien moi chay duoc.
+#[tokio::test]
+async fn stuck_recording_session_gives_clear_code_then_startup_recovery_unblocks_start() {
+    let url = fake_soniox(false).await;
+    let svc = service(&url, true, true);
+    svc.store
+        .lock()
+        .unwrap()
+        .create_session(&rlt_store::NewSession::new(
+            "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",
+            "Phien cu",
+            "2026-12-01T08:00:00.000Z",
+            "vi",
+        ))
+        .unwrap();
+    let (sink, _ev) = collector();
+    let err = svc.start(owner_params(), sink).await.unwrap_err();
+    assert_eq!(err, "session_stuck", "{err}");
+    assert!(!err.contains("UNIQUE"), "{err}");
+    assert!(svc.active_session_id().is_none());
+
+    super::service::recover_stuck_sessions(&svc.store);
+    let (sink, _ev) = collector();
+    let id = svc.start(owner_params(), sink).await.unwrap();
+    let st: String = svc
+        .store
+        .lock()
+        .unwrap()
+        .conn()
+        .query_row(
+            "SELECT status FROM sessions WHERE session_id = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(st, "interrupted");
+    assert_eq!(svc.active_session_id().as_deref(), Some(id.as_str()));
+    let _ = svc.stop();
+}
+
 /// Nguyen nhan co the: main.rs mo 4 ket noi toi cung rlt.db; neu mot ket noi khac giu khoa ghi thi INSERT bi `database is locked`.
 #[tokio::test]
 async fn busy_database_reports_storage_not_network() {

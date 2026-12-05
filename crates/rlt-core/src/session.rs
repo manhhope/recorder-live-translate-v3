@@ -27,6 +27,8 @@ pub enum CoreError {
     Transition(InvalidTransition),
     /// Phiên đã kết thúc, lệnh không còn nơi nhận.
     Closed,
+    /// CSDL còn một phiên cũ ở trạng thái `recording` (app chết giữa phiên) nên không mở thêm phiên mới.
+    RecordingExists,
 }
 
 impl fmt::Display for CoreError {
@@ -37,6 +39,7 @@ impl fmt::Display for CoreError {
             Self::Audio(e) => write!(f, "{e}"),
             Self::Transition(e) => write!(f, "{e}"),
             Self::Closed => write!(f, "phien da ket thuc"),
+            Self::RecordingExists => write!(f, "{}", StoreError::RecordingExists),
         }
     }
 }
@@ -45,7 +48,10 @@ impl std::error::Error for CoreError {}
 
 impl From<StoreError> for CoreError {
     fn from(e: StoreError) -> Self {
-        Self::Store(e.to_string())
+        match e {
+            StoreError::RecordingExists => Self::RecordingExists,
+            other => Self::Store(other.to_string()),
+        }
     }
 }
 
