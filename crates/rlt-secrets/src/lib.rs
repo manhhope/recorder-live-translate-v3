@@ -31,10 +31,12 @@ pub enum SecretKind {
     DriveAccountEmail,
     /// Khoa (tuy chon) cua endpoint tuong thich OpenAI do nguoi dung chon, chi dung cho Hoi AI (US-57).
     CompatAi,
+    /// Token Bearer cua hook dong bo Javis (US-80, ADR-23). Chi nam trong Keychain, KHONG bao gio ve giao dien hay DB.
+    JavisToken,
 }
 
 impl SecretKind {
-    pub const ALL: [SecretKind; 9] = [
+    pub const ALL: [SecretKind; 10] = [
         SecretKind::Soniox,
         SecretKind::Gemini,
         SecretKind::OpenAi,
@@ -44,6 +46,7 @@ impl SecretKind {
         SecretKind::DeepL,
         SecretKind::DriveAccountEmail,
         SecretKind::CompatAi,
+        SecretKind::JavisToken,
     ];
 
     /// Ten account trong Keychain.
@@ -58,6 +61,7 @@ impl SecretKind {
             SecretKind::DeepL => "deepl-api-key",
             SecretKind::DriveAccountEmail => "drive-account-email",
             SecretKind::CompatAi => "compat-ai-key",
+            SecretKind::JavisToken => "javis-sync-token",
         }
     }
 }
