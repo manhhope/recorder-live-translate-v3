@@ -373,6 +373,7 @@ impl AiService {
 
     /// Gan session phu truoc khi hoi (ADR-24): kiem tung id, kiem dong y neu co session nao se duoc gui.
     /// Loi tra `Err` va khong ghi gi them ngoai phan da gan thanh cong trong cung giao dich.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn prepare_ses(
         &self,
         st: &Store,

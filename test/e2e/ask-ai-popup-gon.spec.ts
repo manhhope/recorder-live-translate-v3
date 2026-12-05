@@ -159,7 +159,7 @@ for (const locale of ["en", "pt-PT"] as const) {
       await rlt.btn("ask.consent.ok", box).click();
       await expect(box).toHaveCount(0);
       await expect(page.getByRole("menu")).toBeVisible();
-      await expect(page.getByRole("menuitem")).toHaveCount(2); // cho trong cho muc "Add sessions" sau nay: CHUA co
+      await expect(page.getByRole("menuitem")).toHaveCount(3); // Upload, Saved documents, Add sessions (US-68)
       await page.keyboard.press("Escape");
       await expect(page.getByRole("menu")).toHaveCount(0);
       await expect(rlt.btn("ask.doc.attach")).toBeFocused();

@@ -650,7 +650,7 @@ mod tests {
     fn zero_score_and_chip_fall_back_to_even_sampling() {
         let a = session("a", "A", 400, "common");
         for (q, ov) in [("qwertyuiop", false), ("anything", true)] {
-            let b = build(&[a.clone()], 6_000, q, ov, false);
+            let b = build(std::slice::from_ref(&a), 6_000, q, ov, false);
             assert!(b.uses[0].chunks_used >= 2, "{q}");
             // lay mau deu: co dong thuoc nua dau va nua cuoi phien (400 dong)
             let nums: Vec<usize> = b
