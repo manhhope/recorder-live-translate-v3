@@ -16,7 +16,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: 05b7f8eb72a5b74652f0a1647f3578df3fdad80f
+          ref: ed1551a85a3ee42ec35d3e0423b8b24bacc6485b
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: x86_64-pc-windows-msvc
@@ -37,7 +37,7 @@ jobs:
           ls -l out
       - uses: actions/upload-artifact@v4
         with:
-          name: win-test-integration-123-fix-05b7f8e
+          name: win-test-integration-123-codeximg-ed1551a
           path: out/*-setup.exe
           if-no-files-found: error
           retention-days: 7
