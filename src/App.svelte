@@ -1,6 +1,5 @@
 <script lang="ts">
-  import { platformize } from "./lib/platform.ts";
-  import { onMount } from "svelte";
+    import { onMount } from "svelte";
   import { _, currentLocale, locale, setLocale } from "./i18n/index.ts";
   import * as api from "./lib/api.ts";
   import Icon from "./lib/Icon.svelte";
@@ -16,9 +15,9 @@
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
   import { app, applyTheme, openAskPopup, type Screen } from "./lib/app.svelte.ts";
 
-  const items: { id: Screen; icon: string; key: string; kbd: string }[] = [
-    { id: "rec", icon: "mic", key: "nav.record", kbd: platformize("⌘1") },
-    { id: "ses", icon: "clock", key: "nav.sessions", kbd: platformize("⌘2") },
+  const items: { id: Screen; icon: string; key: string }[] = [
+    { id: "rec", icon: "mic", key: "nav.record" },
+    { id: "ses", icon: "clock", key: "nav.sessions" },
   ];
   // Dong bo khay he thong voi ngon ngu hien tai va ap dung tuy chon giu may thuc da luu (loi thi bo qua: vo chua san sang).
   onMount(() => {
@@ -41,12 +40,12 @@
   <nav class="nav" aria-label={$_("nav.tools")}>
     {#each items as n (n.id)}
       <button type="button" class="ni {app.screen === n.id ? 'on' : ''}" aria-current={app.screen === n.id ? "page" : undefined} onclick={() => (app.screen = n.id)}>
-        <Icon name={n.icon} /><span>{$_(n.key)}</span>{#if n.kbd}<kbd>{n.kbd}</kbd>{/if}
+        <Icon name={n.icon} /><span>{$_(n.key)}</span>
       </button>
     {/each}
     <div class="nsp"></div>
     <button type="button" class="ni {app.screen === 'set' ? 'on' : ''}" aria-current={app.screen === "set" ? "page" : undefined} onclick={() => (app.screen = "set")}>
-      <Icon name="gear" /><span>{$_("nav.settings")}</span><kbd>{platformize("⌘,")}</kbd>
+      <Icon name="gear" /><span>{$_("nav.settings")}</span>
     </button>
     <div class="ntools">
       <button type="button" class="btn sm" aria-label={$_(isPt ? "ui.lang.to.en" : "ui.lang.to.pt")} title={$_("ui.lang.btn")} onclick={() => api.setUiLocale(setLocale, isPt ? "en" : "pt-PT")}>
