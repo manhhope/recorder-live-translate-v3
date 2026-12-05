@@ -32,7 +32,7 @@ Lỗi sinh ra do lệch hợp đồng: commit `2111757` (Rust thêm `SubtitleTog
 
 ## 4. Bảng hành động
 
-`CommandOrControl` = Cmd trên macOS, Ctrl trên Windows (`canonical_with`, `shortcuts.rs:121`).
+`CommandOrControl` = Cmd trên macOS, Ctrl trên Windows (`canonical_with`, `shortcuts.rs:124`).
 
 | Hành động | Phím mặc định (Mac / Windows) | Handler thật? | Test | Trạng thái |
 |---|---|---|---|---|
