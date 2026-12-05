@@ -54,6 +54,14 @@ export function validCompatUrl(raw: string): boolean {
   } catch { return false; }
 }
 
+// Cua so Hoi AI noi (ADR-22): doc doi tuong, an cua so (tra tieu diem), mo Cai dat o man chinh.
+export interface AskTarget { sessionId: string | null; summary: boolean; seq: number }
+export const EV_ASK_TARGET = "ask-ai://target";
+export const EV_ASK_FOCUS = "ask-ai://focus";
+export const askTarget = () => invoke<AskTarget>("ask_target");
+export const askAiHide = () => invoke<void>("ask_ai_hide");
+export const askAiOpenSettings = () => invoke<void>("ask_ai_open_settings");
+
 export const getSettings = () => invoke<AiSettings>("ai_get_settings");
 export const saveSettings = (input: AiSettingsInput) => invoke<void>("ai_save_settings", { input });
 export const setApiKey = (provider: Provider, value: string) => invoke<void>("ai_set_api_key", { provider, value });

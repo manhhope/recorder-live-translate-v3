@@ -2,12 +2,11 @@
   import { onMount } from "svelte";
   import { _, formatDate, currentLocale, locale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
-  import AskAiPopup from "../ai/AskAiPopup.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import SpeakerChip from "../lib/SpeakerChip.svelte";
   import ExportDialog from "../lib/ExportDialog.svelte";
   import { DEFAULT_DST } from "../lib/langs.ts";
-  import { app, fmtClock, openAiSettings } from "../lib/app.svelte.ts";
+  import { app, fmtClock } from "../lib/app.svelte.ts";
   import * as api from "../lib/api.ts";
   import { loadShareSpeakerNames } from "../lib/drive-prefs.ts";
   import { sessionSubline, linesLabel } from "../lib/session-meta.ts";
@@ -24,9 +23,7 @@
   let drive = $state<api.DriveOut | null>(null);
   let renaming = $state<string | null>(null);
   let confirmDel = $state<string | null>(null);
-  let askOpen = $state(false);
-  let summaryOpen = $state(false);
-  // Popup Hoi AI noi (ADR-19) uu tien phien dang xem o day; roi man hinh thi tra ve null.
+  // Cua so Hoi AI noi (ADR-22) uu tien phien dang xem o day; roi man hinh thi tra ve null.
   $effect(() => { app.viewingSession = detail?.session.sessionId ?? null; return () => { app.viewingSession = null; }; });
   let exportOpen = $state(false);
 
@@ -70,7 +67,7 @@
   });
 
   async function open(id: string) {
-    error = null; notice = null; drive = null; askOpen = false; exportOpen = false;
+    error = null; notice = null; drive = null; exportOpen = false;
     try { detail = await api.sessionGet(id); } catch (e) { error = api.errCode(e); }
     caps = [];
     try { caps = await api.sessionCaptures(id); } catch { /* chi tiet van hien du khi khong doc duoc anh */ }
@@ -132,7 +129,7 @@
     </div>
     <div class="tr2">
       <button type="button" class="btn sm" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}><Icon name="download" />{$_("exp.open")}</button>
-      <button type="button" class="btn sm" onclick={() => { askOpen = true; summaryOpen = true; }}><Icon name="list" />{$_("ses.summarize")}</button>
+      <button type="button" class="btn sm" onclick={() => void api.askAiOpen(d.session.sessionId, true).catch(() => {})}><Icon name="list" />{$_("ses.summarize")}</button>
       <button type="button" class="btn sm" onclick={sync}><Icon name="refresh" />{$_("ses.drive.sync")}</button>
     </div>
   </div>
@@ -146,13 +143,6 @@
     {driveLbl(drive ? drive.status : d.session.syncStatus)}
     {#if !(drive?.oauthConnected)} {"·"} {$_("ses.drive.nooauth")}{/if}
   </div>
-  {#if askOpen}
-    <div class="askdock">
-      {#key d.session.sessionId}
-        <AskAiPopup sessionId={d.session.sessionId} bind:summary={summaryOpen} onOpenSettings={openAiSettings} onClose={() => { askOpen = false; summaryOpen = false; }} />
-      {/key}
-    </div>
-  {/if}
   {#if caps.length}
     <div class="caps" aria-label={$_("ses.captures")}>
       <b>{$_("ses.captures")}</b>
@@ -252,6 +242,4 @@
   .caps > b { flex: 0 0 100%; font-size: 12px; }
   .cap { margin: 0; text-align: center; }
   .cap img { display: block; max-width: 160px; max-height: 100px; border-radius: 6px; border: 1px solid var(--rlt-line); }
-  .askdock{display:flex;justify-content:center;height:480px;flex:none;padding:8px 18px}
-  .askdock :global(.ask){width:min(720px,100%)}
 </style>

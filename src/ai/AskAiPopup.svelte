@@ -15,7 +15,7 @@
   import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
 
   // `summary` (nut Tom tat o man chi tiet, US-63): true thi hien the Tom tat thay cho cuoc chat.
-  // `floating`: dang la popup noi o goc cua so chinh (ADR-19): co hang tieu de + thu nho, lap day khung cha.
+  // `floating`: dang la cua so Hoi AI noi (ADR-22): hang tieu de keo duoc (data-tauri-drag-region), lap day khung cha; thu nho chi hien khi cha truyen `onMinimize`.
   // `busy` co the bind de nut noi hien vong quay khi popup dong ma van dang tra loi. `focusSeq` tang -> dua con tro vao o nhap.
   let { sessionId, onOpenSettings = () => {}, onClose = () => {}, onMinimize, floating = false, busy = $bindable(false), focusSeq = 0, summary = $bindable(false) }: {
     sessionId: string; onOpenSettings?: () => void; onClose?: () => void; onMinimize?: () => void; floating?: boolean; busy?: boolean; focusSeq?: number; summary?: boolean;
@@ -396,8 +396,8 @@
     <div class="drop" aria-hidden="true"><Icon name="upload" /><b>{$_("ask.doc.drop.title")}</b><span>{$_("ask.doc.drop.hint")}</span></div>
   {/if}
   <!-- Mot hang tieu de: sao, chip nha cung cap, +, doi chat, thu nho, dong. Chu "Hoi AI" chi con la aria-label cua popup. -->
-  <div class="hdr">
-    <span class="logo" aria-hidden="true"><Icon name="sparkle" /></span>
+  <div class="hdr" data-tauri-drag-region={floating ? true : undefined}>
+    <span class="logo" aria-hidden="true" data-tauri-drag-region={floating ? true : undefined}><Icon name="sparkle" /></span>
     <label class="pchip" class:dis={busy} title={pname || sname}>
       <span class="dot {dot}" aria-hidden="true"></span>
       <span class="pn">{sname}</span>
@@ -409,10 +409,10 @@
         {/each}
       </select>
     </label>
-    <span class="sp"></span>
+    <span class="sp" data-tauri-drag-region={floating ? true : undefined}></span>
     <button type="button" class="btn icon ghost" aria-label={$_("ask.chat.new")} title={$_("ask.chat.new")} onclick={newChat} disabled={busy}><Icon name="plus" /></button>
     <button type="button" class="btn icon ghost" bind:this={histBtn} data-pop-zone="hist" aria-expanded={pop === "hist"} aria-controls="ask-hist" aria-label={`${$_("ask.list.title")} (${convs.length}/20)`} title={`${$_("ask.list.title")} (${convs.length}/20)`} onclick={() => (pop = pop === "hist" ? null : "hist")}><Icon name="clock" /></button>
-    {#if floating}<button type="button" class="btn icon ghost" aria-label={$_("ask.pop.minimize")} title={$_("ask.pop.minimize")} onclick={() => onMinimize?.()}><Icon name="minus" /></button>{/if}
+    {#if floating && onMinimize}<button type="button" class="btn icon ghost" aria-label={$_("ask.pop.minimize")} title={$_("ask.pop.minimize")} onclick={() => onMinimize?.()}><Icon name="minus" /></button>{/if}
     <button type="button" class="btn icon ghost" aria-label={$_(floating ? "ask.pop.close" : "common.close")} title={$_(floating ? "ask.pop.close" : "common.close")} onclick={onClose}><Icon name="close" /></button>
   </div>
 

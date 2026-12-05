@@ -24,31 +24,21 @@ export const app = $state({
   /** Phien ghi gan nhat (dang ghi hoac vua ghi xong); man Hoi AI dung no khi khong chon phien khac. */
   lastSession: null as string | null,
   settingsTab: "general" as SettingsTabId,
-  /** Popup Hoi AI noi (ADR-19): dang mo / da tung mo (giu nguyen noi dung, an di khi dong) / thu nho thanh vien thuoc. */
-  askOpen: false,
-  askMounted: false,
-  askMin: false,
-  /** Phien popup dang hoi; null = chua co phien nao. */
-  askTarget: null as string | null,
-  /** Tang moi lan mo de popup dua con tro vao o nhap. */
-  askFocus: 0,
   /** Phien dang xem o man Phien (chi tiet); null neu khong o do. */
   viewingSession: null as string | null,
   askFabHidden: readFabHidden(),
+  /** Tang khi phim tat `record_toggle` yeu cau BAT DAU ghi; man Ghi tieu thu dung mot lan (ADR-22 QD-4). */
+  recStartReq: 0,
+  /** So yeu cau da xu ly (Record chi chay mot lan cho moi yeu cau, ke ca khi man Ghi vua duoc gan lai). */
+  recStartHandled: 0,
 });
 
-/** Mo popup Hoi AI o goc cua so chinh (nut noi goc duoi phai, phim tat/deeplink ask_ai). KHONG doi man hinh, nen Record van song. */
-export async function openAskPopup(sessionId: string | null = null) {
-  let target = pickAskTarget({ explicit: sessionId, viewing: app.viewingSession, recording: app.recording ? app.lastSession : null, last: app.lastSession });
-  if (!target) { try { target = pickAskTarget({ newest: (await api.sessionsList())[0]?.sessionId }); } catch { /* khong doc duoc danh sach: popup bao chua co ban ghi */ } }
-  app.askTarget = target;
-  app.askMounted = true;
-  app.askMin = false;
-  app.askOpen = true;
-  app.askFocus++;
+/** Phien ma cua so Hoi AI noi se hoi (ADR-22 QD-2): phien dang xem > dang ghi > vua ghi > moi nhat. Rust giu ket qua de phim tat mo dung phien. */
+export async function syncAskTarget() {
+  let target = pickAskTarget({ viewing: app.viewingSession, recording: app.recording ? app.lastSession : null, last: app.lastSession });
+  if (!target) { try { target = pickAskTarget({ newest: (await api.sessionsList())[0]?.sessionId }); } catch { /* khong doc duoc danh sach: cua so bao chua co ban ghi */ } }
+  try { await api.askTargetSet(target); } catch { /* vo chua san sang */ }
 }
-
-export function closeAskPopup() { app.askOpen = false; app.askMin = false; }
 
 export function setAskFabHidden(hidden: boolean) {
   app.askFabHidden = hidden;

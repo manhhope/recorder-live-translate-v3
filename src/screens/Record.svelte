@@ -108,6 +108,19 @@
     await begin();
   }
 
+  // Phim tat record_toggle (ADR-22 QD-4): bat dau ghi voi cai dat hien tai. Thieu khoa/dong y/quyen/nguon thi hien cua so chinh de nguoi dung xu ly.
+  async function startFromShortcut() {
+    if (active || busy) return;
+    if (!mode) { void api.shellShowMain().catch(() => {}); return; }
+    await start();
+    if (askKey || askConsent || errCode) void api.shellShowMain().catch(() => {});
+  }
+  $effect(() => {
+    if (!loaded || app.recStartReq === app.recStartHandled) return;
+    app.recStartHandled = app.recStartReq;
+    void startFromShortcut();
+  });
+
   async function acceptConsent() {
     try { await api.consentAccept(); consent = true; askConsent = false; await start(); }
     catch (e) { errCode = api.errCode(e); }

@@ -49,6 +49,8 @@ export interface MockSeed {
   // Ban cap nhat ma update_check bao (US-33). Khong dat = khong co ban moi.
   update?: { version: string; notes?: string } | null;
   driveSyncAll?: { total: number; synced: number; failed: number; waiting: number; oauthConnected: boolean };
+  // Doi tuong ban dau cua cua so Hoi AI noi (lenh ask_target): trang `ask-ai.html` doc cai nay. Khong dat = chua co phien nao.
+  askTarget?: { sessionId: string | null; summary?: boolean };
 }
 
 export function installTauriMock(seed: MockSeed): void {
@@ -115,7 +117,10 @@ export function installTauriMock(seed: MockSeed): void {
     shortcuts: [
       ["quick_translate", "CommandOrControl+Shift+T"], ["inline_translate", "CommandOrControl+Shift+I"], ["ask_ai", "CommandOrControl+Shift+A"],
       ["region_capture", "CommandOrControl+Shift+S"], ["subtitle_toggle", "CommandOrControl+Alt+L"], ["record_toggle", "CommandOrControl+Alt+R"],
+      ["main_toggle", "CommandOrControl+Alt+O"], ["screenshot_translate", "CommandOrControl+Alt+T"],
     ].map(([action, accelerator]) => ({ action, accelerator, enabled: true, registered: true, error_key: null, error_detail: null })) as any[],
+    askTarget: { sessionId: seed.askTarget?.sessionId ?? null, summary: !!seed.askTarget?.summary, seq: 1 } as { sessionId: string | null; summary: boolean; seq: number },
+    askPrefs: { shareScreen: false },
     speakerLabels: seed.speakerLabels ?? false,
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
@@ -339,6 +344,26 @@ export function installTauriMock(seed: MockSeed): void {
     shortcuts_status: () => clone(state.shortcuts),
     shortcut_rebind: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.accelerator = a.accelerator; s.registered = s.enabled; } return clone(state.shortcuts); },
     shortcut_set_enabled: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.enabled = !!a.enabled; s.registered = !!a.enabled; } return clone(state.shortcuts); },
+    // ADR-22: xoa phim, khoi phuc tat ca, tam ngung/dang ky lai khi gan phim, hien cua so chinh.
+    shortcut_clear: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.accelerator = ""; s.registered = false; } return clone(state.shortcuts); },
+    shortcut_reset_all: () => {
+      const defs: Record<string, string> = { quick_translate: "CommandOrControl+Shift+T", inline_translate: "CommandOrControl+Shift+I", ask_ai: "CommandOrControl+Shift+A", region_capture: "CommandOrControl+Shift+S", subtitle_toggle: "CommandOrControl+Alt+L", record_toggle: "CommandOrControl+Alt+R", main_toggle: "CommandOrControl+Alt+O", screenshot_translate: "CommandOrControl+Alt+T" };
+      for (const s of state.shortcuts) { s.accelerator = defs[s.action]; s.enabled = true; s.registered = true; }
+      return clone(state.shortcuts);
+    },
+    shortcut_suspend: () => { state.scSuspended = true; },
+    shortcut_resume: () => { state.scSuspended = false; return clone(state.shortcuts); },
+    shell_show_main: () => undefined,
+    // Hoi AI noi (cua so rieng o Rust): mock chi ghi lai lenh va giu "doi tuong" nhu Rust (seq tang, co tom tat chi tra mot lan).
+    ask_ai_toggle: () => undefined,
+    ask_ai_open: (a: any) => { state.askTarget = { sessionId: a.sessionId ?? state.askTarget.sessionId, summary: !!a.summary, seq: state.askTarget.seq + 1 }; },
+    ask_ai_hide: () => undefined,
+    ask_ai_open_settings: () => undefined,
+    ask_target: () => { const t = clone(state.askTarget); state.askTarget.summary = false; return t; },
+    ask_target_set: (a: any) => { if (state.askTarget.sessionId !== a.sessionId) state.askTarget = { sessionId: a.sessionId ?? null, summary: false, seq: state.askTarget.seq + 1 }; },
+    ask_ai_prefs_get: () => clone(state.askPrefs),
+    ask_ai_prefs_set: (a: any) => { state.askPrefs.shareScreen = !!a.shareScreen; return clone(state.askPrefs); },
+    ask_ai_reset_position: () => undefined,
     subtitle_font_step: () => undefined,
     subtitle_set_color: () => undefined,
     subtitle_set_opacity: () => undefined,

@@ -6,15 +6,20 @@
   import Record from "./screens/Record.svelte";
   import Sessions from "./screens/Sessions.svelte";
   import Settings from "./screens/Settings.svelte";
-  import AskBubble from "./lib/AskBubble.svelte";
+  import AskFab from "./lib/AskFab.svelte";
+  import Toast from "./lib/Toast.svelte";
   import WhatsNew from "./lib/WhatsNew.svelte";
   import PermWelcome from "./lib/PermWelcome.svelte";
   import { permWelcome, evaluatePermWelcome } from "./lib/perm-welcome.svelte.ts";
   import { whatsNew, evaluateWhatsNew } from "./lib/whats-new.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
+  import { get } from "svelte/store";
   import { upd, startAutoUpdate } from "./lib/update.svelte.ts";
-  import { app, applyTheme, openAskPopup, type Screen } from "./lib/app.svelte.ts";
+  import { app, applyTheme, syncAskTarget, type Screen, type SettingsTabId } from "./lib/app.svelte.ts";
+  import { noticeDetail, noticeText, type NoticePayload } from "./lib/notice.ts";
+  import { showToast } from "./lib/toast.svelte.ts";
 
+  const tr = (k: string): string => get(_)(k);
   const items: { id: Screen; icon: string; key: string }[] = [
     { id: "rec", icon: "mic", key: "nav.record" },
     { id: "ses", icon: "clock", key: "nav.sessions" },
@@ -28,9 +33,30 @@
     // Thu tu: Welcome cap quyen truoc (chi khi con quyen bat buoc chua cap), What's New sau; Welcome dong xong thi tu goi What's New.
     requestAnimationFrame(() => { void evaluatePermWelcome().then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew()); });
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const un = listen<{ action?: string }>("shell://deeplink", e => { if (e.payload?.action === "ask_ai") void openAskPopup(); });
-    return () => { stopUpd(); void un.then(f => f()).catch(() => {}); };
+    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "about"];
+    const unsub = [
+      // Phim tat Hoi AI mo cua so rieng o Rust; man chinh chi con nhan lenh "mo Cai dat" tu cua so do (the Chua cau hinh).
+      listen<{ action?: string; tab?: string }>("shell://deeplink", e => {
+        if (e.payload?.action !== "settings") return;
+        const tab = SETTINGS_TABS.find(t => t === e.payload?.tab) ?? "translate";
+        app.settingsTab = tab; app.screen = "set";
+      }),
+      // record_toggle (ADR-22 QD-4): dang ghi thi dung; chua ghi thi sang man Ghi va yeu cau bat dau (man Ghi lo phan con lai).
+      listen<string>("shell://shortcut", e => { if (e.payload === "record_toggle") void recordToggle(); }),
+      listen<NoticePayload>("shell://notice", e => {
+        const p = e.payload;
+        showToast(noticeText(p, k => { const v = tr(k); return v === k ? null : v; }, tr("notice.generic")), noticeDetail(p));
+      }),
+    ];
+    return () => { stopUpd(); for (const u of unsub) void u.then(f => f()).catch(() => {}); };
   });
+  async function recordToggle() {
+    if (app.recording) { try { await api.sessionStop(); } catch (e) { showToast(tr("notice.generic"), api.errCode(e)); } return; }
+    app.screen = "rec";
+    app.recStartReq++;
+  }
+  // Rust giu "phien dang hoi" de phim tat Hoi AI mo dung phien (ADR-22 QD-2).
+  $effect(() => { void app.viewingSession; void app.lastSession; void app.recording; void syncAskTarget(); });
   const bannerText = $derived($_("set.upd.banner", { values: { version: upd.info?.version ?? "" } }));
   const isPt = $derived($locale === "pt-PT");
   const dark = $derived(app.theme === "dark" || (app.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
@@ -68,6 +94,7 @@
     <button type="button" class="btn sm" data-testid="update-banner-later" onclick={() => (upd.dismissed = true)}>{$_("set.upd.bannerlater")}</button>
   </div>
 {/if}
-<AskBubble />
+<AskFab />
+<Toast />
 {#if permWelcome.open}<PermWelcome />{/if}
 {#if whatsNew.open}<WhatsNew />{/if}
