@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-image-add"
+description = "Enables the ai_image_add command without any pre-configured scope."
+commands.allow = ["ai_image_add"]
+
+[[permission]]
+identifier = "deny-ai-image-add"
+description = "Denies the ai_image_add command without any pre-configured scope."
+commands.deny = ["ai_image_add"]

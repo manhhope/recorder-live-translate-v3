@@ -39,6 +39,8 @@ pub struct Message {
     pub docs_used: Vec<MessageDocument>,
     /// Nhan trich dan hop le trong cau tra loi (`D1 p.3`); giao dien doi thanh chip.
     pub doc_refs: Vec<String>,
+    /// So anh da gui kem tin nguoi dung nay (0 den 4). KHONG luu anh, hinh thu nho hay duong dan (AC-77.1).
+    pub image_count: i64,
 }
 
 /// Mot tai lieu da dung cho mot luot (`ai_message_documents`). `document_id` rong khi tai lieu da bi xoa.
@@ -73,11 +75,12 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
             .map(|v| v == 1),
         docs_used: Vec::new(),
         doc_refs: Vec::new(),
+        image_count: r.get("image_count")?,
     })
 }
 
 const MSG_COLS: &str = "ai_message_id, ai_conversation_id, role, reply_to_message_id, chip_kind, content, \
-     message_status, model_name, error_code, input_tokens, output_tokens, context_truncated, context_doc_truncated";
+     message_status, model_name, error_code, input_tokens, output_tokens, context_truncated, context_doc_truncated, image_count";
 
 pub fn create_conversation(
     st: &Store,
@@ -171,6 +174,8 @@ pub struct UserTurn<'a> {
     pub context_truncated: bool,
     /// `None` = luot hoi khong dung tai lieu.
     pub context_doc_truncated: Option<bool>,
+    /// So anh gui kem (chi de hien chip "k anh da gui"); anh khong vao DB.
+    pub image_count: i64,
 }
 
 pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn) -> Result<i64> {
@@ -184,8 +189,8 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
         &format!(
             "INSERT INTO ai_messages (ai_conversation_id, session_id, role, chip_kind, content, message_status, \
              context_from_offset_ms, context_until_offset_ms, context_line_count, context_total_line_count, \
-             context_truncated, context_doc_truncated, created_at, completed_at) \
-             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, ?10, {NOW}, {NOW})"
+             context_truncated, context_doc_truncated, image_count, created_at, completed_at) \
+             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, ?10, ?11, {NOW}, {NOW})"
         ),
         params![
             conv,
@@ -197,7 +202,8 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
             t.context_line_count,
             t.context_total_line_count,
             t.context_truncated as i64,
-            t.context_doc_truncated.map(|v| v as i64)
+            t.context_doc_truncated.map(|v| v as i64),
+            t.image_count
         ],
     )?;
     touch(st, conv)?;

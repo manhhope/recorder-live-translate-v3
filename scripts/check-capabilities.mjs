@@ -34,3 +34,18 @@ if (JSON.stringify(actualDocs.sort()) !== JSON.stringify([...expectedDocs].sort(
   process.exit(1);
 }
 console.log("OK: ask-ai chi co 7 quyen tai lieu can cho upload/xem/gan, khong co quyen thong ke/xoa/thu hoi");
+
+// ADR-22 QD-10 (anh dan vao Hoi AI): ask-ai chi co 3 lenh anh (them, go, dong y gui anh). Khong co lenh thu hoi
+// (thu hoi chi o main), khong quyen clipboard, fs, shell, dialog, http: anh di qua su kien `paste` cua o chat.
+const expectedImgs = ["allow-ai-image-add", "allow-ai-image-remove", "allow-ai-image-accept-consent"];
+const actualImgs = askAi.permissions.filter(p => typeof p === "string" && p.startsWith("allow-ai-image-"));
+if (JSON.stringify([...actualImgs].sort()) !== JSON.stringify([...expectedImgs].sort())) {
+  console.error("ask-ai.json phai cap dung 3 lenh anh (them, go, dong y gui anh):", actualImgs.join(", "));
+  process.exit(1);
+}
+const forbidden = askAi.permissions.map(p => (typeof p === "string" ? p : p.identifier))
+  .filter(p => /^(clipboard-manager|fs|shell|dialog|http|opener)[:-]/.test(p));
+if (forbidden.length) { console.error("ask-ai.json khong duoc cap quyen clipboard/fs/shell/dialog/http:", forbidden.join(", ")); process.exit(1); }
+const mainCap = JSON.parse(fs.readFileSync("src-tauri/capabilities/main.json", "utf8"));
+if (!mainCap.permissions.includes("allow-ai-image-revoke-consent")) { console.error("main.json thieu allow-ai-image-revoke-consent"); process.exit(1); }
+console.log("OK: ask-ai chi co 3 quyen anh (them, go, dong y gui anh), khong clipboard/fs/shell/dialog/http; thu hoi dong y gui anh chi o main");

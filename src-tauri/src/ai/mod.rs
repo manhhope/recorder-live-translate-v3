@@ -4,6 +4,7 @@
 //! chi co `has_key: bool`. Ten lenh co chua `api_key` thi chi co `set` va `clear`, khong co `get`.
 
 pub mod docs;
+pub mod images;
 
 use rlt_ai::history::{Conversation, Message};
 use rlt_ai::summary::{SummaryOutcome, SummaryPlan, SummaryProgress};
@@ -54,6 +55,10 @@ pub const AI_COMMANDS: &[&str] = &[
     "ai_doc_accept_consent",
     "ai_doc_revoke_consent",
     "ai_doc_stats",
+    "ai_image_add",
+    "ai_image_remove",
+    "ai_image_accept_consent",
+    "ai_image_revoke_consent",
 ];
 
 /// Kho khoa dung chung toan app: MOT cache duy nhat boc Keychain (macOS) / Credential Manager (Windows) nen moi khoa chi hoi Keychain toi da

@@ -402,6 +402,7 @@ fn params(chip: Option<Chip>, text: Option<&str>, conv: Option<i64>) -> AskParam
         provider: Some(ProviderKind::OpenAi),
         ui_lang: Some("en".into()),
         attach_document_ids: vec![],
+        attach_image_ids: vec![],
     }
 }
 

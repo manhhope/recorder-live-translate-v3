@@ -14,6 +14,7 @@ pub mod error;
 pub mod gemini;
 pub mod history;
 mod http;
+pub mod images;
 pub mod install;
 pub mod login;
 pub mod ollama;

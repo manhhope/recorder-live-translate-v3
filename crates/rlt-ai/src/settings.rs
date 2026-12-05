@@ -11,6 +11,8 @@ const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 pub const CONSENT_VERSION: &str = "1";
 /// Dong y gui TAI LIEU tach rieng voi dong y gui ban ghi (ADR-21 muc 6.3).
 pub const DOC_CONSENT_VERSION: &str = "1";
+/// Dong y gui ANH tach rieng voi ban ghi va tai lieu (ADR-22 QD-9, AC-78.4).
+pub const IMAGE_CONSENT_VERSION: &str = "1";
 /// Mien hop le cua `ai_doc_context_max_chars` (khop CHECK o schema).
 pub const DOC_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
 pub const MAX_PROMPT_CHARS: usize = 2000;
@@ -57,6 +59,9 @@ pub struct ProviderSettings {
     pub consented: bool,
     /// Da dong y gui TAI LIEU toi nha cung cap nay. Ollama/endpoint tuong thich tren loopback khong can dong y.
     pub doc_consented: bool,
+    /// Da dong y gui ANH toi nha cung cap nay (rieng voi `consented` va `doc_consented`). Chi Ollama/Compat o loopback
+    /// duoc mien; Ollama Cloud va moi CLI KHONG duoc mien (ADR-22 QD-9).
+    pub image_consented: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -106,10 +111,12 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
     )?;
     let mut providers = Vec::new();
     for kind in ProviderKind::ALL.into_iter().filter(|k| k.is_enabled()) {
-        let (model, url, consent, doc_consent): (Option<String>, Option<String>, Option<String>, Option<String>) = st.conn().query_row(
-            "SELECT model_name, base_url, consent_version, doc_consent_version FROM ai_provider_settings WHERE provider = ?1",
+        type Row = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+        let (model, url, consent, doc_consent, image_consent): Row = st.conn().query_row(
+            "SELECT model_name, base_url, consent_version, doc_consent_version, image_consent_version \
+             FROM ai_provider_settings WHERE provider = ?1",
             [kind.as_str()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?;
         providers.push(ProviderSettings {
             provider: kind,
@@ -147,6 +154,7 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
                 _ => consent.is_some(),
             },
             doc_consented: doc_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
+            image_consented: image_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
         });
     }
     let mut chip_prompts = Vec::new();
@@ -305,6 +313,33 @@ pub fn revoke_doc_consent(st: &Store, kind: ProviderKind) -> Result<()> {
     st.conn().execute(
         &format!(
             "UPDATE ai_provider_settings SET doc_consent_version = NULL, doc_consented_at = NULL, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str()],
+    )?;
+    Ok(())
+}
+
+/// Ghi dong y gui ANH cho mot nha cung cap (ADR-22 QD-9). Cot rieng, khong dong vao `consent_*` hay `doc_consent_*`.
+pub fn accept_image_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    if !kind.is_enabled() {
+        return Err(AiError::InvalidInput("provider_disabled".into()));
+    }
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET image_consent_version = ?2, image_consented_at = {NOW}, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str(), IMAGE_CONSENT_VERSION],
+    )?;
+    Ok(())
+}
+
+/// "Thu hoi dong y gui anh" (AC-78.5): gui anh lai se hien hop dong y.
+pub fn revoke_image_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET image_consent_version = NULL, image_consented_at = NULL, updated_at = {NOW} \
              WHERE provider = ?1"
         ),
         params![kind.as_str()],

@@ -8,6 +8,7 @@ use crate::doc_service::{
 };
 use crate::error::{AiError, Result};
 use crate::history::{self, Conversation, Message, UserTurn};
+use crate::images::ImageStore;
 use crate::provider::*;
 use crate::sanitize::sanitize_model_output;
 use crate::settings::{self, AiSettings, AiSettingsInput, Chip};
@@ -76,6 +77,9 @@ pub struct AskParams {
     /// Tai lieu can gan vao cuoc chat truoc khi dung ngu canh (lap lai khong sao). Toi da 5 moi cuoc chat.
     #[serde(default)]
     pub attach_document_ids: Vec<i64>,
+    /// Anh trong khay can gui kem tin nay (ADR-22). Chi tin hien tai mang anh; lich su chi giu `image_count`.
+    #[serde(default)]
+    pub attach_image_ids: Vec<u64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -112,6 +116,18 @@ pub struct AiService {
     pub(crate) doc_import: tokio::sync::Mutex<()>,
     /// Cach chuyen doi tai lieu (D-1). Mac dinh `Unset`: chua chon thi tu choi nhap tai lieu thay vi chay parser trong app.
     pub(crate) doc_converter: crate::doc_service::DocConverter,
+    /// Kho anh dinh kem (chi RAM, ADR-22 QD-7).
+    images: ImageStore,
+}
+
+/// Nha cung cap nao nhan anh (ADR-22 QD-3). Claude va Antigravity CLI khong co cach dua anh vao: bao ngay, khong goi CLI.
+/// Codex nhan anh qua `exec -i` (tep tam, xem `cli.rs`) nhung CHI khi spike S4 dat (`cli::CODEX_IMAGES`).
+pub fn accepts_images(k: ProviderKind) -> bool {
+    match k {
+        ProviderKind::ClaudeCli | ProviderKind::AntigravityCli => false,
+        ProviderKind::CodexCli => crate::cli::CODEX_IMAGES,
+        _ => true,
+    }
 }
 
 fn secret_kind(k: ProviderKind) -> Option<SecretKind> {
@@ -222,7 +238,47 @@ impl AiService {
             docs: None,
             doc_import: tokio::sync::Mutex::new(()),
             doc_converter: crate::doc_service::DocConverter::Unset,
+            images: ImageStore::new(),
         }
+    }
+
+    /// Kho anh dinh kem (them/go anh o khay, xem lenh `ai_image_*`).
+    pub fn images(&self) -> &ImageStore {
+        &self.images
+    }
+
+    pub fn accept_image_consent(&self, kind: ProviderKind) -> Result<()> {
+        settings::accept_image_consent(&self.db(), kind)
+    }
+
+    pub fn revoke_image_consent(&self, kind: ProviderKind) -> Result<()> {
+        settings::revoke_image_consent(&self.db(), kind)
+    }
+
+    /// Cong chan anh truoc khi gui (thu tu co dinh, khong mang): nha cung cap co nhan anh khong, roi dong y gui anh.
+    /// Loi nao cung dung lai TRUOC khi gui: khong bao gio gui chu rieng thay anh (AC-76.7).
+    fn check_image_gate(&self, kind: ProviderKind) -> Result<()> {
+        if !accepts_images(kind) {
+            return Err(AiError::VisionUnsupported);
+        }
+        let s = self.get_settings()?;
+        match s.providers.iter().find(|p| p.provider == kind) {
+            Some(p) if p.image_consented => Ok(()),
+            _ => Err(AiError::Image("image_consent_required")),
+        }
+    }
+
+    /// Id tin nguoi dung co kem anh trong cuoc chat (de giai phong kho anh khi xoa lich su).
+    fn image_message_ids(&self, conversation_id: i64) -> Vec<i64> {
+        let st = self.db();
+        history::list_messages(&st, conversation_id)
+            .map(|v| {
+                v.into_iter()
+                    .filter(|m| m.role == "user" && m.image_count > 0)
+                    .map(|m| m.message_id)
+                    .collect()
+            })
+            .unwrap_or_default()
     }
 
     pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Store> {
@@ -495,11 +551,17 @@ impl AiService {
     }
 
     pub fn clear_history(&self, conversation_id: i64) -> Result<usize> {
-        history::clear_history(&self.db(), conversation_id)
+        let ids = self.image_message_ids(conversation_id);
+        let n = history::clear_history(&self.db(), conversation_id)?;
+        self.images.release_messages(&ids);
+        Ok(n)
     }
 
     pub fn delete_conversation(&self, conversation_id: i64) -> Result<bool> {
-        history::delete_conversation(&self.db(), conversation_id)
+        let ids = self.image_message_ids(conversation_id);
+        let r = history::delete_conversation(&self.db(), conversation_id)?;
+        self.images.release_messages(&ids);
+        Ok(r)
     }
 
     fn resolve_provider(&self, requested: Option<ProviderKind>) -> Result<ProviderKind> {
@@ -565,6 +627,15 @@ impl AiService {
         let kind = self.resolve_provider(p.provider)?;
         let (provider, model) = self.provider_for(kind)?;
         let lang = p.ui_lang.as_deref().unwrap_or("en");
+        // Anh: du id -> nha cung cap nhan anh -> dong y gui anh. Loi o day khong ghi gi va khong goi mang.
+        let images = if p.attach_image_ids.is_empty() {
+            Vec::new()
+        } else {
+            let parts = self.images.get_pending(&p.attach_image_ids)?;
+            self.check_image_gate(kind)?;
+            parts
+        };
+        let image_ids = p.attach_image_ids.clone();
 
         let (conv, user_id, assistant_id, ctx_text, dc) = {
             let st = self.db();
@@ -653,8 +724,10 @@ impl AiService {
                     } else {
                         None
                     },
+                    image_count: image_ids.len() as i64,
                 },
             )?;
+            self.images.mark_sent(&image_ids, user_id);
             self.record_doc_use(&st, user_id, &dc)?;
             let assistant_id =
                 history::insert_assistant_pending(&st, conv, &p.session_id, user_id, &model)?;
@@ -671,6 +744,7 @@ impl AiService {
                 assistant_id,
                 &ctx_text,
                 &dc,
+                images,
                 cancel,
                 sink,
             )
@@ -693,7 +767,7 @@ impl AiService {
     ) -> Result<AskOutcome> {
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
-        let (conv, user_id, session_id, dc) = {
+        let (conv, user_id, session_id, dc, images) = {
             let st = self.db();
             let m = history::get_message(&st, assistant_message_id)?
                 .filter(|m| m.role == "assistant" && m.status == "failed")
@@ -706,6 +780,21 @@ impl AiService {
             // Tai lieu duoc dung lai tu dau (co the da doi/xoa): tep mat bao `doc_missing` truoc khi dat lai tin.
             let user = history::get_message(&st, user_id)?
                 .ok_or_else(|| AiError::InvalidInput("not_a_failed_message".into()))?;
+            // Tin goc co anh: gan lai DUNG cac anh do (AC-77.4). Mat anh thi `image_expired`, khong gui chu rieng.
+            let images = if user.image_count > 0 {
+                let ids = self.images.ids_of_message(user_id);
+                if ids.len() as i64 != user.image_count {
+                    return Err(AiError::Image("image_expired"));
+                }
+                let parts = self.images.get(&ids)?;
+                drop(st);
+                let gate = self.check_image_gate(kind);
+                gate?;
+                parts
+            } else {
+                Vec::new()
+            };
+            let st = self.db();
             let cfg = settings::load(&st, |_| true)?;
             let dc = self.prepare_docs(
                 &st,
@@ -718,7 +807,7 @@ impl AiService {
             )?;
             self.record_doc_use(&st, user_id, &dc)?;
             history::reset_assistant(&st, assistant_message_id, &model)?;
-            (m.conversation_id, user_id, c.session_id, dc)
+            (m.conversation_id, user_id, c.session_id, dc, images)
         };
         let ctx_text = {
             let st = self.db();
@@ -735,6 +824,7 @@ impl AiService {
                 assistant_message_id,
                 &ctx_text,
                 &dc,
+                images,
                 cancel,
                 sink,
             )
@@ -758,6 +848,7 @@ impl AiService {
         assistant_id: i64,
         ctx_text: &str,
         dc: &DocContext,
+        images: Vec<ImagePart>,
         cancel: &CancelFlag,
         sink: Sink<'_>,
     ) -> Result<AskOutcome> {
@@ -778,7 +869,12 @@ impl AiService {
                         }
                     })
                     .collect();
-            msgs.push(ChatMessage::user(user.content));
+            // Chi tin hien tai mang anh; lich su dung lai la chu (AC-77.5).
+            msgs.push(if images.is_empty() {
+                ChatMessage::user(user.content)
+            } else {
+                ChatMessage::user_with_images(user.content, images)
+            });
             (msgs, cfg.context_max_turns)
         };
         let _ = turns_limit;
@@ -824,6 +920,8 @@ impl AiService {
                     usage.output_tokens,
                 )?;
                 history::touch_conversation(&st, conv)?;
+                // Thanh cong: tha anh ngay (AC-77.3). That bai: giu de "Thu lai".
+                self.images.release_messages(&[user_id]);
                 Ok(AskOutcome {
                     conversation_id: conv,
                     user_message_id: user_id,
