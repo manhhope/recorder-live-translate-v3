@@ -4,6 +4,7 @@
 //! tra bool. Loi gui ra giao dien chi la ma chuoi on dinh.
 
 pub mod display_merge;
+pub mod javis;
 pub mod records;
 pub mod service;
 pub mod usage_soniox;
@@ -66,6 +67,9 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "drive_disconnect",
     "drive_connect_cancel",
     "drive_sync_now",
+    "javis_get_config",
+    "javis_save_config",
+    "javis_action",
     "mic_permission_request",
     "import_dotnet_pick",
 ];
@@ -602,6 +606,19 @@ mod tests {
         for c in super::SESSION_COMMANDS {
             let perm = format!("allow-{}", c.replace('_', "-"));
             assert!(allowed.contains(&perm.as_str()), "main.json thieu {perm}");
+        }
+    }
+
+    /// ADR-23 muc 10: cac lenh Javis KHONG mo cho cua so `ask-ai` (hoac bat ky cua so nao khac ngoai `main`).
+    #[test]
+    fn javis_commands_are_main_window_only() {
+        for f in ["ask-ai", "overlay", "quick-toolbar", "quick-translate", "capture-overlay", "region-capture"] {
+            let raw = std::fs::read_to_string(format!("{}/capabilities/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            assert!(!raw.contains("javis"), "{f}.json khong duoc co quyen javis");
+        }
+        let main = include_str!("../../capabilities/main.json");
+        for c in ["allow-javis-get-config", "allow-javis-save-config", "allow-javis-action"] {
+            assert!(main.contains(c), "main.json thieu {c}");
         }
     }
 

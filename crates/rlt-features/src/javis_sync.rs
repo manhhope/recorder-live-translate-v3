@@ -1392,14 +1392,23 @@ fn last4(s: &str) -> String {
     s.chars().skip(n.saturating_sub(4)).collect()
 }
 
-fn render_cfg(s: &JavisSettings, o: &RoundOpts) -> RenderCfg {
+/// Cau hinh dung noi dung tu cai dat da luu (worker va nut bat dung chung).
+pub fn render_cfg_from(
+    s: &JavisSettings,
+    include_names: bool,
+    utc_offset: Option<i64>,
+) -> RenderCfg {
     RenderCfg {
         block_minutes: s.block_minutes,
         send_title: s.send_title,
-        include_names: o.include_names,
+        include_names,
         pt_pt: s.pt_pt,
-        utc_offset: o.utc_offset,
+        utc_offset,
     }
+}
+
+fn render_cfg(s: &JavisSettings, o: &RoundOpts) -> RenderCfg {
+    render_cfg_from(s, o.include_names, o.utc_offset)
 }
 
 /// MOT vong: dung lai + dua vao hang doi (neu `probe`), roi gui toi da MOT yeu cau cho khoi den han cu nhat.
@@ -1435,9 +1444,10 @@ pub fn run_round(d: &Deps<'_>, o: &RoundOpts) -> Result<RoundReport> {
             if tx.is_err() {
                 continue;
             }
-            let mut ok = true;
+            // Chu co the vua Ngat ket noi giua luc dung noi dung: kiem lai trong giao dich ghi.
+            let mut ok = load_settings(d.store).is_ok_and(|x| x.enabled);
             for p in &parts {
-                if upsert_part(d.store, p, now, settings.interval_sec).is_err() {
+                if !ok || upsert_part(d.store, p, now, settings.interval_sec).is_err() {
                     ok = false;
                     break;
                 }

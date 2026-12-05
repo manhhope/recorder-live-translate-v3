@@ -65,7 +65,11 @@ fn main() {
             let quick_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
             app.manage(quick::QuickState::new(dir_for_shell.clone(), quick_store));
             let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(dir_for_shell.join("rlt.db"))?));
-            app.manage(session::SessionState::new(sess_store, dir_for_shell.clone()));
+            let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
+            let javis_svc = sess_state.svc.clone();
+            app.manage(sess_state);
+            // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
+            app.manage(session::javis::start(app.handle().clone(), dir_for_shell.join("rlt.db"), javis_svc)?);
             diag::mark("stores_open");
             shell::setup(app.handle(), dir_for_shell)?;
             diag::mark("shell_setup_done");
@@ -221,6 +225,9 @@ fn main() {
             session::drive_disconnect,
             session::drive_connect_cancel,
             session::drive_sync_now,
+            session::javis::javis_get_config,
+            session::javis::javis_save_config,
+            session::javis::javis_action,
             session::mic_permission_request,
             session::import_dotnet_pick
         ]))

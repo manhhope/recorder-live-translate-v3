@@ -131,6 +131,9 @@
     "allow-drive-disconnect",
     "allow-drive-connect-cancel",
     "allow-drive-sync-now",
+    "allow-javis-get-config",
+    "allow-javis-save-config",
+    "allow-javis-action",
     "allow-mic-permission-request",
     "allow-import-dotnet-pick",
     "allow-open-system-settings"
