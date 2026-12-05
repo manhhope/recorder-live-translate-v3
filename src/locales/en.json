@@ -493,6 +493,7 @@
   "err.audiodevice": "Could not open the audio device. Close other apps using it and try again.",
   "err.quota": "The Soniox quota is exhausted.",
   "err.network": "No connection to Soniox.",
+  "err.sessionstuck": "An earlier session was left open after the app closed unexpectedly. Restart the app to close it automatically, then start again. Your earlier transcript is kept.",
   "err.storage": "Could not save the new session to the local database.",
   "err.internal": "Internal error while starting the session.",
   "err.tech": "Technical detail",

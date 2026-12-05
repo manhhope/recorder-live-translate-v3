@@ -27,6 +27,16 @@ impl NewSession {
     }
 }
 
+/// Ket qua `Store::recover_interrupted_sessions`: so phien `recording` mo coi da chuyen `interrupted`
+/// va so file audio dang ghi da dong. `Default` = khong co gi de phuc hoi.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct RecoveryReport {
+    pub sessions_recovered: usize,
+    pub audio_files_closed: usize,
+    /// Ma cac phien da phuc hoi (de ghi log).
+    pub session_ids: Vec<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Session {
     pub session_id: String,

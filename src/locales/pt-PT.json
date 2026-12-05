@@ -493,6 +493,7 @@
   "err.audiodevice": "Não foi possível abrir o dispositivo de áudio. Feche outras apps que o usem e tente de novo.",
   "err.quota": "A quota do Soniox esgotou-se.",
   "err.network": "Sem ligação ao Soniox.",
+  "err.sessionstuck": "Ficou uma sessão anterior aberta depois de a aplicação fechar de forma inesperada. Reinicie a aplicação para a fechar automaticamente e comece de novo. A transcrição anterior é mantida.",
   "err.storage": "Não foi possível guardar a nova sessão na base de dados local.",
   "err.internal": "Erro interno ao iniciar a sessão.",
   "err.tech": "Detalhe técnico",

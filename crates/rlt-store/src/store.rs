@@ -24,6 +24,17 @@ pub struct Store {
     conn: Connection,
 }
 
+/// Loi UNIQUE cua SQLite tren dung cot `table.column` (vd `sessions.status`).
+fn is_unique_on(e: &rusqlite::Error, column: &str) -> bool {
+    matches!(
+        e,
+        rusqlite::Error::SqliteFailure(f, Some(msg))
+            if f.code == rusqlite::ErrorCode::ConstraintViolation
+                && msg.starts_with("UNIQUE constraint failed:")
+                && msg.contains(column)
+    )
+}
+
 fn configure(conn: &Connection) -> Result<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
     // journal_mode tra ve mot hang nen phai dung query_row. DB trong bo nho giu "memory".
@@ -183,8 +194,69 @@ impl Store {
                 s.audio_source_mode,
                 s.speaker_labels as i64
             ],
-        )?;
+        )
+        .map_err(|e| {
+            // Chi muc `uq_sessions_one_recording` bao `UNIQUE constraint failed: sessions.status`:
+            // doi thanh loi co ten de giao dien noi ro nguyen nhan (khong lo chuoi sqlite tho).
+            if is_unique_on(&e, "sessions.status") {
+                StoreError::RecordingExists
+            } else {
+                StoreError::Sqlite(e)
+            }
+        })?;
         Ok(())
+    }
+
+    /// Luc khoi dong: moi phien con `recording` la mo coi (app chet giua phien; mot phien dang ghi that
+    /// khong the ton tai truoc khi app dung xong). Chuyen thanh `interrupted`, dat `ended_at`/`duration_ms`
+    /// theo moc hoat dong cuoi (dong bien ban hoac audio cuoi; khong co thi 0), dong cac `session_audio_files`
+    /// con `recording` thanh `truncated`. Khong xoa hang nao. Mot transaction; chay lai la no-op.
+    pub fn recover_interrupted_sessions(&self) -> Result<RecoveryReport> {
+        let tx = self.conn.unchecked_transaction()?;
+        let stuck: Vec<(String, i64)> = {
+            let mut st = tx.prepare(
+                "SELECT s.session_id,
+                        MAX(0,
+                            COALESCE((SELECT MAX(COALESCE(c.end_offset_ms, c.offset_ms))
+                                        FROM caption_lines c WHERE c.session_id = s.session_id), 0),
+                            COALESCE((SELECT MAX(COALESCE(a.end_offset_ms, a.start_offset_ms))
+                                        FROM session_audio_files a WHERE a.session_id = s.session_id), 0))
+                   FROM sessions s WHERE s.status = 'recording'
+                  ORDER BY s.started_at, s.session_id",
+            )?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut report = RecoveryReport::default();
+        for (id, dur_ms) in stuck {
+            tx.execute(
+                &format!(
+                    "UPDATE sessions
+                        SET status = 'interrupted',
+                            duration_ms = ?2,
+                            ended_at = COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', started_at, '+' || (?2 / 1000.0) || ' seconds'), started_at),
+                            updated_at = {NOW}
+                      WHERE session_id = ?1 AND status = 'recording'"
+                ),
+                params![id, dur_ms],
+            )?;
+            report.audio_files_closed += tx.execute(
+                &format!(
+                    "UPDATE session_audio_files
+                        SET file_status = 'truncated',
+                            end_offset_ms = MAX(start_offset_ms, ?2),
+                            duration_ms = MAX(start_offset_ms, ?2) - start_offset_ms,
+                            last_error = 'recovered_on_startup: app closed before the recording was stopped',
+                            updated_at = {NOW}
+                      WHERE session_id = ?1 AND file_status = 'recording'"
+                ),
+                params![id, dur_ms],
+            )?;
+            report.sessions_recovered += 1;
+            report.session_ids.push(id);
+        }
+        tx.commit()?;
+        Ok(report)
     }
 
     pub fn get_session(&self, id: &str) -> Result<Option<Session>> {

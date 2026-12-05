@@ -78,6 +78,9 @@ fn main() {
             let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(
                 dir_for_shell.join("rlt.db"),
             )?));
+            // Phien con `recording` o lan mo truoc (app chet giua phien) chan chi muc `uq_sessions_one_recording`:
+            // doi thanh `interrupted` TRUOC khi cho ghi phien moi. Khong xoa du lieu; loi chi ghi log, khong chan mo app.
+            session::service::recover_stuck_sessions(&sess_store);
             let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
             let javis_svc = sess_state.svc.clone();
             app.manage(sess_state);

@@ -419,6 +419,30 @@ pub fn start_error_string(code: &str, e: &CoreError) -> String {
     }
 }
 
+/// Luc khoi dong: chuyen moi phien `recording` mo coi sang `interrupted` (xem `Store::recover_interrupted_sessions`)
+/// va ghi mot dong log. Loi khong chan viec mo app: neu that bai, bat dau phien se bao `session_stuck`.
+pub fn recover_stuck_sessions(store: &Arc<Mutex<Store>>) {
+    let r = store
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .recover_interrupted_sessions();
+    match r {
+        Ok(rep) if rep.sessions_recovered > 0 => log_event(
+            "stuck_sessions_recovered",
+            &[
+                ("sessions", rep.sessions_recovered.to_string()),
+                ("audio_files_closed", rep.audio_files_closed.to_string()),
+                ("session_ids", rep.session_ids.join(",")),
+            ],
+        ),
+        Ok(_) => {}
+        Err(e) => log_event(
+            "stuck_sessions_recover_failed",
+            &[("detail", e.to_string())],
+        ),
+    }
+}
+
 /// Mot dong log co cau truc `ts=.. event=.. k=v ...` ra stderr va `session-errors.log` (cat khi > 256 KB).
 /// Chi nhan ma loi va chuoi da `scrub_log`; khong bao gio nhan khoa Soniox.
 pub fn log_event(event: &str, fields: &[(&str, String)]) {
@@ -467,6 +491,7 @@ fn classify_core(e: &CoreError) -> ErrKind {
         CoreError::Soniox(s) => classify_soniox(s),
         CoreError::Audio(a) => classify_audio(a),
         CoreError::Store(_) => ErrKind::Storage,
+        CoreError::RecordingExists => ErrKind::Storage,
         CoreError::Transition(_) | CoreError::Closed => ErrKind::Internal,
     }
 }
@@ -885,6 +910,8 @@ impl SessionService {
                 // Nguon am mo loi sau khi dong phien da tao: phien nay ghi `interrupted`, duration 0 (khong phai do crash).
                 let code = match &e {
                     CoreError::Audio(a) => audio_start_code(a),
+                    // Phien cu con `recording` trong CSDL: bao ma rieng de giao dien noi ro cach xu ly.
+                    CoreError::RecordingExists => "session_stuck",
                     other => classify_core(other).code(),
                 };
                 log_event(
