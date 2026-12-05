@@ -618,6 +618,13 @@ pub fn shortcut_set_enabled(
     }
 }
 
+/// `record_toggle` khi cửa sổ chính đang ẩn mà việc bắt đầu ghi cần người dùng (thiếu khoá, chưa đồng ý, thiếu quyền):
+/// giao diện gọi lệnh này để hiện cửa sổ chính, nếu không hộp hỏi nằm trong cửa sổ ẩn và phím như bị "liệt".
+#[tauri::command]
+pub fn shell_show_main(app: AppHandle) {
+    show_main(&app);
+}
+
 /// AC-70.6: "Xoá phím": hành động về "Chưa gán", phím được trả cho hệ điều hành ngay.
 #[tauri::command]
 pub fn shortcut_clear(
@@ -906,6 +913,7 @@ mod tests {
             "ask-ai-prefs-get",
             "ask-ai-prefs-set",
             "ask-ai-reset-position",
+            "shell-show-main",
             "shortcut-clear",
             "shortcut-reset-all",
             "shortcut-suspend",

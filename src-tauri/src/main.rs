@@ -166,6 +166,7 @@ fn main() {
             shell::shortcut_reset,
             shell::shortcut_rebind,
             shell::shortcut_set_enabled,
+            shell::shell_show_main,
             shell::shortcut_clear,
             shell::shortcut_reset_all,
             shell::shortcut_suspend,

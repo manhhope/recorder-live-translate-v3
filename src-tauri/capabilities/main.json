@@ -23,6 +23,7 @@
     "allow-shortcut-reset",
     "allow-shortcut-rebind",
     "allow-shortcut-set-enabled",
+    "allow-shell-show-main",
     "allow-shortcut-clear",
     "allow-shortcut-reset-all",
     "allow-shortcut-suspend",

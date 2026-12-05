@@ -69,6 +69,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "shortcut_reset",
     "shortcut_rebind",
     "shortcut_set_enabled",
+    "shell_show_main",
     "shortcut_clear",
     "shortcut_reset_all",
     "shortcut_suspend",
