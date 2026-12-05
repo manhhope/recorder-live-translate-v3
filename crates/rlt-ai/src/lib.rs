@@ -20,6 +20,7 @@ pub mod login;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
+pub mod ses_context;
 pub mod sanitize;
 pub mod service;
 pub mod settings;

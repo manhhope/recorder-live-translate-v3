@@ -573,10 +573,10 @@ pub fn select(docs: &[DocInput], query: &str, budget: usize, intent: Intent) -> 
 
 // ------------------------------------------------------------------ dung khoi `<documents>`
 
-/// Trung hoa the: `<` trong noi dung dung truoc `document`, `documents`, `chunk`, `transcript` (co the co `/` va khoang
+/// Trung hoa the: `<` trong noi dung dung truoc `document`, `documents`, `chunk`, `transcript`, `session`, `sessions` (co the co `/` va khoang
 /// trang, khong phan biet hoa thuong) doi thanh `‹` (U+2039), de tai lieu khong dong the som hay gia chi dan he thong.
 pub fn sanitize_for_tags(s: &str) -> String {
-    const NAMES: [&str; 4] = ["document", "chunk", "transcript", "documents"];
+    const NAMES: [&str; 5] = ["document", "chunk", "transcript", "documents", "session"];
     let chars: Vec<char> = s.chars().collect();
     let mut out = String::with_capacity(s.len());
     let mut i = 0;
@@ -610,7 +610,7 @@ pub fn sanitize_for_tags(s: &str) -> String {
 }
 
 /// Thoat gia tri thuoc tinh (`name`): `"`, `<`, `>`, `&` va ky tu dieu khien.
-fn escape_attr(s: &str) -> String {
+pub(crate) fn escape_attr(s: &str) -> String {
     let mut out = String::with_capacity(s.len());
     for c in s.chars() {
         match c {

@@ -437,6 +437,8 @@ fn doi_so_kieu_dong_y_va_cai_dat_ngan_sach() {
         context_max_turns: s.context_max_turns,
         providers: vec![],
         chip_prompts: vec![],
+        ses_context_max_chars: None,
+        send_speaker_names: None,
     };
     assert_eq!(
         svc.save_settings(&input).unwrap_err(),

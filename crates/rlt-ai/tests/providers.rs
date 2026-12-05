@@ -906,6 +906,8 @@ fn set_compat(svc: &AiService, model: &str, url: Option<&str>) {
             context_max_turns: s.context_max_turns,
             providers: vec![],
             chip_prompts: s.chip_prompts,
+            ses_context_max_chars: None,
+            send_speaker_names: None,
         }
     };
     input.providers.push(ProviderInput {
@@ -1073,6 +1075,8 @@ async fn compat_luu_url_hop_le_va_tu_choi_url_xau() {
                 base_url: Some(bad.into()),
             }],
             chip_prompts: vec![],
+            ses_context_max_chars: None,
+            send_speaker_names: None,
         };
         assert_eq!(
             svc.save_settings(&input).unwrap_err(),
@@ -1216,6 +1220,8 @@ async fn compat_khong_dung_cho_ocr_anh() {
         context_max_turns: 6,
         providers: vec![],
         chip_prompts: vec![],
+        ses_context_max_chars: None,
+        send_speaker_names: None,
     };
     svc.save_settings(&input).unwrap();
     assert_eq!(
@@ -1270,6 +1276,8 @@ fn codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc() {
             base_url: Some(abs.into()),
         }],
         chip_prompts: s.chip_prompts.clone(),
+        ses_context_max_chars: None,
+        send_speaker_names: None,
     };
     svc.save_settings(&input).unwrap();
     let s2 = svc.get_settings().unwrap();
@@ -1336,6 +1344,8 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
         context_max_turns: s.context_max_turns,
         providers: vec![],
         chip_prompts: s.chip_prompts.clone(),
+        ses_context_max_chars: None,
+        send_speaker_names: None,
     };
     assert!(svc.save_settings(&input).is_err());
     input.default_provider = None;
