@@ -51,3 +51,15 @@ test("phim tat: su kien ban phim -> chuoi Tauri, ky hieu hien thi, so trung", ()
 test("moi hanh dong phim tat co mac dinh va khoa i18n", () => {
   for (const a of SHORTCUT_ACTIONS) { assert.ok(SHORTCUT_DEFAULTS[a]); assert.ok(known(shortcutKeyOf(a)), a); }
 });
+
+test("phim tat: hanh dong va phim mac dinh khop voi Rust (shell/shortcuts.rs), khong lech nhu luc Rust them 2 hanh dong", () => {
+  const rs = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "src-tauri", "src", "shell", "shortcuts.rs"), "utf8");
+  const asStr = rs.slice(rs.indexOf("pub fn as_str"), rs.indexOf("pub fn default_accelerator"));
+  const rustActions = [...asStr.matchAll(/=> "([a-z_]+)"/g)].map(m => m[1]);
+  assert.ok(rustActions.length >= 6, "khong doc duoc danh sach hanh dong Rust");
+  assert.deepEqual([...SHORTCUT_ACTIONS].sort(), [...rustActions].sort());
+  const defs = rs.slice(rs.indexOf("pub fn default_accelerator"));
+  const rustDefaults = Object.fromEntries([...defs.slice(0, defs.indexOf("}\n}")).matchAll(/ShortcutAction::(\w+) => "([^"]+)"/g)]
+    .map(m => [m[1].replace(/[A-Z]/g, (c, i) => (i ? "_" : "") + c.toLowerCase()), m[2]]));
+  assert.deepEqual(SHORTCUT_DEFAULTS, rustDefaults);
+});

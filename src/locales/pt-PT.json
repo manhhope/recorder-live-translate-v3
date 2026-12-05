@@ -634,6 +634,8 @@
   "set.sc.a.inlinetranslate": "Traduzir o texto selecionado no local",
   "set.sc.a.askai": "Perguntar à IA",
   "set.sc.a.regioncapture": "Capturar uma região",
+  "set.sc.a.subtitletoggle": "Mostrar ou ocultar a janela de legendas",
+  "set.sc.a.recordtoggle": "Iniciar ou parar a gravação",
   "set.sc.change": "Alterar",
   "set.sc.reset": "Repor",
   "set.sc.press": "Prima a nova combinação...",
