@@ -8,7 +8,7 @@ Các thẻ popup gọn (t_06559503f862, commit `da8555e`) và tên tác giả (t
 
 ## Đã làm
 
-1. **Merge commit (không squash):** `743b007` gộp `fix/shortcuts-r1` (tip `db14050`, chứa `eecf494` sửa tab Phím tắt trống và 2 commit tài liệu điều tra). Không xung đột, không còn dấu `<<<<<<<` (grep trong src, test, docs: 0).
+1. **Merge commit (không squash):** `743b007` gộp `fix/shortcuts-r1` (tip `db14050`, chứa `eecf494` sửa tab Phím tắt trống và 2 commit tài liệu điều tra). Không xung đột, không còn dấu xung đột (grep trong src, test, docs: 0).
 2. **Bỏ nhãn phím không có trình xử lý** (commit `c730122`): `⌘1`, `⌘2`, `⌘,` ở thanh bên (`src/App.svelte`) và `⌘N` ở màn Sessions (`src/screens/Sessions.svelte`); bỏ import `platformize` không còn dùng ở hai tệp đó. Test `test/e2e/windows.spec.ts` trước đây khẳng định nhãn `Ctrl+1/Ctrl+2`; đổi thành khẳng định thanh bên không còn thẻ `kbd`. Ảnh đối chiếu e2e cập nhật ở `acd56ee` vì thanh bên đổi.
 3. **Khoá i18n:** không có khoá nào chỉ dùng cho các nhãn này. Nhãn là chuỗi viết thẳng trong mã (`platformize("⌘1")`), không đi qua i18n, nên không xoá khoá nào (en và pt-PT giữ nguyên). `scan:i18n` và `test:i18n` đạt.
 4. **Không thêm tính năng phím tắt mới:** không `record_toggle`, không toast `shell://notice`, không trình xử lý phím.
