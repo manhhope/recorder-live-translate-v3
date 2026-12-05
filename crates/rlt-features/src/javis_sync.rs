@@ -595,7 +595,7 @@ fn host_class(host: &url::Host<&str>) -> (bool, bool) {
 fn raw_host(input: &str) -> Option<&str> {
     let rest = &input[input.find("://")? + 3..];
     let auth = rest
-        .split(|c| matches!(c, '/' | '\\' | '?' | '#'))
+        .split(['/', '\\', '?', '#'])
         .next()?;
     Some(auth.rsplit_once(':').map_or(auth, |(h, _)| h))
 }
