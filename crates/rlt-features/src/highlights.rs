@@ -9,7 +9,9 @@ pub const MAX_NOTE_CHARS: usize = 500;
 
 fn check_note(note: Option<&str>) -> Result<()> {
     match note {
-        Some(n) if n.chars().count() > MAX_NOTE_CHARS => Err(FeatureError::Invalid("highlight_note_too_long")),
+        Some(n) if n.chars().count() > MAX_NOTE_CHARS => {
+            Err(FeatureError::Invalid("highlight_note_too_long"))
+        }
         _ => Ok(()),
     }
 }
@@ -27,11 +29,20 @@ fn map_trigger(e: rusqlite::Error) -> FeatureError {
 }
 
 /// Bam lan dau: danh dau (tra `true`); bam lai: bo danh dau (tra `false`) (AC-17.2).
-pub fn toggle_line(store: &Store, session_id: &str, caption_line_id: i64, note: Option<&str>) -> Result<bool> {
+pub fn toggle_line(
+    store: &Store,
+    session_id: &str,
+    caption_line_id: i64,
+    note: Option<&str>,
+) -> Result<bool> {
     check_note(note)?;
     let conn = store.conn();
     let existing: Option<i64> = conn
-        .query_row("SELECT highlight_id FROM highlights WHERE caption_line_id = ?1", [caption_line_id], |r| r.get(0))
+        .query_row(
+            "SELECT highlight_id FROM highlights WHERE caption_line_id = ?1",
+            [caption_line_id],
+            |r| r.get(0),
+        )
         .optional()?;
     if let Some(id) = existing {
         conn.execute("DELETE FROM highlights WHERE highlight_id = ?1", [id])?;
@@ -49,11 +60,20 @@ pub fn toggle_line(store: &Store, session_id: &str, caption_line_id: i64, note: 
 }
 
 /// Nhu `toggle_line` nhung cho muc anh chup (AC-17.5: anh cung danh dau duoc).
-pub fn toggle_capture(store: &Store, session_id: &str, screen_capture_id: i64, note: Option<&str>) -> Result<bool> {
+pub fn toggle_capture(
+    store: &Store,
+    session_id: &str,
+    screen_capture_id: i64,
+    note: Option<&str>,
+) -> Result<bool> {
     check_note(note)?;
     let conn = store.conn();
     let existing: Option<i64> = conn
-        .query_row("SELECT highlight_id FROM highlights WHERE screen_capture_id = ?1", [screen_capture_id], |r| r.get(0))
+        .query_row(
+            "SELECT highlight_id FROM highlights WHERE screen_capture_id = ?1",
+            [screen_capture_id],
+            |r| r.get(0),
+        )
         .optional()?;
     if let Some(id) = existing {
         conn.execute("DELETE FROM highlights WHERE highlight_id = ?1", [id])?;
@@ -93,7 +113,11 @@ pub fn is_line_highlighted(store: &Store, caption_line_id: i64) -> Result<bool> 
 
 /// So muc da danh dau cua phien (dong + anh), cho danh sach phien (AC-17.4).
 pub fn count(store: &Store, session_id: &str) -> Result<i64> {
-    Ok(store.conn().query_row("SELECT count(*) FROM highlights WHERE session_id = ?1", [session_id], |r| r.get(0))?)
+    Ok(store.conn().query_row(
+        "SELECT count(*) FROM highlights WHERE session_id = ?1",
+        [session_id],
+        |r| r.get(0),
+    )?)
 }
 
 /// Bo loc "Chi cau da danh dau" (AC-17.3): cac dong theo thu tu moc thoi gian.
@@ -102,7 +126,11 @@ pub fn highlighted_lines(store: &Store, session_id: &str) -> Result<Vec<CaptionL
     let mut st = store
         .conn()
         .prepare("SELECT caption_line_id FROM highlights WHERE session_id = ?1 AND caption_line_id IS NOT NULL")?;
-    let ids: std::collections::HashSet<i64> =
-        st.query_map([session_id], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?;
-    Ok(all.into_iter().filter(|l| ids.contains(&l.caption_line_id)).collect())
+    let ids: std::collections::HashSet<i64> = st
+        .query_map([session_id], |r| r.get(0))?
+        .collect::<rusqlite::Result<_>>()?;
+    Ok(all
+        .into_iter()
+        .filter(|l| ids.contains(&l.caption_line_id))
+        .collect())
 }

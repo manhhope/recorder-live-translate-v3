@@ -33,7 +33,12 @@ pub struct ClipItem {
 // Noi dung clipboard la nhay cam: Debug chi in kich thuoc.
 impl fmt::Debug for ClipItem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "ClipItem({} dinh dang, {} byte)", self.entries.len(), self.entries.iter().map(|e| e.data.len()).sum::<usize>())
+        write!(
+            f,
+            "ClipItem({} dinh dang, {} byte)",
+            self.entries.len(),
+            self.entries.iter().map(|e| e.data.len()).sum::<usize>()
+        )
     }
 }
 
@@ -91,7 +96,11 @@ pub struct Timing {
 
 impl Default for Timing {
     fn default() -> Self {
-        Self { poll: Duration::from_millis(10), copy_timeout: Duration::from_millis(400), paste_settle: Duration::from_millis(150) }
+        Self {
+            poll: Duration::from_millis(10),
+            copy_timeout: Duration::from_millis(400),
+            paste_settle: Duration::from_millis(150),
+        }
     }
 }
 
@@ -107,7 +116,11 @@ pub enum RestoreOutcome {
 
 /// Kiem gioi han tren mot ban chup.
 pub fn check_limits(items: &[ClipItem]) -> Result<(), ClipboardError> {
-    let total: usize = items.iter().flat_map(|i| i.entries.iter()).map(|e| e.data.len()).sum();
+    let total: usize = items
+        .iter()
+        .flat_map(|i| i.entries.iter())
+        .map(|e| e.data.len())
+        .sum();
     if items.len() > MAX_ITEMS || total > MAX_TOTAL_BYTES {
         return Err(ClipboardError::TooLarge);
     }
@@ -130,7 +143,13 @@ impl<'a> ClipboardGuard<'a> {
         let original_count = cb.change_count();
         let snapshot = cb.read_all()?;
         check_limits(&snapshot)?;
-        Ok(Self { cb, snapshot, original_count, expected_count: original_count, done: false })
+        Ok(Self {
+            cb,
+            snapshot,
+            original_count,
+            expected_count: original_count,
+            done: false,
+        })
     }
 
     /// Ghi nhan `change_count` sau mot lan ghi cua ta (de phan biet voi ghi cua ben khac).
@@ -247,7 +266,10 @@ pub mod memory {
             Self::default()
         }
         pub fn with_items(items: Vec<ClipItem>) -> Self {
-            Self { inner: Mutex::new((items, 1)), intruder_after_read: Mutex::new(None) }
+            Self {
+                inner: Mutex::new((items, 1)),
+                intruder_after_read: Mutex::new(None),
+            }
         }
         pub fn items(&self) -> Vec<ClipItem> {
             self.inner.lock().unwrap().0.clone()
@@ -264,7 +286,12 @@ pub mod memory {
     }
 
     pub fn text_item(s: &str) -> ClipItem {
-        ClipItem { entries: vec![ClipEntry { uti: UTI_TEXT.into(), data: s.as_bytes().to_vec() }] }
+        ClipItem {
+            entries: vec![ClipEntry {
+                uti: UTI_TEXT.into(),
+                data: s.as_bytes().to_vec(),
+            }],
+        }
     }
 
     impl ClipboardBackend for MemoryClipboard {
@@ -289,7 +316,10 @@ pub mod memory {
         fn read_text(&self) -> Option<String> {
             let out = {
                 let g = self.inner.lock().unwrap();
-                g.0.iter().flat_map(|i| i.entries.iter()).find(|e| e.uti == UTI_TEXT).and_then(|e| String::from_utf8(e.data.clone()).ok())
+                g.0.iter()
+                    .flat_map(|i| i.entries.iter())
+                    .find(|e| e.uti == UTI_TEXT)
+                    .and_then(|e| String::from_utf8(e.data.clone()).ok())
             };
             let intr = self.intruder_after_read.lock().unwrap().take();
             if let Some(x) = intr {
@@ -312,7 +342,12 @@ pub mod memory {
 
     impl<'a> FakeKeys<'a> {
         pub fn new(cb: &'a MemoryClipboard, selection: Option<&str>) -> Self {
-            Self { cb, selection: selection.map(str::to_string), pasted: Mutex::new(Vec::new()), fail_copy: false }
+            Self {
+                cb,
+                selection: selection.map(str::to_string),
+                pasted: Mutex::new(Vec::new()),
+                fail_copy: false,
+            }
         }
     }
 
@@ -341,7 +376,11 @@ mod tests {
     use super::*;
 
     fn fast() -> Timing {
-        Timing { poll: Duration::from_millis(1), copy_timeout: Duration::from_millis(30), paste_settle: Duration::from_millis(1) }
+        Timing {
+            poll: Duration::from_millis(1),
+            copy_timeout: Duration::from_millis(30),
+            paste_settle: Duration::from_millis(1),
+        }
     }
 
     /// Clipboard giau: chu thuan, chu co dinh dang, hinh, danh sach tep (AC-38.1: 4 loai).
@@ -349,13 +388,34 @@ mod tests {
         vec![
             ClipItem {
                 entries: vec![
-                    ClipEntry { uti: UTI_TEXT.into(), data: "Olá, mundo — ã é ü 😀".as_bytes().to_vec() },
-                    ClipEntry { uti: UTI_RTF.into(), data: b"{\\rtf1\\ansi bold}".to_vec() },
+                    ClipEntry {
+                        uti: UTI_TEXT.into(),
+                        data: "Olá, mundo — ã é ü 😀".as_bytes().to_vec(),
+                    },
+                    ClipEntry {
+                        uti: UTI_RTF.into(),
+                        data: b"{\\rtf1\\ansi bold}".to_vec(),
+                    },
                 ],
             },
-            ClipItem { entries: vec![ClipEntry { uti: UTI_PNG.into(), data: (0u8..=255).collect() }] },
-            ClipItem { entries: vec![ClipEntry { uti: UTI_FILE_URL.into(), data: b"file:///tmp/a.txt".to_vec() }] },
-            ClipItem { entries: vec![ClipEntry { uti: UTI_FILE_URL.into(), data: b"file:///tmp/b.txt".to_vec() }] },
+            ClipItem {
+                entries: vec![ClipEntry {
+                    uti: UTI_PNG.into(),
+                    data: (0u8..=255).collect(),
+                }],
+            },
+            ClipItem {
+                entries: vec![ClipEntry {
+                    uti: UTI_FILE_URL.into(),
+                    data: b"file:///tmp/a.txt".to_vec(),
+                }],
+            },
+            ClipItem {
+                entries: vec![ClipEntry {
+                    uti: UTI_FILE_URL.into(),
+                    data: b"file:///tmp/b.txt".to_vec(),
+                }],
+            },
         ]
     }
 
@@ -366,7 +426,11 @@ mod tests {
             let keys = FakeKeys::new(&cb, Some("chu dang chon"));
             let got = capture_selection_via_clipboard(&cb, &keys, &fast()).unwrap();
             assert_eq!(got.as_deref(), Some("chu dang chon"));
-            assert_eq!(cb.items(), rich(), "AC-38.1: clipboard phai giong het ban dau");
+            assert_eq!(
+                cb.items(),
+                rich(),
+                "AC-38.1: clipboard phai giong het ban dau"
+            );
         }
     }
 
@@ -374,7 +438,12 @@ mod tests {
     fn clipboard_rong_luc_dau_thi_rong_lai_khong_con_chu_thua() {
         let cb = MemoryClipboard::new();
         let keys = FakeKeys::new(&cb, Some("abc"));
-        assert_eq!(capture_selection_via_clipboard(&cb, &keys, &fast()).unwrap().as_deref(), Some("abc"));
+        assert_eq!(
+            capture_selection_via_clipboard(&cb, &keys, &fast())
+                .unwrap()
+                .as_deref(),
+            Some("abc")
+        );
         assert!(cb.items().is_empty(), "AC-38.4");
         assert_eq!(cb.read_text(), None);
     }
@@ -383,7 +452,10 @@ mod tests {
     fn khong_chon_gi_thi_tra_none_va_clipboard_nguyen_ven() {
         let cb = MemoryClipboard::with_items(rich());
         let keys = FakeKeys::new(&cb, None);
-        assert_eq!(capture_selection_via_clipboard(&cb, &keys, &fast()).unwrap(), None);
+        assert_eq!(
+            capture_selection_via_clipboard(&cb, &keys, &fast()).unwrap(),
+            None
+        );
         assert_eq!(cb.items(), rich());
     }
 
@@ -394,8 +466,16 @@ mod tests {
             let keys = FakeKeys::new(&cb, Some("chon"));
             cb.arm_intruder_after_read("noi dung moi cua nguoi dung");
             let got = capture_selection_via_clipboard(&cb, &keys, &fast()).unwrap();
-            assert_eq!(got.as_deref(), Some("chon"), "chu da bat truoc khi bi ghi de van tra ve");
-            assert_eq!(cb.read_text().as_deref(), Some("noi dung moi cua nguoi dung"), "AC-38.3: 0 lan ghi de");
+            assert_eq!(
+                got.as_deref(),
+                Some("chon"),
+                "chu da bat truoc khi bi ghi de van tra ve"
+            );
+            assert_eq!(
+                cb.read_text().as_deref(),
+                Some("noi dung moi cua nguoi dung"),
+                "AC-38.3: 0 lan ghi de"
+            );
         }
     }
 
@@ -406,19 +486,35 @@ mod tests {
         let cb = MemoryClipboard::with_items(many.clone());
         let before = cb.change_count();
         let keys = FakeKeys::new(&cb, Some("x"));
-        assert_eq!(capture_selection_via_clipboard(&cb, &keys, &fast()), Err(ClipboardError::TooLarge));
+        assert_eq!(
+            capture_selection_via_clipboard(&cb, &keys, &fast()),
+            Err(ClipboardError::TooLarge)
+        );
         assert_eq!(cb.items(), many);
         assert_eq!(cb.change_count(), before, "khong duoc cham clipboard");
         // 50 MB cong 1 byte bi tu choi, dung 50 MB duoc qua cua kiem.
-        let big = |n: usize| vec![ClipItem { entries: vec![ClipEntry { uti: UTI_PNG.into(), data: vec![0u8; n] }] }];
-        assert_eq!(check_limits(&big(MAX_TOTAL_BYTES + 1)), Err(ClipboardError::TooLarge));
+        let big = |n: usize| {
+            vec![ClipItem {
+                entries: vec![ClipEntry {
+                    uti: UTI_PNG.into(),
+                    data: vec![0u8; n],
+                }],
+            }]
+        };
+        assert_eq!(
+            check_limits(&big(MAX_TOTAL_BYTES + 1)),
+            Err(ClipboardError::TooLarge)
+        );
         assert_eq!(check_limits(&big(MAX_TOTAL_BYTES)), Ok(()));
         // Dung 50 muc van duoc.
         let fifty: Vec<ClipItem> = (0..50).map(|i| text_item(&format!("m{i}"))).collect();
         assert_eq!(check_limits(&fifty), Ok(()));
         // Duong dan that: ban chup qua lon bi tu choi trong `begin`.
         let cb2 = MemoryClipboard::with_items(big(MAX_TOTAL_BYTES + 1));
-        assert!(matches!(ClipboardGuard::begin(&cb2), Err(ClipboardError::TooLarge)));
+        assert!(matches!(
+            ClipboardGuard::begin(&cb2),
+            Err(ClipboardError::TooLarge)
+        ));
     }
 
     #[test]

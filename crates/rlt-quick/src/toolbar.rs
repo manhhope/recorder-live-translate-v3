@@ -119,23 +119,36 @@ mod tests {
     use super::*;
 
     fn on() -> ToolbarSettings {
-        ToolbarSettings { enabled: true, excluded_apps: vec!["com.apple.Terminal".into()] }
+        ToolbarSettings {
+            enabled: true,
+            excluded_apps: vec!["com.apple.Terminal".into()],
+        }
     }
     fn ctx(app: &str, secure: bool, n: usize) -> SelectionContext {
-        SelectionContext { bundle_id: Some(app.into()), secure_field: secure, selected_chars: n }
+        SelectionContext {
+            bundle_id: Some(app.into()),
+            secure_field: secure,
+            selected_chars: n,
+        }
     }
 
     #[test]
     fn mac_dinh_tat() {
         assert!(!ToolbarSettings::default().enabled);
-        assert_eq!(decide(&ToolbarSettings::default(), true, &ctx("a", false, 5)), Decision::Hide(HideReason::Disabled));
+        assert_eq!(
+            decide(&ToolbarSettings::default(), true, &ctx("a", false, 5)),
+            Decision::Hide(HideReason::Disabled)
+        );
     }
 
     #[test]
     fn thieu_quyen_thi_khong_bat_duoc_va_van_tat() {
         let mut s = ToolbarSettings::default();
         for _ in 0..3 {
-            assert_eq!(try_enable(&mut s, false), Err(EnableError::NeedsAccessibility));
+            assert_eq!(
+                try_enable(&mut s, false),
+                Err(EnableError::NeedsAccessibility)
+            );
             assert!(!s.enabled);
         }
         assert_eq!(try_enable(&mut s, true), Ok(()));
@@ -144,21 +157,42 @@ mod tests {
 
     #[test]
     fn hien_khi_boi_chon_it_nhat_mot_ky_tu() {
-        assert_eq!(decide(&on(), true, &ctx("com.app.x", false, 1)), Decision::Show);
-        assert_eq!(decide(&on(), true, &ctx("com.app.x", false, 0)), Decision::Hide(HideReason::NoSelection));
+        assert_eq!(
+            decide(&on(), true, &ctx("com.app.x", false, 1)),
+            Decision::Show
+        );
+        assert_eq!(
+            decide(&on(), true, &ctx("com.app.x", false, 0)),
+            Decision::Hide(HideReason::NoSelection)
+        );
     }
 
     #[test]
     fn o_mat_khau_khong_bao_gio_hien_du_moi_dieu_kien_khac_dung() {
-        for app in ["com.app.a", "com.app.b", "com.app.c", "com.app.d", "com.app.e"] {
-            assert_eq!(decide(&on(), true, &ctx(app, true, 99)), Decision::Hide(HideReason::SecureField));
+        for app in [
+            "com.app.a",
+            "com.app.b",
+            "com.app.c",
+            "com.app.d",
+            "com.app.e",
+        ] {
+            assert_eq!(
+                decide(&on(), true, &ctx(app, true, 99)),
+                Decision::Hide(HideReason::SecureField)
+            );
         }
     }
 
     #[test]
     fn app_khong_theo_doi_bi_loai() {
-        assert_eq!(decide(&on(), true, &ctx("com.apple.Terminal", false, 9)), Decision::Hide(HideReason::ExcludedApp));
-        assert_eq!(decide(&on(), false, &ctx("com.app.x", false, 9)), Decision::Hide(HideReason::NoAccessibility));
+        assert_eq!(
+            decide(&on(), true, &ctx("com.apple.Terminal", false, 9)),
+            Decision::Hide(HideReason::ExcludedApp)
+        );
+        assert_eq!(
+            decide(&on(), false, &ctx("com.app.x", false, 9)),
+            Decision::Hide(HideReason::NoAccessibility)
+        );
     }
 
     #[test]

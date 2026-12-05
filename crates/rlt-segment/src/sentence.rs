@@ -63,7 +63,10 @@ mod tests {
 
     #[test]
     fn splits_after_terminator_before_space_or_capital() {
-        assert_eq!(sentences("Xin chào. Tôi là A!Còn bạn?"), ["Xin chào.", "Tôi là A!", "Còn bạn?"]);
+        assert_eq!(
+            sentences("Xin chào. Tôi là A!Còn bạn?"),
+            ["Xin chào.", "Tôi là A!", "Còn bạn?"]
+        );
         assert_eq!(sentences("a.b c"), ["a.b c"]);
         assert_eq!(sentences("  "), Vec::<String>::new());
     }

@@ -3,7 +3,7 @@
 
 use rlt_features::drive::{self, DriveClient, Sleeper, SyncOutcome};
 use rlt_features::drive_google::GoogleDrive;
-use rlt_features::export::{export_session_mode, ExportFormat, Labels};
+use rlt_features::export::{export_session_opts, ExportFormat, Labels};
 use rlt_features::{glossary, highlights, import_dotnet, search, usage, FeatureError};
 use rlt_store::Store;
 use serde::{Deserialize, Serialize};
@@ -18,7 +18,10 @@ pub fn err(e: FeatureError) -> String {
         FeatureError::NotFound(_) => "not_found".into(),
         FeatureError::Import(m) => {
             // Ma on dinh dau tien (vd `target_not_empty`); chi tiet khong lo ra UI.
-            if m.starts_with("target_not_empty") || m.starts_with("dotnet_db_not_found") || m.starts_with("dotnet_user_version") {
+            if m.starts_with("target_not_empty")
+                || m.starts_with("dotnet_db_not_found")
+                || m.starts_with("dotnet_user_version")
+            {
                 m.split(':').next().unwrap_or("import_failed").to_string()
             } else {
                 "import_failed".into()
@@ -48,14 +51,20 @@ pub struct SessionRow {
     /// So anh chup vung DA dinh kem (cung nguon voi ban xuat Word).
     pub attached_images: i64,
     pub sync_status: String,
+    /// Phien nay co bat nhan nguoi noi luc mo (ADR-20).
+    pub speaker_labels: bool,
 }
 
 fn sync_of(store: &Store, id: &str) -> String {
-    drive::sync_status(store, id).map(|(s, _)| s).unwrap_or_else(|_| "not_connected".into())
+    drive::sync_status(store, id)
+        .map(|(s, _)| s)
+        .unwrap_or_else(|_| "not_connected".into())
 }
 
 pub fn list_sessions(store: &Store, limit: i64, offset: i64) -> Res<Vec<SessionRow>> {
-    let rows = store.list_sessions(limit.clamp(1, 500), offset.max(0)).map_err(se)?;
+    let rows = store
+        .list_sessions(limit.clamp(1, 500), offset.max(0))
+        .map_err(se)?;
     let images = store.attached_capture_counts().map_err(se)?; // MOT truy van gop COUNT ... GROUP BY session_id
     rows.into_iter()
         .map(|s| {
@@ -70,6 +79,7 @@ pub fn list_sessions(store: &Store, limit: i64, offset: i64) -> Res<Vec<SessionR
                 status: s.status,
                 audio_source_mode: s.audio_source_mode,
                 target_lang: s.target_lang,
+                speaker_labels: s.speaker_labels,
             })
         })
         .collect()
@@ -86,6 +96,7 @@ pub struct LineRow {
     pub source_lang: Option<String>,
     pub source_text: Option<String>,
     pub translated_text: Option<String>,
+    pub speaker_key: Option<String>,
     pub highlighted: bool,
     pub note: Option<String>,
 }
@@ -96,6 +107,73 @@ pub struct SessionDetail {
     pub session: SessionRow,
     pub lines: Vec<LineRow>,
     pub sync_last_at: Option<String>,
+    /// Nguoi noi cua phien theo thu tu xuat hien (rong khi phien khong bat nhan).
+    pub speakers: Vec<SpeakerRow>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerRow {
+    pub speaker_key: String,
+    pub stream_tag: String,
+    pub ordinal: i64,
+    /// Ten do chu nhap (du lieu ca nhan); `None` = hien `Speaker N`.
+    pub display_name: Option<String>,
+}
+
+pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
+    Ok(store
+        .list_session_speakers(session_id)
+        .map_err(se)?
+        .into_iter()
+        .map(|s| SpeakerRow {
+            speaker_key: s.speaker_key,
+            stream_tag: s.stream_tag,
+            ordinal: s.ordinal,
+            display_name: s.display_name,
+        })
+        .collect())
+}
+
+/// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 24 ky tu (thiet ke SP-09),
+/// khong trung ten nguoi khac trong cung phien (khong phan biet hoa thuong, SP-10).
+pub fn rename_speaker(
+    store: &Store,
+    session_id: &str,
+    speaker_key: &str,
+    display_name: &str,
+) -> Res<()> {
+    let name = display_name
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if name.chars().count() > 24 || name.chars().any(char::is_control) {
+        return Err("speaker_name_invalid".into());
+    }
+    if !name.is_empty() {
+        let dup = store
+            .list_session_speakers(session_id)
+            .map_err(se)?
+            .iter()
+            .any(|x| {
+                x.speaker_key != speaker_key
+                    && x.display_name
+                        .as_deref()
+                        .is_some_and(|n| n.to_lowercase() == name.to_lowercase())
+            });
+        if dup {
+            return Err("speaker_name_duplicate".into());
+        }
+    }
+    store
+        .rename_session_speaker(session_id, speaker_key, Some(name.as_str()))
+        .map_err(|e| {
+            if matches!(e, rlt_store::StoreError::NotFound(_)) {
+                "not_found".to_string()
+            } else {
+                "store_error".to_string()
+            }
+        })
 }
 
 pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
@@ -121,9 +199,11 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             source_lang: l.source_lang,
             source_text: l.source_text,
             translated_text: l.translated_text,
+            speaker_key: l.speaker_key,
         })
         .collect::<Vec<_>>();
-    let (sync_status, sync_last_at) = drive::sync_status(store, id).unwrap_or(("not_connected".into(), None));
+    let (sync_status, sync_last_at) =
+        drive::sync_status(store, id).unwrap_or(("not_connected".into(), None));
     Ok(SessionDetail {
         session: SessionRow {
             lines: lines.len() as i64,
@@ -136,9 +216,11 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             status: s.status,
             audio_source_mode: s.audio_source_mode,
             target_lang: s.target_lang,
+            speaker_labels: s.speaker_labels,
         },
         lines,
         sync_last_at,
+        speakers: list_speakers(store, id)?,
     })
 }
 
@@ -187,9 +269,22 @@ pub fn search(store: &Store, query: &str, session_id: Option<&str>, limit: i64) 
         lines: r
             .lines
             .into_iter()
-            .map(|h| HitRow { caption_line_id: h.caption_line_id, session_id: h.session_id, offset_ms: h.offset_ms, snippet: h.snippet })
+            .map(|h| HitRow {
+                caption_line_id: h.caption_line_id,
+                session_id: h.session_id,
+                offset_ms: h.offset_ms,
+                snippet: h.snippet,
+            })
             .collect(),
-        notes: r.notes.into_iter().map(|h| NoteRow { session_id: h.session_id, caption_line_id: h.caption_line_id, note: h.note }).collect(),
+        notes: r
+            .notes
+            .into_iter()
+            .map(|h| NoteRow {
+                session_id: h.session_id,
+                caption_line_id: h.caption_line_id,
+                note: h.note,
+            })
+            .collect(),
         terms: r.terms.into_iter().map(TermRow::from).collect(),
     })
 }
@@ -223,7 +318,16 @@ const NAME_MAX_CHARS: usize = 120;
 const NAME_MAX_BYTES: usize = 200;
 
 pub fn safe_name(title: &str) -> String {
-    let safe: String = title.chars().map(|c| if c.is_alphanumeric() || c == ' ' || c == '-' { c } else { '_' }).collect();
+    let safe: String = title
+        .chars()
+        .map(|c| {
+            if c.is_alphanumeric() || c == ' ' || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
     let mut cut = String::new();
     for c in safe.trim().chars() {
         if cut.chars().count() >= NAME_MAX_CHARS || cut.len() + c.len_utf8() > NAME_MAX_BYTES {
@@ -237,7 +341,10 @@ pub fn safe_name(title: &str) -> String {
     }
     // Ten dành riêng cua Windows (CON, NUL, COM1...): them gach duoi de mo duoc tren moi may.
     let up = t.to_uppercase();
-    let digit = |p: &str| up.strip_prefix(p).is_some_and(|r| r.len() == 1 && r.as_bytes()[0].is_ascii_digit() && r != "0");
+    let digit = |p: &str| {
+        up.strip_prefix(p)
+            .is_some_and(|r| r.len() == 1 && r.as_bytes()[0].is_ascii_digit() && r != "0")
+    };
     if ["CON", "PRN", "AUX", "NUL"].contains(&up.as_str()) || digit("COM") || digit("LPT") {
         return format!("_{t}");
     }
@@ -246,22 +353,45 @@ pub fn safe_name(title: &str) -> String {
 
 /// Xuat ra byte (van ban UTF-8 hoac goi .docx) + so anh docx khong doc duoc (ma `export_image_missing` o UI khi > 0).
 /// `data_dir` chi can cho docx (doc anh da dinh kem).
-pub fn export_bytes(store: &Store, id: &str, format: &str, content: &str, ui_lang: &str, data_dir: &std::path::Path) -> Res<(String, Vec<u8>, usize)> {
+pub fn export_bytes(
+    store: &Store,
+    id: &str,
+    format: &str,
+    content: &str,
+    ui_lang: &str,
+    with_speakers: bool,
+    data_dir: &std::path::Path,
+) -> Res<(String, Vec<u8>, usize)> {
     let fmt = parse_format(format)?;
     let mode = parse_content(content)?;
     let s = store.get_session(id).map_err(se)?.ok_or("not_found")?;
     let lb = labels(ui_lang);
     let (bytes, missing) = if fmt == ExportFormat::Docx {
-        rlt_features::docx::export_docx_report(store, id, &lb, mode, data_dir).map_err(err)?
+        rlt_features::docx::export_docx_opts(store, id, &lb, mode, data_dir, with_speakers)
+            .map_err(err)?
     } else {
-        (export_session_mode(store, id, fmt, &lb, mode).map_err(err)?.into_bytes(), 0)
+        (
+            export_session_opts(store, id, fmt, &lb, mode, with_speakers)
+                .map_err(err)?
+                .into_bytes(),
+            0,
+        )
     };
-    Ok((format!("{}.{}", safe_name(&s.title), fmt.extension()), bytes, missing))
+    Ok((
+        format!("{}.{}", safe_name(&s.title), fmt.extension()),
+        bytes,
+        missing,
+    ))
 }
 
 // ---------------------------------------------------------------- highlight
 
-pub fn toggle_highlight(store: &Store, session_id: &str, line_id: i64, note: Option<&str>) -> Res<bool> {
+pub fn toggle_highlight(
+    store: &Store,
+    session_id: &str,
+    line_id: i64,
+    note: Option<&str>,
+) -> Res<bool> {
     highlights::toggle_line(store, session_id, line_id, note).map_err(err)
 }
 
@@ -303,14 +433,23 @@ pub struct TermInput {
 }
 
 pub fn list_terms(store: &Store) -> Res<Vec<TermRow>> {
-    Ok(glossary::list_terms(store).map_err(err)?.into_iter().map(TermRow::from).collect())
+    Ok(glossary::list_terms(store)
+        .map_err(err)?
+        .into_iter()
+        .map(TermRow::from)
+        .collect())
 }
 
 pub fn add_term(store: &Store, t: &TermInput) -> Res<i64> {
     let n = if t.keep_original {
         glossary::NewTerm::keep_original(&t.term_source, &t.source_lang, &t.target_lang)
     } else {
-        glossary::NewTerm::translated(&t.term_source, t.term_target.as_deref().unwrap_or(""), &t.source_lang, &t.target_lang)
+        glossary::NewTerm::translated(
+            &t.term_source,
+            t.term_target.as_deref().unwrap_or(""),
+            &t.source_lang,
+            &t.target_lang,
+        )
     };
     glossary::add_term(store, &n).map_err(err)
 }
@@ -319,7 +458,12 @@ pub fn delete_term(store: &Store, id: i64) -> Res<bool> {
     glossary::delete_term(store, id).map_err(err)
 }
 
-pub fn import_terms_csv(store: &Store, csv: &str, source_lang: &str, target_lang: &str) -> Res<(usize, usize, usize)> {
+pub fn import_terms_csv(
+    store: &Store,
+    csv: &str,
+    source_lang: &str,
+    target_lang: &str,
+) -> Res<(usize, usize, usize)> {
     let r = glossary::import_csv(store, csv, source_lang, target_lang).map_err(err)?;
     Ok((r.imported, r.duplicate_lines.len(), r.invalid_lines.len()))
 }
@@ -351,7 +495,10 @@ pub struct WeekOut {
 
 pub fn usage_week(store: &Store, any_date: &str, provider: Option<&str>) -> Res<WeekOut> {
     let (days, total) = usage::week_chart(store, any_date, provider).map_err(err)?;
-    let (first, last) = (days.first().map(|d| d.0.clone()).unwrap_or_default(), days.last().map(|d| d.0.clone()).unwrap_or_default());
+    let (first, last) = (
+        days.first().map(|d| d.0.clone()).unwrap_or_default(),
+        days.last().map(|d| d.0.clone()).unwrap_or_default(),
+    );
     let (sessions_count, failed_start_count): (i64, i64) = store
         .conn()
         .query_row(
@@ -366,7 +513,12 @@ pub fn usage_week(store: &Store, any_date: &str, provider: Option<&str>) -> Res<
         failed_start_count,
         days: days
             .into_iter()
-            .map(|(d, t)| DayRow { local_date: d, audio_ms: t.audio_ms, est_cost_usd_micros: t.est_cost_usd_micros, calls: t.call_count })
+            .map(|(d, t)| DayRow {
+                local_date: d,
+                audio_ms: t.audio_ms,
+                est_cost_usd_micros: t.est_cost_usd_micros,
+                calls: t.call_count,
+            })
             .collect(),
         total_audio_ms: total.audio_ms,
         total_est_cost_usd_micros: total.est_cost_usd_micros,
@@ -402,35 +554,60 @@ pub struct DriveOut {
 }
 
 /// Chay mot viec dong bo voi `sleeper` cho truoc (lich thu lai 5, 15, 30, 60, 120 giay).
-pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient, sleeper: &dyn Sleeper) -> Res<DriveOut> {
-    let o = drive::sync_session(store, session_id, "manual", client, sleeper).map_err(err)?;
+pub fn drive_sync_with(
+    store: &Store,
+    session_id: &str,
+    client: &dyn DriveClient,
+    sleeper: &dyn Sleeper,
+    opts: drive::SyncOptions,
+) -> Res<DriveOut> {
+    let o = drive::sync_session_with(store, session_id, "manual", client, sleeper, opts)
+        .map_err(err)?;
     let (status, attempts, connected) = match o {
         SyncOutcome::Synced { attempts, .. } => ("synced", attempts, true),
         SyncOutcome::Failed { attempts, .. } => ("error", attempts, true),
         SyncOutcome::WaitingNetwork { attempts } => ("waiting_network", attempts, true),
         SyncOutcome::NotConnected => ("not_connected", 0, false),
     };
-    Ok(DriveOut { status: status.into(), attempts, oauth_connected: connected })
+    Ok(DriveOut {
+        status: status.into(),
+        attempts,
+        oauth_connected: connected,
+    })
 }
 
 /// Nhu `drive_sync_with` nhung khong cho (test).
 #[cfg(test)]
 pub fn drive_sync(store: &Store, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
-    drive_sync_with(store, session_id, client, &NoSleep)
+    drive_sync_with(
+        store,
+        session_id,
+        client,
+        &NoSleep,
+        drive::SyncOptions::default(),
+    )
 }
 
 /// Gui that, co cho giua cac lan thu. KHONG giu khoa kho du lieu chung trong luc cho: mo mot ket noi rieng toi
 /// cung file DB (WAL), neu DB trong bo nho thi moi dung kho chung.
-pub fn drive_sync_blocking(shared: &std::sync::Mutex<Store>, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
+pub fn drive_sync_blocking(
+    shared: &std::sync::Mutex<Store>,
+    session_id: &str,
+    client: &dyn DriveClient,
+    opts: drive::SyncOptions,
+) -> Res<DriveOut> {
     let path = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
-        g.conn().path().filter(|p| !p.is_empty()).map(std::path::PathBuf::from)
+        g.conn()
+            .path()
+            .filter(|p| !p.is_empty())
+            .map(std::path::PathBuf::from)
     };
     match path.and_then(|p| Store::open(p).ok()) {
-        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper),
+        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper, opts),
         None => {
             let g = shared.lock().unwrap_or_else(|e| e.into_inner());
-            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper)
+            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper, opts)
         }
     }
 }
@@ -450,30 +627,31 @@ pub fn drive_connection(g: &GoogleDrive) -> DriveConnOut {
     let c = g.connection();
     DriveConnOut {
         state: c.as_str().into(),
-        email: if c == rlt_features::drive_google::Connection::Connected { g.account_email() } else { None },
+        email: if c == rlt_features::drive_google::Connection::Connected {
+            g.account_email()
+        } else {
+            None
+        },
         builtin: g.has_builtin_client_id(),
     }
 }
 
-pub fn drive_save_config(g: &GoogleDrive, client_id: &str, client_secret: Option<&str>) -> Res<DriveConnOut> {
+pub fn drive_save_config(
+    g: &GoogleDrive,
+    client_id: &str,
+    client_secret: Option<&str>,
+) -> Res<DriveConnOut> {
     if client_id.len() > 256 || client_secret.is_some_and(|s| s.len() > 256) {
         return Err("drive_config_invalid".into());
     }
-    g.save_client_config(client_id, client_secret).map_err(|_| "keychain_error".to_string())?;
+    g.save_client_config(client_id, client_secret)
+        .map_err(|_| "keychain_error".to_string())?;
     Ok(drive_connection(g))
 }
 
-/// Mo URL trong trinh duyet mac dinh (chi macOS o M3).
+/// Mo URL trong trinh duyet mac dinh (macOS `open`, Windows `ShellExecuteW`; chi nhan http/https).
 pub fn open_in_browser(url: &str) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(url).status().map(|s| s.success()).unwrap_or(false)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = url;
-        false
-    }
+    rlt_platform::opener::open_uri(url)
 }
 
 /// Thoi gian toi da cho nguoi dung xac nhan o trinh duyet.
@@ -486,7 +664,8 @@ pub fn drive_connect(
     timeout: std::time::Duration,
     cancel: &std::sync::atomic::AtomicBool,
 ) -> Res<DriveConnOut> {
-    g.connect_cancellable(open, timeout, cancel).map_err(|e| e.code())?;
+    g.connect_cancellable(open, timeout, cancel)
+        .map_err(|e| e.code())?;
     Ok(drive_connection(g))
 }
 
@@ -503,19 +682,29 @@ pub struct DriveSyncAllOut {
 }
 
 /// "Sync ngay": gui moi phien da dung ma chua dong bo. Dung o loi dau tien thuoc loai "chua ket noi".
-pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn DriveClient) -> Res<DriveSyncAllOut> {
+pub fn drive_sync_all_blocking(
+    shared: &std::sync::Mutex<Store>,
+    client: &dyn DriveClient,
+    opts: drive::SyncOptions,
+) -> Res<DriveSyncAllOut> {
     let ids: Vec<String> = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
         g.list_sessions(500, 0)
             .map_err(se)?
             .into_iter()
-            .filter(|x| matches!(x.status.as_str(), "stopped" | "interrupted") && sync_of(&g, &x.session_id) != "synced")
+            .filter(|x| {
+                matches!(x.status.as_str(), "stopped" | "interrupted")
+                    && sync_of(&g, &x.session_id) != "synced"
+            })
             .map(|x| x.session_id)
             .collect()
     };
-    let mut out = DriveSyncAllOut { oauth_connected: true, ..Default::default() };
+    let mut out = DriveSyncAllOut {
+        oauth_connected: true,
+        ..Default::default()
+    };
     for id in ids {
-        let d = drive_sync_blocking(shared, &id, client)?;
+        let d = drive_sync_blocking(shared, &id, client, opts)?;
         if !d.oauth_connected {
             out.oauth_connected = false;
             break;
@@ -538,7 +727,9 @@ pub struct DriveDisconnectOut {
 }
 
 pub fn drive_disconnect(g: &GoogleDrive) -> Res<DriveDisconnectOut> {
-    g.disconnect().map(|revoked| DriveDisconnectOut { revoked }).map_err(|e| e.code())
+    g.disconnect()
+        .map(|revoked| DriveDisconnectOut { revoked })
+        .map_err(|e| e.code())
 }
 
 pub fn drive_status(store: &Store, session_id: &str) -> Res<(String, Option<String>)> {
@@ -556,7 +747,14 @@ pub struct ImportOut {
 
 pub fn import_dotnet(store: &Store, path: &Path) -> Res<ImportOut> {
     let r = import_dotnet::import_from_dotnet(store, path).map_err(err)?;
-    Ok(ImportOut { total_rows: r.total_source_rows(), tables: r.tables.into_iter().map(|t| (t.table, t.source_rows)).collect() })
+    Ok(ImportOut {
+        total_rows: r.total_source_rows(),
+        tables: r
+            .tables
+            .into_iter()
+            .map(|t| (t.table, t.source_rows))
+            .collect(),
+    })
 }
 
 // ---------------------------------------------------------------- cai dat ghi
@@ -569,15 +767,18 @@ pub struct RecordPrefs {
     pub listen_langs: Vec<String>,
     pub mode: String,
     pub ui_language: String,
+    /// "Speaker labels (experimental)" (ADR-20), mac dinh TAT; ap cho phien KE TIEP.
+    #[serde(default)]
+    pub speaker_labels: bool,
 }
 
 pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
-    let (t, l, m, u): (String, String, String, String) = store
+    let (t, l, m, u, sp): (String, String, String, String, i64) = store
         .conn()
         .query_row(
-            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language FROM settings WHERE settings_id = 1",
+            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language, speaker_labels_default FROM settings WHERE settings_id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .map_err(|_| "store_error".to_string())?;
     let listen: Vec<String> = serde_json::from_str(&l).unwrap_or_default();
@@ -586,7 +787,13 @@ pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
         "mic_only" => "mic",
         _ => "mixed",
     };
-    Ok(RecordPrefs { target_lang: t, listen_langs: listen, mode: mode.into(), ui_language: u })
+    Ok(RecordPrefs {
+        target_lang: t,
+        listen_langs: listen,
+        mode: mode.into(),
+        ui_language: u,
+        speaker_labels: sp != 0,
+    })
 }
 
 pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
@@ -596,7 +803,11 @@ pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
         "mixed" => "mixed",
         _ => return Err("mode_invalid".into()),
     };
-    if !matches!(p.ui_language.as_str(), "pt-PT" | "en") || p.target_lang.len() < 2 || p.target_lang.len() > 12 || p.target_lang == "und" {
+    if !matches!(p.ui_language.as_str(), "pt-PT" | "en")
+        || p.target_lang.len() < 2
+        || p.target_lang.len() > 12
+        || p.target_lang == "und"
+    {
         return Err("prefs_invalid".into());
     }
     let listen = serde_json::to_string(&p.listen_langs).map_err(|_| "prefs_invalid".to_string())?;
@@ -604,8 +815,70 @@ pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
         .conn()
         .execute(
             "UPDATE settings SET record_target_lang = ?1, record_listen_langs = ?2, audio_source_mode = ?3, ui_language = ?4,
+                    speaker_labels_default = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
+            rusqlite::params![p.target_lang, listen, mode, p.ui_language, p.speaker_labels as i64],
+        )
+        .map_err(|_| "prefs_invalid".to_string())?;
+    Ok(())
+}
+
+/// Nhu `set_prefs` nhung "Speaker labels (experimental)" bi KHOA khi dang ghi (ADR-20): chan o day, khong chi o giao dien.
+pub fn set_prefs_checked(store: &Store, recording: bool, p: &RecordPrefs) -> Res<()> {
+    if recording && get_prefs(store)?.speaker_labels != p.speaker_labels {
+        return Err("recording_locked".into());
+    }
+    set_prefs(store, p)
+}
+
+/// Gop dong hien thi (cua so ghi va phu de): doc/ghi `settings.segment_*`. Doi giua phien: ap dung tu cau chot ke tiep.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentPrefs {
+    /// `false` = `segment_merge_mode = none` (mot cau mot dong nhu truoc).
+    pub merge_enabled: bool,
+    /// Nghi toi da giua hai cau van con noi vao cung mot dong, 1-30 giay.
+    pub pause_seconds: i64,
+    /// So tu toi da moi dong, 30-120, boi cua 5.
+    pub max_words: i64,
+    /// Do dai toi da moi dong, 20-120 giay, boi cua 5.
+    pub max_duration_seconds: i64,
+}
+
+pub fn get_segment_prefs(store: &Store) -> Res<SegmentPrefs> {
+    store
+        .conn()
+        .query_row(
+            "SELECT segment_merge_mode, segment_pause_seconds, segment_max_words, segment_max_duration_seconds FROM settings WHERE settings_id = 1",
+            [],
+            |r| {
+                Ok(SegmentPrefs {
+                    merge_enabled: r.get::<_, String>(0)? != "none",
+                    pause_seconds: r.get(1)?,
+                    max_words: r.get(2)?,
+                    max_duration_seconds: r.get(3)?,
+                })
+            },
+        )
+        .map_err(|_| "store_error".to_string())
+}
+
+pub fn set_segment_prefs(store: &Store, p: &SegmentPrefs) -> Res<()> {
+    if !(1..=30).contains(&p.pause_seconds)
+        || !(30..=120).contains(&p.max_words)
+        || p.max_words % 5 != 0
+        || !(20..=120).contains(&p.max_duration_seconds)
+        || p.max_duration_seconds % 5 != 0
+    {
+        return Err("prefs_invalid".into());
+    }
+    // Bat lai thi giu 'pause' neu dang la 'pause' (chi UI bat/tat), nguoc lai 'sentence'.
+    store
+        .conn()
+        .execute(
+            "UPDATE settings SET segment_merge_mode = CASE WHEN ?1 = 0 THEN 'none' WHEN segment_merge_mode = 'pause' THEN 'pause' ELSE 'sentence' END,
+                    segment_pause_seconds = ?2, segment_max_words = ?3, segment_max_duration_seconds = ?4,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
-            rusqlite::params![p.target_lang, listen, mode, p.ui_language],
+            rusqlite::params![p.merge_enabled as i64, p.pause_seconds, p.max_words, p.max_duration_seconds],
         )
         .map_err(|_| "prefs_invalid".to_string())?;
     Ok(())
@@ -618,7 +891,12 @@ mod name_tests {
     #[test]
     fn long_diacritic_name_is_capped_by_chars_and_bytes() {
         let n = safe_name(&"ế".repeat(130));
-        assert!(n.chars().count() <= 120 && n.len() <= 200, "{} chars {} bytes", n.chars().count(), n.len());
+        assert!(
+            n.chars().count() <= 120 && n.len() <= 200,
+            "{} chars {} bytes",
+            n.chars().count(),
+            n.len()
+        );
         assert!(!n.is_empty() && n.chars().all(|c| c == 'ế'));
     }
 

@@ -71,7 +71,8 @@ impl Default for SubtitleSettings {
 pub fn normalize_hex(s: &str) -> Option<String> {
     let t = s.trim();
     let b = t.as_bytes();
-    (b.len() == 7 && b[0] == b'#' && b[1..].iter().all(u8::is_ascii_hexdigit)).then(|| t.to_ascii_uppercase())
+    (b.len() == 7 && b[0] == b'#' && b[1..].iter().all(u8::is_ascii_hexdigit))
+        .then(|| t.to_ascii_uppercase())
 }
 
 fn rgb(hex: &str) -> (f64, f64, f64) {
@@ -81,7 +82,11 @@ fn rgb(hex: &str) -> (f64, f64, f64) {
 
 fn lin(c: f64) -> f64 {
     let c = c / 255.0;
-    if c <= 0.03928 { c / 12.92 } else { ((c + 0.055) / 1.055).powf(2.4) }
+    if c <= 0.03928 {
+        c / 12.92
+    } else {
+        ((c + 0.055) / 1.055).powf(2.4)
+    }
 }
 
 fn luminance(hex: &str) -> f64 {
@@ -160,7 +165,10 @@ impl SubtitleSettings {
             _ => d.font_size_pt,
         };
         let color = |k: &str, def: &str| {
-            get(k).and_then(Value::as_str).and_then(|s| check_color(s).ok()).unwrap_or_else(|| def.to_string())
+            get(k)
+                .and_then(Value::as_str)
+                .and_then(|s| check_color(s).ok())
+                .unwrap_or_else(|| def.to_string())
         };
         let mode = get("display_mode")
             .and_then(|v| serde_json::from_value::<DisplayMode>(v.clone()).ok())
@@ -169,7 +177,9 @@ impl SubtitleSettings {
             Some(v) if (0..=OPACITY_MAX as i64).contains(&v) => v as u8,
             _ => d.opacity_percent,
         };
-        let hidden = get("hidden_from_capture").and_then(Value::as_bool).unwrap_or(d.hidden_from_capture);
+        let hidden = get("hidden_from_capture")
+            .and_then(Value::as_bool)
+            .unwrap_or(d.hidden_from_capture);
         Self {
             display_mode: mode,
             font_size_pt: font,
@@ -190,7 +200,10 @@ impl SubtitleSettings {
     }
 
     pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        write_atomic(path, &serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?)
+        write_atomic(
+            path,
+            &serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?,
+        )
     }
 }
 
@@ -260,7 +273,10 @@ mod tests {
     #[test]
     fn spec_sample_colors_ac_12_5() {
         for bad in ["#101418", "#333333", "#5A5A5A"] {
-            assert!(matches!(check_color(bad), Err(ColorError::LowContrast { .. })), "{bad} phai bi tu choi");
+            assert!(
+                matches!(check_color(bad), Err(ColorError::LowContrast { .. })),
+                "{bad} phai bi tu choi"
+            );
         }
         for good in ["#D0D6DC", "#FFFFFF", "#FFD54F"] {
             assert!(check_color(good).is_ok(), "{good} phai duoc chap nhan");
@@ -271,15 +287,32 @@ mod tests {
     fn rejected_color_changes_nothing_and_valid_color_is_normalized() {
         let mut s = SubtitleSettings::default();
         let before = s.clone();
-        assert_eq!(s.set_color(Which::Source, "#333333"), Err(ColorError::LowContrast { ratio: contrast_ratio("#333333", BACKGROUND) }));
-        assert_eq!(s.set_color(Which::Translation, "red"), Err(ColorError::Invalid));
-        assert_eq!(s.set_color(Which::Translation, "#12345"), Err(ColorError::Invalid));
+        assert_eq!(
+            s.set_color(Which::Source, "#333333"),
+            Err(ColorError::LowContrast {
+                ratio: contrast_ratio("#333333", BACKGROUND)
+            })
+        );
+        assert_eq!(
+            s.set_color(Which::Translation, "red"),
+            Err(ColorError::Invalid)
+        );
+        assert_eq!(
+            s.set_color(Which::Translation, "#12345"),
+            Err(ColorError::Invalid)
+        );
         assert_eq!(s, before);
         s.set_color(Which::Source, " #ffd54f ").unwrap();
         assert_eq!(s.source_color, "#FFD54F");
-        assert_eq!(s.translation_color, "#FFFFFF", "mau dich khong doi (AC-12.3)");
+        assert_eq!(
+            s.translation_color, "#FFFFFF",
+            "mau dich khong doi (AC-12.3)"
+        );
         s.reset_colors();
-        assert_eq!((s.source_color.as_str(), s.translation_color.as_str()), ("#D0D6DC", "#FFFFFF"));
+        assert_eq!(
+            (s.source_color.as_str(), s.translation_color.as_str()),
+            ("#D0D6DC", "#FFFFFF")
+        );
     }
 
     #[test]
@@ -295,9 +328,18 @@ mod tests {
 
     #[test]
     fn display_mode_serializes_like_the_db_column() {
-        assert_eq!(serde_json::to_string(&DisplayMode::TranslationOnly).unwrap(), "\"translation_only\"");
-        assert_eq!(serde_json::to_string(&DisplayMode::SourceOnly).unwrap(), "\"source_only\"");
-        assert_eq!(serde_json::to_string(&DisplayMode::Bilingual).unwrap(), "\"bilingual\"");
+        assert_eq!(
+            serde_json::to_string(&DisplayMode::TranslationOnly).unwrap(),
+            "\"translation_only\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DisplayMode::SourceOnly).unwrap(),
+            "\"source_only\""
+        );
+        assert_eq!(
+            serde_json::to_string(&DisplayMode::Bilingual).unwrap(),
+            "\"bilingual\""
+        );
     }
 
     #[test]
@@ -307,13 +349,22 @@ mod tests {
         let s = SubtitleSettings::sanitize(&raw);
         assert_eq!(s.font_size_pt, 18);
         assert_eq!(s.source_color, "#D0D6DC");
-        assert_eq!(s.translation_color, "#FFD54F", "gia tri hop le khac duoc giu");
+        assert_eq!(
+            s.translation_color, "#FFD54F",
+            "gia tri hop le khac duoc giu"
+        );
         assert_eq!(s.display_mode, DisplayMode::TranslationOnly);
         assert_eq!(s.opacity_percent, 0);
         assert!(!s.hidden_from_capture);
         let odd = SubtitleSettings::sanitize(&json!({"font_size_pt": 17, "display_mode": "wat"}));
-        assert_eq!((odd.font_size_pt, odd.display_mode), (18, DisplayMode::Bilingual));
-        assert_eq!(SubtitleSettings::sanitize(&json!("not an object")), SubtitleSettings::default());
+        assert_eq!(
+            (odd.font_size_pt, odd.display_mode),
+            (18, DisplayMode::Bilingual)
+        );
+        assert_eq!(
+            SubtitleSettings::sanitize(&json!("not an object")),
+            SubtitleSettings::default()
+        );
     }
 
     #[test]
@@ -328,7 +379,10 @@ mod tests {
         assert_eq!(SubtitleSettings::load(&path), s, "khac biet 0 (AC-14.1)");
         std::fs::write(&path, "{ not json").unwrap();
         assert_eq!(SubtitleSettings::load(&path), SubtitleSettings::default());
-        assert_eq!(SubtitleSettings::load(&dir.join("missing.json")), SubtitleSettings::default());
+        assert_eq!(
+            SubtitleSettings::load(&dir.join("missing.json")),
+            SubtitleSettings::default()
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 

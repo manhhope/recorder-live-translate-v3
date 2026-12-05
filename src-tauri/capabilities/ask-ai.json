@@ -1,7 +1,11 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ask-ai-window",
-  "description": "Cua so ask-ai (ADR-10): chat Hoi AI. Khong co lenh dat hay doc khoa API; khoa chi dat duoc tu cua so main.",
+  "platforms": [
+    "macOS",
+    "windows"
+  ],
+  "description": "Cua so Hoi AI noi (ADR-10, ADR-21, ADR-22): chat, thao tac tai lieu gan vao cuoc tro chuyen, doc dich (ask_target) va an cua so (ask_ai_hide). Cap 7 lenh tai lieu can cho tai, xem, gan va go tai lieu cung dong y gui rieng; allow-diag-js de ghi nhat ky chan doan (loai trong danh sach trang); core:window:allow-start-dragging de keo cua so khong vien. Khong cap core:window:allow-hide (an qua ask_ai_hide de tra tieu diem), khong clipboard/fs/shell/dialog/http, khong lenh phim tat. Lenh thong ke, xoa kho va thu hoi dong y chi o cua so main. Anh dan vao: 3 lenh anh (them, go, dong y gui anh), khong clipboard (anh di qua su kien paste cua o chat). Thu hoi dong y gui anh chi o cua so main. Khong co lenh dat hay doc khoa API.",
   "windows": [
     "ask-ai"
   ],
@@ -15,7 +19,24 @@
     "allow-ai-ask",
     "allow-ai-retry",
     "allow-ai-cancel",
+    "allow-ai-summary-plan",
+    "allow-ai-summarize",
     "allow-ai-clear-history",
-    "allow-ai-delete-conversation"
+    "allow-ai-delete-conversation",
+    "allow-ai-doc-import",
+    "allow-ai-doc-list",
+    "allow-ai-doc-list-attached",
+    "allow-ai-doc-attach",
+    "allow-ai-doc-detach",
+    "allow-ai-doc-preview",
+    "allow-ai-doc-accept-consent",
+    "allow-ai-image-add",
+    "allow-ai-image-remove",
+    "allow-ai-image-accept-consent",
+    "allow-ask-target",
+    "allow-ask-ai-hide",
+    "allow-ask-ai-open-settings",
+    "allow-diag-js",
+    "core:window:allow-start-dragging"
   ]
 }

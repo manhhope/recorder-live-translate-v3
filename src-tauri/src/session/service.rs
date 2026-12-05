@@ -3,9 +3,11 @@
 //!
 //! QUY TAC KHOA: khoa Soniox chi doc o `read_key` (trong Rust) de tao `Auth`; khong DTO nao chua khoa.
 
+use super::display_merge::{DisplayMergeCfg, DisplayMerger};
 use rlt_core::{
-    start_session, ActivityLog, ActivitySource, AudioError, AudioSource, AudioSourceKind, AudioSourceProvider, CoreError, CoreEvent,
-    DeviceEvent, LineSource, PartialLine, SessionConfig, SessionHandle, SessionState,
+    start_session, ActivityLog, ActivitySource, AudioError, AudioSource, AudioSourceKind,
+    AudioSourceProvider, CoreError, CoreEvent, DeviceEvent, LineSource, PartialLine, SessionConfig,
+    SessionHandle, SessionState,
 };
 use rlt_features::glossary;
 use rlt_features::usage::{local_date_now, record_usage, UsageRecord};
@@ -51,6 +53,13 @@ pub struct LineDto {
     pub source_lang: String,
     pub source_text: String,
     pub translated_text: Option<String>,
+    /// Khoa nguoi noi (ADR-20); `None` khi phien khong bat nhan. Ten hien thi doc qua `speakers_list`.
+    pub speaker_key: Option<String>,
+    /// Chu cua CHINH mau vua chot (dong hien thi co the gom nhieu mau): giao dien cat phan nay khoi chu tam dang noi.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_source: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fragment_translation: Option<String>,
 }
 
 /// Chu dang noi do (token non-final cua Soniox): chua ghi store, moi lan la ban THAY THE day du cua chu tam truoc.
@@ -67,7 +76,13 @@ pub struct PartialDto {
 
 impl From<PartialLine> for PartialDto {
     fn from(p: PartialLine) -> Self {
-        Self { source: p.source, offset_ms: p.offset_ms, source_lang: p.source_lang, source_text: p.source_text, translated_text: p.translated_text }
+        Self {
+            source: p.source,
+            offset_ms: p.offset_ms,
+            source_lang: p.source_lang,
+            source_text: p.source_text,
+            translated_text: p.translated_text,
+        }
     }
 }
 
@@ -87,7 +102,11 @@ pub fn subtitle_payload(e: &UiEvent) -> Option<SubtitleLine> {
             source: p.source_text.clone(),
             translation: p.translated_text.clone().unwrap_or_default(),
         }),
-        UiEvent::Partial { partial: None } => Some(SubtitleLine { kind: "clear", source: String::new(), translation: String::new() }),
+        UiEvent::Partial { partial: None } => Some(SubtitleLine {
+            kind: "clear",
+            source: String::new(),
+            translation: String::new(),
+        }),
         _ => None,
     }
 }
@@ -96,21 +115,66 @@ pub fn subtitle_payload(e: &UiEvent) -> Option<SubtitleLine> {
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum UiEvent {
-    State { state: &'static str },
-    Line { line: LineDto },
+    State {
+        state: &'static str,
+    },
+    Line {
+        line: LineDto,
+    },
     /// Chu tam; `partial: null` = xoa. Den sau `Line` cua cung lo token.
-    Partial { partial: Option<PartialDto> },
-    Level { level: f32 },
+    Partial {
+        partial: Option<PartialDto>,
+    },
+    Level {
+        level: f32,
+    },
     /// `code` = None: het loi. Ma: `permission`, `auth`, `quota`, `network`, `timeout`.
-    Status { code: Option<&'static str> },
-    Stopped { session_id: String, lines: i64, duration_ms: i64, drained: bool },
+    /// `detail`: ly do Soniox gui kem khi `code` = `rejected` (da cat ngan); cac ma khac khong co.
+    Status {
+        code: Option<&'static str>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        detail: Option<String>,
+    },
+    Stopped {
+        session_id: String,
+        lines: i64,
+        duration_ms: i64,
+        drained: bool,
+    },
+    /// Nguoi noi moi (ADR-20), den TRUOC `Line` dau tien cua nguoi do. Giao dien dung de ve chip `Speaker N`.
+    Speaker {
+        #[serde(rename = "speakerKey")]
+        speaker_key: String,
+        ordinal: i64,
+        #[serde(rename = "streamTag")]
+        stream_tag: String,
+    },
     /// Thong bao cho nguoi dung ma phien van chay. `code`: `mixed_no_mic` (che do tron ha xuong chi he thong vi
     /// khong co micro), `translation_quota` (het quota Soniox: van ghi am cuc bo, khong co ban dich).
-    Notice { code: &'static str },
+    Notice {
+        code: &'static str,
+    },
 }
 
 /// Nguon da dung: nguon am thanh, loai ghi vao dong chu, nhan che do tron (neu co).
-type BuiltSource = (Box<dyn AudioSource>, AudioSourceKind, Option<&'static str>, Option<Arc<ActivityLog>>, Option<&'static str>);
+type BuiltSource = (
+    Box<dyn AudioSource>,
+    AudioSourceKind,
+    Option<&'static str>,
+    Option<Arc<ActivityLog>>,
+    Option<&'static str>,
+);
+
+/// Ket qua chan doan WebSocket (`soniox_diag_realtime`). `detail` la ly do ky thuat da che khoa.
+#[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RealtimeDiag {
+    pub ok: bool,
+    pub code: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub elapsed_ms: i64,
+}
 
 pub type UiSink = Arc<dyn Fn(UiEvent) + Send + Sync>;
 
@@ -129,25 +193,37 @@ pub fn state_name(s: SessionState) -> &'static str {
 pub enum ErrKind {
     /// Cao nhat.
     Permission,
+    /// Loi thiet bi am thanh that (khong phai thieu quyen): mic/he thong khong mo duoc.
+    Device,
     Auth,
+    /// Soniox tu choi vi ly do khac khoa sai (vd 400, 402 khong phai quota): khong duoc bao "khoa sai".
+    Rejected,
     Quota,
     Network,
     /// 408: thap nhat.
     Timeout,
+    /// Loi doc/ghi CSDL cuc bo (khoa hong, SQLite busy, rang buoc): khong lien quan mang.
+    Storage,
+    /// Loi trang thai noi bo (chuyen trang thai khong hop le, phien da dong): khong lien quan mang.
+    Internal,
 }
 
 impl ErrKind {
     pub fn code(self) -> &'static str {
         match self {
             Self::Permission => "permission",
+            Self::Device => "audio_device",
             Self::Auth => "auth",
+            Self::Rejected => "rejected",
             Self::Quota => "quota",
             Self::Network => "network",
             Self::Timeout => "timeout",
+            Self::Storage => "storage",
+            Self::Internal => "internal",
         }
     }
-    fn bit(self) -> u8 {
-        1 << (self as u8)
+    fn bit(self) -> u16 {
+        1 << (self as u16)
     }
     /// Loi tam (tu het khi co chu moi); cac loi con lai giu den het phien.
     fn transient(self) -> bool {
@@ -157,9 +233,19 @@ impl ErrKind {
 
 /// Tap hop loi dang co; hien loi uu tien cao nhat: Thieu quyen > Khoa sai > Het quota > Mat mang > 408.
 #[derive(Debug, Default)]
-pub struct ErrorTracker(u8);
+pub struct ErrorTracker(u16);
 
-const ORDER: [ErrKind; 5] = [ErrKind::Permission, ErrKind::Auth, ErrKind::Quota, ErrKind::Network, ErrKind::Timeout];
+const ORDER: [ErrKind; 9] = [
+    ErrKind::Permission,
+    ErrKind::Device,
+    ErrKind::Auth,
+    ErrKind::Rejected,
+    ErrKind::Quota,
+    ErrKind::Network,
+    ErrKind::Timeout,
+    ErrKind::Storage,
+    ErrKind::Internal,
+];
 
 impl ErrorTracker {
     pub fn current(&self) -> Option<ErrKind> {
@@ -179,9 +265,32 @@ impl ErrorTracker {
     }
 }
 
+/// Ly do ky thuat cua loi (chi voi `Rejected` va `Network`), mot dong, toi da 200 ky tu. Khong chua khoa API:
+/// `Rejected` la thong diep Soniox gui, `Network` la `<giai doan>/<loai>: <chuoi nguyen nhan>` tu `describe_ws_error`
+/// (da qua `scrub_log`, che moi chuoi dai giong khoa).
+pub fn rejected_detail(e: &SonioxError) -> Option<String> {
+    match e {
+        SonioxError::Rejected { code, message } => {
+            let m: String = message
+                .chars()
+                .filter(|c| !c.is_control())
+                .take(200)
+                .collect();
+            Some(if m.trim().is_empty() {
+                format!("HTTP {code}")
+            } else {
+                format!("{} ({code})", m.trim())
+            })
+        }
+        SonioxError::Network(m) => Some(scrub_log(m)),
+        _ => None,
+    }
+}
+
 pub fn classify_soniox(e: &SonioxError) -> ErrKind {
     match e {
-        SonioxError::Auth { .. } | SonioxError::Rejected { .. } => ErrKind::Auth,
+        SonioxError::Auth { .. } => ErrKind::Auth,
+        SonioxError::Rejected { .. } => ErrKind::Rejected,
         SonioxError::QuotaExhausted { .. } => ErrKind::Quota,
         SonioxError::Timeout => ErrKind::Timeout,
         _ => ErrKind::Network,
@@ -199,7 +308,8 @@ pub fn audio_start_code(e: &AudioError) -> &'static str {
                 "permission_screen"
             } else if l.contains("khong co micro") {
                 "no_mic"
-            } else if l.contains("denied") || l.contains("not authori") || l.contains("permission") {
+            } else if l.contains("denied") || l.contains("not authori") || l.contains("permission")
+            {
                 "permission_mic"
             } else {
                 "audio_device"
@@ -210,6 +320,7 @@ pub fn audio_start_code(e: &AudioError) -> &'static str {
 
 /// Che moi chuoi dai giong khoa (>= 20 ky tu chu/so/-/_) va cat ngan: log khong bao gio chua khoa hay bi mat.
 pub fn scrub_log(s: &str) -> String {
+    let s = &mask_bearer(s);
     let mut out = String::new();
     let mut tok = String::new();
     let flush = |tok: &mut String, out: &mut String| {
@@ -232,15 +343,103 @@ pub fn scrub_log(s: &str) -> String {
     out.chars().take(200).collect()
 }
 
+/// Che gia tri sau `Bearer ` hoac `Authorization:` du ngan hay dai (ma Javis co the ngan hon 20 ky tu, ADR-23).
+fn mask_bearer(s: &str) -> String {
+    let lower = s.to_ascii_lowercase();
+    let mut out = String::new();
+    let mut i = 0;
+    while i < s.len() {
+        let rest = &lower[i..];
+        let key = ["bearer ", "authorization:", "authorization="].into_iter().find(|k| rest.starts_with(k));
+        if let Some(k) = key {
+            out.push_str(&s[i..i + k.len()]);
+            i += k.len();
+            // bo qua khoang trang roi nuot het mot "tu" (cho "Authorization: Bearer x" thi tu dau la Bearer, vong sau xu ly tiep)
+            while i < s.len() && s.as_bytes()[i] == b' ' {
+                out.push(' ');
+                i += 1;
+            }
+            if lower[i..].starts_with("bearer ") {
+                continue;
+            }
+            while i < s.len() && !s.as_bytes()[i].is_ascii_whitespace() && s.as_bytes()[i] != b'"' && s.as_bytes()[i] != b'\'' {
+                i += 1;
+            }
+            out.push_str("[che]");
+        } else {
+            let ch = s[i..].chars().next().unwrap_or(' ');
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    out
+}
+
 fn log_dir() -> Option<std::path::PathBuf> {
-    let home = std::path::PathBuf::from(std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?);
-    const ID: &str = "com.mmola.recorderlivetranslate";
-    if cfg!(target_os = "macos") {
-        Some(home.join("Library/Application Support").join(ID))
-    } else if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|a| std::path::PathBuf::from(a).join(ID))
+    rlt_platform::paths::data_dir("com.mmola.recorderlivetranslate")
+}
+
+/// Dong ghi vao diag.log: moi truong qua `scrub_log`; `detail` (ly do ky thuat) ghi them, da scrub, bo xuong dong
+/// va cat toi da 200 ky tu. Khong bao gio chua khoa Soniox (chuoi dai giong khoa bi che thanh `[che]`).
+pub fn diag_line(event: &str, fields: &[(&str, String)]) -> String {
+    let parts: Vec<String> = fields
+        .iter()
+        .map(|(k, v)| {
+            let clean = scrub_log(v);
+            if *k == "detail" {
+                format!(
+                    "detail=\"{}\"",
+                    clean
+                        .replace('"', "'")
+                        .chars()
+                        .filter(|c| !c.is_control())
+                        .take(200)
+                        .collect::<String>()
+                )
+            } else {
+                format!("{k}={clean}")
+            }
+        })
+        .collect();
+    format!("{event} {}", parts.join(" "))
+}
+
+/// Ma gui giao dien khi bat dau phien that bai. Loi luu tru/noi bo di kem mot dong ky thuat ngan sau dau `|`
+/// (`storage|loi luu tru: ...`); giao dien tach ma o dau `|` (`errCode`) va hien phan con lai (`errDetail`).
+pub fn start_error_string(code: &str, e: &CoreError) -> String {
+    if matches!(code, "storage" | "internal") {
+        let d: String = scrub_log(&e.to_string())
+            .chars()
+            .filter(|c| !c.is_control() && *c != '|')
+            .take(200)
+            .collect();
+        format!("{code}|{d}")
     } else {
-        Some(home.join(".local/share").join(ID))
+        code.to_string()
+    }
+}
+
+/// Luc khoi dong: chuyen moi phien `recording` mo coi sang `interrupted` (xem `Store::recover_interrupted_sessions`)
+/// va ghi mot dong log. Loi khong chan viec mo app: neu that bai, bat dau phien se bao `session_stuck`.
+pub fn recover_stuck_sessions(store: &Arc<Mutex<Store>>) {
+    let r = store
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .recover_interrupted_sessions();
+    match r {
+        Ok(rep) if rep.sessions_recovered > 0 => log_event(
+            "stuck_sessions_recovered",
+            &[
+                ("sessions", rep.sessions_recovered.to_string()),
+                ("audio_files_closed", rep.audio_files_closed.to_string()),
+                ("session_ids", rep.session_ids.join(",")),
+            ],
+        ),
+        Ok(_) => {}
+        Err(e) => log_event(
+            "stuck_sessions_recover_failed",
+            &[("detail", e.to_string())],
+        ),
     }
 }
 
@@ -253,15 +452,23 @@ pub fn log_event(event: &str, fields: &[(&str, String)]) {
         line.push_str(&format!(" {k}=\"{}\"", scrub_log(v).replace('"', "'")));
     }
     eprintln!("{line}");
+    crate::diag::log("session_event", &diag_line(event, fields));
     if cfg!(test) {
         return; // test khong ghi vao thu muc du lieu that cua nguoi dung
     }
     let Some(dir) = log_dir() else { return };
     let path = dir.join("session-errors.log");
-    if std::fs::metadata(&path).map(|m| m.len() > 256 * 1024).unwrap_or(false) {
+    if std::fs::metadata(&path)
+        .map(|m| m.len() > 256 * 1024)
+        .unwrap_or(false)
+    {
         let _ = std::fs::rename(&path, dir.join("session-errors.log.1"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+    {
         use std::io::Write;
         let _ = writeln!(f, "{line}");
     }
@@ -269,7 +476,12 @@ pub fn log_event(event: &str, fields: &[(&str, String)]) {
 
 fn classify_audio(e: &AudioError) -> ErrKind {
     match e {
-        AudioError::Device(m) if m.contains("permission") => ErrKind::Permission,
+        AudioError::Device(m)
+            if m.to_lowercase().contains("permission") || m.to_lowercase().contains("denied") =>
+        {
+            ErrKind::Permission
+        }
+        AudioError::Device(_) => ErrKind::Device,
         _ => ErrKind::Permission,
     }
 }
@@ -278,7 +490,9 @@ fn classify_core(e: &CoreError) -> ErrKind {
     match e {
         CoreError::Soniox(s) => classify_soniox(s),
         CoreError::Audio(a) => classify_audio(a),
-        _ => ErrKind::Network,
+        CoreError::Store(_) => ErrKind::Storage,
+        CoreError::RecordingExists => ErrKind::Storage,
+        CoreError::Transition(_) | CoreError::Closed => ErrKind::Internal,
     }
 }
 
@@ -287,6 +501,9 @@ fn classify_core(e: &CoreError) -> ErrKind {
 struct Active {
     handle: SessionHandle,
     session_id: String,
+    /// Cac dong HIEN THI da gui cho giao dien (da gop theo nguoi noi/nghi/so tu), moi `caption_line_id` mot ban moi nhat.
+    /// `active_lines` tra lai dung cai nay, nen man Ghi gan lai giua phien thay y het phu de da hien.
+    shown: Arc<Mutex<Vec<LineDto>>>,
 }
 
 pub struct SessionService {
@@ -303,11 +520,16 @@ pub struct SessionService {
 
 fn new_uuid() -> String {
     // UUID v4 36 ky tu tu bo tao ngau nhien cua he dieu hanh qua thoi gian + dia chi (khong them phu thuoc).
-    use std::time::{SystemTime, UNIX_EPOCH};
     use std::sync::atomic::{AtomicU64, Ordering};
+    use std::time::{SystemTime, UNIX_EPOCH};
     static N: AtomicU64 = AtomicU64::new(0x9E37_79B9_7F4A_7C15);
-    let t = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
-    let mut x = t ^ N.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed) ^ (std::process::id() as u64) << 32;
+    let t = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(1);
+    let mut x = t
+        ^ N.fetch_add(0x9E37_79B9_7F4A_7C15, Ordering::Relaxed)
+        ^ (std::process::id() as u64) << 32;
     let mut next = || {
         x ^= x << 13;
         x ^= x >> 7;
@@ -316,7 +538,15 @@ fn new_uuid() -> String {
     };
     let (a, b) = (next(), next());
     let h = format!("{a:016x}{b:016x}");
-    format!("{}-{}-4{}-{:x}{}-{}", &h[0..8], &h[8..12], &h[13..16], 8 + (a & 3), &h[17..20], &h[20..32])
+    format!(
+        "{}-{}-4{}-{:x}{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[13..16],
+        8 + (a & 3),
+        &h[17..20],
+        &h[20..32]
+    )
 }
 
 impl SessionService {
@@ -325,7 +555,15 @@ impl SessionService {
         secrets: Arc<dyn SecretStore>,
         provider: Arc<dyn AudioSourceProvider>,
     ) -> Self {
-        Self { store, secrets, provider, soniox_url: None, drain_timeout: Duration::from_secs(3), data_dir: None, active: Arc::new(Mutex::new(None)) }
+        Self {
+            store,
+            secrets,
+            provider,
+            soniox_url: None,
+            drain_timeout: Duration::from_secs(3),
+            data_dir: None,
+            active: Arc::new(Mutex::new(None)),
+        }
     }
 
     #[cfg_attr(not(test), allow(dead_code))]
@@ -352,7 +590,9 @@ impl SessionService {
         if v.is_empty() {
             return Err("key_empty".into());
         }
-        self.secrets.set(SecretKind::Soniox, &SecretValue::new(v)).map_err(|_| "keychain_error".to_string())
+        self.secrets
+            .set(SecretKind::Soniox, &SecretValue::new(v))
+            .map_err(|_| "keychain_error".to_string())
     }
 
     pub fn has_key(&self) -> bool {
@@ -360,7 +600,9 @@ impl SessionService {
     }
 
     pub fn clear_key(&self) -> Result<(), String> {
-        self.secrets.delete(SecretKind::Soniox).map_err(|_| "keychain_error".to_string())
+        self.secrets
+            .delete(SecretKind::Soniox)
+            .map_err(|_| "keychain_error".to_string())
     }
 
     fn read_key(&self) -> Result<Auth, String> {
@@ -372,47 +614,108 @@ impl SessionService {
     }
 
     /// `context` la anh chup thuat ngu luc mo phien (xem `glossary_context`); `None` cho thu ket noi.
-    fn soniox_settings(&self, target: &str, listen: &[String], context: Option<serde_json::Value>) -> SessionSettings {
-        let mut cfg = SonioxConfig::new(target);
-        cfg.listen_languages = listen.to_vec();
-        if let Some(c) = context {
-            cfg.set_context(c);
-        }
-        if let Some(u) = &self.soniox_url {
-            cfg.url = u.clone();
-        }
-        SessionSettings::new(cfg)
+    /// `speaker_diarization` (ADR-20): lấy từ cài đặt `speaker_labels_default` lúc mở phiên. Mặc định TẮT nên tin nhắn
+    /// Soniox đầu không đổi.
+    fn soniox_settings(
+        &self,
+        target: &str,
+        listen: &[String],
+        context: Option<serde_json::Value>,
+        speaker_diarization: bool,
+    ) -> SessionSettings {
+        build_soniox_settings(
+            self.soniox_url.as_deref(),
+            target,
+            listen,
+            context,
+            speaker_diarization,
+        )
     }
 
     /// Thu ket noi: mo mot luong Soniox, doi `Connected`, roi cho ngan xem co loi xac thuc khong.
     /// Tra Ok(()) hoac ma loi (`auth`, `quota`, `network`, `timeout`, `key_missing`).
     pub async fn test_connection(&self) -> Result<(), String> {
-        let auth = self.read_key()?;
-        let settings = self.soniox_settings("en", &[], None);
+        self.test_connection_detail()
+            .await
+            .map_err(|(code, _)| code)
+    }
+
+    /// Nhu `test_connection` nhung loi kem ly do ky thuat (chi voi `rejected`, `network`), da qua `scrub_log`.
+    async fn test_connection_detail(&self) -> Result<(), (String, Option<String>)> {
+        let auth = self.read_key().map_err(|c| (c, None))?;
+        let settings = connection_test_settings(self.soniox_url.as_deref());
         let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(1);
         let (ev_tx, mut ev_rx) = mpsc::channel(8);
         let task = tokio::spawn(rlt_soniox::run_session(settings, auth, audio_rx, ev_tx));
+        let fail =
+            |e: &SonioxError| Err((classify_soniox(e).code().to_string(), rejected_detail(e)));
         let verdict = tokio::time::timeout(Duration::from_secs(8), async {
             let mut connected = false;
             loop {
-                let wait = if connected { Duration::from_millis(1200) } else { Duration::from_secs(8) };
+                let wait = if connected {
+                    Duration::from_millis(1200)
+                } else {
+                    Duration::from_secs(8)
+                };
                 match tokio::time::timeout(wait, ev_rx.recv()).await {
                     Ok(Some(SonioxEvent::Connected { .. })) => connected = true,
-                    Ok(Some(SonioxEvent::Failed(e))) => return Err(classify_soniox(&e).code().to_string()),
-                    Ok(Some(SonioxEvent::Reconnecting { error, .. })) => {
-                        return Err(classify_soniox(&error).code().to_string())
-                    }
+                    Ok(Some(SonioxEvent::Failed(e))) => return fail(&e),
+                    Ok(Some(SonioxEvent::Reconnecting { error, .. })) => return fail(&error),
                     Ok(Some(_)) => {}
-                    Ok(None) => return if connected { Ok(()) } else { Err("network".into()) },
-                    Err(_) => return if connected { Ok(()) } else { Err("timeout".into()) },
+                    Ok(None) => {
+                        return if connected {
+                            Ok(())
+                        } else {
+                            Err(("network".to_string(), None))
+                        }
+                    }
+                    Err(_) => {
+                        return if connected {
+                            Ok(())
+                        } else {
+                            Err(("timeout".to_string(), None))
+                        }
+                    }
                 }
             }
         })
         .await
-        .unwrap_or_else(|_| Err("timeout".into()));
+        .unwrap_or_else(|_| Err(("timeout".to_string(), None)));
         drop(audio_tx);
         task.abort();
         verdict
+    }
+
+    /// Chan doan "Test realtime connection": thu rieng WebSocket Soniox, khong ghi am, khong luu gi. Ghi ket qua vao
+    /// `session-errors.log`. Tra ve ma + ly do ky thuat (khong chua khoa) de giao dien hien.
+    pub async fn diag_realtime(&self) -> RealtimeDiag {
+        let started = std::time::Instant::now();
+        let r = self.test_connection_detail().await;
+        let elapsed_ms = started.elapsed().as_millis() as i64;
+        let out = match r {
+            Ok(()) => RealtimeDiag {
+                ok: true,
+                code: "ok".into(),
+                detail: None,
+                elapsed_ms,
+            },
+            Err((code, detail)) => RealtimeDiag {
+                ok: false,
+                code,
+                detail,
+                elapsed_ms,
+            },
+        };
+        log_event(
+            "diag_realtime",
+            &[
+                ("ok", out.ok.to_string()),
+                ("code", out.code.clone()),
+                ("elapsed_ms", elapsed_ms.to_string()),
+                ("detail", out.detail.clone().unwrap_or_default()),
+            ],
+        );
+        out
     }
 
     // ---- dong y (US-09)
@@ -420,7 +723,11 @@ impl SessionService {
     pub fn consent_accepted(&self) -> bool {
         let s = self.store.lock().unwrap_or_else(|e| e.into_inner());
         s.conn()
-            .query_row("SELECT consent_accepted_at IS NOT NULL FROM settings WHERE settings_id = 1", [], |r| r.get::<_, bool>(0))
+            .query_row(
+                "SELECT consent_accepted_at IS NOT NULL FROM settings WHERE settings_id = 1",
+                [],
+                |r| r.get::<_, bool>(0),
+            )
             .unwrap_or(false)
     }
 
@@ -439,14 +746,33 @@ impl SessionService {
     // ---- dieu khien phien
 
     pub fn state(&self) -> SessionState {
-        match self.active.lock().unwrap_or_else(|e| e.into_inner()).as_ref() {
+        match self
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+        {
             Some(a) => a.handle.state(),
             None => SessionState::Idle,
         }
     }
 
     pub fn active_session_id(&self) -> Option<String> {
-        self.active.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map(|a| a.session_id.clone())
+        self.active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .as_ref()
+            .map(|a| a.session_id.clone())
+    }
+
+    /// Cac dong da chot cua phien DANG CHAY (rong khi idle). Giao dien goi lai khi man Ghi gan lai giua phien
+    /// (chuyen Cai dat/Phien roi ve) de khoi phuc phu de, thay vi phu thuoc kenh su kien da bo lo.
+    pub fn active_lines(&self) -> Vec<LineDto> {
+        let g = self.active.lock().unwrap_or_else(|e| e.into_inner());
+        match g.as_ref() {
+            Some(a) => a.shown.lock().unwrap_or_else(|e| e.into_inner()).clone(),
+            None => Vec::new(),
+        }
     }
 
     /// Chup glossary LUC MO PHIEN thanh `context` gui Soniox (AC-04.1, gioi han ky tu theo Soniox) va danh dau
@@ -462,8 +788,18 @@ impl SessionService {
 
     fn build_source(&self, mode: RecordMode, on_level: LevelFn) -> Result<BuiltSource, AudioError> {
         let (inner, kind, label, activity): (Box<dyn AudioSource>, _, _, _) = match mode {
-            RecordMode::Mic => (self.provider.open(AudioSourceKind::Microphone)?, AudioSourceKind::Microphone, None, None),
-            RecordMode::System => (self.provider.open(AudioSourceKind::System)?, AudioSourceKind::System, None, None),
+            RecordMode::Mic => (
+                self.provider.open(AudioSourceKind::Microphone)?,
+                AudioSourceKind::Microphone,
+                None,
+                None,
+            ),
+            RecordMode::System => (
+                self.provider.open(AudioSourceKind::System)?,
+                AudioSourceKind::System,
+                None,
+                None,
+            ),
             RecordMode::Mixed => {
                 let log = ActivityLog::new();
                 let sys_raw = self.provider.open(AudioSourceKind::System)?;
@@ -472,21 +808,43 @@ impl SessionService {
                     // Khong co micro: ha xuong chi am thanh he thong va bao nguoi dung (khong tu choi bat dau phien).
                     Err(e) if audio_start_code(&e) == "no_mic" => {
                         log_event("mixed_fallback_system_only", &[("detail", e.to_string())]);
-                        return Ok((Box::new(TappedSource::new(sys_raw, on_level)), AudioSourceKind::System, None, None, Some("mixed_no_mic")));
+                        return Ok((
+                            Box::new(TappedSource::new(sys_raw, on_level)),
+                            AudioSourceKind::System,
+                            None,
+                            None,
+                            Some("mixed_no_mic"),
+                        ));
                     }
                     Err(e) => return Err(e),
                 };
                 let sys = ActivitySource::new(sys_raw, LineSource::System, log.clone());
                 let mic = ActivitySource::new(mic, LineSource::Mic, log.clone());
                 // Tron xong khong con biet ai noi, nen moi dong duoc gan nguon theo nang luong tung nguon (rlt-core::mix).
-                (Box::new(MixedSource::new(Box::new(sys), Box::new(mic))), AudioSourceKind::System, Some("mixed"), Some(log))
+                (
+                    Box::new(MixedSource::new(Box::new(sys), Box::new(mic))),
+                    AudioSourceKind::System,
+                    Some("mixed"),
+                    Some(log),
+                )
             }
         };
-        Ok((Box::new(TappedSource::new(inner, on_level)), kind, label, activity, None))
+        Ok((
+            Box::new(TappedSource::new(inner, on_level)),
+            kind,
+            label,
+            activity,
+            None,
+        ))
     }
 
     pub async fn start(&self, p: StartParams, sink: UiSink) -> Result<String, String> {
-        if self.active.lock().unwrap_or_else(|e| e.into_inner()).is_some() {
+        if self
+            .active
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .is_some()
+        {
             return Err("already_recording".into());
         }
         if !self.consent_accepted() {
@@ -495,20 +853,56 @@ impl SessionService {
         let auth = self.read_key()?;
         let level_sink = sink.clone();
         let on_level: LevelFn = Arc::new(move |l| level_sink(UiEvent::Level { level: l }));
-        let (source, kind, label, activity, notice) = self.build_source(p.mode, on_level).map_err(|e| {
-            let code = audio_start_code(&e);
-            log_event("session_start_failed", &[("stage", "open_source".into()), ("mode", format!("{:?}", p.mode)), ("code", code.into()), ("detail", e.to_string())]);
-            code.to_string()
-        })?;
+        let (source, kind, label, activity, notice) =
+            self.build_source(p.mode, on_level).map_err(|e| {
+                let code = audio_start_code(&e);
+                log_event(
+                    "session_start_failed",
+                    &[
+                        ("stage", "open_source".into()),
+                        ("mode", format!("{:?}", p.mode)),
+                        ("code", code.into()),
+                        ("detail", e.to_string()),
+                    ],
+                );
+                code.to_string()
+            })?;
         let id = new_uuid();
-        let title = p.title.unwrap_or_else(|| format!("Session {}", rlt_core::session::iso_now()[..16].replace('T', " ")));
-        let mut cfg = SessionConfig::new(&id, title, &p.target_lang, self.soniox_settings(&p.target_lang, &p.listen_langs, self.glossary_context(&p.target_lang, &p.listen_langs)), auth);
+        // Anh chup cai dat "nhan nguoi noi" luc mo phien (ADR-20): doi sau do khong ap cho phien dang chay.
+        let speaker_labels = self
+            .store
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .speaker_labels_default()
+            .unwrap_or(false);
+        let title = p.title.unwrap_or_else(|| {
+            format!(
+                "Session {}",
+                rlt_core::session::iso_now()[..16].replace('T', " ")
+            )
+        });
+        let mut cfg = SessionConfig::new(
+            &id,
+            title,
+            &p.target_lang,
+            self.soniox_settings(
+                &p.target_lang,
+                &p.listen_langs,
+                self.glossary_context(&p.target_lang, &p.listen_langs),
+                speaker_labels,
+            ),
+            auth,
+        );
+        cfg.speaker_labels = speaker_labels;
         cfg.listen_langs = p.listen_langs.clone();
         cfg.source_kind = kind;
         cfg.audio_mode = label;
         cfg.activity = activity;
         cfg.drain_timeout = self.drain_timeout;
-        cfg.local_audio_dir = self.data_dir.as_ref().map(|d| d.join(format!("sessions/{id}")));
+        cfg.local_audio_dir = self
+            .data_dir
+            .as_ref()
+            .map(|d| d.join(format!("sessions/{id}")));
         let (tx, rx) = mpsc::channel(64);
         let handle = match start_session(cfg, source, self.store.clone(), tx).await {
             Ok(h) => h,
@@ -516,21 +910,47 @@ impl SessionService {
                 // Nguon am mo loi sau khi dong phien da tao: phien nay ghi `interrupted`, duration 0 (khong phai do crash).
                 let code = match &e {
                     CoreError::Audio(a) => audio_start_code(a),
+                    // Phien cu con `recording` trong CSDL: bao ma rieng de giao dien noi ro cach xu ly.
+                    CoreError::RecordingExists => "session_stuck",
                     other => classify_core(other).code(),
                 };
-                log_event("session_start_failed", &[("stage", "start_session".into()), ("session", id.clone()), ("mode", format!("{:?}", p.mode)), ("code", code.into()), ("detail", e.to_string())]);
-                return Err(code.to_string());
+                log_event(
+                    "session_start_failed",
+                    &[
+                        ("stage", "start_session".into()),
+                        ("session", id.clone()),
+                        ("mode", format!("{:?}", p.mode)),
+                        ("code", code.into()),
+                        ("detail", e.to_string()),
+                    ],
+                );
+                return Err(start_error_string(code, &e));
             }
         };
-        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Active { handle, session_id: id.clone() });
+        let shown: Arc<Mutex<Vec<LineDto>>> = Arc::default();
+        *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Active {
+            handle,
+            session_id: id.clone(),
+            shown: shown.clone(),
+        });
         if let Some(code) = notice {
             sink(UiEvent::Notice { code });
         }
-        tokio::spawn(pump(rx, sink, id.clone(), self.store.clone(), self.active.clone()));
+        tokio::spawn(pump(
+            rx,
+            sink,
+            id.clone(),
+            self.store.clone(),
+            self.active.clone(),
+            shown,
+        ));
         Ok(id)
     }
 
-    fn with_handle<T>(&self, f: impl FnOnce(&SessionHandle) -> Result<T, CoreError>) -> Result<T, String> {
+    fn with_handle<T>(
+        &self,
+        f: impl FnOnce(&SessionHandle) -> Result<T, CoreError>,
+    ) -> Result<T, String> {
         let g = self.active.lock().unwrap_or_else(|e| e.into_inner());
         let a = g.as_ref().ok_or_else(|| "not_recording".to_string())?;
         f(&a.handle).map_err(|e| match e {
@@ -558,72 +978,174 @@ async fn pump(
     session_id: String,
     store: Arc<Mutex<Store>>,
     active: Arc<Mutex<Option<Active>>>,
+    shown_lines: Arc<Mutex<Vec<LineDto>>>,
 ) {
+    // Dong hien thi dai hon (gop cac cau chot lien nhau, khong gop xuyen nguoi noi); store van mot hang moi cau.
+    // Cai dat gop dong duoc doc lai o MOI cau chot: doi giua phien thi ap dung tu cau ke tiep (dong dang mo duoc chot lai).
+    let mut merge_cfg = store
+        .lock()
+        .map(|s| DisplayMergeCfg::from_settings(&s))
+        .unwrap_or_default();
+    let mut display = DisplayMerger::new(merge_cfg);
     let mut errs = ErrorTracker::default();
     let mut shown: Option<ErrKind> = None;
     let mut audio_ms: i64 = 0;
-    let update = |sink: &UiSink, shown: &mut Option<ErrKind>, now: Option<ErrKind>| {
-        if *shown != now {
-            *shown = now;
-            sink(UiEvent::Status { code: now.map(|k| k.code()) });
-        }
-    };
+    let mut why: Option<String> = None;
+    let update =
+        |sink: &UiSink, shown: &mut Option<ErrKind>, now: Option<ErrKind>, why: &Option<String>| {
+            if *shown != now {
+                *shown = now;
+                let detail = if matches!(now, Some(ErrKind::Rejected | ErrKind::Network)) {
+                    why.clone()
+                } else {
+                    None
+                };
+                sink(UiEvent::Status {
+                    code: now.map(|k| k.code()),
+                    detail,
+                });
+            }
+        };
     let mut finished = false;
     while let Some(ev) = rx.recv().await {
         match ev {
-            CoreEvent::StateChanged(s) => sink(UiEvent::State { state: state_name(s) }),
+            CoreEvent::StateChanged(s) => {
+                crate::diag::session_state(state_name(s));
+                sink(UiEvent::State {
+                    state: state_name(s),
+                })
+            }
             CoreEvent::Line(l) => {
                 if errs.recovered() {
-                    update(&sink, &mut shown, errs.current());
+                    update(&sink, &mut shown, errs.current(), &why);
                 }
-                sink(UiEvent::Line {
-                    line: LineDto {
-                        caption_line_id: l.caption_line_id,
-                        seq: l.seq,
-                        offset_ms: l.offset_ms,
-                        source_lang: l.source_lang,
-                        source_text: l.source_text,
-                        translated_text: l.translated_text,
-                    },
-                });
+                let now_cfg = store
+                    .lock()
+                    .map(|s| DisplayMergeCfg::from_settings(&s))
+                    .unwrap_or(merge_cfg);
+                if now_cfg != merge_cfg {
+                    merge_cfg = now_cfg;
+                    display.reconfigure(merge_cfg);
+                }
+                for d in display.push(&l) {
+                    let line = LineDto {
+                        caption_line_id: d.caption_line_id,
+                        seq: d.seq,
+                        offset_ms: d.offset_ms,
+                        source_lang: d.source_lang,
+                        source_text: d.source_text,
+                        translated_text: d.translated_text,
+                        speaker_key: d.speaker_key,
+                        fragment_source: Some(d.fragment_source),
+                        fragment_translation: d.fragment_translation,
+                    };
+                    {
+                        let mut v = shown_lines.lock().unwrap_or_else(|e| e.into_inner());
+                        match v
+                            .iter()
+                            .rposition(|x| x.caption_line_id == line.caption_line_id)
+                        {
+                            Some(i) => v[i] = line.clone(),
+                            None => v.push(line.clone()),
+                        }
+                    }
+                    sink(UiEvent::Line { line });
+                }
             }
-            CoreEvent::Partial(p) => sink(UiEvent::Partial { partial: p.map(PartialDto::from) }),
-            CoreEvent::Reconnecting { error, .. } => {
+            CoreEvent::SpeakerSeen(i) => sink(UiEvent::Speaker {
+                speaker_key: i.speaker_key,
+                ordinal: i.ordinal,
+                stream_tag: i.stream_tag,
+            }),
+            CoreEvent::Partial(p) => sink(UiEvent::Partial {
+                partial: p.map(PartialDto::from),
+            }),
+            CoreEvent::Reconnecting {
+                error, failures, ..
+            } => {
                 let k = classify_soniox(&error);
+                if let Some(d) = rejected_detail(&error) {
+                    why = Some(d);
+                }
+                crate::diag::log("soniox", &format!("reconnecting code={}", k.code()));
+                log_event(
+                    "soniox_reconnecting",
+                    &[
+                        ("session", session_id.clone()),
+                        ("code", k.code().into()),
+                        ("failures", failures.to_string()),
+                        ("detail", error.to_string()),
+                    ],
+                );
                 errs.raise(k);
-                update(&sink, &mut shown, errs.current());
+                update(&sink, &mut shown, errs.current(), &why);
             }
             CoreEvent::Device(DeviceEvent::PermissionRevoked) => {
+                crate::diag::log("device", "permission_revoked");
                 errs.raise(ErrKind::Permission);
-                update(&sink, &mut shown, errs.current());
+                update(&sink, &mut shown, errs.current(), &why);
             }
-            CoreEvent::Device(DeviceEvent::DeviceChanged) => {}
+            CoreEvent::Device(DeviceEvent::DeviceChanged) => {
+                crate::diag::log("device", "device_changed (mic hoac system dung lai luong)")
+            }
             CoreEvent::Failed(e) => {
-                log_event("session_failed", &[("session", session_id.clone()), ("code", classify_core(&e).code().into()), ("detail", e.to_string())]);
+                if let CoreError::Soniox(se) = &e {
+                    if let Some(d) = rejected_detail(se) {
+                        why = Some(d);
+                    }
+                }
+                log_event(
+                    "session_failed",
+                    &[
+                        ("session", session_id.clone()),
+                        ("code", classify_core(&e).code().into()),
+                        ("detail", e.to_string()),
+                    ],
+                );
                 errs.raise(classify_core(&e));
-                update(&sink, &mut shown, errs.current());
+                update(&sink, &mut shown, errs.current(), &why);
                 finished = true;
                 // Phien bi cat: nguoi dung thay trang thai loi va ve Idle.
                 *active.lock().unwrap_or_else(|e| e.into_inner()) = None;
                 sink(UiEvent::State { state: "idle" });
             }
             CoreEvent::TranslationLost { local_audio_path } => {
-                log_event("translation_lost_quota", &[("session", session_id.clone()), ("audio", "local".into())]);
+                log_event(
+                    "translation_lost_quota",
+                    &[("session", session_id.clone()), ("audio", "local".into())],
+                );
                 let _ = local_audio_path;
-                sink(UiEvent::Notice { code: "translation_quota" });
+                sink(UiEvent::Notice {
+                    code: "translation_quota",
+                });
             }
-            CoreEvent::StoreError(m) => log_event("store_error", &[("session", session_id.clone()), ("detail", m)]),
-            CoreEvent::Stopped { lines, duration_ms, drained } => {
+            CoreEvent::StoreError(m) => log_event(
+                "store_error",
+                &[("session", session_id.clone()), ("detail", m)],
+            ),
+            CoreEvent::Stopped {
+                lines,
+                duration_ms,
+                drained,
+            } => {
                 audio_ms = duration_ms;
                 finished = true;
                 *active.lock().unwrap_or_else(|e| e.into_inner()) = None;
-                sink(UiEvent::Stopped { session_id: session_id.clone(), lines, duration_ms, drained });
+                sink(UiEvent::Stopped {
+                    session_id: session_id.clone(),
+                    lines,
+                    duration_ms,
+                    drained,
+                });
                 sink(UiEvent::State { state: "idle" });
+                // Dong bo Javis: gui khoi `final` ngay khi phien dung (AC-80.8); khong lam gi neu cong tac tat.
+                super::javis::wake_poke();
             }
         }
     }
     let _ = finished;
     *active.lock().unwrap_or_else(|e| e.into_inner()) = None;
+    super::javis::wake_poke();
     if audio_ms > 0 {
         let now = rlt_core::session::iso_now();
         let rec = UsageRecord {
@@ -642,15 +1164,80 @@ async fn pump(
         };
         let s = store.lock().unwrap_or_else(|e| e.into_inner());
         match record_usage(&s, &rec) {
-            Ok(_) => log_event("usage_recorded", &[("session", rec.session_id.clone().unwrap_or_default()), ("audio_ms", audio_ms.to_string()), ("local_date", rec.local_date.clone())]),
-            Err(e) => log_event("usage_record_failed", &[("session", rec.session_id.clone().unwrap_or_default()), ("audio_ms", audio_ms.to_string()), ("detail", e.to_string())]),
+            Ok(_) => log_event(
+                "usage_recorded",
+                &[
+                    ("session", rec.session_id.clone().unwrap_or_default()),
+                    ("audio_ms", audio_ms.to_string()),
+                    ("local_date", rec.local_date.clone()),
+                ],
+            ),
+            Err(e) => log_event(
+                "usage_record_failed",
+                &[
+                    ("session", rec.session_id.clone().unwrap_or_default()),
+                    ("audio_ms", audio_ms.to_string()),
+                    ("detail", e.to_string()),
+                ],
+            ),
         }
     }
+}
+
+fn build_soniox_settings(
+    url: Option<&str>,
+    target: &str,
+    listen: &[String],
+    context: Option<serde_json::Value>,
+    speaker_diarization: bool,
+) -> SessionSettings {
+    let mut cfg = SonioxConfig::new(target);
+    cfg.listen_languages = listen.to_vec();
+    if let Some(c) = context {
+        cfg.set_context(c);
+    }
+    if let Some(u) = url {
+        cfg.url = u.to_string();
+    }
+    cfg.speaker_diarization = speaker_diarization;
+    SessionSettings::new(cfg)
+}
+
+/// Cấu hình của `test_connection`: KHÔNG bao giờ bật nhãn người nói (thử kết nối không cần nhãn, tránh phát sinh chi phí).
+fn connection_test_settings(url: Option<&str>) -> SessionSettings {
+    build_soniox_settings(url, "en", &[], None, false)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_connection_never_enables_speaker_diarization() {
+        let s = connection_test_settings(None);
+        assert!(!s.config.speaker_diarization);
+        assert!(!s
+            .config
+            .start_message()
+            .contains("enable_speaker_diarization"));
+        let s = connection_test_settings(Some("ws://127.0.0.1:1"));
+        assert_eq!(s.config.url, "ws://127.0.0.1:1");
+        assert!(!s.config.speaker_diarization);
+    }
+
+    #[test]
+    fn session_settings_pass_the_diarization_flag_through_and_default_to_the_old_message() {
+        let off = build_soniox_settings(None, "pt", &["en".into()], None, false);
+        let on = build_soniox_settings(None, "pt", &["en".into()], None, true);
+        assert!(!off
+            .config
+            .start_message()
+            .contains("enable_speaker_diarization"));
+        assert!(on
+            .config
+            .start_message()
+            .contains(r#""enable_speaker_diarization":true"#));
+    }
 
     #[test]
     fn priority_order_is_permission_auth_quota_network_timeout() {
@@ -660,6 +1247,100 @@ mod tests {
         assert_eq!(t.raise(ErrKind::Quota), Some(ErrKind::Quota));
         assert_eq!(t.raise(ErrKind::Auth), Some(ErrKind::Auth));
         assert_eq!(t.raise(ErrKind::Permission), Some(ErrKind::Permission));
+    }
+
+    #[test]
+    fn core_errors_map_to_specific_codes_never_network() {
+        use rlt_core::{SessionState, Transition};
+        let tr = SessionState::Idle.apply(Transition::Pause).unwrap_err();
+        assert_eq!(
+            classify_core(&CoreError::Store("x".into())).code(),
+            "storage"
+        );
+        assert_eq!(classify_core(&CoreError::Transition(tr)).code(), "internal");
+        assert_eq!(classify_core(&CoreError::Closed).code(), "internal");
+        assert_eq!(
+            classify_core(&CoreError::Soniox(SonioxError::Auth { code: 401 })).code(),
+            "auth"
+        );
+        assert_eq!(
+            classify_core(&CoreError::Soniox(SonioxError::Timeout)).code(),
+            "timeout"
+        );
+        assert_eq!(
+            classify_core(&CoreError::Soniox(SonioxError::Network("x".into()))).code(),
+            "network"
+        );
+        assert_eq!(
+            classify_core(&CoreError::Audio(AudioError::Device("denied".into()))).code(),
+            "permission"
+        );
+        assert_eq!(
+            classify_core(&CoreError::Audio(AudioError::Device("boom".into()))).code(),
+            "audio_device"
+        );
+    }
+
+    #[test]
+    fn storage_and_internal_rank_below_network_in_tracker() {
+        let mut t = ErrorTracker::default();
+        assert_eq!(t.raise(ErrKind::Internal), Some(ErrKind::Internal));
+        assert_eq!(t.raise(ErrKind::Storage), Some(ErrKind::Storage));
+        assert_eq!(t.raise(ErrKind::Network), Some(ErrKind::Network));
+        assert!(t.recovered());
+        assert_eq!(
+            t.current(),
+            Some(ErrKind::Storage),
+            "loi luu tru khong la loi tam"
+        );
+    }
+
+    #[test]
+    fn diag_line_keeps_scrubbed_detail_capped_at_200() {
+        let key = "abcdefghijklmnopqrstuvwxyz0123456789";
+        let line = diag_line(
+            "session_start_failed",
+            &[
+                ("code", "storage".into()),
+                (
+                    "detail",
+                    format!(
+                        "loi luu tru: database is locked key={key} \"q\"\n{}",
+                        "x ".repeat(300)
+                    ),
+                ),
+            ],
+        );
+        assert!(
+            line.starts_with("session_start_failed code=storage detail=\""),
+            "{line}"
+        );
+        assert!(line.contains("database is locked"), "{line}");
+        assert!(!line.contains(key), "khoa phai bi che: {line}");
+        assert!(line.contains("[che]"), "{line}");
+        assert!(!line.contains('\n'));
+        let detail = line
+            .split("detail=\"")
+            .nth(1)
+            .unwrap()
+            .trim_end_matches('"');
+        assert!(detail.chars().count() <= 200, "{}", detail.chars().count());
+        assert!(
+            detail.chars().count() >= 150,
+            "van phai du dai de chan doan"
+        );
+    }
+
+    #[test]
+    fn start_error_string_carries_short_detail_only_for_storage_and_internal() {
+        let e = CoreError::Store("database is locked".into());
+        let s = start_error_string("storage", &e);
+        assert_eq!(s, "storage|loi luu tru: database is locked");
+        assert_eq!(start_error_string("network", &CoreError::Closed), "network");
+        let long = CoreError::Store(format!("a|b {}", "y".repeat(500)));
+        let s = start_error_string("storage", &long);
+        assert!(s.chars().count() <= "storage|".len() + 200);
+        assert_eq!(s.matches('|').count(), 1, "{s}");
     }
 
     #[test]
@@ -673,20 +1354,101 @@ mod tests {
 
     #[test]
     fn soniox_errors_map_to_codes() {
-        assert_eq!(classify_soniox(&SonioxError::Auth { code: 401 }), ErrKind::Auth);
-        assert_eq!(classify_soniox(&SonioxError::QuotaExhausted { error_type: "x".into() }), ErrKind::Quota);
+        assert_eq!(
+            classify_soniox(&SonioxError::Auth { code: 401 }),
+            ErrKind::Auth
+        );
+        assert_eq!(
+            classify_soniox(&SonioxError::Rejected {
+                code: 400,
+                message: "x".into()
+            }),
+            ErrKind::Rejected
+        );
+        assert_eq!(ErrKind::Rejected.code(), "rejected");
+        assert_ne!(ErrKind::Rejected.code(), ErrKind::Auth.code());
+        // Chi 401/403 la khoa sai; 400 va 4xx khac la tu choi, kem ly do tu Soniox.
+        for c in [401u16, 403] {
+            assert_eq!(
+                classify_soniox(&rlt_soniox::classify(c, None, "")),
+                ErrKind::Auth
+            );
+        }
+        for c in [400u16, 404, 422] {
+            assert_eq!(
+                classify_soniox(&rlt_soniox::classify(c, None, "x")),
+                ErrKind::Rejected,
+                "{c}"
+            );
+        }
+        let e = SonioxError::Rejected {
+            code: 400,
+            message: "Invalid language hint.".into(),
+        };
+        assert_eq!(
+            rejected_detail(&e).as_deref(),
+            Some("Invalid language hint. (400)")
+        );
+        assert_eq!(rejected_detail(&SonioxError::Auth { code: 401 }), None);
+        let long = SonioxError::Rejected {
+            code: 400,
+            message: "x".repeat(500),
+        };
+        assert!(rejected_detail(&long).unwrap().chars().count() <= 206);
+        let empty = SonioxError::Rejected {
+            code: 400,
+            message: "".into(),
+        };
+        assert_eq!(rejected_detail(&empty).as_deref(), Some("HTTP 400"));
+        assert_eq!(
+            classify_soniox(&SonioxError::QuotaExhausted {
+                error_type: "x".into()
+            }),
+            ErrKind::Quota
+        );
         assert_eq!(classify_soniox(&SonioxError::Timeout), ErrKind::Timeout);
-        assert_eq!(classify_soniox(&SonioxError::Network("x".into())), ErrKind::Network);
+        assert_eq!(
+            classify_soniox(&SonioxError::Network("x".into())),
+            ErrKind::Network
+        );
+        // Network mang ly do ky thuat, da che chuoi dai giong khoa.
+        let n = SonioxError::Network("connect/tls_cert: invalid peer certificate: UnknownIssuer sk_live_0123456789abcdefghij".into());
+        let d = rejected_detail(&n).unwrap();
+        assert!(
+            d.starts_with("connect/tls_cert: invalid peer certificate: UnknownIssuer"),
+            "{d}"
+        );
+        assert!(!d.contains("0123456789abcdefghij"), "{d}");
+    }
+
+    #[test]
+    fn scrub_log_masks_short_bearer_and_authorization() {
+        let r = scrub_log("send failed Authorization: Bearer abc123 code 401");
+        assert!(!r.contains("abc123"), "{r}");
+        let r = scrub_log("header authorization=tok-9 x");
+        assert!(!r.contains("tok-9"), "{r}");
+        let r = scrub_log("HTTP bearer SHORTSECRET end");
+        assert!(!r.contains("SHORTSECRET") && r.contains("end"), "{r}");
+        assert!(scrub_log("Bearer abc").contains("[che]"));
     }
 
     #[test]
     fn audio_start_codes_are_specific() {
-        assert_eq!(audio_start_code(&AudioError::Device("permission: x".into())), "permission_screen");
-        assert_eq!(audio_start_code(&AudioError::Device("khong co micro mac dinh".into())), "no_mic");
+        assert_eq!(
+            audio_start_code(&AudioError::Device("permission: x".into())),
+            "permission_screen"
+        );
+        assert_eq!(
+            audio_start_code(&AudioError::Device("khong co micro mac dinh".into())),
+            "no_mic"
+        );
         // Thong diep THAT do tren Mac mini khong co micro (docs/phien-chet-som-bao-cao.md muc 1).
         let real = "khong co micro mac dinh dung duoc: An error unknown to the coreaudio-rs API occurred, OSStatus: 560947818";
         assert_eq!(audio_start_code(&AudioError::Device(real.into())), "no_mic");
-        assert_eq!(audio_start_code(&AudioError::Unsupported("x".into())), "audio_unsupported");
+        assert_eq!(
+            audio_start_code(&AudioError::Unsupported("x".into())),
+            "audio_unsupported"
+        );
     }
 
     #[test]

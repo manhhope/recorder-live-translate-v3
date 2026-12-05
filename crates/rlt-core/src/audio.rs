@@ -83,12 +83,20 @@ mod tests {
 
     #[test]
     fn frame_bytes_are_s16le() {
-        let f = PcmFrame { samples: vec![1, -2, 0x0102] };
+        let f = PcmFrame {
+            samples: vec![1, -2, 0x0102],
+        };
         assert_eq!(f.to_le_bytes(), vec![1, 0, 0xFE, 0xFF, 0x02, 0x01]);
     }
 
     #[test]
     fn frame_duration_at_16khz() {
-        assert_eq!(PcmFrame { samples: vec![0; 1600] }.duration_ms(), 100);
+        assert_eq!(
+            PcmFrame {
+                samples: vec![0; 1600]
+            }
+            .duration_ms(),
+            100
+        );
     }
 }

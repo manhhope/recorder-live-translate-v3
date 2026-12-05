@@ -50,9 +50,19 @@ pub type JobId = u64;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobOutcome {
-    Done { job: JobId, origin: Origin, request: TranslateRequest, translation: Translation },
+    Done {
+        job: JobId,
+        origin: Origin,
+        request: TranslateRequest,
+        translation: Translation,
+    },
     /// Loi nha cung cap; `request` con nguyen de khong mat chu (AC-31.6).
-    Failed { job: JobId, origin: Origin, request: TranslateRequest, error: TranslateError },
+    Failed {
+        job: JobId,
+        origin: Origin,
+        request: TranslateRequest,
+        error: TranslateError,
+    },
     /// Bi huy luc dang cho hoac dang chay (Esc).
     Cancelled { job: JobId, origin: Origin },
     /// Bi yeu cau moi cung origin thay the khi con dang cho.
@@ -126,7 +136,12 @@ impl TranslateQueue {
         }
         st.next_id += 1;
         let job = st.next_id;
-        st.pending.push_back(Pending { job, origin, req, cancel: CancelToken::new() });
+        st.pending.push_back(Pending {
+            job,
+            origin,
+            req,
+            cancel: CancelToken::new(),
+        });
         self.cv.notify_all();
         Ok(job)
     }
@@ -202,16 +217,36 @@ impl TranslateQueue {
     }
 
     fn run_one(&self, p: Pending, translator: &dyn TextTranslator) -> JobOutcome {
-        let res = if p.cancel.is_cancelled() { Err(TranslateError::Cancelled) } else { translator.translate(&p.req, &p.cancel) };
+        let res = if p.cancel.is_cancelled() {
+            Err(TranslateError::Cancelled)
+        } else {
+            translator.translate(&p.req, &p.cancel)
+        };
         self.state.lock().unwrap().running = None;
         // Ket qua den sau khi bi huy thi bo.
         if p.cancel.is_cancelled() {
-            return JobOutcome::Cancelled { job: p.job, origin: p.origin };
+            return JobOutcome::Cancelled {
+                job: p.job,
+                origin: p.origin,
+            };
         }
         match res {
-            Ok(translation) => JobOutcome::Done { job: p.job, origin: p.origin, request: p.req, translation },
-            Err(TranslateError::Cancelled) => JobOutcome::Cancelled { job: p.job, origin: p.origin },
-            Err(error) => JobOutcome::Failed { job: p.job, origin: p.origin, request: p.req, error },
+            Ok(translation) => JobOutcome::Done {
+                job: p.job,
+                origin: p.origin,
+                request: p.req,
+                translation,
+            },
+            Err(TranslateError::Cancelled) => JobOutcome::Cancelled {
+                job: p.job,
+                origin: p.origin,
+            },
+            Err(error) => JobOutcome::Failed {
+                job: p.job,
+                origin: p.origin,
+                request: p.req,
+                error,
+            },
         }
     }
 
@@ -235,7 +270,11 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn spawn<F>(queue: Arc<TranslateQueue>, translator: Arc<dyn TextTranslator>, on_outcome: F) -> Self
+    pub fn spawn<F>(
+        queue: Arc<TranslateQueue>,
+        translator: Arc<dyn TextTranslator>,
+        on_outcome: F,
+    ) -> Self
     where
         F: Fn(JobOutcome) + Send + 'static,
     {
@@ -248,7 +287,10 @@ impl Worker {
                 }
             })
             .expect("khong tao duoc luong dich");
-        Self { queue, handle: Some(handle) }
+        Self {
+            queue,
+            handle: Some(handle),
+        }
     }
 
     pub fn stop(mut self) {
@@ -295,9 +337,17 @@ mod tests {
         let j1 = q.submit(Origin::Quick, req("cu")).unwrap();
         let j2 = q.submit(Origin::Quick, req("moi")).unwrap();
         assert_eq!(q.pending_len(), 1);
-        assert_eq!(q.drain_dropped(), vec![JobOutcome::Superseded { job: j1, origin: Origin::Quick }]);
+        assert_eq!(
+            q.drain_dropped(),
+            vec![JobOutcome::Superseded {
+                job: j1,
+                origin: Origin::Quick
+            }]
+        );
         match q.run_next(&m).unwrap() {
-            JobOutcome::Done { job, translation, .. } => {
+            JobOutcome::Done {
+                job, translation, ..
+            } => {
                 assert_eq!(job, j2);
                 assert_eq!(translation.text, "[pt-PT] moi");
             }
@@ -312,7 +362,13 @@ mod tests {
         let m = MockTranslator::new();
         let j = q.submit(Origin::Quick, req("x")).unwrap();
         let o = q.cancel_origin(Origin::Quick);
-        assert_eq!(o, vec![JobOutcome::Cancelled { job: j, origin: Origin::Quick }]);
+        assert_eq!(
+            o,
+            vec![JobOutcome::Cancelled {
+                job: j,
+                origin: Origin::Quick
+            }]
+        );
         assert!(q.run_next(&m).is_none());
         assert_eq!(m.calls(), 0);
     }
@@ -320,11 +376,18 @@ mod tests {
     /// Dich cham, cho phep huy giua chung.
     struct SlowT(Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>);
     impl TextTranslator for SlowT {
-        fn translate(&self, r: &TranslateRequest, _c: &CancelToken) -> Result<Translation, TranslateError> {
+        fn translate(
+            &self,
+            r: &TranslateRequest,
+            _c: &CancelToken,
+        ) -> Result<Translation, TranslateError> {
             let (tx, rx) = self.0.lock().unwrap().take().map(|s| (s.0, s.1)).unwrap();
             tx.send(()).unwrap(); // bao "da bat dau"
             rx.recv().unwrap(); // cho phep tiep
-            Ok(Translation { text: r.text.clone(), detected_lang: None })
+            Ok(Translation {
+                text: r.text.clone(),
+                detected_lang: None,
+            })
         }
         fn status(&self) -> TranslatorStatus {
             TranslatorStatus::Mock
@@ -344,7 +407,13 @@ mod tests {
         assert!(q.is_running());
         q.cancel_origin(Origin::Quick);
         go_tx.send(()).unwrap();
-        assert_eq!(h.join().unwrap(), JobOutcome::Cancelled { job: j, origin: Origin::Quick });
+        assert_eq!(
+            h.join().unwrap(),
+            JobOutcome::Cancelled {
+                job: j,
+                origin: Origin::Quick
+            }
+        );
         assert!(!q.is_running());
     }
 
@@ -360,7 +429,13 @@ mod tests {
         started_rx.recv_timeout(Duration::from_secs(5)).unwrap();
         let j2 = q.submit(Origin::Quick, req("moi")).unwrap();
         go_tx.send(()).unwrap();
-        assert_eq!(h.join().unwrap(), JobOutcome::Cancelled { job: j1, origin: Origin::Quick });
+        assert_eq!(
+            h.join().unwrap(),
+            JobOutcome::Cancelled {
+                job: j1,
+                origin: Origin::Quick
+            }
+        );
         // Yeu cau moi van con trong hang doi de chay tiep.
         let m = MockTranslator::new();
         assert_eq!(q.run_next(&m).unwrap().job(), j2);
@@ -368,7 +443,12 @@ mod tests {
 
     #[test]
     fn loi_giu_nguyen_chu_da_nhap_va_dung_ma_loi() {
-        for err in [TranslateError::Unauthorized, TranslateError::QuotaExceeded, TranslateError::Timeout, TranslateError::Network] {
+        for err in [
+            TranslateError::Unauthorized,
+            TranslateError::QuotaExceeded,
+            TranslateError::Timeout,
+            TranslateError::Network,
+        ] {
             let q = TranslateQueue::new();
             let m = MockTranslator::failing(err.clone());
             q.submit(Origin::Quick, req("giu lai chu nay")).unwrap();
@@ -387,8 +467,16 @@ mod tests {
         let q = TranslateQueue::new();
         assert!(q.submit(Origin::Quick, req(&"a".repeat(MAX_CHARS))).is_ok());
         let over = q.submit(Origin::Inline, req(&"a".repeat(MAX_CHARS + 1)));
-        assert_eq!(over, Err(TranslateError::TooLong { chars: MAX_CHARS + 1 }));
-        assert_eq!(q.submit(Origin::Ocr, req("   ")), Err(TranslateError::Empty));
+        assert_eq!(
+            over,
+            Err(TranslateError::TooLong {
+                chars: MAX_CHARS + 1
+            })
+        );
+        assert_eq!(
+            q.submit(Origin::Ocr, req("   ")),
+            Err(TranslateError::Empty)
+        );
         assert_eq!(q.pending_len(), 1);
     }
 
@@ -404,6 +492,9 @@ mod tests {
         assert_eq!(o.job(), j);
         assert!(matches!(o, JobOutcome::Done { .. }));
         w.stop();
-        assert_eq!(q.submit(Origin::Quick, req("sau khi dong")), Err(TranslateError::Cancelled));
+        assert_eq!(
+            q.submit(Origin::Quick, req("sau khi dong")),
+            Err(TranslateError::Cancelled)
+        );
     }
 }

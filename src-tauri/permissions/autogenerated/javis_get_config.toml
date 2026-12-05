@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-get-config"
+description = "Enables the javis_get_config command without any pre-configured scope."
+commands.allow = ["javis_get_config"]
+
+[[permission]]
+identifier = "deny-javis-get-config"
+description = "Denies the javis_get_config command without any pre-configured scope."
+commands.deny = ["javis_get_config"]

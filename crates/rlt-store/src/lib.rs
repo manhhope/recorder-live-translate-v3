@@ -3,12 +3,17 @@
 //! Moi doan bien ban la mot hang `caption_lines`; khong co cot JSON chua ca bien ban.
 //! Schema lay tu MOT file duy nhat `docs/schema-v3.sql` o goc repo v3 (nhung luc bien dich).
 
+mod documents;
 mod error;
 mod migrate;
 mod models;
 mod quick;
 mod store;
 
+pub use documents::{
+    sha256_hex, DocFiles, DocStats, DocUse, Document, NewDocument, SweepReport, DOC_DIR,
+    MAX_DOCS_PER_CONVERSATION,
+};
 pub use error::{Result, StoreError};
 pub use migrate::{migrations, SCHEMA_SQL};
 pub use models::*;

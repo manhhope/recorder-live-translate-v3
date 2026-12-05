@@ -6,6 +6,7 @@
 pub mod merger;
 pub mod offset;
 pub mod sentence;
+pub mod speaker;
 pub mod token;
 pub mod tracker;
 
@@ -15,5 +16,6 @@ pub use merger::{
 };
 pub use offset::DropCompensator;
 pub use sentence::sentences;
+pub use speaker::{resolve_label, PrevLabel, SmoothingConfig, SpeakerSpan};
 pub use token::{SttToken, TranslationStatus, END_TEXT};
 pub use tracker::{CompletedSegment, LiveCaption, SegmentTracker};

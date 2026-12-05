@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-image-remove"
+description = "Enables the ai_image_remove command without any pre-configured scope."
+commands.allow = ["ai_image_remove"]
+
+[[permission]]
+identifier = "deny-ai-image-remove"
+description = "Denies the ai_image_remove command without any pre-configured scope."
+commands.deny = ["ai_image_remove"]

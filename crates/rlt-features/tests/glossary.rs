@@ -19,7 +19,10 @@ fn them_sua_xoa_va_trung_khong_phan_biet_hoa_thuong() {
     }
     assert_eq!(count_terms(&s).unwrap(), 1);
     update_term(&s, id, "Deployment", Some("Implementação"), false).unwrap();
-    assert_eq!(list_terms(&s).unwrap()[0].term_target.as_deref(), Some("Implementação"));
+    assert_eq!(
+        list_terms(&s).unwrap()[0].term_target.as_deref(),
+        Some("Implementação")
+    );
     assert!(delete_term(&s, id).unwrap());
     assert!(!delete_term(&s, id).unwrap());
 }
@@ -27,18 +30,30 @@ fn them_sua_xoa_va_trung_khong_phan_biet_hoa_thuong() {
 #[test]
 fn kiem_tra_du_lieu_vao() {
     let s = new_store();
-    assert!(matches!(add_term(&s, &en_pt("", "x")), Err(FeatureError::Invalid("glossary_term_length"))));
-    assert!(matches!(add_term(&s, &en_pt(&"a".repeat(201), "x")), Err(FeatureError::Invalid("glossary_term_length"))));
+    assert!(matches!(
+        add_term(&s, &en_pt("", "x")),
+        Err(FeatureError::Invalid("glossary_term_length"))
+    ));
+    assert!(matches!(
+        add_term(&s, &en_pt(&"a".repeat(201), "x")),
+        Err(FeatureError::Invalid("glossary_term_length"))
+    ));
     let mut no_target = en_pt("API", "x");
     no_target.term_target = None;
-    assert!(matches!(add_term(&s, &no_target), Err(FeatureError::Invalid("glossary_target_required"))));
+    assert!(matches!(
+        add_term(&s, &no_target),
+        Err(FeatureError::Invalid("glossary_target_required"))
+    ));
     assert!(matches!(
         add_term(&s, &NewTerm::translated("a", "b", "en", "EN")),
         Err(FeatureError::Invalid("glossary_same_language"))
     ));
     let mut bad_kind = en_pt("API", "x");
     bad_kind.term_kind = "alien".into();
-    assert!(matches!(add_term(&s, &bad_kind), Err(FeatureError::Invalid("glossary_constraint"))));
+    assert!(matches!(
+        add_term(&s, &bad_kind),
+        Err(FeatureError::Invalid("glossary_constraint"))
+    ));
     assert_eq!(count_terms(&s).unwrap(), 0);
 }
 
@@ -48,7 +63,10 @@ fn tran_1000_muc_muc_1001_bi_tu_choi() {
     for i in 0..1000 {
         add_term(&s, &en_pt(&format!("term{i}"), "t")).unwrap();
     }
-    assert!(matches!(add_term(&s, &en_pt("one more", "t")), Err(FeatureError::Invalid("glossary_full"))));
+    assert!(matches!(
+        add_term(&s, &en_pt("one more", "t")),
+        Err(FeatureError::Invalid("glossary_full"))
+    ));
     assert_eq!(count_terms(&s).unwrap(), 1000);
 }
 
@@ -69,7 +87,10 @@ fn csv_nhap_bao_dong_trung_va_sai() {
     assert_eq!(r.duplicate_lines, vec![4]);
     assert_eq!(r.invalid_lines, vec![5, 8]);
     let terms = list_terms(&s).unwrap();
-    let hello = terms.iter().find(|t| t.term_source == "Hello, world").unwrap();
+    let hello = terms
+        .iter()
+        .find(|t| t.term_source == "Hello, world")
+        .unwrap();
     assert_eq!(hello.term_target.as_deref(), Some("Olá, \"mundo\""));
     assert_eq!(hello.added_from, "csv");
     let javis = terms.iter().find(|t| t.term_source == "Javis").unwrap();
@@ -132,10 +153,23 @@ fn context_rong_khong_gui_khoa_context() {
 fn context_loc_theo_ngon_ngu_dich_va_ngon_ngu_nghe() {
     let s = new_store();
     add_term(&s, &en_pt("Deployment", "Implantação")).unwrap();
-    add_term(&s, &NewTerm::translated("Bom dia", "Good morning", "pt-PT", "en")).unwrap();
-    add_term(&s, &NewTerm::translated("Bonjour", "Bom dia", "fr", "pt-PT")).unwrap();
+    add_term(
+        &s,
+        &NewTerm::translated("Bom dia", "Good morning", "pt-PT", "en"),
+    )
+    .unwrap();
+    add_term(
+        &s,
+        &NewTerm::translated("Bonjour", "Bom dia", "fr", "pt-PT"),
+    )
+    .unwrap();
     assert_eq!(build_soniox_context(&s, "pt-PT", &[]).unwrap().sent, 2);
-    assert_eq!(build_soniox_context(&s, "pt-PT", &["en".to_string()]).unwrap().sent, 1);
+    assert_eq!(
+        build_soniox_context(&s, "pt-PT", &["en".to_string()])
+            .unwrap()
+            .sent,
+        1
+    );
     assert_eq!(build_soniox_context(&s, "en", &[]).unwrap().sent, 1);
 }
 
@@ -144,16 +178,31 @@ fn context_tran_9000_ky_tu_va_dem_muc_khong_gui() {
     let s = new_store();
     // 300 muc, moi muc ~ 60+ ky tu trong JSON -> tong vuot 9000
     for i in 0..300 {
-        add_term(&s, &en_pt(&format!("thuat-ngu-dai-so-{i:04}"), &format!("bản dịch tiếng Việt số {i:04}"))).unwrap();
+        add_term(
+            &s,
+            &en_pt(
+                &format!("thuat-ngu-dai-so-{i:04}"),
+                &format!("bản dịch tiếng Việt số {i:04}"),
+            ),
+        )
+        .unwrap();
     }
     let c = build_soniox_context(&s, "pt-PT", &[]).unwrap();
     let json = c.context.as_ref().unwrap().to_string();
-    assert!(json.chars().count() <= MAX_CONTEXT_CHARS, "{}", json.chars().count());
+    assert!(
+        json.chars().count() <= MAX_CONTEXT_CHARS,
+        "{}",
+        json.chars().count()
+    );
     assert!(c.skipped > 0);
     assert_eq!(c.sent + c.skipped, 300);
     assert_eq!(c.sent_ids.len(), c.sent);
     // muc ke tiep ma them vao se vuot tran (chi gui doan dau lien tuc)
-    let order: Vec<i64> = list_terms(&s).unwrap().iter().map(|t| t.glossary_term_id).collect();
+    let order: Vec<i64> = list_terms(&s)
+        .unwrap()
+        .iter()
+        .map(|t| t.glossary_term_id)
+        .collect();
     assert_eq!(&order[..c.sent], &c.sent_ids[..]);
 }
 
@@ -164,12 +213,24 @@ fn thu_tu_uu_tien_last_used_roi_updated_roi_id() {
     let b = add_term(&s, &en_pt("beta", "b")).unwrap();
     let c = add_term(&s, &en_pt("gamma", "g")).unwrap();
     // chua ai dung: cung updated_at (cung giay) co the bang nhau -> id lon hon truoc
-    let ids: Vec<i64> = list_terms(&s).unwrap().iter().map(|t| t.glossary_term_id).collect();
+    let ids: Vec<i64> = list_terms(&s)
+        .unwrap()
+        .iter()
+        .map(|t| t.glossary_term_id)
+        .collect();
     assert_eq!(ids[0], c);
     mark_used(&s, &[a], "2026-11-14T10:00:00.000Z").unwrap();
     mark_used(&s, &[b], "2026-11-14T11:00:00.000Z").unwrap();
-    let ids: Vec<i64> = list_terms(&s).unwrap().iter().map(|t| t.glossary_term_id).collect();
-    assert_eq!(ids, vec![b, a, c], "dung gan nhat truoc, chua dung sau cung");
+    let ids: Vec<i64> = list_terms(&s)
+        .unwrap()
+        .iter()
+        .map(|t| t.glossary_term_id)
+        .collect();
+    assert_eq!(
+        ids,
+        vec![b, a, c],
+        "dung gan nhat truoc, chua dung sau cung"
+    );
 }
 
 #[test]
@@ -185,13 +246,27 @@ fn tim_thuat_ngu_khong_phan_biet_dau() {
 fn luu_nhanh_ngay_ca_khi_moi_gap_mot_lan() {
     let s = new_store();
     let id = quick_save(&s, &en_pt("Kubernetes", "Kubernetes")).unwrap();
-    assert_eq!(list_terms(&s).unwrap().iter().find(|t| t.glossary_term_id == id).unwrap().added_from, "quick_save");
+    assert_eq!(
+        list_terms(&s)
+            .unwrap()
+            .iter()
+            .find(|t| t.glossary_term_id == id)
+            .unwrap()
+            .added_from,
+        "quick_save"
+    );
 }
 
 #[test]
 fn tu_moi_gap_ten_rieng_lap_tu_3_lan_chua_co_trong_bang() {
     let s = new_store();
-    s.create_session(&NewSession::new(SID, "S", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
+    s.create_session(&NewSession::new(
+        SID,
+        "S",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
     let texts = [
         "we met Alice and Bob today",
         "then Alice sent Bob a note",
@@ -201,7 +276,17 @@ fn tu_moi_gap_ten_rieng_lap_tu_3_lan_chua_co_trong_bang() {
         "visit Acme and Zed",
     ];
     for (i, t) in texts.iter().enumerate() {
-        s.insert_caption_line(&NewCaptionLine::speech(SID, i as i64 + 1, "system", i as i64 * 1000, "en", t, None, "pt-PT")).unwrap();
+        s.insert_caption_line(&NewCaptionLine::speech(
+            SID,
+            i as i64 + 1,
+            "system",
+            i as i64 * 1000,
+            "en",
+            t,
+            None,
+            "pt-PT",
+        ))
+        .unwrap();
     }
     add_term(&s, &NewTerm::keep_original("alice", "en", "pt-PT")).unwrap(); // da co (khong phan biet hoa thuong)
     let n = detect_new_words(&s, SID, "en", "2026-11-14T11:00:00.000Z").unwrap();

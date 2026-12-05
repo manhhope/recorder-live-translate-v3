@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "Recorder Live Translate",
-  "version": "3.0.2",
+  "version": "3.0.5",
   "identifier": "com.mmola.recorderlivetranslate",
   "build": {
     "beforeDevCommand": "npm run dev",
@@ -19,7 +19,8 @@
         "height": 700,
         "minWidth": 720,
         "minHeight": 520,
-        "visible": false
+        "visible": false,
+        "dragDropEnabled": false
       }
     ],
     "security": {
@@ -41,8 +42,23 @@
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",
-      "icons/icon.icns"
-    ]
+      "icons/icon.icns",
+      "icons/icon.ico"
+    ],
+    "windows": {
+      "digestAlgorithm": "sha256",
+      "webviewInstallMode": {
+        "type": "embedBootstrapper",
+        "silent": true
+      },
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": ["English", "Portuguese"],
+        "displayLanguageSelector": false,
+        "compression": "lzma"
+      }
+    },
+    "createUpdaterArtifacts": true
   },
   "plugins": {
     "deep-link": {
@@ -50,6 +66,16 @@
         "schemes": [
           "rlt"
         ]
+      }
+    },
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDE2ODEyNzg0N0U4NDQ2MjcKUldRblJvUitoQ2VCRnBPdXFBK25KMnBEbDV1QTNENXZ3Smg0NWNGcGtEd1daL0EwVUF1T2JkenEK",
+      "endpoints": [
+        "https://github.com/manhhope/recorder-live-translate-releases/releases/latest/download/latest.json"
+      ],
+      "requireSignedVersion": true,
+      "windows": {
+        "installMode": "passive"
       }
     }
   }

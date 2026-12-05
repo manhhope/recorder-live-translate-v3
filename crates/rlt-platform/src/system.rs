@@ -25,7 +25,9 @@ impl SCStreamOutputTrait for AudioHandler {
         if !matches!(t, SCStreamOutputType::Audio) {
             return;
         }
-        let Ok(list) = sample.audio_buffer_list() else { return };
+        let Ok(list) = sample.audio_buffer_list() else {
+            return;
+        };
         let mut planes: Vec<Vec<f32>> = Vec::new();
         let mut inter = 1usize;
         for b in list.iter() {
@@ -54,8 +56,16 @@ fn dev(e: impl std::fmt::Display) -> AudioError {
 fn open_stream(sink: AudioSink) -> Result<SCStream, AudioError> {
     // Chưa cấp quyền Ghi màn hình thì lỗi trả ở đây.
     let content = SCShareableContent::get().map_err(|e| dev(format!("permission: {e}")))?;
-    let display = content.displays().into_iter().next().ok_or_else(|| dev("khong co man hinh"))?;
-    let filter = SCContentFilter::create().with_display(&display).with_excluding_windows(&[]).build().map_err(dev)?;
+    let display = content
+        .displays()
+        .into_iter()
+        .next()
+        .ok_or_else(|| dev("khong co man hinh"))?;
+    let filter = SCContentFilter::create()
+        .with_display(&display)
+        .with_excluding_windows(&[])
+        .build()
+        .map_err(dev)?;
     let config = SCStreamConfiguration::new()
         .with_width(2)
         .with_height(2)
@@ -64,11 +74,20 @@ fn open_stream(sink: AudioSink) -> Result<SCStream, AudioError> {
         .with_sample_rate(IN_RATE as i32)
         .with_channel_count(2);
     let mut stream = SCStream::new(&filter, &config).map_err(dev)?;
-    stream.add_output_handler(NoopVideo, SCStreamOutputType::Screen).map_err(dev)?;
+    stream
+        .add_output_handler(NoopVideo, SCStreamOutputType::Screen)
+        .map_err(dev)?;
     // Bộ chuyển nhận mono 48 kHz (đã `to_mono` ở trên), nên khai 1 kênh.
-    let handler = AudioHandler { sink, pipe: std::sync::Mutex::new(MicPipeline::new(IN_RATE, 1)) };
-    stream.add_output_handler(handler, SCStreamOutputType::Audio).map_err(dev)?;
-    stream.start_capture().map_err(|e| dev(format!("permission: {e}")))?;
+    let handler = AudioHandler {
+        sink,
+        pipe: std::sync::Mutex::new(MicPipeline::new(IN_RATE, 1)),
+    };
+    stream
+        .add_output_handler(handler, SCStreamOutputType::Audio)
+        .map_err(dev)?;
+    stream
+        .start_capture()
+        .map_err(|e| dev(format!("permission: {e}")))?;
     Ok(stream)
 }
 

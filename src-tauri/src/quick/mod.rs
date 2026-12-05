@@ -5,9 +5,9 @@
 //! Bo dich chu la `DeepLTranslator` (BYOK, khoa trong Keychain, xem `deepl.rs`; US-29 mo lai mot phan chi cho dich
 //! chu). Chua co khoa thi bao 'chua cau hinh DeepL' (`TranslateError::NotConfigured`), khong gia vo dich.
 
-pub mod deepl;
 #[cfg(target_os = "macos")]
 pub mod ax;
+pub mod deepl;
 #[cfg(target_os = "macos")]
 pub mod keys;
 #[cfg(target_os = "macos")]
@@ -16,6 +16,7 @@ pub mod panel;
 pub mod pasteboard;
 #[cfg(target_os = "macos")]
 pub mod selection_monitor;
+pub mod win;
 
 use rlt_quick::history;
 use rlt_quick::queue::{JobId, JobOutcome, Origin, TranslateQueue, Worker};
@@ -64,13 +65,22 @@ pub struct QuickPrefs {
 
 impl Default for QuickPrefs {
     fn default() -> Self {
-        Self { toolbar_enabled: false, excluded_apps: vec![], source_lang: None, target_lang: "pt-PT".into(), ocr_image_consent: false }
+        Self {
+            toolbar_enabled: false,
+            excluded_apps: vec![],
+            source_lang: None,
+            target_lang: "pt-PT".into(),
+            ocr_image_consent: false,
+        }
     }
 }
 
 impl QuickPrefs {
     fn load(p: &std::path::Path) -> Self {
-        std::fs::read_to_string(p).ok().and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default()
+        std::fs::read_to_string(p)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default()
     }
     fn save(&self, p: &std::path::Path) {
         if let Ok(s) = serde_json::to_string_pretty(self) {
@@ -78,7 +88,10 @@ impl QuickPrefs {
         }
     }
     fn toolbar(&self) -> ToolbarSettings {
-        ToolbarSettings { enabled: self.toolbar_enabled, excluded_apps: self.excluded_apps.clone() }
+        ToolbarSettings {
+            enabled: self.toolbar_enabled,
+            excluded_apps: self.excluded_apps.clone(),
+        }
     }
 }
 
@@ -100,7 +113,11 @@ impl QuickState {
     }
 
     /// Bo dich chu mac dinh la DeepL, doc khoa tu kho khoa moi lan dich.
-    pub fn with_secrets(dir: PathBuf, store: Store, secrets: Arc<dyn rlt_secrets::SecretStore>) -> Self {
+    pub fn with_secrets(
+        dir: PathBuf,
+        store: Store,
+        secrets: Arc<dyn rlt_secrets::SecretStore>,
+    ) -> Self {
         let deepl = deepl::DeeplKeys::new(secrets);
         let translator: Arc<dyn TextTranslator> = Arc::new(deepl.translator());
         let queue = Arc::new(TranslateQueue::new());
@@ -116,11 +133,23 @@ impl QuickState {
             }
         });
         let prefs = QuickPrefs::load(&dir.join(PREFS_FILE));
-        Self { store, queue, waiters, prefs: Mutex::new(prefs), dir, deepl, _worker: worker }
+        Self {
+            store,
+            queue,
+            waiters,
+            prefs: Mutex::new(prefs),
+            dir,
+            deepl,
+            _worker: worker,
+        }
     }
 
     /// Nop mot yeu cau va cho ket qua cua CHINH no (chay tren luong chan, khong phai luong chinh).
-    fn translate_blocking(&self, origin: Origin, req: TranslateRequest) -> Result<rlt_quick::Translation, TranslateError> {
+    fn translate_blocking(
+        &self,
+        origin: Origin,
+        req: TranslateRequest,
+    ) -> Result<rlt_quick::Translation, TranslateError> {
         let (tx, rx) = channel();
         {
             let mut w = self.waiters.lock().unwrap_or_else(|e| e.into_inner());
@@ -129,7 +158,12 @@ impl QuickState {
         }
         // Yeu cau cu cung origin bi thay: bao cho nguoi cho cua no.
         for d in self.queue.drain_dropped() {
-            if let Some(t) = self.waiters.lock().ok().and_then(|mut m| m.remove(&d.job())) {
+            if let Some(t) = self
+                .waiters
+                .lock()
+                .ok()
+                .and_then(|mut m| m.remove(&d.job()))
+            {
                 let _ = t.send(d);
             }
         }
@@ -149,7 +183,10 @@ pub struct QuickErr {
 
 impl From<TranslateError> for QuickErr {
     fn from(e: TranslateError) -> Self {
-        Self { code: e.code(), key: e.i18n_key() }
+        Self {
+            code: e.code(),
+            key: e.i18n_key(),
+        }
     }
 }
 
@@ -178,26 +215,50 @@ pub async fn quick_translate(
 ) -> Result<QuickOut, QuickErr> {
     let req = TranslateRequest::new(text, source_lang.as_deref(), &target_lang);
     let st: &QuickState = &state;
-    let r = std::thread::scope(|s| s.spawn(|| st.translate_blocking(Origin::Quick, req)).join().unwrap_or(Err(TranslateError::Cancelled)));
-    r.map(|t| QuickOut { text: t.text, detected_lang: t.detected_lang }).map_err(QuickErr::from)
+    let r = std::thread::scope(|s| {
+        s.spawn(|| st.translate_blocking(Origin::Quick, req))
+            .join()
+            .unwrap_or(Err(TranslateError::Cancelled))
+    });
+    r.map(|t| QuickOut {
+        text: t.text,
+        detected_lang: t.detected_lang,
+    })
+    .map_err(QuickErr::from)
 }
 
 #[tauri::command]
 pub fn quick_cancel(state: State<'_, QuickState>) {
     for o in state.queue.cancel_origin(Origin::Quick) {
-        if let Some(t) = state.waiters.lock().ok().and_then(|mut m| m.remove(&o.job())) {
+        if let Some(t) = state
+            .waiters
+            .lock()
+            .ok()
+            .and_then(|mut m| m.remove(&o.job()))
+        {
             let _ = t.send(o);
         }
     }
 }
 
 #[tauri::command]
-pub fn quick_history(state: State<'_, QuickState>, limit: Option<i64>) -> Result<Vec<HistoryDto>, String> {
+pub fn quick_history(
+    state: State<'_, QuickState>,
+    limit: Option<i64>,
+) -> Result<Vec<HistoryDto>, String> {
     let st = state.store.lock().map_err(|_| "lock")?;
-    let rows = history::recent(&st, None, limit.unwrap_or(50).clamp(1, 150)).map_err(|e| e.to_string())?;
+    let rows =
+        history::recent(&st, None, limit.unwrap_or(50).clamp(1, 150)).map_err(|e| e.to_string())?;
     Ok(rows
         .into_iter()
-        .map(|q| HistoryDto { id: q.quick_translation_id, origin: q.origin, source_text: q.source_text, translated_text: q.translated_text, target_lang: q.target_lang, created_at: q.created_at })
+        .map(|q| HistoryDto {
+            id: q.quick_translation_id,
+            origin: q.origin,
+            source_text: q.source_text,
+            translated_text: q.translated_text,
+            target_lang: q.target_lang,
+            created_at: q.created_at,
+        })
         .collect())
 }
 
@@ -209,7 +270,11 @@ pub fn quick_clear_history(state: State<'_, QuickState>) -> Result<usize, String
 
 #[tauri::command]
 pub fn quick_prefs_get(state: State<'_, QuickState>) -> QuickPrefs {
-    state.prefs.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    state
+        .prefs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone()
 }
 
 #[derive(Debug, Serialize)]
@@ -220,7 +285,11 @@ pub struct PrefsResult {
 }
 
 #[tauri::command]
-pub fn quick_prefs_set(app: AppHandle, state: State<'_, QuickState>, mut prefs: QuickPrefs) -> PrefsResult {
+pub fn quick_prefs_set(
+    app: AppHandle,
+    state: State<'_, QuickState>,
+    mut prefs: QuickPrefs,
+) -> PrefsResult {
     let mut needs = false;
     let mut ts = prefs.toolbar();
     if prefs.toolbar_enabled && rlt_quick::toolbar::try_enable(&mut ts, ax_trusted()).is_err() {
@@ -230,7 +299,10 @@ pub fn quick_prefs_set(app: AppHandle, state: State<'_, QuickState>, mut prefs: 
     prefs.save(&state.dir.join(PREFS_FILE));
     *state.prefs.lock().unwrap_or_else(|e| e.into_inner()) = prefs.clone();
     apply_toolbar_monitor(&app, prefs.toolbar_enabled);
-    PrefsResult { prefs, needs_accessibility: needs }
+    PrefsResult {
+        prefs,
+        needs_accessibility: needs,
+    }
 }
 
 #[tauri::command]
@@ -263,10 +335,17 @@ pub async fn quick_ocr_translate(
 ) -> Result<OcrOut, String> {
     let st: &QuickState = &state;
     let target = ai.svc.ocr_target().map_err(|e| e.code().to_string())?;
-    let has_key = target.api_key.as_ref().is_some_and(|k| !k.expose().is_empty());
+    let has_key = target
+        .api_key
+        .as_ref()
+        .is_some_and(|k| !k.expose().is_empty());
     // Thieu khoa thi khong hoi dong y lam gi: se khong gui duoc.
     rlt_quick::ocr_ai::check_gate(target.kind, has_key, true).map_err(|e| e.to_string())?;
-    let consent = st.prefs.lock().unwrap_or_else(|e| e.into_inner()).ocr_image_consent;
+    let consent = st
+        .prefs
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .ocr_image_consent;
     std::thread::scope(|s| {
         s.spawn(|| {
             let consent = consent || ask_ocr_consent(&app, st, target.kind, &target.model);
@@ -280,15 +359,24 @@ pub async fn quick_ocr_translate(
             })
             .map_err(|e| e.to_string())?;
             let img = rlt_quick::ocr::OcrImage { bytes: image };
-            let recognized = rlt_quick::ocr::normalize(&rlt_quick::ocr::OcrEngine::recognize(&engine, &img, &[]).map_err(|e| e.to_string())?);
+            let recognized = rlt_quick::ocr::normalize(
+                &rlt_quick::ocr::OcrEngine::recognize(&engine, &img, &[])
+                    .map_err(|e| e.to_string())?,
+            );
             if recognized.is_empty() {
                 return Err("ocr_no_text".to_string());
             }
             // Dich van di qua TextTranslator (mac dinh DeepL); khong dung mo hinh AI de dich.
             let t = st
-                .translate_blocking(Origin::Ocr, TranslateRequest::new(recognized.clone(), source_lang.as_deref(), &target_lang))
+                .translate_blocking(
+                    Origin::Ocr,
+                    TranslateRequest::new(recognized.clone(), source_lang.as_deref(), &target_lang),
+                )
                 .map_err(|e| e.code().to_string())?;
-            Ok(OcrOut { recognized, text: t.text })
+            Ok(OcrOut {
+                recognized,
+                text: t.text,
+            })
         })
         .join()
         .unwrap_or(Err("cancelled".into()))
@@ -296,7 +384,12 @@ pub async fn quick_ocr_translate(
 }
 
 /// Hop thoai goc cua he dieu hanh (chan luong goi, KHONG chay tren luong chinh). Dong y thi luu co vao prefs.
-fn ask_ocr_consent(app: &AppHandle, st: &QuickState, kind: rlt_ai::ProviderKind, model: &str) -> bool {
+fn ask_ocr_consent(
+    app: &AppHandle,
+    st: &QuickState,
+    kind: rlt_ai::ProviderKind,
+    model: &str,
+) -> bool {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
     let (title, body) = rlt_quick::ocr_ai::consent_text(kind, model);
     let ok = app
@@ -304,7 +397,10 @@ fn ask_ocr_consent(app: &AppHandle, st: &QuickState, kind: rlt_ai::ProviderKind,
         .message(body)
         .title(title)
         .kind(MessageDialogKind::Warning)
-        .buttons(MessageDialogButtons::OkCancelCustom("OK / Concordo".into(), "Cancel / Cancelar".into()))
+        .buttons(MessageDialogButtons::OkCancelCustom(
+            "OK / Concordo".into(),
+            "Cancel / Cancelar".into(),
+        ))
         .blocking_show();
     if ok {
         let mut p = st.prefs.lock().unwrap_or_else(|e| e.into_inner());
@@ -327,7 +423,12 @@ fn ax_trusted() -> bool {
     {
         ax::is_trusted()
     }
-    #[cfg(not(target_os = "macos"))]
+    // Windows khong co quyen Tro nang rieng cho app desktop (UI Automation, SendInput dung duoc ngay).
+    #[cfg(windows)]
+    {
+        true
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     {
         false
     }
@@ -338,16 +439,20 @@ pub fn prewarm(app: &AppHandle) {
     if app.get_webview_window(WINDOW).is_some() {
         return;
     }
-    let built = WebviewWindowBuilder::new(app, WINDOW, WebviewUrl::App("quick.html".into()))
-        .title("Quick Translate")
-        .inner_size(520.0, 420.0)
-        .decorations(false)
-        .shadow(true)
-        .resizable(false)
-        .skip_taskbar(true)
-        .visible(false)
-        .center()
-        .build();
+    let builder = crate::diag::instrument(WebviewWindowBuilder::new(
+        app,
+        WINDOW,
+        WebviewUrl::App("quick.html".into()),
+    ))
+    .title("Quick Translate")
+    .inner_size(520.0, 420.0)
+    .decorations(false)
+    .shadow(true)
+    .resizable(false)
+    .skip_taskbar(true)
+    .visible(false)
+    .center();
+    let built = crate::diag::timed_build(WINDOW, "quick.html", || builder.build());
     match built {
         Ok(_w) => {
             #[cfg(target_os = "macos")]
@@ -364,7 +469,12 @@ pub fn prewarm(app: &AppHandle) {
 
 pub fn setup(app: &AppHandle) {
     prewarm(app);
-    let on = app.state::<QuickState>().prefs.lock().map(|p| p.toolbar_enabled).unwrap_or(false);
+    let on = app
+        .state::<QuickState>()
+        .prefs
+        .lock()
+        .map(|p| p.toolbar_enabled)
+        .unwrap_or(false);
     apply_toolbar_monitor(app, on && ax_trusted());
     // Don muc qua 30 ngay luc mo app (AC-31.7).
     if let Ok(st) = app.state::<QuickState>().store.lock() {
@@ -384,7 +494,17 @@ fn apply_toolbar_monitor(app: &AppHandle, on: bool) {
             }
         });
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        // Hook chuot co vong lap tin nhan rieng nen khong can luong chinh.
+        let _ = app;
+        if on {
+            win::monitor::start(app.clone());
+        } else {
+            win::monitor::stop();
+        }
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     let _ = (app, on);
 }
 
@@ -407,7 +527,9 @@ pub fn toggle(app: &AppHandle) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
         prewarm(&a);
-        let Some(w) = a.get_webview_window(WINDOW) else { return };
+        let Some(w) = a.get_webview_window(WINDOW) else {
+            return;
+        };
         if w.is_visible().unwrap_or(false) {
             drop(w);
             hide_window(&a);
@@ -418,13 +540,23 @@ pub fn toggle(app: &AppHandle) {
             let _ = unsafe { panel::show_key(p) };
         }
         #[cfg(not(target_os = "macos"))]
-        let _ = w.show();
+        {
+            let _ = w.show();
+            // Quick Translate la cua so go chu: tren Windows phai duoc kich hoat de nhan phim. Phim tat toan cuc vua
+            // duoc nhan nen he dieu hanh cho phep doi tieu diem (CHUA DO tren Win 11, xem checklist).
+            #[cfg(windows)]
+            let _ = w.set_focus();
+        }
         let _ = a.emit_to(WINDOW, EV_OPEN, ());
     });
 }
 
 fn notice(app: &AppHandle, state: &str, key: &str) {
-    let _ = app.emit_to("main", crate::shell::EV_NOTICE, serde_json::json!({ "key": key, "text": "", "detail": state }));
+    let _ = app.emit_to(
+        "main",
+        crate::shell::EV_NOTICE,
+        serde_json::json!({ "key": key, "text": "", "detail": state }),
+    );
     let _ = app.emit(EV_INLINE, serde_json::json!({ "state": state, "key": key }));
 }
 
@@ -434,46 +566,114 @@ pub fn inline_run(app: &AppHandle) {
     {
         let app = app.clone();
         std::thread::spawn(move || {
-            use rlt_quick::clipboard::Timing;
-            use rlt_quick::inline::{capture_selection, paste_back, PasteOutcome};
-            let timing = Timing::default();
-            let (cb, keys, axr) = (pasteboard::SystemPasteboard, keys::CgKeys, ax::AxSelection);
-            notice(&app, "working", "quick.inline.working");
-            let cap = match capture_selection(&axr, &cb, &keys, &timing) {
-                Ok(c) => c,
-                Err(e) => return notice(&app, "error", e.i18n_key()),
-            };
-            let st = app.state::<QuickState>();
-            let (src, tgt) = {
-                let p = st.prefs.lock().unwrap_or_else(|e| e.into_inner());
-                (p.source_lang.clone(), p.target_lang.clone())
-            };
-            match st.translate_blocking(Origin::Inline, TranslateRequest::new(cap.text, src.as_deref(), &tgt)) {
-                Ok(t) => match paste_back(&axr, &cb, &keys, &timing, &t.text) {
-                    PasteOutcome::Pasted => notice(&app, "done", "quick.inline.done"),
-                    PasteOutcome::CopiedInstead => notice(&app, "copied", "quick.inline.copied"),
-                    PasteOutcome::Refused => notice(&app, "error", "quick.inline.err.clipboardlarge"),
-                },
-                Err(e) => notice(&app, "error", e.i18n_key()),
-            }
+            inline_flow(
+                &app,
+                &ax::AxSelection,
+                &pasteboard::SystemPasteboard,
+                &keys::CgKeys,
+            )
         });
     }
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            inline_flow(
+                &app,
+                &win::uia::UiaSelection,
+                &win::clip::SystemClipboard,
+                &win::keys::SendKeys,
+            )
+        });
+    }
+    #[cfg(not(any(target_os = "macos", windows)))]
     notice(app, "error", "quick.inline.err.accessibility");
+}
+
+/// Luong Inline dung chung: doc vung chon, dich, dan lai. Cac bo doc/clipboard/phim la adapter cua tung he dieu hanh.
+#[cfg(any(target_os = "macos", windows))]
+fn inline_flow(
+    app: &AppHandle,
+    axr: &dyn rlt_quick::inline::SelectionReader,
+    cb: &dyn rlt_quick::clipboard::ClipboardBackend,
+    keys: &dyn rlt_quick::clipboard::KeyInjector,
+) {
+    use rlt_quick::clipboard::Timing;
+    use rlt_quick::inline::{capture_selection, paste_back, PasteOutcome};
+    let timing = Timing::default();
+    notice(app, "working", "quick.inline.working");
+    let cap = match capture_selection(axr, cb, keys, &timing) {
+        Ok(c) => c,
+        Err(e) => return notice(app, "error", e.i18n_key()),
+    };
+    let st = app.state::<QuickState>();
+    let (src, tgt) = {
+        let p = st.prefs.lock().unwrap_or_else(|e| e.into_inner());
+        (p.source_lang.clone(), p.target_lang.clone())
+    };
+    match st.translate_blocking(
+        Origin::Inline,
+        TranslateRequest::new(cap.text, src.as_deref(), &tgt),
+    ) {
+        Ok(t) => match paste_back(axr, cb, keys, &timing, &t.text) {
+            PasteOutcome::Pasted => notice(app, "done", "quick.inline.done"),
+            PasteOutcome::CopiedInstead => notice(app, "copied", "quick.inline.copied"),
+            PasteOutcome::Refused => notice(app, "error", "quick.inline.err.clipboardlarge"),
+        },
+        Err(e) => notice(app, "error", e.i18n_key()),
+    }
 }
 
 /// Goi tu monitor khi vua tha chuot: quyet dinh co hien toolbar khong (US-41).
 #[cfg(target_os = "macos")]
 pub fn on_selection_candidate(app: &AppHandle) {
     use rlt_quick::toolbar::{decide, Decision, SelectionContext};
-    let Some(st) = app.try_state::<QuickState>() else { return };
+    let Some(st) = app.try_state::<QuickState>() else {
+        return;
+    };
     let settings = st.prefs.lock().map(|p| p.toolbar()).unwrap_or_default();
     // O mat khau: kiem truoc, KHONG doc chu.
     let secure = ax::focused_is_secure();
     let chars = if secure { 0 } else { ax::selected_chars() };
-    let ctx = SelectionContext { bundle_id: ax::frontmost_bundle_id(), secure_field: secure, selected_chars: chars };
+    let ctx = SelectionContext {
+        bundle_id: ax::frontmost_bundle_id(),
+        secure_field: secure,
+        selected_chars: chars,
+    };
     let show = decide(&settings, ax::is_trusted(), &ctx) == Decision::Show;
     if show {
+        show_toolbar(app);
+    } else {
+        hide_toolbar(app);
+    }
+}
+
+/// Windows: cung quyet dinh nhu macOS nhung "bundle id" la ten exe cua cua so truoc, va bo qua lan nha chuot tren cua
+/// so cua chinh app (bam nut toolbar khong duoc lam toolbar tu an).
+#[cfg(windows)]
+pub fn on_selection_candidate(app: &AppHandle) {
+    use rlt_quick::inline::{AxRead, SelectionReader};
+    use rlt_quick::toolbar::{decide, Decision, SelectionContext};
+    let Some(st) = app.try_state::<QuickState>() else {
+        return;
+    };
+    if win::proc::cursor_over_own_window() {
+        return;
+    }
+    let mut settings = st.prefs.lock().map(|p| p.toolbar()).unwrap_or_default();
+    settings.excluded_apps = win::keys_fmt::normalize_excluded(&settings.excluded_apps);
+    // MOT lan doc: o mat khau thi khong co chu nao duoc tra ve.
+    let (secure, chars) = match win::uia::UiaSelection.read_selection() {
+        AxRead::SecureField => (true, 0),
+        AxRead::Text(t) => (false, t.chars().count()),
+        _ => (false, 0),
+    };
+    let ctx = SelectionContext {
+        bundle_id: win::proc::foreground_exe(),
+        secure_field: secure,
+        selected_chars: chars,
+    };
+    if decide(&settings, true, &ctx) == Decision::Show {
         show_toolbar(app);
     } else {
         hide_toolbar(app);
@@ -483,7 +683,7 @@ pub fn on_selection_candidate(app: &AppHandle) {
 static TOOLBAR_GEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
 /// Hien toolbar gan con tro; tu an sau `AUTO_HIDE` (5 giay) neu khong co lan hien moi hon.
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn show_toolbar(app: &AppHandle) {
     use std::sync::atomic::Ordering;
     let gen = TOOLBAR_GEN.fetch_add(1, Ordering::SeqCst) + 1;
@@ -493,27 +693,56 @@ fn show_toolbar(app: &AppHandle) {
         let w = match a.get_webview_window(TOOLBAR) {
             Some(w) => w,
             None => {
-                let built = WebviewWindowBuilder::new(&a, TOOLBAR, WebviewUrl::App("quick.html?view=toolbar".into()))
-                    .title("Quick Translate toolbar")
-                    .inner_size(132.0, 40.0)
-                    .decorations(false)
-                    .shadow(true)
-                    .resizable(false)
-                    .skip_taskbar(true)
-                    .focusable(false)
-                    .visible(false)
-                    .build();
+                let builder = crate::diag::instrument(WebviewWindowBuilder::new(
+                    &a,
+                    TOOLBAR,
+                    WebviewUrl::App("quick.html?view=toolbar".into()),
+                ))
+                .title("Quick Translate toolbar")
+                .inner_size(132.0, 40.0)
+                .decorations(false)
+                .shadow(true)
+                .resizable(false)
+                .skip_taskbar(true)
+                .focusable(false)
+                .visible(false);
+                let built = crate::diag::timed_build(TOOLBAR, "quick.html?view=toolbar", || {
+                    builder.build()
+                });
                 let Ok(w) = built else { return };
+                #[cfg(target_os = "macos")]
                 if let Ok(p) = w.ns_window() {
                     // Thanh nho khong bao gio nhan phim: dung lop panel khong kich hoat cua phu de.
-                    let _ = unsafe { rlt_platform::panel::apply(p, rlt_platform::panel::PanelKind::Subtitle) };
+                    let _ = unsafe {
+                        rlt_platform::panel::apply(p, rlt_platform::panel::PanelKind::Subtitle)
+                    };
+                }
+                #[cfg(windows)]
+                if let Ok(h) = w.hwnd() {
+                    // SAFETY: HWND vua tao, luong chinh.
+                    let _ = unsafe {
+                        rlt_platform::panel::apply(h.0, rlt_platform::panel::PanelKind::Subtitle)
+                    };
                 }
                 w
             }
         };
         if let Some(p) = pos {
-            let _ = w.set_position(tauri::PhysicalPosition::new(p.x as i32, (p.y as i32).saturating_sub(60)));
+            // 60 diem logic phia tren con tro (tren Windows toa do la pixel vat ly nen nhan he so DPI).
+            let up = (60.0 * w.scale_factor().unwrap_or(1.0)) as i32;
+            let _ = w.set_position(tauri::PhysicalPosition::new(
+                p.x as i32,
+                (p.y as i32).saturating_sub(up),
+            ));
         }
+        #[cfg(windows)]
+        if let Ok(h) = w.hwnd() {
+            // Hien KHONG kich hoat (SWP_SHOWWINDOW | SWP_NOACTIVATE) de khong cuop tieu diem cua app dang boi chon.
+            let _ = unsafe {
+                rlt_platform::panel::show_key(h.0, rlt_platform::panel::PanelKind::Subtitle)
+            };
+        }
+        #[cfg(not(windows))]
         let _ = w.show();
     });
     let a2 = app.clone();
@@ -525,7 +754,7 @@ fn show_toolbar(app: &AppHandle) {
     });
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(any(target_os = "macos", windows))]
 fn hide_toolbar(app: &AppHandle) {
     let a = app.clone();
     let _ = app.run_on_main_thread(move || {
@@ -545,17 +774,35 @@ mod tests {
     #[test]
     fn every_quick_command_is_in_manifest_and_registered() {
         for c in QUICK_COMMANDS {
-            assert!(BUILD_RS.contains(&format!("\"{c}\"")), "{c} thieu trong APP_COMMANDS");
-            assert!(MAIN_RS.contains(&format!("quick::{c},")), "{c} chua dang ky trong invoke_handler");
+            assert!(
+                BUILD_RS.contains(&format!("\"{c}\"")),
+                "{c} thieu trong APP_COMMANDS"
+            );
+            assert!(
+                MAIN_RS.contains(&format!("quick::{c},")),
+                "{c} chua dang ky trong invoke_handler"
+            );
         }
     }
 
     #[test]
     fn quick_window_cannot_reach_secrets_shortcuts_or_quit_and_toolbar_only_inline() {
         let dir = env!("CARGO_MANIFEST_DIR");
-        let q = std::fs::read_to_string(format!("{dir}/capabilities/quick-translate.json")).unwrap();
-        for banned in ["shell-", "shortcut", "autostart", "quit", "api-key", "ai-", "inline-run"] {
-            assert!(!q.contains(banned), "quick-translate khong duoc co {banned}");
+        let q =
+            std::fs::read_to_string(format!("{dir}/capabilities/quick-translate.json")).unwrap();
+        for banned in [
+            "shell-",
+            "shortcut",
+            "autostart",
+            "quit",
+            "api-key",
+            "ai-",
+            "inline-run",
+        ] {
+            assert!(
+                !q.contains(banned),
+                "quick-translate khong duoc co {banned}"
+            );
         }
         let t = std::fs::read_to_string(format!("{dir}/capabilities/quick-toolbar.json")).unwrap();
         assert!(t.contains("allow-quick-inline-run") && !t.contains("allow-quick-translate"));

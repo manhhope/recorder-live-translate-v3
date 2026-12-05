@@ -6,8 +6,8 @@
   import type { ExportFormat, ExportContent } from "./api.ts";
   import { loadExportPrefs, saveExportPrefs, rememberDir } from "./export-dir.ts";
 
-  let { sessionId, uiLang, onClose, onDone, onError }: {
-    sessionId: string; uiLang: string; onClose: () => void; onDone: (out: api.ExportOut) => void; onError: (code: string) => void;
+  let { sessionId, uiLang, hasSpeakers = false, onClose, onDone, onError }: {
+    sessionId: string; uiLang: string; hasSpeakers?: boolean; onClose: () => void; onDone: (out: api.ExportOut) => void; onError: (code: string) => void;
   } = $props();
 
   const FORMATS: ExportFormat[] = ["md", "txt", "srt", "docx"];
@@ -17,6 +17,8 @@
   let format = $state<ExportFormat>(p0.format);
   let content = $state<ExportContent>(p0.content);
   let dir = p0.dir;
+  // Ghi ten nguoi noi (ADR-20): mac dinh BAT khi phien co nhan, an khi phien khong co (khong nho giua cac phien).
+  let withSpeakers = $state(true);
   let busy = $state(false);
   const fmtHint = (f: ExportFormat) => (f === "docx" ? $_("exp.docx.hint") : f === "srt" ? $_("exp.srt.hint") : undefined);
 
@@ -24,7 +26,7 @@
     busy = true;
     saveExportPrefs(localStorage, { format, content, dir });
     try {
-      const out = await api.sessionExport(sessionId, format, content, uiLang, dir);
+      const out = await api.sessionExport(sessionId, format, content, uiLang, dir, hasSpeakers ? withSpeakers : true);
       if (out) { // null = huy hop thoai luu: khong ghi, khong bao loi, dialog van mo
         dir = rememberDir(dir, out.path);
         saveExportPrefs(localStorage, { format, content, dir });
@@ -52,6 +54,9 @@
         {/each}
       </div>
     </div>
+    {#if hasSpeakers}
+      <label class="grp"><input type="checkbox" class="chk" data-testid="exp-speakers" bind:checked={withSpeakers} />{$_("exp.speakers")}</label>
+    {/if}
     <div class="grp acts">
       <button type="button" class="btn sm" disabled={busy} onclick={go}><Icon name="download" />{$_("exp.go")}</button>
       <button type="button" class="btn sm" onclick={onClose}>{$_("exp.cancel")}</button>

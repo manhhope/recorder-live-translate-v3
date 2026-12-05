@@ -13,9 +13,13 @@ pub const ESC_ACCELERATOR: &str = "Escape";
 /// Lỗi chụp, độc lập nền tảng (macOS `sck::capture` trả đúng kiểu này).
 #[derive(Debug, PartialEq, Eq)]
 pub enum CaptureError {
+    #[cfg_attr(windows, allow(dead_code))]
     NoPermission,
     NoDisplay,
     Sck(String),
+    /// Lỗi GDI trên Windows (tên hàm hỏng). Chỉ được tạo ở nhánh Windows.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    Gdi(String),
 }
 
 pub trait EscHook {
@@ -76,7 +80,7 @@ pub fn capture_code(e: CaptureError) -> String {
     match e {
         CaptureError::NoPermission => "no_permission".into(),
         CaptureError::NoDisplay => "no_monitor".into(),
-        CaptureError::Sck(m) => format!("capture_failed:{m}"),
+        CaptureError::Sck(m) | CaptureError::Gdi(m) => format!("capture_failed:{m}"),
     }
 }
 
@@ -84,8 +88,14 @@ pub fn capture_code(e: CaptureError) -> String {
 /// không bắt được ở đây).
 pub fn guarded<T>(f: impl FnOnce() -> Result<T, CaptureError>) -> Result<T, CaptureError> {
     catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|p| {
-        let m = p.downcast_ref::<&str>().map(|s| s.to_string()).or_else(|| p.downcast_ref::<String>().cloned());
-        Err(CaptureError::Sck(format!("panic: {}", m.unwrap_or_default())))
+        let m = p
+            .downcast_ref::<&str>()
+            .map(|s| s.to_string())
+            .or_else(|| p.downcast_ref::<String>().cloned());
+        Err(CaptureError::Sck(format!(
+            "panic: {}",
+            m.unwrap_or_default()
+        )))
     })
 }
 
@@ -129,7 +139,13 @@ mod tests {
     }
     fn scope(fail: bool) -> (EscScope<Fake>, Arc<Mutex<Vec<&'static str>>>) {
         let l = Log::default();
-        (EscScope::new(Fake { log: l.0.clone(), fail_register: fail }), l.0)
+        (
+            EscScope::new(Fake {
+                log: l.0.clone(),
+                fail_register: fail,
+            }),
+            l.0,
+        )
     }
 
     #[test]
@@ -171,12 +187,26 @@ mod tests {
         assert_eq!(begin_check(true, 1), Ok(()));
         assert_eq!(capture_code(CaptureError::NoPermission), "no_permission");
         assert_eq!(capture_code(CaptureError::NoDisplay), "no_monitor");
-        assert_eq!(capture_code(CaptureError::Sck("x".into())), "capture_failed:x");
+        assert_eq!(
+            capture_code(CaptureError::Sck("x".into())),
+            "capture_failed:x"
+        );
+        assert_eq!(
+            capture_code(CaptureError::Gdi("BitBlt".into())),
+            "capture_failed:BitBlt"
+        );
     }
 
     #[test]
     fn every_error_code_has_a_message_key() {
-        for (c, k) in [("no_permission", "cap.err.nopermission"), ("no_monitor", "cap.err.nomonitor"), ("empty", "cap.err.empty"), ("too_small", "cap.err.toosmall"), ("all_black", "cap.err.allblack"), ("limit_reached", "cap.err.limitreached")] {
+        for (c, k) in [
+            ("no_permission", "cap.err.nopermission"),
+            ("no_monitor", "cap.err.nomonitor"),
+            ("empty", "cap.err.empty"),
+            ("too_small", "cap.err.toosmall"),
+            ("all_black", "cap.err.allblack"),
+            ("limit_reached", "cap.err.limitreached"),
+        ] {
             assert_eq!(error_key(c), k);
         }
         assert_eq!(error_key("capture_failed:boom"), "cap.err.unknown");
@@ -191,17 +221,41 @@ mod tests {
 
     fn mons() -> Vec<MonitorInfo> {
         vec![
-            MonitorInfo { key: "a".into(), bounds: Rect::new(0.0, 0.0, 1512.0, 982.0), scale: 2.0 },
-            MonitorInfo { key: "b".into(), bounds: Rect::new(-1920.0, 0.0, 1920.0, 1080.0), scale: 1.0 },
+            MonitorInfo {
+                key: "a".into(),
+                bounds: Rect::new(0.0, 0.0, 1512.0, 982.0),
+                scale: 2.0,
+            },
+            MonitorInfo {
+                key: "b".into(),
+                bounds: Rect::new(-1920.0, 0.0, 1920.0, 1080.0),
+                scale: 1.0,
+            },
         ]
     }
 
     #[test]
     fn region_selection_on_retina_and_left_monitor_maps_to_pixels() {
         let m = mons();
-        let (i, px) = region_to_pixels(&m, Point { x: 100.0, y: 100.0 }, Point { x: 300.0, y: 250.0 }).unwrap();
+        let (i, px) = region_to_pixels(
+            &m,
+            Point { x: 100.0, y: 100.0 },
+            Point { x: 300.0, y: 250.0 },
+        )
+        .unwrap();
         assert_eq!((i, px.w, px.h), (0, 400, 300)); // Retina: điểm x2 = pixel
-        let (i, px) = region_to_pixels(&m, Point { x: -1800.0, y: 50.0 }, Point { x: -1500.0, y: 200.0 }).unwrap();
+        let (i, px) = region_to_pixels(
+            &m,
+            Point {
+                x: -1800.0,
+                y: 50.0,
+            },
+            Point {
+                x: -1500.0,
+                y: 200.0,
+            },
+        )
+        .unwrap();
         assert_eq!((i, px.w, px.h), (1, 300, 150));
     }
 
@@ -213,7 +267,10 @@ mod tests {
         assert_eq!(region_code(e), "empty");
         let e = region_to_pixels(&m, p, Point { x: 20.0, y: 20.0 }).unwrap_err();
         assert_eq!(region_code(e), "too_small");
-        assert_eq!(region_code(region_to_pixels(&[], p, Point { x: 400.0, y: 400.0 }).unwrap_err()), "empty");
+        assert_eq!(
+            region_code(region_to_pixels(&[], p, Point { x: 400.0, y: 400.0 }).unwrap_err()),
+            "empty"
+        );
     }
 
     #[test]
@@ -221,7 +278,8 @@ mod tests {
         // Hồi quy lỗi "bấm Chụp vùng lần đầu kéo thả không được, lần hai mới được": WKWebView mặc định
         // `acceptsFirstMouse = NO` và lớp phủ chưa từng được `makeKeyAndOrderFront`, nên lần nhấn đầu bị nuốt.
         let src = include_str!("mod.rs");
-        let begin = &src[src.find("pub fn capture_begin").unwrap()..src.find("pub fn capture_cancel").unwrap()];
+        let begin = &src
+            [src.find("pub fn capture_begin").unwrap()..src.find("pub fn capture_cancel").unwrap()];
         assert!(begin.contains(".accept_first_mouse(true)"));
         assert!(begin.contains("panel::show_key("));
         assert!(!begin.contains(".focusable(false)"));

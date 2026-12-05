@@ -15,7 +15,11 @@ pub struct MockTranslator {
 
 impl Default for MockTranslator {
     fn default() -> Self {
-        Self { fail: Mutex::new(None), calls: Mutex::new(0), detected: Some("en".into()) }
+        Self {
+            fail: Mutex::new(None),
+            calls: Mutex::new(0),
+            detected: Some("en".into()),
+        }
     }
 }
 
@@ -37,7 +41,11 @@ impl MockTranslator {
 }
 
 impl TextTranslator for MockTranslator {
-    fn translate(&self, req: &TranslateRequest, cancel: &CancelToken) -> Result<Translation, TranslateError> {
+    fn translate(
+        &self,
+        req: &TranslateRequest,
+        cancel: &CancelToken,
+    ) -> Result<Translation, TranslateError> {
         *self.calls.lock().unwrap() += 1;
         req.validate()?;
         if cancel.is_cancelled() {
@@ -48,7 +56,11 @@ impl TextTranslator for MockTranslator {
         }
         Ok(Translation {
             text: format!("[{}] {}", req.target_lang, req.text),
-            detected_lang: if req.source_lang.is_none() { self.detected.clone() } else { None },
+            detected_lang: if req.source_lang.is_none() {
+                self.detected.clone()
+            } else {
+                None
+            },
         })
     }
     fn status(&self) -> TranslatorStatus {

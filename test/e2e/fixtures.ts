@@ -48,6 +48,22 @@ export class Rlt {
     await expect(this.btn("tool.start")).toBeEnabled();
   }
 
+  /**
+   * Mo trang cua so noi Hoi AI (`ask-ai.html`, ADR-22): cua so Tauri rieng, khong con popup trong cua so chinh. Phien dang hoi
+   * den tu `ask_target` (seed `askTarget`), mac dinh bien ban gan nhat cua du lieu mau.
+   */
+  async openAsk(over: Partial<MockSeed> = {}, sessionId: string | null = "s-weekly", summary = false) {
+    const seed: MockSeed = {
+      locale: "en", hasKey: true, consent: true, aiKeys: { gemini: true, openai: false },
+      sessions: SESSIONS, details: DETAILS, fail: {}, askTarget: { sessionId, summary }, ...over,
+    };
+    this.locale = seed.locale;
+    await this.page.addInitScript(installTauriMock, seed);
+    await this.page.goto("/ask-ai.html");
+    await expect(this.page.getByTestId("ask-window")).toBeVisible();
+    if (seed.askTarget?.sessionId) await expect(this.page.getByTestId("ask-popup")).toBeVisible();
+  }
+
   /** Nut theo khoa i18n; ten truy cap co them phim tat/icon nen khop theo tien to. */
   btn(key: string, scope: Page | Locator = this.page): Locator {
     return scope.getByRole("button", { name: new RegExp("^" + esc(this.t(key))) });
@@ -62,6 +78,10 @@ export class Rlt {
   emit(event: unknown) { return this.page.evaluate(e => (window as any).__rlt.emit(e), event); }
   setFail(cmd: string, code: string | null) {
     return this.page.evaluate(([c, v]) => { const f = (window as any).__rlt.fail; if (v) f[c as string] = v; else delete f[c as string]; }, [cmd, code]);
+  }
+  /** ms de lenh tra cham; -1 = treo han (khong bao gio tra ve); null = xoa. */
+  setDelay(cmd: string, ms: number | null) {
+    return this.page.evaluate(([c, v]) => { const d = (window as any).__rlt.delay; if (v === null) delete d[c as string]; else d[c as string] = v; }, [cmd, ms]);
   }
   unhandled(): Promise<string[]> { return this.page.evaluate(() => (window as any).__rlt.unhandled); }
 

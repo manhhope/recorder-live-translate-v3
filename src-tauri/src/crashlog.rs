@@ -32,15 +32,7 @@ pub fn set_dir(dir: &Path) {
 
 /// Thư mục dữ liệu app tính từ môi trường, dùng trước khi Tauri sẵn sàng.
 fn default_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"))?;
-    let home = PathBuf::from(home);
-    if cfg!(target_os = "macos") {
-        Some(home.join("Library/Application Support").join(IDENTIFIER))
-    } else if cfg!(windows) {
-        std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join(IDENTIFIER))
-    } else {
-        Some(home.join(".local/share").join(IDENTIFIER))
-    }
+    rlt_platform::paths::data_dir(IDENTIFIER)
 }
 
 /// Cài panic hook. Gọi một lần, đầu `main`. Hook cũ (in ra stderr) vẫn được giữ.
@@ -52,10 +44,16 @@ pub fn install() {
     std::panic::set_hook(Box::new(move |info| {
         let thread = std::thread::current();
         let msg = payload_text(info.payload());
-        let loc = info.location().map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column())).unwrap_or_else(|| "?".into());
+        let loc = info
+            .location()
+            .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()))
+            .unwrap_or_else(|| "?".into());
         let bt = Backtrace::force_capture();
         if let Some(path) = log_path() {
-            append(&path, &format_entry(thread.name().unwrap_or("?"), &msg, &loc, &bt.to_string()));
+            append(
+                &path,
+                &format_entry(thread.name().unwrap_or("?"), &msg, &loc, &bt.to_string()),
+            );
         }
         previous(info);
     }));
@@ -96,7 +94,10 @@ pub fn redact(s: &str) -> String {
 }
 
 pub fn format_entry(thread: &str, msg: &str, loc: &str, backtrace: &str) -> String {
-    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     format!("=== panic unix={secs} thread={thread} ===\nmessage: {}\nlocation: {loc}\nbacktrace:\n{}\n\n", redact(msg), redact(backtrace))
 }
 
@@ -104,10 +105,17 @@ fn append(path: &Path, text: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if std::fs::metadata(path).map(|m| m.len() > MAX_BYTES).unwrap_or(false) {
+    if std::fs::metadata(path)
+        .map(|m| m.len() > MAX_BYTES)
+        .unwrap_or(false)
+    {
         let _ = std::fs::rename(path, path.with_extension("log.old"));
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = f.write_all(text.as_bytes());
     }
 }
@@ -118,7 +126,10 @@ pub fn guard<R>(name: &str, f: impl FnOnce() -> R) -> Option<R> {
         Ok(v) => Some(v),
         Err(_) => {
             if let Some(path) = log_path() {
-                append(&path, &format!("--- callback '{name}' panic da bi chan, app tiep tuc chay ---\n\n"));
+                append(
+                    &path,
+                    &format!("--- callback '{name}' panic da bi chan, app tiep tuc chay ---\n\n"),
+                );
             }
             None
         }
@@ -147,7 +158,9 @@ mod tests {
     #[test]
     fn entry_has_message_location_and_backtrace() {
         let e = format_entry("main", "oops", "a.rs:1:2", "frame0");
-        assert!(e.contains("message: oops") && e.contains("location: a.rs:1:2") && e.contains("frame0"));
+        assert!(
+            e.contains("message: oops") && e.contains("location: a.rs:1:2") && e.contains("frame0")
+        );
     }
 
     #[test]
