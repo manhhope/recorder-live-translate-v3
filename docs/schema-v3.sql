@@ -1564,3 +1564,93 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (18, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-22: đồng ý gửi ảnh (image_consent_*) và ai_messages.image_count');
 PRAGMA user_version = 18;
 -- @@MIGRATION 18 END
+
+-- @@MIGRATION 19 BEGIN
+-- ADR-24 (docs/adr-hoi-ai-nhieu-session.md mục 2, 9; AC-68.5, 68.19, 68.21, 68.22c): thêm session khác vào Hỏi AI (US-68).
+-- Khối CHỈ THÊM: 2 bảng, 3 trigger, 2 chỉ mục, 2 cột ai_provider_settings, 2 cột settings. Không dựng lại bảng nào.
+-- KHÔNG lưu nội dung dòng chữ, khóa API, đường dẫn tệp. Hai bảng mới KHÔNG nằm trong danh sách đồng bộ Drive (AC-68.22c).
+
+-- 1) Liên kết cuộc chat với session phụ. Xóa chat hoặc xóa session chỉ gỡ liên kết, KHÔNG xóa session (AC-68.21).
+-- Nhãn S2..S4 không có cột riêng: sinh lúc dựng ngữ cảnh theo (attached_at, session_id).
+CREATE TABLE ai_conversation_sessions (
+    conversation_id     INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    attached_at         TEXT    NOT NULL,
+    PRIMARY KEY (conversation_id, session_id)                    -- gắn lại cùng một phiên là idempotent (AC-68.6)
+) WITHOUT ROWID;
+CREATE INDEX idx_ai_conversation_sessions_session ON ai_conversation_sessions (session_id);
+
+-- Trần 3 phiên phụ mỗi cuộc chat (AC-68.5). Số 3 trùng hằng MAX_AUX_SESSIONS trong lõi (test đối chiếu).
+-- Gắn lại cặp đã có thì không tính vào trần (để INSERT OR IGNORE vẫn idempotent khi đã đủ 3).
+CREATE TRIGGER trg_ai_conversation_sessions_limit_bi
+BEFORE INSERT ON ai_conversation_sessions
+WHEN NOT EXISTS (SELECT 1 FROM ai_conversation_sessions
+                 WHERE conversation_id = new.conversation_id AND session_id = new.session_id)
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = new.conversation_id) >= 3;
+END;
+CREATE TRIGGER trg_ai_conversation_sessions_limit_bu
+BEFORE UPDATE OF conversation_id ON ai_conversation_sessions
+WHEN new.conversation_id IS NOT old.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = new.conversation_id) >= 3;
+END;
+
+-- Cấm gắn chính phiên chủ của cuộc chat (AC-68.19, mã ai_ses_self). Chặn cả INSERT lẫn UPDATE.
+CREATE TRIGGER trg_ai_conversation_sessions_self_bi
+BEFORE INSERT ON ai_conversation_sessions
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_self')
+    WHERE new.session_id = (SELECT session_id FROM ai_conversations WHERE ai_conversation_id = new.conversation_id);
+END;
+CREATE TRIGGER trg_ai_conversation_sessions_self_bu
+BEFORE UPDATE OF conversation_id, session_id ON ai_conversation_sessions
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_self')
+    WHERE new.session_id = (SELECT session_id FROM ai_conversations WHERE ai_conversation_id = new.conversation_id);
+END;
+
+-- 2) Phiên đã dùng cho từng tin hỏi. Chỉ tên chụp lại và số đếm. session_id SET NULL khi xóa phiên (AC-68.21).
+-- Khóa theo (tin, nhãn), KHÔNG theo tên: hai phiên có thể trùng tên, nhãn thì duy nhất trong một lượt (ADR mục 2.2).
+CREATE TABLE ai_message_sessions (
+    message_id          INTEGER NOT NULL
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    label               TEXT    NOT NULL                         -- nhãn của lượt đó; S1 là phiên chính nên chỉ S2..S4
+                        CHECK (label IN ('S2', 'S3', 'S4')),
+    session_id          TEXT
+                        REFERENCES sessions (session_id) ON DELETE SET NULL,
+    session_name        TEXT    NOT NULL                         -- [NHẠY CẢM] tên session chụp lại lúc hỏi
+                        CHECK (length(session_name) BETWEEN 1 AND 200),
+    chars_sent          INTEGER NOT NULL CHECK (typeof(chars_sent) = 'integer' AND chars_sent >= 0),
+    lines_used          INTEGER NOT NULL CHECK (typeof(lines_used) = 'integer' AND lines_used >= 0),
+    lines_total         INTEGER NOT NULL CHECK (typeof(lines_total) = 'integer' AND lines_total >= 0),
+    chunks_used         INTEGER NOT NULL CHECK (typeof(chunks_used) = 'integer' AND chunks_used >= 0),
+    chunks_total        INTEGER NOT NULL CHECK (typeof(chunks_total) = 'integer' AND chunks_total >= 0),
+    PRIMARY KEY (message_id, label),
+    CHECK (lines_used <= lines_total),
+    CHECK (chunks_used <= chunks_total)
+) WITHOUT ROWID;
+CREATE INDEX idx_ai_message_sessions_session ON ai_message_sessions (session_id) WHERE session_id IS NOT NULL;
+
+-- 3) Đồng ý gửi session, TÁCH khỏi consent_*, doc_consent_*, image_consent_* (QĐ-9). NULL = chưa đồng ý.
+ALTER TABLE ai_provider_settings ADD COLUMN ses_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN ses_consented_at TEXT
+    CHECK ((ses_consent_version IS NULL) = (ses_consented_at IS NULL));
+
+-- 4) Ngân sách ký tự cho phiên phụ mỗi lượt hỏi, mặc định 40000, hợp lệ 5000..200000. Ollama 8000 là hằng trong mã.
+ALTER TABLE settings ADD COLUMN ai_ses_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_ses_context_max_chars) = 'integer' AND ai_ses_context_max_chars BETWEEN 5000 AND 200000);
+
+-- 5) Công tắc gửi tên người nói cho AI (QĐ-6, Q3), một công tắc chung cho phiên chính và phiên phụ. Mặc định 0 (TẮT).
+-- Trước V19 chưa có cột này (V17 tái dùng "công tắc sẵn có" ở mức khái niệm, không có cột), nên thêm ở đây.
+ALTER TABLE settings ADD COLUMN ai_send_speaker_names INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(ai_send_speaker_names) = 'integer' AND ai_send_speaker_names IN (0, 1));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (19, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-24: thêm session khác vào Hỏi AI (ai_conversation_sessions, ai_message_sessions, ses_consent_*, ai_ses_context_max_chars, ai_send_speaker_names)');
+PRAGMA user_version = 19;
+-- @@MIGRATION 19 END
