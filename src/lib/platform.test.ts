@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
 import assert from "node:assert/strict";
 import { isWindows, platformize } from "./platform.ts";
 import { acceleratorFromEvent, canonicalAccel, displayAccel } from "./accel.ts";
@@ -24,4 +25,15 @@ test("accel Windows: Ctrl thay Cmd, metaKey la Super", () => {
   assert.equal(canonicalAccel("CommandOrControl+Shift+T", false), "cmd+shift+t");
   assert.equal(displayAccel("CommandOrControl+Alt+Shift+T", true), "Ctrl+Alt+Shift+T");
   assert.equal(displayAccel("CommandOrControl+Shift+T", false), "⇧⌘T");
+});
+
+test("platformize tren Windows khong lap 'Credential Manager ... Credential Manager' trong moi chuoi locale", () => {
+  for (const f of ["en", "pt-PT"]) {
+    const dict = JSON.parse(readFileSync(new URL(`../locales/${f}.json`, import.meta.url), "utf8")) as Record<string, string>;
+    for (const [k, v] of Object.entries(dict)) {
+      if (typeof v !== "string") continue;
+      const w = platformize(v, true);
+      assert.equal((w.match(/Credential Manager/g) ?? []).length <= 1, true, `${f}:${k} -> ${w}`);
+    }
+  }
 });

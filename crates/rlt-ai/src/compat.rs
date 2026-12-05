@@ -135,6 +135,22 @@ mod tests {
     }
 
     #[test]
+    fn loopback_khong_bi_danh_lua_boi_ten_mien_hay_userinfo() {
+        // F-1 (review v3): so tien to chuoi se cho qua `127.evil.com`; day la ten mien that.
+        for u in [
+            "http://127.evil.com/v1",
+            "http://127.0.0.1.evil.com/v1",
+            "http://localhost.evil.com/v1",
+            "http://127.0.0.1@evil.com/v1",
+            "http://127.0.0.1:80@evil.com/v1",
+        ] {
+            assert!(!is_loopback(u), "{u}");
+        }
+        // `0x7f.1` duoc crate url (cung crate reqwest dung de ket noi) doi thanh 127.0.0.1: that su la loopback.
+        assert!(is_loopback("http://0x7f.1/v1"));
+    }
+
+    #[test]
     fn doc_danh_sach_model() {
         let body = r#"{"object":"list","data":[{"id":"qwen2.5-7b"},{"id":"qwen2.5-7b"},{"id":" "},{"x":1},{"id":"llama-3"}]}"#;
         assert_eq!(parse_models(body).unwrap(), vec!["qwen2.5-7b", "llama-3"]);
