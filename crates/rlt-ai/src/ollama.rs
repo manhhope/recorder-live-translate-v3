@@ -24,10 +24,15 @@ impl Ollama {
             out.push(json!({ "role": "system", "content": s }));
         }
         for m in &req.messages {
-            let role = if m.role == Role::User { "user" } else { "assistant" };
+            let role = if m.role == Role::User {
+                "user"
+            } else {
+                "assistant"
+            };
             let mut v = json!({ "role": role, "content": m.content });
             if !m.images.is_empty() {
-                v["images"] = Value::Array(m.images.iter().map(|i| Value::String(i.base64())).collect());
+                v["images"] =
+                    Value::Array(m.images.iter().map(|i| Value::String(i.base64())).collect());
             }
             out.push(v);
         }
@@ -37,15 +42,21 @@ impl Ollama {
     /// Hoi `/api/show`: neu server bao ro danh sach `capabilities` ma khong co `vision` thi tu choi truoc khi gui anh.
     /// Server cu khong co truong nay thi bo qua; khi do loi 400 luc chat van duoc anh xa thanh `VisionUnsupported`.
     async fn check_vision(&self, model: &str, cancel: &CancelFlag) -> Result<()> {
-        let rb = self.http.post(format!("{}/api/show", self.cfg.base_url)).json_body(&json!({ "model": model }));
+        let rb = self
+            .http
+            .post(format!("{}/api/show", self.cfg.base_url))
+            .json_body(&json!({ "model": model }));
         let resp = send(rb, self.cfg.timeout, cancel, false).await?;
         let text = tokio::time::timeout(self.cfg.timeout, resp.text())
             .await
             .map_err(|_| AiError::Timeout)?
             .map_err(|_| AiError::BadResponse("show".into()))?;
-        let v: Value = serde_json::from_str(&text).map_err(|_| AiError::BadResponse("json".into()))?;
+        let v: Value =
+            serde_json::from_str(&text).map_err(|_| AiError::BadResponse("json".into()))?;
         match v["capabilities"].as_array() {
-            Some(caps) if !caps.iter().any(|c| c.as_str() == Some("vision")) => Err(AiError::VisionUnsupported),
+            Some(caps) if !caps.iter().any(|c| c.as_str() == Some("vision")) => {
+                Err(AiError::VisionUnsupported)
+            }
             _ => Ok(()),
         }
     }
@@ -67,18 +78,23 @@ impl LlmProvider for Ollama {
         if has_images {
             self.check_vision(&req.model, cancel).await?;
         }
-        let mut body = json!({ "model": req.model, "stream": true, "messages": Self::messages(req) });
+        let mut body =
+            json!({ "model": req.model, "stream": true, "messages": Self::messages(req) });
         if let Some(n) = req.num_ctx {
             body["options"] = json!({ "num_ctx": n });
         }
-        let rb = self.http.post(format!("{}/api/chat", self.cfg.base_url)).json_body(&body);
+        let rb = self
+            .http
+            .post(format!("{}/api/chat", self.cfg.base_url))
+            .json_body(&body);
         let resp = send_ex(rb, self.cfg.timeout, cancel, false, has_images).await?;
         let mut usage = Usage::default();
         read_lines(resp, self.cfg.timeout, cancel, |line| {
             if line.trim().is_empty() {
                 return Ok(false);
             }
-            let v: Value = serde_json::from_str(line).map_err(|_| AiError::BadResponse("json".into()))?;
+            let v: Value =
+                serde_json::from_str(line).map_err(|_| AiError::BadResponse("json".into()))?;
             if let Some(e) = v["error"].as_str() {
                 return Err(crate::http::classify_status(400, e, false, false));
             }

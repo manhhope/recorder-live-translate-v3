@@ -48,7 +48,11 @@ pub struct SmoothingConfig {
 
 impl Default for SmoothingConfig {
     fn default() -> Self {
-        Self { min_span_ms: 1_000, min_span_chars: 12, pause_ms: 10_000 }
+        Self {
+            min_span_ms: 1_000,
+            min_span_chars: 12,
+            pause_ms: 10_000,
+        }
     }
 }
 
@@ -79,7 +83,12 @@ pub fn push_token(
                 last.end_ms = end_ms;
             }
         }
-        _ => spans.push(SpeakerSpan { label: label.to_owned(), start_ms, end_ms, chars }),
+        _ => spans.push(SpeakerSpan {
+            label: label.to_owned(),
+            start_ms,
+            end_ms,
+            chars,
+        }),
     }
 }
 
@@ -97,7 +106,10 @@ pub fn resolve_label(
     let label = majority(&spans, prev);
     // Quy tắc 3: câu ngắn mà khác nhãn câu trước thì giữ nhãn câu trước.
     let total_chars: usize = spans.iter().map(|s| s.chars).sum();
-    let total_ms = spans.iter().map(SpeakerSpan::duration_ms).sum::<Option<i64>>();
+    let total_ms = spans
+        .iter()
+        .map(SpeakerSpan::duration_ms)
+        .sum::<Option<i64>>();
     if cfg.is_short(total_ms, total_chars) {
         if let Some(p) = prev {
             if p.label != label {
@@ -126,7 +138,10 @@ fn smooth(spans: &[SpeakerSpan], cfg: &SmoothingConfig) -> Vec<SpeakerSpan> {
         let mut changed = false;
         for i in 1..v.len().saturating_sub(1) {
             let around = v[i - 1].label.clone();
-            if v[i + 1].label == around && v[i].label != around && cfg.is_short(v[i].duration_ms(), v[i].chars) {
+            if v[i + 1].label == around
+                && v[i].label != around
+                && cfg.is_short(v[i].duration_ms(), v[i].chars)
+            {
                 v[i].label = around;
                 changed = true;
             }
@@ -158,14 +173,22 @@ fn majority(spans: &[SpeakerSpan], prev: Option<&PrevLabel>) -> String {
     let by_time = spans.iter().all(|s| s.duration_ms().is_some());
     let mut totals: Vec<(&str, i64)> = Vec::new();
     for s in spans {
-        let w = if by_time { s.duration_ms().unwrap_or(0) } else { s.chars as i64 };
+        let w = if by_time {
+            s.duration_ms().unwrap_or(0)
+        } else {
+            s.chars as i64
+        };
         match totals.iter_mut().find(|(l, _)| *l == s.label) {
             Some((_, t)) => *t += w,
             None => totals.push((&s.label, w)),
         }
     }
     let best = totals.iter().map(|(_, t)| *t).max().unwrap_or(0);
-    let tied: Vec<&str> = totals.iter().filter(|(_, t)| *t == best).map(|(l, _)| *l).collect();
+    let tied: Vec<&str> = totals
+        .iter()
+        .filter(|(_, t)| *t == best)
+        .map(|(l, _)| *l)
+        .collect();
     let pick = prev
         .and_then(|p| tied.iter().find(|l| **l == p.label))
         .or_else(|| tied.first())
@@ -179,13 +202,26 @@ mod tests {
     use super::*;
 
     fn span(label: &str, start: i64, end: i64, chars: usize) -> SpeakerSpan {
-        SpeakerSpan { label: label.into(), start_ms: Some(start), end_ms: Some(end), chars }
+        SpeakerSpan {
+            label: label.into(),
+            start_ms: Some(start),
+            end_ms: Some(end),
+            chars,
+        }
     }
     fn no_marks(label: &str, chars: usize) -> SpeakerSpan {
-        SpeakerSpan { label: label.into(), start_ms: None, end_ms: None, chars }
+        SpeakerSpan {
+            label: label.into(),
+            start_ms: None,
+            end_ms: None,
+            chars,
+        }
     }
     fn prev(label: &str, end: i64) -> PrevLabel {
-        PrevLabel { label: label.into(), end_ms: Some(end) }
+        PrevLabel {
+            label: label.into(),
+            end_ms: Some(end),
+        }
     }
     fn resolve(spans: &[SpeakerSpan], start: i64, p: Option<&PrevLabel>) -> Option<String> {
         resolve_label(spans, Some(start), p, &SmoothingConfig::default())
@@ -193,13 +229,20 @@ mod tests {
 
     #[test]
     fn single_label_wins() {
-        assert_eq!(resolve(&[span("1", 0, 4000, 60)], 0, None).as_deref(), Some("1"));
+        assert_eq!(
+            resolve(&[span("1", 0, 4000, 60)], 0, None).as_deref(),
+            Some("1")
+        );
     }
 
     #[test]
     fn majority_by_duration_not_by_span_count() {
         // "2" có hai đoạn ngắn nhưng tổng 2,4 s; "1" một đoạn 3 s: "1" thắng theo thời lượng.
-        let s = [span("2", 0, 1200, 20), span("1", 1200, 4200, 40), span("2", 4200, 5400, 20)];
+        let s = [
+            span("2", 0, 1200, 20),
+            span("1", 1200, 4200, 40),
+            span("2", 4200, 5400, 20),
+        ];
         assert_eq!(resolve(&s, 0, None).as_deref(), Some("1"));
     }
 
@@ -212,14 +255,22 @@ mod tests {
 
     #[test]
     fn short_blip_sandwiched_between_same_label_is_absorbed() {
-        let s = [span("1", 0, 3000, 40), span("2", 3000, 3400, 5), span("1", 3400, 6000, 35)];
+        let s = [
+            span("1", 0, 3000, 40),
+            span("2", 3000, 3400, 5),
+            span("1", 3400, 6000, 35),
+        ];
         assert_eq!(resolve(&s, 0, None).as_deref(), Some("1"));
     }
 
     #[test]
     fn a_long_middle_span_is_not_absorbed() {
         // "2" kẹp giữa hai đoạn "1" nhưng dài 2,5 s (không ngắn) nên giữ nguyên và thắng (2500 > 1000 + 1000).
-        let s = [span("1", 0, 1000, 20), span("2", 1000, 3500, 40), span("1", 3500, 4500, 20)];
+        let s = [
+            span("1", 0, 1000, 20),
+            span("2", 1000, 3500, 40),
+            span("1", 3500, 4500, 20),
+        ];
         assert_eq!(resolve(&s, 0, None).as_deref(), Some("2"));
     }
 
@@ -234,7 +285,11 @@ mod tests {
             span("2", 1900, 2800, 14),
             span("1", 2800, 3300, 15),
         ];
-        assert_eq!(majority(&s, None), "2", "gia dinh cua test: khong lam muot thi 2 thang");
+        assert_eq!(
+            majority(&s, None),
+            "2",
+            "gia dinh cua test: khong lam muot thi 2 thang"
+        );
         assert_eq!(resolve(&s, 0, None).as_deref(), Some("1"));
     }
 
@@ -248,18 +303,33 @@ mod tests {
     fn short_sentence_with_a_different_label_keeps_the_previous_one() {
         let p = prev("1", 5000);
         // "Yes." 600 ms do Soniox gán "2": giữ "1" (nhìn lùi).
-        assert_eq!(resolve(&[span("2", 5200, 5800, 4)], 5200, Some(&p)).as_deref(), Some("1"));
+        assert_eq!(
+            resolve(&[span("2", 5200, 5800, 4)], 5200, Some(&p)).as_deref(),
+            Some("1")
+        );
         // Câu đủ dài thì nhãn mới được tin.
-        assert_eq!(resolve(&[span("2", 5200, 9200, 60)], 5200, Some(&p)).as_deref(), Some("2"));
+        assert_eq!(
+            resolve(&[span("2", 5200, 9200, 60)], 5200, Some(&p)).as_deref(),
+            Some("2")
+        );
         // Không có câu trước thì chấp nhận nhãn đang có.
-        assert_eq!(resolve(&[span("2", 5200, 5800, 4)], 5200, None).as_deref(), Some("2"));
+        assert_eq!(
+            resolve(&[span("2", 5200, 5800, 4)], 5200, None).as_deref(),
+            Some("2")
+        );
     }
 
     #[test]
     fn short_sentence_uses_chars_when_marks_are_missing() {
         let p = prev("1", 5000);
-        assert_eq!(resolve(&[no_marks("2", 5)], 5200, Some(&p)).as_deref(), Some("1"));
-        assert_eq!(resolve(&[no_marks("2", 50)], 5200, Some(&p)).as_deref(), Some("2"));
+        assert_eq!(
+            resolve(&[no_marks("2", 5)], 5200, Some(&p)).as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            resolve(&[no_marks("2", 50)], 5200, Some(&p)).as_deref(),
+            Some("2")
+        );
     }
 
     #[test]
@@ -282,21 +352,49 @@ mod tests {
     #[test]
     fn missing_labels_inherit_previous_only_within_the_pause() {
         let p = prev("1", 5000);
-        assert_eq!(resolve(&[], 8000, Some(&p)).as_deref(), Some("1"), "nghi 3 s: ke thua");
-        assert_eq!(resolve(&[], 15_000, Some(&p)).as_deref(), Some("1"), "dung 10 s: van ke thua");
-        assert_eq!(resolve(&[], 15_001, Some(&p)), None, "nghi qua 10 s: khong bia");
-        assert_eq!(resolve(&[], 8000, None), None, "khong co cau truoc: khong bia");
+        assert_eq!(
+            resolve(&[], 8000, Some(&p)).as_deref(),
+            Some("1"),
+            "nghi 3 s: ke thua"
+        );
+        assert_eq!(
+            resolve(&[], 15_000, Some(&p)).as_deref(),
+            Some("1"),
+            "dung 10 s: van ke thua"
+        );
+        assert_eq!(
+            resolve(&[], 15_001, Some(&p)),
+            None,
+            "nghi qua 10 s: khong bia"
+        );
+        assert_eq!(
+            resolve(&[], 8000, None),
+            None,
+            "khong co cau truoc: khong bia"
+        );
         // Thiếu mốc nên không đo được khoảng nghỉ: không bịa.
-        let p2 = PrevLabel { label: "1".into(), end_ms: None };
+        let p2 = PrevLabel {
+            label: "1".into(),
+            end_ms: None,
+        };
         assert_eq!(resolve(&[], 8000, Some(&p2)), None);
-        assert_eq!(resolve_label(&[], None, Some(&p), &SmoothingConfig::default()), None);
+        assert_eq!(
+            resolve_label(&[], None, Some(&p), &SmoothingConfig::default()),
+            None
+        );
     }
 
     #[test]
     fn pause_threshold_follows_the_config() {
-        let cfg = SmoothingConfig { pause_ms: 2_000, ..SmoothingConfig::default() };
+        let cfg = SmoothingConfig {
+            pause_ms: 2_000,
+            ..SmoothingConfig::default()
+        };
         let p = prev("1", 5000);
-        assert_eq!(resolve_label(&[], Some(6500), Some(&p), &cfg).as_deref(), Some("1"));
+        assert_eq!(
+            resolve_label(&[], Some(6500), Some(&p), &cfg).as_deref(),
+            Some("1")
+        );
         assert_eq!(resolve_label(&[], Some(7500), Some(&p), &cfg), None);
     }
 
@@ -322,6 +420,9 @@ mod tests {
 
     #[test]
     fn empty_spans_and_no_prev_is_none() {
-        assert_eq!(resolve_label(&[], None, None, &SmoothingConfig::default()), None);
+        assert_eq!(
+            resolve_label(&[], None, None, &SmoothingConfig::default()),
+            None
+        );
     }
 }

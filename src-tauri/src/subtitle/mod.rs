@@ -12,7 +12,9 @@ use rlt_platform::panel_geometry::{monitor_key, MonitorInfo, Rect};
 use settings::{ColorError, DisplayMode, SubtitleSettings, Which};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{
+    AppHandle, Emitter, Manager, PhysicalPosition, WebviewUrl, WebviewWindowBuilder, WindowEvent,
+};
 
 pub const LABEL: &str = "subtitle";
 pub const EVENT: &str = "subtitle://settings";
@@ -47,19 +49,30 @@ impl SubtitleState {
 pub fn tee(app: &AppHandle, ev: &UiEvent) {
     let st = app.state::<SubtitleState>();
     if let UiEvent::Line { line } = ev {
-        st.feed.lock().unwrap_or_else(|e| e.into_inner()).upsert(line.clone());
+        st.feed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .upsert(line.clone());
         let _ = app.emit(feed::LINE_EVENT, line);
     }
 }
 
 /// Phiên ghi mới bắt đầu: bỏ các dòng của phiên trước.
 pub fn reset_feed(app: &AppHandle) {
-    app.state::<SubtitleState>().feed.lock().unwrap_or_else(|e| e.into_inner()).clear();
+    app.state::<SubtitleState>()
+        .feed
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clear();
 }
 
 #[tauri::command]
 pub fn subtitle_lines(app: AppHandle) -> Vec<LineDto> {
-    app.state::<SubtitleState>().feed.lock().unwrap_or_else(|e| e.into_inner()).snapshot()
+    app.state::<SubtitleState>()
+        .feed
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .snapshot()
 }
 
 /// NSPanel không nhận focus có thể không nhận mouseenter/leave của trang; theo dõi con trỏ từ Rust và phát
@@ -69,12 +82,27 @@ fn track_hover(app: AppHandle) {
         let mut last: Option<bool> = None;
         loop {
             std::thread::sleep(std::time::Duration::from_millis(80));
-            let Some(w) = app.get_webview_window(LABEL) else { break };
-            let (Ok(c), Ok(p), Ok(s)) = (app.cursor_position(), w.outer_position(), w.outer_size()) else { continue };
-            let inside = feed::cursor_inside(c.x, c.y, p.x as f64, p.y as f64, s.width as f64, s.height as f64);
+            let Some(w) = app.get_webview_window(LABEL) else {
+                break;
+            };
+            let (Ok(c), Ok(p), Ok(s)) = (app.cursor_position(), w.outer_position(), w.outer_size())
+            else {
+                continue;
+            };
+            let inside = feed::cursor_inside(
+                c.x,
+                c.y,
+                p.x as f64,
+                p.y as f64,
+                s.width as f64,
+                s.height as f64,
+            );
             if last != Some(inside) {
                 last = Some(inside);
-                *app.state::<SubtitleState>().hover.lock().unwrap_or_else(|e| e.into_inner()) = inside;
+                *app.state::<SubtitleState>()
+                    .hover
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) = inside;
                 let _ = app.emit(feed::HOVER_EVENT, inside);
             }
         }
@@ -82,7 +110,7 @@ fn track_hover(app: AppHandle) {
 }
 
 /// Danh sách màn theo toạ độ logic (điểm), gốc trên-trái như Tauri báo.
-fn monitors(app: &AppHandle) -> Vec<MonitorInfo> {
+pub(crate) fn monitors(app: &AppHandle) -> Vec<MonitorInfo> {
     let mut v: Vec<MonitorInfo> = app
         .available_monitors()
         .unwrap_or_default()
@@ -92,22 +120,35 @@ fn monitors(app: &AppHandle) -> Vec<MonitorInfo> {
             let (p, s) = (m.position(), m.size());
             MonitorInfo {
                 key: monitor_key(m.name().map(String::as_str), s.width, s.height, sc),
-                bounds: Rect::new(p.x as f64 / sc, p.y as f64 / sc, s.width as f64 / sc, s.height as f64 / sc),
+                bounds: Rect::new(
+                    p.x as f64 / sc,
+                    p.y as f64 / sc,
+                    s.width as f64 / sc,
+                    s.height as f64 / sc,
+                ),
                 scale: sc,
             }
         })
         .collect();
     // Màn chính (gốc 0,0) lên đầu để `resolve` coi là mặc định.
-    if let Some(i) = v.iter().position(|m| m.bounds.x == 0.0 && m.bounds.y == 0.0) {
+    if let Some(i) = v
+        .iter()
+        .position(|m| m.bounds.x == 0.0 && m.bounds.y == 0.0)
+    {
         v.swap(0, i);
     }
     v
 }
 
-fn current_rect(w: &tauri::WebviewWindow) -> Option<Rect> {
+pub(crate) fn current_rect(w: &tauri::WebviewWindow) -> Option<Rect> {
     let sc = w.scale_factor().ok()?;
     let (p, s) = (w.outer_position().ok()?, w.outer_size().ok()?);
-    Some(Rect::new(p.x as f64 / sc, p.y as f64 / sc, s.width as f64 / sc, s.height as f64 / sc))
+    Some(Rect::new(
+        p.x as f64 / sc,
+        p.y as f64 / sc,
+        s.width as f64 / sc,
+        s.height as f64 / sc,
+    ))
 }
 
 /// Mở (hoặc đưa lên) cửa sổ phụ đề. Phải chạy trên luồng chính (Tauri command đồng bộ chạy ở luồng chính khi
@@ -124,20 +165,25 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     let mons = monitors(app);
     let (idx, r) = st.book.lock().unwrap().resolve(&mons).ok_or("no_monitor")?;
     let _ = idx;
-    let builder = crate::diag::instrument(WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("subtitle.html".into())))
-        .title("Subtitles")
-        .inner_size(r.w, r.h)
-        .position(r.x, r.y)
-        .decorations(false)
-        .transparent(true)
-        .shadow(false)
-        .always_on_top(true)
-        .skip_taskbar(true)
-        .focusable(false)
-        .focused(false)
-        .resizable(true)
-        .content_protected(cfg.hidden_from_capture);
-    let w = crate::diag::timed_build(LABEL, "subtitle.html", || builder.build()).map_err(|e| e.to_string())?;
+    let builder = crate::diag::instrument(WebviewWindowBuilder::new(
+        app,
+        LABEL,
+        WebviewUrl::App("subtitle.html".into()),
+    ))
+    .title("Subtitles")
+    .inner_size(r.w, r.h)
+    .position(r.x, r.y)
+    .decorations(false)
+    .transparent(true)
+    .shadow(false)
+    .always_on_top(true)
+    .skip_taskbar(true)
+    .focusable(false)
+    .focused(false)
+    .resizable(true)
+    .content_protected(cfg.hidden_from_capture);
+    let w = crate::diag::timed_build(LABEL, "subtitle.html", || builder.build())
+        .map_err(|e| e.to_string())?;
     crate::diag::log("window", "subtitle apply_panel begin");
     apply_panel(&w, cfg.hidden_from_capture);
     crate::diag::log("window", "subtitle apply_panel end");
@@ -193,7 +239,8 @@ pub(crate) fn apply_panel(w: &tauri::WebviewWindow, hidden: bool) {
 pub(crate) fn reassert_panel(w: &tauri::WebviewWindow) {
     if let Ok(h) = w.hwnd() {
         // SAFETY: như `apply_panel`.
-        let _ = unsafe { rlt_platform::panel::reassert(h.0, rlt_platform::panel::PanelKind::Subtitle) };
+        let _ =
+            unsafe { rlt_platform::panel::reassert(h.0, rlt_platform::panel::PanelKind::Subtitle) };
     }
 }
 
@@ -201,7 +248,9 @@ pub(crate) fn reassert_panel(w: &tauri::WebviewWindow) {
 fn apply_panel(_w: &tauri::WebviewWindow, _hidden: bool) {}
 
 fn remember_position(app: &AppHandle) {
-    let Some(w) = app.get_webview_window(LABEL) else { return };
+    let Some(w) = app.get_webview_window(LABEL) else {
+        return;
+    };
     let Some(r) = current_rect(&w) else { return };
     let st = app.state::<SubtitleState>();
     let mons = monitors(app);
@@ -250,7 +299,11 @@ pub fn subtitle_close(app: AppHandle) {
 
 #[tauri::command]
 pub fn subtitle_get(app: AppHandle) -> SubtitleSettings {
-    app.state::<SubtitleState>().settings.lock().unwrap().clone()
+    app.state::<SubtitleState>()
+        .settings
+        .lock()
+        .unwrap()
+        .clone()
 }
 
 #[tauri::command]
@@ -275,7 +328,11 @@ pub fn subtitle_reset_colors(app: AppHandle) -> SubtitleSettings {
 
 /// Lỗi màu trả về dạng mã để giao diện dịch: `invalid` hoặc `low_contrast:<tỉ lệ>`.
 #[tauri::command]
-pub fn subtitle_set_color(app: AppHandle, which: String, hex: String) -> Result<SubtitleSettings, String> {
+pub fn subtitle_set_color(
+    app: AppHandle,
+    which: String,
+    hex: String,
+) -> Result<SubtitleSettings, String> {
     let which = match which.as_str() {
         "source" => Which::Source,
         "translation" => Which::Translation,

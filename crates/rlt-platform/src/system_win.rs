@@ -51,7 +51,6 @@ impl SilenceClock {
     }
 }
 
-
 /// `wait_for_event(timeout_ms)` lỗi mà quay về sớm hơn nửa hạn chờ: không phải hết hạn bình thường (handle hỏng).
 pub fn wait_returned_too_fast(waited: Duration, timeout_ms: u32) -> bool {
     waited < Duration::from_millis(u64::from(timeout_ms) / 2)
@@ -69,7 +68,10 @@ mod imp {
     use std::time::{Duration, Instant};
 
     use rlt_core::{AudioError, AudioMessage, AudioSink, AudioSource, DeviceEvent};
-    use wasapi::{initialize_mta, AudioCaptureClient, AudioClient, DeviceEnumerator, Direction, Handle, SampleType, StreamMode, WaveFormat};
+    use wasapi::{
+        initialize_mta, AudioCaptureClient, AudioClient, DeviceEnumerator, Direction, Handle,
+        SampleType, StreamMode, WaveFormat,
+    };
 
     use super::{SilenceClock, CAPTURE_CHANNELS, CAPTURE_RATE};
     use crate::audio_convert::bytes_to_f32;
@@ -88,7 +90,12 @@ mod imp {
 
     /// Id thiết bị phát mặc định (nhận ra khi người dùng đổi loa/tai nghe).
     fn default_render_id() -> Option<String> {
-        DeviceEnumerator::new().ok()?.get_default_device(Direction::Render).ok()?.get_id().ok()
+        DeviceEnumerator::new()
+            .ok()?
+            .get_default_device(Direction::Render)
+            .ok()?
+            .get_id()
+            .ok()
     }
 
     struct Stream {
@@ -102,14 +109,32 @@ mod imp {
         let device_id = default_render_id();
         // include_tree = false -> EXCLUDE_TARGET_PROCESS_TREE (doc cua crate noi nguoc, xem bao cao S2): bat moi tien
         // trinh TRU cay cua pid nay.
-        let mut client = AudioClient::new_application_loopback_client(std::process::id(), false).map_err(dev)?;
-        let fmt = WaveFormat::new(32, 32, SampleType::Float, CAPTURE_RATE as usize, CAPTURE_CHANNELS as usize, None);
-        let mode = StreamMode::EventsShared { autoconvert: true, buffer_duration_hns: 0 };
-        client.initialize_client(&fmt, Direction::Capture, mode, None).map_err(dev)?;
+        let mut client =
+            AudioClient::new_application_loopback_client(std::process::id(), false).map_err(dev)?;
+        let fmt = WaveFormat::new(
+            32,
+            32,
+            SampleType::Float,
+            CAPTURE_RATE as usize,
+            CAPTURE_CHANNELS as usize,
+            None,
+        );
+        let mode = StreamMode::EventsShared {
+            autoconvert: true,
+            buffer_duration_hns: 0,
+        };
+        client
+            .initialize_client(&fmt, Direction::Capture, mode, None)
+            .map_err(dev)?;
         let ev = client.set_get_eventhandle().map_err(dev)?;
         let cap = client.get_audiocaptureclient().map_err(dev)?;
         client.start_stream().map_err(dev)?;
-        Ok(Stream { client, ev, cap, device_id })
+        Ok(Stream {
+            client,
+            ev,
+            cap,
+            device_id,
+        })
     }
 
     /// Doc het goi dang cho vao `q`; goi danh dau silent duoc ep ve 0. `Err` = luong hong, can dung lai.
@@ -136,8 +161,15 @@ mod imp {
         }
     }
 
-    fn capture_loop(sink: AudioSink, stop: Arc<AtomicBool>, ready: std_mpsc::Sender<Result<(), AudioError>>) {
-        let setup = initialize_mta().ok().map_err(dev).and_then(|_| open_stream());
+    fn capture_loop(
+        sink: AudioSink,
+        stop: Arc<AtomicBool>,
+        ready: std_mpsc::Sender<Result<(), AudioError>>,
+    ) {
+        let setup = initialize_mta()
+            .ok()
+            .map_err(dev)
+            .and_then(|_| open_stream());
         let mut stream = match setup {
             Ok(s) => {
                 crate::diag_hook::emit("system", "open_ok");
@@ -207,7 +239,13 @@ mod imp {
                         if super::wait_returned_too_fast(waited, WAIT_MS) {
                             if wait_err_log.elapsed() >= Duration::from_secs(10) {
                                 wait_err_log = Instant::now();
-                                crate::diag_hook::emit("system", &format!("wait_failed_fast err={e} waited_ms={}", waited.as_millis()));
+                                crate::diag_hook::emit(
+                                    "system",
+                                    &format!(
+                                        "wait_failed_fast err={e} waited_ms={}",
+                                        waited.as_millis()
+                                    ),
+                                );
                             }
                             std::thread::sleep(Duration::from_millis(WAIT_MS as u64));
                         }
@@ -302,7 +340,10 @@ mod tests {
 
     #[test]
     fn a_wait_that_runs_out_its_timeout_is_normal_silence_not_an_error() {
-        assert!(!wait_returned_too_fast(MS(50), 50), "het han day du = im lang binh thuong");
+        assert!(
+            !wait_returned_too_fast(MS(50), 50),
+            "het han day du = im lang binh thuong"
+        );
         assert!(!wait_returned_too_fast(MS(26), 50));
         assert!(wait_returned_too_fast(MS(0), 50), "tra ngay = handle hong");
         assert!(wait_returned_too_fast(MS(24), 50));

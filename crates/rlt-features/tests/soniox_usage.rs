@@ -19,7 +19,10 @@ struct Req {
 }
 impl Req {
     fn q(&self, k: &str) -> Option<&str> {
-        self.query.iter().find(|(a, _)| a == k).map(|(_, v)| v.as_str())
+        self.query
+            .iter()
+            .find(|(a, _)| a == k)
+            .map(|(_, v)| v.as_str())
     }
 }
 type Handler = Box<dyn Fn(&Req) -> (u16, String) + Send + Sync>;
@@ -59,9 +62,21 @@ fn serve(mut s: TcpStream, log: Arc<Mutex<Vec<Req>>>, h: Arc<Handler>) {
     let target = lines.next().unwrap().split(' ').nth(1).unwrap().to_string();
     let (path, qs) = target.split_once('?').unwrap_or((&target, ""));
     let u = url::Url::parse(&format!("http://x/?{qs}")).unwrap();
-    let query = u.query_pairs().map(|(a, b)| (a.to_string(), b.to_string())).collect();
-    let auth = lines.find(|l| l.to_ascii_lowercase().starts_with("authorization:")).unwrap_or("").split_once(':').map(|x| x.1.trim().to_string()).unwrap_or_default();
-    let req = Req { path: path.to_string(), query, auth };
+    let query = u
+        .query_pairs()
+        .map(|(a, b)| (a.to_string(), b.to_string()))
+        .collect();
+    let auth = lines
+        .find(|l| l.to_ascii_lowercase().starts_with("authorization:"))
+        .unwrap_or("")
+        .split_once(':')
+        .map(|x| x.1.trim().to_string())
+        .unwrap_or_default();
+    let req = Req {
+        path: path.to_string(),
+        query,
+        auth,
+    };
     log.lock().unwrap().push(req.clone());
     let (code, body) = h(&req);
     let _ = write!(s, "HTTP/1.1 {code} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len());
@@ -91,8 +106,14 @@ fn week_math_is_local_monday_to_monday() {
     assert_eq!(local_monday(1_794_182_399, 0, &utc), "2026-11-02"); // Chu Nhat 23:59:59
     assert_eq!(local_monday(1_794_182_400, 0, &utc), "2026-11-09"); // Thu Hai 00:00:00
     let (s, e) = local_week_epochs("2026-11-09", &utc).unwrap();
-    assert_eq!((epoch_to_utc_rfc3339(s), epoch_to_utc_rfc3339(e)), ("2026-11-09T00:00:00Z".into(), "2026-11-16T00:00:00Z".into()));
-    assert_eq!(epoch_to_utc_rfc3339(local_week_epochs("2026-12-28", &utc).unwrap().1), "2027-01-04T00:00:00Z");
+    assert_eq!(
+        (epoch_to_utc_rfc3339(s), epoch_to_utc_rfc3339(e)),
+        ("2026-11-09T00:00:00Z".into(), "2026-11-16T00:00:00Z".into())
+    );
+    assert_eq!(
+        epoch_to_utc_rfc3339(local_week_epochs("2026-12-28", &utc).unwrap().1),
+        "2027-01-04T00:00:00Z"
+    );
     assert!(local_week_epochs("2026-13-40x", &utc).is_none());
 }
 
@@ -130,11 +151,18 @@ fn parses_schema_examples() {
 fn rejects_responses_that_break_the_schema() {
     assert_eq!(parse_logs_page("{}"), Err(UsageApiError::BadResponse));
     assert_eq!(parse_logs_page("not json"), Err(UsageApiError::BadResponse));
-    assert_eq!(parse_logs_page(r#"{"usage_logs":[{"uuid":"x"}]}"#), Err(UsageApiError::BadResponse));
+    assert_eq!(
+        parse_logs_page(r#"{"usage_logs":[{"uuid":"x"}]}"#),
+        Err(UsageApiError::BadResponse)
+    );
     // mang theo ngay khong cung do dai
     // chuan hoa CRLF (checkout Windows) de chuoi nhieu dong khop; neu khong khop thi replacen im lang va test sai
     let sum = SUM.replace("\r\n", "\n");
-    let bad = sum.replacen("\"num_requests\": [\n      0,", "\"num_requests\": [\n      ", 1);
+    let bad = sum.replacen(
+        "\"num_requests\": [\n      0,",
+        "\"num_requests\": [\n      ",
+        1,
+    );
     assert_ne!(bad, sum, "replacen khong khop: fixture doi dinh dang");
     assert_eq!(parse_summary(&bad), Err(UsageApiError::BadResponse));
 }
@@ -143,7 +171,9 @@ fn rejects_responses_that_break_the_schema() {
 fn paginates_with_cursor_same_sort_and_sends_schema_params() {
     let f = Fake::start(ok_handler());
     let c = SonioxUsageClient::new(&f.base).unwrap();
-    let logs = c.fetch_logs(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z").unwrap();
+    let logs = c
+        .fetch_logs(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z")
+        .unwrap();
     assert_eq!(logs.len(), 3);
     let reqs = f.reqs();
     assert_eq!(reqs.len(), 2);
@@ -163,7 +193,11 @@ fn paginates_with_cursor_same_sort_and_sends_schema_params() {
 fn repeated_cursor_is_an_error_not_an_infinite_loop() {
     let f = Fake::start(Box::new(|_| (200, P1.into())));
     let c = SonioxUsageClient::new(&f.base).unwrap();
-    assert_eq!(c.fetch_logs(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z").unwrap_err(), UsageApiError::BadResponse);
+    assert_eq!(
+        c.fetch_logs(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z")
+            .unwrap_err(),
+        UsageApiError::BadResponse
+    );
     assert!(f.reqs().len() <= 3);
 }
 
@@ -171,7 +205,9 @@ fn repeated_cursor_is_an_error_not_an_infinite_loop() {
 fn summary_uses_start_end_only() {
     let f = Fake::start(ok_handler());
     let c = SonioxUsageClient::new(&f.base).unwrap();
-    let s = c.fetch_summary(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z").unwrap();
+    let s = c
+        .fetch_summary(KEY, "2026-04-27T00:00:00Z", "2026-05-04T00:00:00Z")
+        .unwrap();
     assert_eq!(s.total.days[0], "2026-04-27");
     let r = &f.reqs()[0];
     assert_eq!(r.path, "/v1/usage/summary");
@@ -211,32 +247,58 @@ fn missing_key_is_reported_without_calling_the_server() {
     let f = Fake::start(ok_handler());
     let c = SonioxUsageClient::new(&f.base).unwrap();
     let empty = InMemorySecretStore::new();
-    assert_eq!(fetch_week(&c, &empty, "2026-04-27", &|_| 0).unwrap_err(), UsageApiError::NoKey);
+    assert_eq!(
+        fetch_week(&c, &empty, "2026-04-27", &|_| 0).unwrap_err(),
+        UsageApiError::NoKey
+    );
     assert!(f.reqs().is_empty());
 }
 
 #[test]
 fn http_errors_map_to_stable_codes() {
-    for (status, want) in [(401, UsageApiError::Unauthorized), (403, UsageApiError::Forbidden), (429, UsageApiError::RateLimited), (500, UsageApiError::Server), (503, UsageApiError::Server), (400, UsageApiError::BadResponse)] {
+    for (status, want) in [
+        (401, UsageApiError::Unauthorized),
+        (403, UsageApiError::Forbidden),
+        (429, UsageApiError::RateLimited),
+        (500, UsageApiError::Server),
+        (503, UsageApiError::Server),
+        (400, UsageApiError::BadResponse),
+    ] {
         let f = Fake::start(Box::new(move |_| (status, "{}".into())));
         let c = SonioxUsageClient::new(&f.base).unwrap();
-        assert_eq!(fetch_week(&c, &store_with_key(), "2026-04-27", &|_| 0).unwrap_err(), want, "{status}");
+        assert_eq!(
+            fetch_week(&c, &store_with_key(), "2026-04-27", &|_| 0).unwrap_err(),
+            want,
+            "{status}"
+        );
     }
 }
 
 #[test]
 fn network_failure_is_network_error() {
     // cong dong: bind roi bo ngay de chac chan khong co ai lang nghe
-    let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+    let port = TcpListener::bind("127.0.0.1:0")
+        .unwrap()
+        .local_addr()
+        .unwrap()
+        .port();
     let c = SonioxUsageClient::new(&format!("http://127.0.0.1:{port}")).unwrap();
-    assert_eq!(fetch_week(&c, &store_with_key(), "2026-04-27", &|_| 0).unwrap_err(), UsageApiError::Network);
+    assert_eq!(
+        fetch_week(&c, &store_with_key(), "2026-04-27", &|_| 0).unwrap_err(),
+        UsageApiError::Network
+    );
 }
 
 #[test]
 fn key_never_leaks_into_errors_or_results() {
     // may chu doi lai loi KEM khoa trong than phan hoi: client khong duoc mang than phan hoi ra ngoai
     for status in [400u16, 401, 403, 429, 500] {
-        let f = Fake::start(Box::new(move |r| (status, format!(r#"{{"message":"bad key {}","auth":"{}"}}"#, KEY, r.auth))));
+        let f = Fake::start(Box::new(move |r| {
+            (
+                status,
+                format!(r#"{{"message":"bad key {}","auth":"{}"}}"#, KEY, r.auth),
+            )
+        }));
         let c = SonioxUsageClient::new(&f.base).unwrap();
         let e = fetch_week(&c, &store_with_key(), "2026-04-27", &|_| 0).unwrap_err();
         assert!(!format!("{e:?} {e}").contains(KEY));
@@ -250,7 +312,10 @@ fn key_never_leaks_into_errors_or_results() {
     // khoa chi di qua header Authorization, khong qua URL/query
     for r in f.reqs() {
         assert!(!r.path.contains(KEY));
-        assert!(r.query.iter().all(|(k, v)| !k.contains(KEY) && !v.contains(KEY)));
+        assert!(r
+            .query
+            .iter()
+            .all(|(k, v)| !k.contains(KEY) && !v.contains(KEY)));
     }
     // Debug cua kho bi mat khong in khoa
     assert!(!format!("{:?}", SecretValue::new(KEY)).contains(KEY));
@@ -259,7 +324,16 @@ fn key_never_leaks_into_errors_or_results() {
 #[test]
 fn source_code_has_no_logging_of_the_key() {
     let src = include_str!("../src/soniox_usage.rs");
-    for bad in ["println!", "eprintln!", "dbg!", "log::", "tracing::", "warn!(", "info!(", "debug!("] {
+    for bad in [
+        "println!",
+        "eprintln!",
+        "dbg!",
+        "log::",
+        "tracing::",
+        "warn!(",
+        "info!(",
+        "debug!(",
+    ] {
         assert!(!src.contains(bad), "{bad}");
     }
 }

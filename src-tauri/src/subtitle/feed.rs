@@ -18,7 +18,11 @@ pub struct LineFeed {
 impl LineFeed {
     /// Dòng cùng `caption_line_id` thì thay tại chỗ (chữ tạm -> chữ chốt); dòng mới thì thêm cuối.
     pub fn upsert(&mut self, line: LineDto) {
-        match self.lines.iter().position(|l| l.caption_line_id == line.caption_line_id) {
+        match self
+            .lines
+            .iter()
+            .position(|l| l.caption_line_id == line.caption_line_id)
+        {
             Some(i) => self.lines[i] = line,
             None => {
                 self.lines.push(line);
@@ -46,7 +50,17 @@ mod tests {
     use super::*;
 
     fn line(id: i64, text: &str) -> LineDto {
-        LineDto { caption_line_id: id, seq: id, offset_ms: 0, source_lang: "en".into(), source_text: text.into(), translated_text: None, speaker_key: None, fragment_source: None, fragment_translation: None }
+        LineDto {
+            caption_line_id: id,
+            seq: id,
+            offset_ms: 0,
+            source_lang: "en".into(),
+            source_text: text.into(),
+            translated_text: None,
+            speaker_key: None,
+            fragment_source: None,
+            fragment_translation: None,
+        }
     }
 
     #[test]
@@ -55,7 +69,10 @@ mod tests {
         f.upsert(line(1, "a"));
         f.upsert(line(2, "b"));
         let s = f.snapshot();
-        assert_eq!(s.iter().map(|l| l.caption_line_id).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(
+            s.iter().map(|l| l.caption_line_id).collect::<Vec<_>>(),
+            vec![1, 2]
+        );
     }
 
     #[test]

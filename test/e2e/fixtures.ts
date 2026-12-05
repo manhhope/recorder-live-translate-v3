@@ -48,6 +48,22 @@ export class Rlt {
     await expect(this.btn("tool.start")).toBeEnabled();
   }
 
+  /**
+   * Mo trang cua so noi Hoi AI (`ask-ai.html`, ADR-22): cua so Tauri rieng, khong con popup trong cua so chinh. Phien dang hoi
+   * den tu `ask_target` (seed `askTarget`), mac dinh bien ban gan nhat cua du lieu mau.
+   */
+  async openAsk(over: Partial<MockSeed> = {}, sessionId: string | null = "s-weekly", summary = false) {
+    const seed: MockSeed = {
+      locale: "en", hasKey: true, consent: true, aiKeys: { gemini: true, openai: false },
+      sessions: SESSIONS, details: DETAILS, fail: {}, askTarget: { sessionId, summary }, ...over,
+    };
+    this.locale = seed.locale;
+    await this.page.addInitScript(installTauriMock, seed);
+    await this.page.goto("/ask-ai.html");
+    await expect(this.page.getByTestId("ask-window")).toBeVisible();
+    if (seed.askTarget?.sessionId) await expect(this.page.getByTestId("ask-popup")).toBeVisible();
+  }
+
   /** Nut theo khoa i18n; ten truy cap co them phim tat/icon nen khop theo tien to. */
   btn(key: string, scope: Page | Locator = this.page): Locator {
     return scope.getByRole("button", { name: new RegExp("^" + esc(this.t(key))) });

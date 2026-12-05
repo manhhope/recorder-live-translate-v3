@@ -185,19 +185,20 @@ export function errKeyOf(code: string, known: (key: string) => boolean): string 
 export const driveKeyOf = (status: string) => "ses.drive." + status.replace(/_/g, "");
 
 // ---- Cai dat: vo ung dung, phim tat, phu de, thuat ngu, DeepL, quyen (M3 loi goi giao dien) ----
-export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture" | "subtitle_toggle" | "record_toggle";
+export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture" | "subtitle_toggle" | "record_toggle" | "main_toggle" | "screenshot_translate";
 export interface ShortcutStatus { action: ShortcutAction; accelerator: string; enabled: boolean; registered: boolean; error_key: string | null; error_detail: string | null }
 export type DisplayMode = "bilingual" | "translation_only" | "source_only";
 export interface SubtitleSettings { display_mode: DisplayMode; font_size_pt: number; source_color: string; translation_color: string; opacity_percent: number; hidden_from_capture: boolean }
 export interface TermInput { termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
 export interface DeeplUsage { character_count: number; character_limit: number }
 
-export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture", "subtitle_toggle", "record_toggle"];
+export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture", "subtitle_toggle", "record_toggle", "main_toggle", "screenshot_translate"];
 /** Mac dinh cua Rust (`ShortcutAction::default_accelerator`); dung de nut "Dat lai". */
 export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = {
   quick_translate: "CommandOrControl+Shift+T", inline_translate: "CommandOrControl+Shift+I",
   ask_ai: "CommandOrControl+Shift+A", region_capture: "CommandOrControl+Shift+S",
   subtitle_toggle: "CommandOrControl+Alt+L", record_toggle: "CommandOrControl+Alt+R",
+  main_toggle: "CommandOrControl+Alt+O", screenshot_translate: "CommandOrControl+Alt+T",
 };
 /** Khoa i18n `set.sc.a.*` cua mot hanh dong (khoa i18n khong chua dau gach duoi). */
 export const shortcutKeyOf = (a: ShortcutAction) => "set.sc.a." + a.replace(/_/g, "");
@@ -211,6 +212,24 @@ export const autostartSet = (enabled: boolean) => invoke<boolean>("autostart_set
 export const shortcutsStatus = () => invoke<ShortcutStatus[]>("shortcuts_status");
 export const shortcutRebind = (action: ShortcutAction, accelerator: string) => invoke<ShortcutStatus[]>("shortcut_rebind", { action, accelerator });
 export const shortcutSetEnabled = (action: ShortcutAction, enabled: boolean) => invoke<ShortcutStatus[]>("shortcut_set_enabled", { action, enabled });
+/** "Xoa phim": hanh dong ve "Chua gan", phim tra lai cho he dieu hanh (AC-70.6). */
+export const shortcutClear = (action: ShortcutAction) => invoke<ShortcutStatus[]>("shortcut_clear", { action });
+export const shortcutResetAll = () => invoke<ShortcutStatus[]>("shortcut_reset_all");
+/** Tam ngung moi phim toan cuc trong luc ghi phim moi (AC-70.1); luon goi `shortcutResume` khi xong. */
+export const shortcutSuspend = () => invoke<void>("shortcut_suspend");
+export const shortcutResume = () => invoke<ShortcutStatus[]>("shortcut_resume");
+/** Hien cua so chinh khi `record_toggle` can nguoi dung (thieu khoa, dong y, quyen) ma cua so dang an. */
+export const shellShowMain = () => invoke<void>("shell_show_main");
+
+// ---- Hoi AI noi (ADR-22): cua so rieng; man chinh chi bat/tat, dat doi tuong va tuy chon ----
+export interface AskAiPrefs { shareScreen: boolean }
+export const askAiToggle = () => invoke<void>("ask_ai_toggle");
+export const askAiOpen = (sessionId: string | null = null, summary = false) => invoke<void>("ask_ai_open", { sessionId, summary });
+/** Bao Rust phien dang xem/moi nhat de phim tat mo dung phien (ADR-22 QD-2). */
+export const askTargetSet = (sessionId: string | null) => invoke<void>("ask_target_set", { sessionId });
+export const askAiPrefsGet = () => invoke<AskAiPrefs>("ask_ai_prefs_get");
+export const askAiPrefsSet = (shareScreen: boolean) => invoke<AskAiPrefs>("ask_ai_prefs_set", { shareScreen });
+export const askAiResetPosition = () => invoke<void>("ask_ai_reset_position");
 
 export const subtitleOpen = () => invoke<void>("subtitle_open");
 export const subtitleClose = () => invoke<void>("subtitle_close");

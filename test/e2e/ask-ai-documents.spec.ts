@@ -10,13 +10,11 @@ const DOCX = resolve(FIX, "vi_report.docx");
 const PPTX = resolve(FIX, "vi_deck.pptx");
 const withAi = { aiKeys: { gemini: true, openai: true } };
 
-const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
 const popup = (rlt: Rlt) => rlt.page.getByRole("region", { name: rlt.t("ask.input") });
 
 /** Mo popup va dong y gui ban ghi (lan dau). `docConsent`: da dong y gui TAI LIEU tu truoc (mac dinh co; false = phai bam o hop dong y). */
 async function openAsk(rlt: Rlt, docConsent = true) {
-  await rlt.open({ ...withAi, aiDocConsent: docConsent ? { gemini: true, openai: true } : {} });
-  await askBtn(rlt).click();
+  await rlt.openAsk({ ...withAi, aiDocConsent: docConsent ? { gemini: true, openai: true } : {} });
   await expect(popup(rlt)).toBeVisible();
   await rlt.btn("ask.consent.ok").click();
   await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
@@ -150,7 +148,7 @@ test.describe("Hoi AI kem tai lieu", () => {
     const tray = await page.getByTestId("doc-tray").boundingBox();
     const ta = await page.getByRole("textbox", { name: rlt.t("ask.input") }).boundingBox();
     expect(pop && tray && ta).toBeTruthy();
-    expect(pop!.height).toBeLessThanOrEqual(430 + 1);
+    expect(pop!.height).toBeLessThanOrEqual(page.viewportSize()!.height + 1); // ADR-22: khung la cua so noi, khong con tran 430 px
     expect(tray!.y).toBeGreaterThanOrEqual(pop!.y);
     expect(tray!.y + tray!.height).toBeLessThanOrEqual(ta!.y + 1);
     expect(ta!.y + ta!.height).toBeLessThanOrEqual(pop!.y + pop!.height + 1);
@@ -188,7 +186,7 @@ test.describe("Hoi AI kem tai lieu", () => {
     await expect(popup(rlt).locator(".msg.assistant")).toBeVisible();
     await fileInput(rlt).setInputFiles([DOCX]);
     await expect(page.getByTestId("doc-line")).toBeVisible();
-    expect((await imports(rlt))[0].conversation_id).toBe(1);
+    await expect.poll(async () => (await imports(rlt))[0]?.conversation_id).toBe(1);
     await openTray(rlt);
     await expect(page.getByTestId("doc-row")).toHaveCount(1);
     await page.getByTestId("doc-tray").getByRole("button", { name: /^Remove / }).first().click();

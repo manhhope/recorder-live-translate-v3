@@ -75,7 +75,11 @@ pub struct DocStatsDto {
 
 impl From<DocStats> for DocStatsDto {
     fn from(s: DocStats) -> Self {
-        Self { count: s.count, total_md_chars: s.total_md_chars, total_original_bytes: s.total_original_bytes }
+        Self {
+            count: s.count,
+            total_md_chars: s.total_md_chars,
+            total_original_bytes: s.total_original_bytes,
+        }
     }
 }
 
@@ -125,7 +129,14 @@ fn unique_names(names: Vec<String>) -> Vec<String> {
 
 /// Dung ngu canh tai lieu cua cuoc chat `conv`: doc tung `.md` (kiem ma bam), chon manh, dung khoi.
 /// Tep mat hoac bi sua tra `doc_missing` TRUOC khi gui bat cu thu gi.
-pub(crate) fn build_doc_context(st: &Store, files: &DocFiles, conv: i64, query: &str, intent: Intent, budget: usize) -> Result<DocContext> {
+pub(crate) fn build_doc_context(
+    st: &Store,
+    files: &DocFiles,
+    conv: i64,
+    query: &str,
+    intent: Intent,
+    budget: usize,
+) -> Result<DocContext> {
     let attached = st.list_attached_documents(conv)?;
     if attached.is_empty() {
         return Ok(DocContext::default());
@@ -133,7 +144,12 @@ pub(crate) fn build_doc_context(st: &Store, files: &DocFiles, conv: i64, query: 
     let mut inputs = Vec::with_capacity(attached.len());
     for d in &attached {
         let markdown = files.read_verified(d)?;
-        inputs.push(DocInput { name: d.display_name.clone(), format: d.format.clone(), pages: d.page_count.map(|p| p.max(0) as usize), markdown });
+        inputs.push(DocInput {
+            name: d.display_name.clone(),
+            format: d.format.clone(),
+            pages: d.page_count.map(|p| p.max(0) as usize),
+            markdown,
+        });
     }
     let sel = docs::select(&inputs, query, budget, intent);
     let names = unique_names(attached.iter().map(|d| d.display_name.clone()).collect());
@@ -144,7 +160,11 @@ pub(crate) fn build_doc_context(st: &Store, files: &DocFiles, conv: i64, query: 
         .map(|((d, ds), name)| DocUse {
             document_id: Some(d.document_id),
             document_name: name,
-            chars_sent: ds.chunks.iter().map(|c| c.text.chars().count() as i64).sum(),
+            chars_sent: ds
+                .chunks
+                .iter()
+                .map(|c| c.text.chars().count() as i64)
+                .sum(),
             chunks_used: ds.chunks.len() as i64,
             chunks_total: ds.total_chunks as i64,
         })
@@ -184,9 +204,15 @@ fn label_of(i: usize) -> String {
 
 /// Gan `docs_used`, `doc_refs`, `context_doc_truncated` cho cac tin tra loi (tu dong da ghi cho tin hoi lien ket).
 pub(crate) fn decorate_messages(st: &Store, msgs: &mut [Message]) -> Result<()> {
-    let user_flags: Vec<(i64, Option<bool>)> = msgs.iter().filter(|m| m.role == "user").map(|m| (m.message_id, m.context_doc_truncated)).collect();
+    let user_flags: Vec<(i64, Option<bool>)> = msgs
+        .iter()
+        .filter(|m| m.role == "user")
+        .map(|m| (m.message_id, m.context_doc_truncated))
+        .collect();
     for m in msgs.iter_mut().filter(|m| m.role == "assistant") {
-        let Some(user_id) = m.reply_to_message_id else { continue };
+        let Some(user_id) = m.reply_to_message_id else {
+            continue;
+        };
         let uses = st.list_message_documents(user_id)?;
         if uses.is_empty() {
             continue;
@@ -203,7 +229,10 @@ pub(crate) fn decorate_messages(st: &Store, msgs: &mut [Message]) -> Result<()> 
                 chunks_total: u.chunks_total,
             })
             .collect();
-        m.context_doc_truncated = user_flags.iter().find(|(id, _)| *id == user_id).and_then(|(_, f)| *f);
+        m.context_doc_truncated = user_flags
+            .iter()
+            .find(|(id, _)| *id == user_id)
+            .and_then(|(_, f)| *f);
         m.doc_refs = docs::refs_in_answer(&m.content, uses.len());
     }
     Ok(())
@@ -211,7 +240,9 @@ pub(crate) fn decorate_messages(st: &Store, msgs: &mut [Message]) -> Result<()> 
 
 impl AiService {
     fn doc_files(&self) -> Result<&DocFiles> {
-        self.docs.as_ref().ok_or_else(|| AiError::Store("docs_dir_unset".into()))
+        self.docs
+            .as_ref()
+            .ok_or_else(|| AiError::Store("docs_dir_unset".into()))
     }
 
     /// Dat thu muc du lieu cua app (`app_data_dir()`): noi chua `documents/`.
@@ -240,11 +271,19 @@ impl AiService {
 
     /// Tai lieu da co cung noi dung goc (SHA-256 cua byte goc) thi dung lai, khong chuyen doi lai.
     pub fn find_document_by_content(&self, content_sha256: &str) -> Result<Option<DocumentDto>> {
-        Ok(self.db().find_document_by_content(content_sha256)?.map(|d| DocumentDto::new(&d, None)))
+        Ok(self
+            .db()
+            .find_document_by_content(content_sha256)?
+            .map(|d| DocumentDto::new(&d, None)))
     }
 
     /// Luu ban chuyen doi (da qua `rlt-docs`): ghi nguyen tu `.md` + dong CSDL. Neu `conversation_id` co thi gan luon.
-    pub fn store_converted(&self, new: &NewDocument, markdown: &str, conversation_id: Option<i64>) -> Result<DocumentDto> {
+    pub fn store_converted(
+        &self,
+        new: &NewDocument,
+        markdown: &str,
+        conversation_id: Option<i64>,
+    ) -> Result<DocumentDto> {
         let files = self.doc_files()?;
         let st = self.db();
         let doc = st.add_document(files, new, markdown)?;
@@ -255,9 +294,15 @@ impl AiService {
     }
 
     /// Gan mot tai lieu da co (vua tim thay theo ma bam) vao cuoc chat.
-    pub fn reuse_document(&self, document_id: i64, conversation_id: Option<i64>) -> Result<DocumentDto> {
+    pub fn reuse_document(
+        &self,
+        document_id: i64,
+        conversation_id: Option<i64>,
+    ) -> Result<DocumentDto> {
         let st = self.db();
-        let doc = st.get_document(document_id)?.ok_or(AiError::Doc("doc_missing"))?;
+        let doc = st
+            .get_document(document_id)?
+            .ok_or(AiError::Doc("doc_missing"))?;
         if let Some(c) = conversation_id {
             self.attach_locked(&st, c, document_id)?;
         }
@@ -266,7 +311,12 @@ impl AiService {
 
     /// Nhap mot tep (T-D6): trung noi dung thi dung lai ban da co, khong thi chuyen doi tren may roi luu nguyen tu.
     /// Mot lan chi chuyen doi MOT tep. Byte goc khong duoc ghi ra dia; chi ban `.md` duoc giu.
-    pub async fn import_document(&self, bytes: Vec<u8>, file_name: &str, conversation_id: Option<i64>) -> Result<DocumentDto> {
+    pub async fn import_document(
+        &self,
+        bytes: Vec<u8>,
+        file_name: &str,
+        conversation_id: Option<i64>,
+    ) -> Result<DocumentDto> {
         self.doc_files()?;
         let sha = rlt_store::sha256_hex(&bytes);
         if let Some(found) = self.find_document_by_content(&sha)? {
@@ -282,13 +332,17 @@ impl AiService {
         let name = file_name.to_string();
         let converter = self.doc_converter.clone();
         let converted = tokio::task::spawn_blocking(move || match converter {
-            DocConverter::Isolated(helper) => rlt_docs::helper::convert_isolated(&helper, &bytes, &name, &limits),
+            DocConverter::Isolated(helper) => {
+                rlt_docs::helper::convert_isolated(&helper, &bytes, &name, &limits)
+            }
             DocConverter::InProcessForTests => rlt_docs::convert(&bytes, &name, &limits),
-            DocConverter::Unset => Err(rlt_docs::DocError::Corrupt("no converter process configured".into())),
+            DocConverter::Unset => Err(rlt_docs::DocError::Corrupt(
+                "no converter process configured".into(),
+            )),
         })
-            .await
-            .map_err(|_| AiError::Doc("doc_corrupt"))?
-            .map_err(|e| AiError::Doc(e.code()))?;
+        .await
+        .map_err(|_| AiError::Doc("doc_corrupt"))?
+        .map_err(|e| AiError::Doc(e.code()))?;
         let new = NewDocument {
             display_name: clean_display_name(file_name),
             format: converted.format.as_str().to_string(),
@@ -302,16 +356,32 @@ impl AiService {
     }
 
     pub fn list_documents(&self) -> Result<Vec<DocumentDto>> {
-        Ok(self.db().list_documents()?.iter().map(|d| DocumentDto::new(d, None)).collect())
+        Ok(self
+            .db()
+            .list_documents()?
+            .iter()
+            .map(|d| DocumentDto::new(d, None))
+            .collect())
     }
 
     pub fn list_attached_documents(&self, conversation_id: i64) -> Result<Vec<DocumentDto>> {
-        Ok(self.db().list_attached_documents(conversation_id)?.iter().map(|d| DocumentDto::new(d, None)).collect())
+        Ok(self
+            .db()
+            .list_attached_documents(conversation_id)?
+            .iter()
+            .map(|d| DocumentDto::new(d, None))
+            .collect())
     }
 
     /// Nha cung cap cua cuoc chat phai da dong y gui tai lieu (hoac la loopback) thi moi gan duoc.
-    pub(crate) fn attach_locked(&self, st: &Store, conversation_id: i64, document_id: i64) -> Result<()> {
-        let conv = history::get_conversation(st, conversation_id)?.ok_or_else(|| AiError::InvalidInput("conversation_not_found".into()))?;
+    pub(crate) fn attach_locked(
+        &self,
+        st: &Store,
+        conversation_id: i64,
+        document_id: i64,
+    ) -> Result<()> {
+        let conv = history::get_conversation(st, conversation_id)?
+            .ok_or_else(|| AiError::InvalidInput("conversation_not_found".into()))?;
         if let Some(kind) = ProviderKind::parse(&conv.provider) {
             Self::require_doc_consent(st, kind)?;
         }
@@ -342,7 +412,10 @@ impl AiService {
     pub fn delete_document(&self, document_id: i64) -> Result<DeleteOutcome> {
         let files = self.doc_files()?;
         let r = self.db().delete_document(files, document_id)?;
-        Ok(DeleteOutcome { deleted: r.is_some(), detached_from: r.unwrap_or(0) })
+        Ok(DeleteOutcome {
+            deleted: r.is_some(),
+            detached_from: r.unwrap_or(0),
+        })
     }
 
     pub fn doc_stats(&self) -> Result<DocStatsDto> {
@@ -358,31 +431,62 @@ impl AiService {
     }
 
     /// Xem truoc DUNG van ban se gui (da lam sach, dau trang doi thanh dong nhan), phan trang.
-    pub fn preview_document(&self, document_id: i64, anchor: Option<&str>, offset: usize, limit: usize) -> Result<Preview> {
+    pub fn preview_document(
+        &self,
+        document_id: i64,
+        anchor: Option<&str>,
+        offset: usize,
+        limit: usize,
+    ) -> Result<Preview> {
         let files = self.doc_files()?;
-        let doc = self.db().get_document(document_id)?.ok_or(AiError::Doc("doc_missing"))?;
+        let doc = self
+            .db()
+            .get_document(document_id)?
+            .ok_or(AiError::Doc("doc_missing"))?;
         let markdown = files.read_verified(&doc)?;
         let (text, anchors) = docs::preview_text(&doc.format, &markdown);
-        let anchor_offset = anchor.and_then(|a| anchors.iter().find(|(k, _)| k == a.trim()).map(|(_, p)| *p));
+        let anchor_offset =
+            anchor.and_then(|a| anchors.iter().find(|(k, _)| k == a.trim()).map(|(_, p)| *p));
         let limit = limit.clamp(1, PREVIEW_MAX_CHARS);
         let total_chars = text.chars().count();
         let slice: String = text.chars().skip(offset).take(limit).collect();
-        Ok(Preview { text: slice, total_chars, offset, anchor_offset })
+        Ok(Preview {
+            text: slice,
+            total_chars,
+            offset,
+            anchor_offset,
+        })
     }
 
     /// Dong ky tu cua tin hoi + tai lieu cho `ask`/`retry`. Ghi `ai_message_documents` va co cat.
     pub(crate) fn record_doc_use(&self, st: &Store, user_id: i64, dc: &DocContext) -> Result<()> {
         st.replace_message_documents(user_id, &dc.uses)?;
-        history::set_doc_truncated(st, user_id, if dc.has_docs { Some(dc.truncated) } else { None })?;
+        history::set_doc_truncated(
+            st,
+            user_id,
+            if dc.has_docs {
+                Some(dc.truncated)
+            } else {
+                None
+            },
+        )?;
         Ok(())
     }
 
     pub(crate) fn doc_budget(kind: ProviderKind, configured: i64) -> usize {
         let b = configured.max(0) as usize;
-        if kind == ProviderKind::Ollama { b.min(OLLAMA_DOC_BUDGET_CHARS) } else { b }
+        if kind == ProviderKind::Ollama {
+            b.min(OLLAMA_DOC_BUDGET_CHARS)
+        } else {
+            b
+        }
     }
 }
 
 pub(crate) fn intent_for(chip: bool) -> Intent {
-    if chip { Intent::Overview } else { Intent::Question }
+    if chip {
+        Intent::Overview
+    } else {
+        Intent::Question
+    }
 }

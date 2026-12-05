@@ -15,8 +15,8 @@ use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout_at, Instant};
 
-use crate::mix::ActivityLog;
 use crate::audio::{AudioError, AudioMessage, AudioSource, AudioSourceKind, DeviceEvent};
+use crate::mix::ActivityLog;
 use crate::state::{InvalidTransition, SessionState, Transition};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -121,7 +121,9 @@ pub enum CoreEvent {
     Failed(CoreError),
     /// Hết quota Soniox giữa phiên: từ đây không còn dịch, nhưng âm thanh vẫn được ghi vào file WAV cục bộ
     /// (đường dẫn tuyệt đối) và phiên chạy tiếp tới khi bấm Dừng (US-56).
-    TranslationLost { local_audio_path: String },
+    TranslationLost {
+        local_audio_path: String,
+    },
     /// Một đoạn không ghi được vào store; phiên vẫn chạy.
     StoreError(String),
     /// Phiên đóng. `drained` = false khi hết hạn chờ drain mà Soniox chưa báo finished.
@@ -226,7 +228,11 @@ impl SessionHandle {
 
     fn send(&self, t: Transition, c: Command) -> Result<(), CoreError> {
         if self.stop_sent.load(Ordering::SeqCst) {
-            return Err(InvalidTransition { from: SessionState::Stopping, transition: t }.into());
+            return Err(InvalidTransition {
+                from: SessionState::Stopping,
+                transition: t,
+            }
+            .into());
         }
         self.state().apply(t)?;
         if matches!(c, Command::Stop) {
@@ -256,7 +262,9 @@ impl SessionHandle {
 
 /// ISO 8601 UTC mili giây từ đồng hồ hệ thống (không cần chrono).
 pub fn iso_now() -> String {
-    let d = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
+    let d = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default();
     let secs = d.as_secs() as i64;
     let (days, rem) = (secs.div_euclid(86_400), secs.rem_euclid(86_400));
     // Thuật toán civil_from_days (Howard Hinnant).
@@ -316,7 +324,10 @@ pub async fn start_session(
         );
         ns.audio_source_mode = cfg.audio_mode.unwrap_or(audio_mode(cfg.source_kind)).into();
         ns.speaker_labels = cfg.speaker_labels;
-        store.lock().map_err(|_| CoreError::Store("khoa bi hong".into()))?.create_session(&ns)?;
+        store
+            .lock()
+            .map_err(|_| CoreError::Store("khoa bi hong".into()))?
+            .create_session(&ns)?;
     }
 
     let (sink, audio_rx) = mpsc::unbounded_channel();
@@ -362,7 +373,12 @@ pub async fn start_session(
         translation_lost: false,
     };
     let task = tokio::spawn(actor.run());
-    Ok(SessionHandle { cmd: cmd_tx, state: state_rx, task, stop_sent: AtomicBool::new(false) })
+    Ok(SessionHandle {
+        cmd: cmd_tx,
+        state: state_rx,
+        task,
+        stop_sent: AtomicBool::new(false),
+    })
 }
 
 struct Actor {
@@ -414,7 +430,8 @@ impl Actor {
     }
 
     async fn run(mut self) {
-        self.emit(CoreEvent::StateChanged(SessionState::Recording)).await;
+        self.emit(CoreEvent::StateChanged(SessionState::Recording))
+            .await;
         let ending = self.main_loop().await;
         self.finish(ending).await;
     }
@@ -482,7 +499,12 @@ impl Actor {
         self.source_for_range(offset_ms, seg.stream_start_ms, seg.stream_end_ms)
     }
 
-    fn source_for_range(&self, offset_ms: Option<i64>, start_ms: Option<i64>, end_ms: Option<i64>) -> &'static str {
+    fn source_for_range(
+        &self,
+        offset_ms: Option<i64>,
+        start_ms: Option<i64>,
+        end_ms: Option<i64>,
+    ) -> &'static str {
         let default = line_source(self.cfg.source_kind);
         let (Some(log), Some(start)) = (&self.cfg.activity, offset_ms) else {
             return default;
@@ -491,7 +513,9 @@ impl Actor {
             (Some(s), Some(e)) if e > s => e - s,
             _ => 1,
         };
-        log.dominant(start, start + dur).map(|s| s.as_str()).unwrap_or(default)
+        log.dominant(start, start + dur)
+            .map(|s| s.as_str())
+            .unwrap_or(default)
     }
 
     fn close_pause(&mut self) {
@@ -521,15 +545,22 @@ impl Actor {
 
     /// Hết quota: mở file WAV, đóng luồng Soniox và ghi tiếp cục bộ. `false` = không mở được file (cắt phiên).
     async fn keep_recording_locally(&mut self) -> bool {
-        let Some(dir) = self.cfg.local_audio_dir.clone() else { return false };
+        let Some(dir) = self.cfg.local_audio_dir.clone() else {
+            return false;
+        };
         let path = dir.join("audio-local.wav");
-        let Ok(w) = crate::wav::WavWriter::create(&path) else { return false };
+        let Ok(w) = crate::wav::WavWriter::create(&path) else {
+            return false;
+        };
         self.local = Some(w);
         self.translation_lost = true;
         self.soniox_audio_tx = None;
         self.soniox_task.abort();
         self.emit(CoreEvent::Partial(None)).await;
-        self.emit(CoreEvent::TranslationLost { local_audio_path: path.to_string_lossy().into_owned() }).await;
+        self.emit(CoreEvent::TranslationLost {
+            local_audio_path: path.to_string_lossy().into_owned(),
+        })
+        .await;
         true
     }
 
@@ -565,10 +596,23 @@ impl Actor {
 
     async fn on_soniox_event(&mut self, ev: Event) {
         match ev {
-            Event::Segment { segment, offset_ms, stream_epoch } => self.persist(segment, offset_ms, stream_epoch).await,
+            Event::Segment {
+                segment,
+                offset_ms,
+                stream_epoch,
+            } => self.persist(segment, offset_ms, stream_epoch).await,
             Event::Partial { live, offset_ms } => self.partial(live, offset_ms).await,
-            Event::Reconnecting { error, failures, delay } => {
-                self.emit(CoreEvent::Reconnecting { error, failures, delay }).await;
+            Event::Reconnecting {
+                error,
+                failures,
+                delay,
+            } => {
+                self.emit(CoreEvent::Reconnecting {
+                    error,
+                    failures,
+                    delay,
+                })
+                .await;
             }
             Event::Connected { .. } | Event::Finished | Event::Failed(_) => {}
         }
@@ -579,13 +623,17 @@ impl Actor {
         let ev = live
             .filter(|l| !l.source.trim().is_empty() && self.state != SessionState::Paused)
             .map(|l| {
-                let start = offset_ms.map(|o| self.ledger.to_session_ms(o)).unwrap_or(self.last_offset).max(0);
+                let start = offset_ms
+                    .map(|o| self.ledger.to_session_ms(o))
+                    .unwrap_or(self.last_offset)
+                    .max(0);
                 PartialLine {
                     source: self.source_for_range(offset_ms, l.start_ms, l.end_ms),
                     offset_ms: start,
                     source_lang: l.lang.unwrap_or_else(|| "und".into()),
                     source_text: l.source.trim().to_string(),
-                    translated_text: Some(l.translation.trim().to_string()).filter(|t| !t.is_empty()),
+                    translated_text: Some(l.translation.trim().to_string())
+                        .filter(|t| !t.is_empty()),
                 }
             });
         self.emit(CoreEvent::Partial(ev)).await;
@@ -596,7 +644,10 @@ impl Actor {
         if text.is_empty() {
             return; // đoạn chỉ có chữ dịch: schema bắt speech phải có chữ gốc
         }
-        let start = offset_ms.map(|o| self.ledger.to_session_ms(o)).unwrap_or(self.last_offset).max(0);
+        let start = offset_ms
+            .map(|o| self.ledger.to_session_ms(o))
+            .unwrap_or(self.last_offset)
+            .max(0);
         let end = match (seg.stream_start_ms, seg.stream_end_ms, offset_ms) {
             (Some(s), Some(e), Some(_)) if e >= s => Some(start + (e - s)),
             _ => None,
@@ -655,7 +706,11 @@ impl Actor {
             return None;
         }
         let label = seg.speaker_label.as_deref()?;
-        let tag = if self.cfg.activity.is_some() { "mix" } else { line_source(self.cfg.source_kind) };
+        let tag = if self.cfg.activity.is_some() {
+            "mix"
+        } else {
+            line_source(self.cfg.source_kind)
+        };
         let key = format!("{tag}:{stream_epoch}:{label}");
         if self.speakers.contains_key(&key) {
             return Some(key);
@@ -694,16 +749,26 @@ impl Actor {
         self.source.stop();
         self.soniox_audio_tx = None;
         let duration_ms = self.began.elapsed().as_millis() as i64;
-        let status = if matches!(ending, Ending::Stopped { .. }) { "stopped" } else { "interrupted" };
+        let status = if matches!(ending, Ending::Stopped { .. }) {
+            "stopped"
+        } else {
+            "interrupted"
+        };
         if let Ok(s) = self.store.lock() {
-            if let Err(e) = s.finish_session(&self.cfg.session_id, status, &iso_now(), duration_ms) {
+            if let Err(e) = s.finish_session(&self.cfg.session_id, status, &iso_now(), duration_ms)
+            {
                 let _ = self.events.try_send(CoreEvent::StoreError(e.to_string()));
             }
         }
         match ending {
             Ending::Stopped { drained } => {
                 self.set_state(Transition::Finish).await;
-                self.emit(CoreEvent::Stopped { lines: self.lines, duration_ms, drained }).await;
+                self.emit(CoreEvent::Stopped {
+                    lines: self.lines,
+                    duration_ms,
+                    drained,
+                })
+                .await;
             }
             Ending::Failed(e) => {
                 self.soniox_task.abort();
@@ -730,7 +795,11 @@ fn speaker_spans_json(seg: &CompletedSegment) -> Option<String> {
 }
 
 fn bytes_to_samples(b: &[u8]) -> Vec<i16> {
-    b.as_chunks::<2>().0.iter().map(|c| i16::from_le_bytes(*c)).collect()
+    b.as_chunks::<2>()
+        .0
+        .iter()
+        .map(|c| i16::from_le_bytes(*c))
+        .collect()
 }
 
 #[cfg(test)]

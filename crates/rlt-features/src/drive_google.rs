@@ -125,7 +125,9 @@ fn b64url(bytes: &[u8]) -> String {
     const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
     let mut out = String::with_capacity(bytes.len() * 4 / 3 + 2);
     for c in bytes.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         out.push(T[(n >> 18 & 63) as usize] as char);
         out.push(T[(n >> 12 & 63) as usize] as char);
         if c.len() > 1 {
@@ -189,18 +191,31 @@ impl GoogleDrive {
     }
 
     pub fn with_endpoints(secrets: Arc<dyn SecretStore>, ep: Endpoints) -> Self {
-        GoogleDrive { secrets, ep, builtin_client_id: None, builtin_client_secret: None, http_cell: std::sync::OnceLock::new(), access: Mutex::new(None) }
+        GoogleDrive {
+            secrets,
+            ep,
+            builtin_client_id: None,
+            builtin_client_secret: None,
+            http_cell: std::sync::OnceLock::new(),
+            access: Mutex::new(None),
+        }
     }
 
     /// Dat Client ID dung san (nap luc build, mac dinh rong). Gia tri rong/khoang trang = khong co.
     pub fn with_builtin_client_id(mut self, id: Option<&str>) -> Self {
-        self.builtin_client_id = id.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        self.builtin_client_id = id
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string);
         self
     }
 
     /// Client secret dung san (nap luc build), chi dung kem Client ID dung san.
     pub fn with_builtin_client_secret(mut self, secret: Option<&str>) -> Self {
-        self.builtin_client_secret = secret.map(str::trim).filter(|v| !v.is_empty()).map(str::to_string);
+        self.builtin_client_secret = secret
+            .map(str::trim)
+            .filter(|v| !v.is_empty())
+            .map(str::to_string);
         self
     }
 
@@ -232,7 +247,8 @@ impl GoogleDrive {
     }
 
     fn client_id(&self) -> Option<String> {
-        self.secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID).or_else(|| self.builtin_client_id.clone())
+        self.secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID)
+            .or_else(|| self.builtin_client_id.clone())
     }
 
     fn client_secret(&self) -> Option<String> {
@@ -240,20 +256,33 @@ impl GoogleDrive {
             return Some(v);
         }
         // Secret dung san chi hop le khi Client ID cung la ban dung san (khong tron cap cua nguoi dung).
-        let own_id = self.secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID).is_some();
-        if own_id { None } else { self.builtin_client_secret.clone() }
+        let own_id = self
+            .secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID)
+            .is_some();
+        if own_id {
+            None
+        } else {
+            self.builtin_client_secret.clone()
+        }
     }
 
     /// Luu Client ID (va client secret tuy chon) do nguoi dung nhap. Rong = xoa.
-    pub fn save_client_config(&self, client_id: &str, client_secret: Option<&str>) -> Result<(), SecretError> {
+    pub fn save_client_config(
+        &self,
+        client_id: &str,
+        client_secret: Option<&str>,
+    ) -> Result<(), SecretError> {
         let id = client_id.trim();
         if id.is_empty() {
             self.secrets.delete(SecretKind::DriveClientId)?;
         } else {
-            self.secrets.set(SecretKind::DriveClientId, &SecretValue::new(id))?;
+            self.secrets
+                .set(SecretKind::DriveClientId, &SecretValue::new(id))?;
         }
         match client_secret.map(str::trim).filter(|s| !s.is_empty()) {
-            Some(s) => self.secrets.set(SecretKind::DriveClientSecret, &SecretValue::new(s))?,
+            Some(s) => self
+                .secrets
+                .set(SecretKind::DriveClientSecret, &SecretValue::new(s))?,
             None => self.secrets.delete(SecretKind::DriveClientSecret)?,
         }
         Ok(())
@@ -261,13 +290,22 @@ impl GoogleDrive {
 
     pub fn connection(&self) -> Connection {
         // Chi hoi su ton tai (khong doc gia tri) de man Cai dat khong gay hop thoai Keychain.
-        let has_id = self.secrets.exists(SecretKind::DriveClientId).unwrap_or(false)
-            || std::env::var(ENV_CLIENT_ID).ok().is_some_and(|v| !v.trim().is_empty())
+        let has_id = self
+            .secrets
+            .exists(SecretKind::DriveClientId)
+            .unwrap_or(false)
+            || std::env::var(ENV_CLIENT_ID)
+                .ok()
+                .is_some_and(|v| !v.trim().is_empty())
             || self.builtin_client_id.is_some();
         if !has_id {
             return Connection::NotConfigured;
         }
-        if self.secrets.exists(SecretKind::DriveRefreshToken).unwrap_or(false) {
+        if self
+            .secrets
+            .exists(SecretKind::DriveRefreshToken)
+            .unwrap_or(false)
+        {
             Connection::Connected
         } else {
             Connection::Disconnected
@@ -280,7 +318,10 @@ impl GoogleDrive {
     pub fn begin_auth(&self) -> Result<AuthRequest, ConnectError> {
         let client_id = self.client_id().ok_or(ConnectError::ClientConfigMissing)?;
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| ConnectError::Network)?;
-        let port = listener.local_addr().map_err(|_| ConnectError::Network)?.port();
+        let port = listener
+            .local_addr()
+            .map_err(|_| ConnectError::Network)?
+            .port();
         let redirect_uri = format!("http://127.0.0.1:{port}/callback");
         let verifier = random_token(48)?;
         let state = random_token(24)?;
@@ -295,17 +336,34 @@ impl GoogleDrive {
             ("access_type", "offline"),
             ("prompt", "consent"),
         ]);
-        Ok(AuthRequest { url: format!("{}?{q}", self.ep.auth), listener, verifier, state, redirect_uri })
+        Ok(AuthRequest {
+            url: format!("{}?{q}", self.ep.auth),
+            listener,
+            verifier,
+            state,
+            redirect_uri,
+        })
     }
 
     /// Cho trinh duyet goi lai `127.0.0.1`, kiem `state`, tra `code`.
-    pub fn wait_for_code(&self, req: &AuthRequest, timeout: Duration) -> Result<String, ConnectError> {
+    pub fn wait_for_code(
+        &self,
+        req: &AuthRequest,
+        timeout: Duration,
+    ) -> Result<String, ConnectError> {
         self.wait_for_code_cancellable(req, timeout, &AtomicBool::new(false))
     }
 
     /// Nhu `wait_for_code` nhung dung som voi `Cancelled` khi `cancel` duoc bat (nut Huy).
-    pub fn wait_for_code_cancellable(&self, req: &AuthRequest, timeout: Duration, cancel: &AtomicBool) -> Result<String, ConnectError> {
-        req.listener.set_nonblocking(true).map_err(|_| ConnectError::Network)?;
+    pub fn wait_for_code_cancellable(
+        &self,
+        req: &AuthRequest,
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<String, ConnectError> {
+        req.listener
+            .set_nonblocking(true)
+            .map_err(|_| ConnectError::Network)?;
         let deadline = Instant::now() + timeout;
         loop {
             if cancel.load(Ordering::SeqCst) {
@@ -353,13 +411,18 @@ impl GoogleDrive {
         let body = json_body(resp);
         if status != 200 {
             let code = body["error"].as_str().unwrap_or("token_error");
-            return Err(ConnectError::Token(format!("drive_token_{}", sanitize(code))));
+            return Err(ConnectError::Token(format!(
+                "drive_token_{}",
+                sanitize(code)
+            )));
         }
         let refresh = body["refresh_token"].as_str().filter(|s| !s.is_empty());
         let Some(refresh) = refresh else {
             return Err(ConnectError::Token("drive_no_refresh_token".into()));
         };
-        self.secrets.set(SecretKind::DriveRefreshToken, &SecretValue::new(refresh)).map_err(|_| ConnectError::Secret)?;
+        self.secrets
+            .set(SecretKind::DriveRefreshToken, &SecretValue::new(refresh))
+            .map_err(|_| ConnectError::Secret)?;
         let access = body["access_token"].as_str().map(str::to_string);
         if let Some(t) = &access {
             self.store_account_email(t);
@@ -372,13 +435,20 @@ impl GoogleDrive {
     /// nhung gom vao cung kho de khong tao file cau hinh; khong ghi log.
     fn store_account_email(&self, access: &str) {
         let url = format!("{}?fields=user(emailAddress)", self.ep.about);
-        let Ok(resp) = self.http().get(url).bearer_auth(access).send() else { return };
+        let Ok(resp) = self.http().get(url).bearer_auth(access).send() else {
+            return;
+        };
         if resp.status().as_u16() != 200 {
             return;
         }
         let body = json_body(resp);
-        if let Some(e) = body["user"]["emailAddress"].as_str().filter(|e| !e.is_empty() && e.len() <= 320) {
-            let _ = self.secrets.set(SecretKind::DriveAccountEmail, &SecretValue::new(e));
+        if let Some(e) = body["user"]["emailAddress"]
+            .as_str()
+            .filter(|e| !e.is_empty() && e.len() <= 320)
+        {
+            let _ = self
+                .secrets
+                .set(SecretKind::DriveAccountEmail, &SecretValue::new(e));
         }
     }
 
@@ -391,12 +461,21 @@ impl GoogleDrive {
     }
 
     /// Luong day du: dung URL, nho `open` mo trinh duyet, cho goi lai, doi token.
-    pub fn connect(&self, open: impl FnOnce(&str) -> bool, timeout: Duration) -> Result<(), ConnectError> {
+    pub fn connect(
+        &self,
+        open: impl FnOnce(&str) -> bool,
+        timeout: Duration,
+    ) -> Result<(), ConnectError> {
         self.connect_cancellable(open, timeout, &AtomicBool::new(false))
     }
 
     /// Nhu `connect`, nhung nut Huy (`cancel`) dung duoc luc dang cho trinh duyet.
-    pub fn connect_cancellable(&self, open: impl FnOnce(&str) -> bool, timeout: Duration, cancel: &AtomicBool) -> Result<(), ConnectError> {
+    pub fn connect_cancellable(
+        &self,
+        open: impl FnOnce(&str) -> bool,
+        timeout: Duration,
+        cancel: &AtomicBool,
+    ) -> Result<(), ConnectError> {
         let req = self.begin_auth()?;
         if !open(&req.url) {
             return Err(ConnectError::BrowserFailed);
@@ -407,7 +486,10 @@ impl GoogleDrive {
 
     /// Ngat ket noi: thu hoi token tren Google (best effort), LUON xoa token cuc bo. Tra true neu Google xac nhan thu hoi.
     pub fn disconnect(&self) -> Result<bool, ConnectError> {
-        let token = self.secrets.get(SecretKind::DriveRefreshToken).map_err(|_| ConnectError::Secret)?;
+        let token = self
+            .secrets
+            .get(SecretKind::DriveRefreshToken)
+            .map_err(|_| ConnectError::Secret)?;
         let revoked = match &token {
             Some(t) if !t.is_empty() => self
                 .http()
@@ -419,7 +501,9 @@ impl GoogleDrive {
                 .unwrap_or(false),
             _ => true,
         };
-        self.secrets.delete(SecretKind::DriveRefreshToken).map_err(|_| ConnectError::Secret)?;
+        self.secrets
+            .delete(SecretKind::DriveRefreshToken)
+            .map_err(|_| ConnectError::Secret)?;
         let _ = self.secrets.delete(SecretKind::DriveAccountEmail);
         *self.access.lock().unwrap() = None;
         Ok(revoked)
@@ -457,7 +541,11 @@ impl GoogleDrive {
         let body = json_body(resp);
         match status {
             200 => {
-                let t = body["access_token"].as_str().filter(|s| !s.is_empty()).ok_or(http_code(200))?.to_string();
+                let t = body["access_token"]
+                    .as_str()
+                    .filter(|s| !s.is_empty())
+                    .ok_or(http_code(200))?
+                    .to_string();
                 *self.access.lock().unwrap() = Some(t.clone());
                 Ok(t)
             }
@@ -490,11 +578,21 @@ impl GoogleDrive {
         }
     }
 
-    fn start_session(&self, token: &str, name: &str, existing: Option<&str>, len: usize) -> Result<String, Fail> {
+    fn start_session(
+        &self,
+        token: &str,
+        name: &str,
+        existing: Option<&str>,
+        len: usize,
+    ) -> Result<String, Fail> {
         let meta = serde_json::json!({ "name": name, "mimeType": "text/plain" }).to_string();
         let rb = match existing {
-            Some(id) => self.http().patch(format!("{}/{}?uploadType=resumable", self.ep.upload, id)),
-            None => self.http().post(format!("{}?uploadType=resumable", self.ep.upload)),
+            Some(id) => self
+                .http()
+                .patch(format!("{}/{}?uploadType=resumable", self.ep.upload, id)),
+            None => self
+                .http()
+                .post(format!("{}?uploadType=resumable", self.ep.upload)),
         };
         let resp = rb
             .bearer_auth(token)
@@ -509,16 +607,29 @@ impl GoogleDrive {
             .get("location")
             .and_then(|v| v.to_str().ok())
             .map(str::to_string)
-            .ok_or(Fail::Err(DriveError::Transient("drive_no_session_uri".into())))
+            .ok_or(Fail::Err(DriveError::Transient(
+                "drive_no_session_uri".into(),
+            )))
     }
 
     fn file_id(resp: Response) -> Result<String, Fail> {
         let body = json_body(resp);
-        body["id"].as_str().filter(|s| !s.is_empty()).map(str::to_string).ok_or(Fail::Err(DriveError::Transient("drive_bad_response".into())))
+        body["id"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .ok_or(Fail::Err(DriveError::Transient(
+                "drive_bad_response".into(),
+            )))
     }
 
     /// Hoi phien resumable da nhan duoc bao nhieu byte. `Ok(Ok(id))` = da xong; `Ok(Err(n))` = can gui tiep tu byte n.
-    fn query_progress(&self, token: &str, uri: &str, total: usize) -> Result<Result<String, usize>, Fail> {
+    fn query_progress(
+        &self,
+        token: &str,
+        uri: &str,
+        total: usize,
+    ) -> Result<Result<String, usize>, Fail> {
         let resp = self
             .http()
             .put(uri)
@@ -545,18 +656,36 @@ impl GoogleDrive {
         }
     }
 
-    fn put_range(&self, token: &str, uri: &str, bytes: &[u8], from: usize) -> Result<Response, reqwest::Error> {
+    fn put_range(
+        &self,
+        token: &str,
+        uri: &str,
+        bytes: &[u8],
+        from: usize,
+    ) -> Result<Response, reqwest::Error> {
         let total = bytes.len();
-        let mut rb = self.http().put(uri).bearer_auth(token).header("Content-Type", "text/plain; charset=UTF-8");
+        let mut rb = self
+            .http()
+            .put(uri)
+            .bearer_auth(token)
+            .header("Content-Type", "text/plain; charset=UTF-8");
         if from > 0 {
-            rb = rb.header("Content-Range", format!("bytes {from}-{}/{total}", total - 1));
+            rb = rb.header(
+                "Content-Range",
+                format!("bytes {from}-{}/{total}", total - 1),
+            );
         }
         rb.body(bytes[from..].to_vec()).send()
     }
 
     fn upload_once(&self, token: &str, req: &UploadRequest) -> Result<DriveFile, Fail> {
         let bytes = req.content.as_bytes();
-        let uri = match self.start_session(token, &req.name, req.existing_file_id.as_deref(), bytes.len()) {
+        let uri = match self.start_session(
+            token,
+            &req.name,
+            req.existing_file_id.as_deref(),
+            bytes.len(),
+        ) {
             Err(Fail::NotFound) if req.existing_file_id.is_some() => {
                 // File cu da bi xoa tren Drive: tao file moi.
                 self.start_session(token, &req.name, None, bytes.len())?
@@ -565,9 +694,17 @@ impl GoogleDrive {
         };
         if bytes.is_empty() {
             // Khong co gi de gui; Drive van can mot PUT rong.
-            let resp = self.http().put(&uri).bearer_auth(token).header("Content-Length", "0").send().map_err(transport_err)?;
+            let resp = self
+                .http()
+                .put(&uri)
+                .bearer_auth(token)
+                .header("Content-Length", "0")
+                .send()
+                .map_err(transport_err)?;
             Self::classify(&resp)?;
-            return Ok(DriveFile { file_id: Self::file_id(resp)? });
+            return Ok(DriveFile {
+                file_id: Self::file_id(resp)?,
+            });
         }
         let mut from = 0usize;
         let mut resumed = false;
@@ -578,7 +715,9 @@ impl GoogleDrive {
                     if resp.status().as_u16() == 308 {
                         return Err(Fail::Err(DriveError::Transient("drive_incomplete".into())));
                     }
-                    return Ok(DriveFile { file_id: Self::file_id(resp)? });
+                    return Ok(DriveFile {
+                        file_id: Self::file_id(resp)?,
+                    });
                 }
                 Err(e) if !resumed && !e.is_connect() && !e.is_timeout() => {
                     // Ngat giua chung: hoi phien de nhan tiep (resumable that su), chi mot lan.
@@ -619,11 +758,17 @@ impl DriveClient for GoogleDrive {
 }
 
 fn json_body(resp: Response) -> serde_json::Value {
-    resp.text().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(serde_json::Value::Null)
+    resp.text()
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(serde_json::Value::Null)
 }
 
 fn sanitize(code: &str) -> String {
-    code.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '_').take(40).collect()
+    code.chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .take(40)
+        .collect()
 }
 
 fn respond(stream: &mut TcpStream, status: &str, body: &str) {
@@ -648,7 +793,12 @@ fn handle_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
         }
     }
     let text = String::from_utf8_lossy(&buf);
-    let target = text.lines().next().and_then(|l| l.strip_prefix("GET ")).and_then(|l| l.split(' ').next()).unwrap_or("");
+    let target = text
+        .lines()
+        .next()
+        .and_then(|l| l.strip_prefix("GET "))
+        .and_then(|l| l.split(' ').next())
+        .unwrap_or("");
     let Ok(u) = url::Url::parse(&format!("http://127.0.0.1{target}")) else {
         respond(&mut stream, "400 Bad Request", "");
         return None;
@@ -657,7 +807,11 @@ fn handle_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
         respond(&mut stream, "404 Not Found", "");
         return None;
     }
-    let get = |k: &str| u.query_pairs().find(|(n, _)| n == k).map(|(_, v)| v.into_owned());
+    let get = |k: &str| {
+        u.query_pairs()
+            .find(|(n, _)| n == k)
+            .map(|(_, v)| v.into_owned())
+    };
     if get("state").as_deref() != Some(state) {
         respond(&mut stream, "400 Bad Request", PAGE_FAIL);
         return Some(Err(ConnectError::StateMismatch));
@@ -688,7 +842,10 @@ mod tests {
     #[test]
     fn pkce_matches_rfc7636_appendix_b() {
         let v = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
-        assert_eq!(pkce_challenge(v), "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
+        assert_eq!(
+            pkce_challenge(v),
+            "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
+        );
     }
 
     #[test]

@@ -12,7 +12,11 @@ pub(crate) fn is_bad_char(c: char) -> bool {
         '\n' | '\t' => false,
         c if (c as u32) < 0x20 || c == '\u{7f}' => true,
         // dao chieu van ban (Trojan Source) va ky tu dieu khien Unicode khac
-        '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}' => true,
+        '\u{180E}'
+        | '\u{200B}'..='\u{200F}'
+        | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2069}'
+        | '\u{FEFF}' => true,
         _ => false,
     }
 }
@@ -30,7 +34,15 @@ fn drop_blocks(s: &str) -> String {
                 if lower[i..].starts_with(&open) {
                     let after = lower.as_bytes().get(i + open.len()).copied();
                     // phai la ranh gioi ten the, tranh bat nham `<scripture>`
-                    if matches!(after, None | Some(b'>') | Some(b'/') | Some(b' ') | Some(b'\t') | Some(b'\n') | Some(b'\r')) {
+                    if matches!(
+                        after,
+                        None | Some(b'>')
+                            | Some(b'/')
+                            | Some(b' ')
+                            | Some(b'\t')
+                            | Some(b'\n')
+                            | Some(b'\r')
+                    ) {
                         let close = format!("</{tag}");
                         match lower[i..].find(&close) {
                             Some(p) => {
@@ -61,7 +73,9 @@ fn strip_tags(s: &str) -> String {
     let mut i = 0;
     while i < chars.len() {
         let c = chars[i];
-        if c == '<' && matches!(chars.get(i + 1), Some(n) if n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?')) {
+        if c == '<'
+            && matches!(chars.get(i + 1), Some(n) if n.is_ascii_alphabetic() || matches!(n, '/' | '!' | '?'))
+        {
             if chars[i..].iter().take(4).collect::<String>() == "<!--" {
                 let rest: String = chars[i..].iter().collect();
                 match rest.find("-->") {
@@ -163,7 +177,10 @@ mod tests {
     #[test]
     fn strips_script_with_content() {
         assert_eq!(sanitize_model_output("a<script>alert(1)</script>b"), "ab");
-        assert_eq!(sanitize_model_output("a<SCRIPT src=x>evil()</ScRiPt >b"), "ab");
+        assert_eq!(
+            sanitize_model_output("a<SCRIPT src=x>evil()</ScRiPt >b"),
+            "ab"
+        );
         assert_eq!(sanitize_model_output("a<script>never closed"), "a");
     }
 
@@ -171,8 +188,14 @@ mod tests {
     fn strips_style_iframe_and_plain_tags() {
         assert_eq!(sanitize_model_output("<style>x{}</style>ok"), "ok");
         assert_eq!(sanitize_model_output("<iframe src=//x></iframe>ok"), "ok");
-        assert_eq!(sanitize_model_output("<b>bold</b> <img src=x onerror=alert(1)>text"), "bold text");
-        assert_eq!(sanitize_model_output("keep <!-- hidden --> this"), "keep  this");
+        assert_eq!(
+            sanitize_model_output("<b>bold</b> <img src=x onerror=alert(1)>text"),
+            "bold text"
+        );
+        assert_eq!(
+            sanitize_model_output("keep <!-- hidden --> this"),
+            "keep  this"
+        );
     }
 
     #[test]
@@ -189,33 +212,52 @@ mod tests {
 
     #[test]
     fn nested_obfuscation_does_not_reassemble() {
-        let out = sanitize_model_output("<scr<script></script>ipt>alert(1)</scr<script></script>ipt>");
+        let out =
+            sanitize_model_output("<scr<script></script>ipt>alert(1)</scr<script></script>ipt>");
         assert!(!out.to_lowercase().contains("<script"), "{out}");
         assert!(!out.contains("<"), "{out}");
     }
 
     #[test]
     fn dangerous_links_lose_target() {
-        assert_eq!(sanitize_model_output("[click](javascript:alert(1))"), "click");
+        assert_eq!(
+            sanitize_model_output("[click](javascript:alert(1))"),
+            "click"
+        );
         assert_eq!(sanitize_model_output("[x](data:text/html;base64,AAA)"), "x");
         assert_eq!(sanitize_model_output("[x]( JaVaScRiPt:alert(1))"), "x");
-        assert_eq!(sanitize_model_output("[docs](https://example.com/a)"), "[docs](https://example.com/a)");
-        assert_eq!(sanitize_model_output("[me](mailto:a@b.c)"), "[me](mailto:a@b.c)");
+        assert_eq!(
+            sanitize_model_output("[docs](https://example.com/a)"),
+            "[docs](https://example.com/a)"
+        );
+        assert_eq!(
+            sanitize_model_output("[me](mailto:a@b.c)"),
+            "[me](mailto:a@b.c)"
+        );
     }
 
     #[test]
     fn images_become_alt_text() {
-        assert_eq!(sanitize_model_output("![logo](https://t.example/p.gif?x=1)"), "logo");
+        assert_eq!(
+            sanitize_model_output("![logo](https://t.example/p.gif?x=1)"),
+            "logo"
+        );
     }
 
     #[test]
     fn removes_control_and_bidi_chars() {
-        assert_eq!(sanitize_model_output("a\u{0}b\u{7}c\u{202E}d\r\ne"), "abcd\ne");
+        assert_eq!(
+            sanitize_model_output("a\u{0}b\u{7}c\u{202E}d\r\ne"),
+            "abcd\ne"
+        );
     }
 
     #[test]
     fn removes_zero_width_format_characters() {
-        assert_eq!(sanitize_model_output("a\u{200B}\u{200C}\u{200D}\u{2060}b"), "ab");
+        assert_eq!(
+            sanitize_model_output("a\u{200B}\u{200C}\u{200D}\u{2060}b"),
+            "ab"
+        );
     }
 
     #[test]
@@ -230,6 +272,9 @@ mod tests {
         let once = sanitize_model_output(nasty);
         assert_eq!(sanitize_model_output(&once), once);
         let long = "a".repeat(MAX_OUTPUT_CHARS + 50);
-        assert_eq!(sanitize_model_output(&long).chars().count(), MAX_OUTPUT_CHARS);
+        assert_eq!(
+            sanitize_model_output(&long).chars().count(),
+            MAX_OUTPUT_CHARS
+        );
     }
 }

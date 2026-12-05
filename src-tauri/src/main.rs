@@ -4,6 +4,7 @@
 use rlt_platform as _;
 
 mod ai;
+mod ask_ai;
 mod capture;
 mod crashlog;
 mod diag;
@@ -50,22 +51,37 @@ fn main() {
             diag::mark("setup_begin");
             let dir_for_shell = dir.clone();
             app.manage(update::UpdateState::default());
-            app.manage(update::UpdateSettings(std::sync::Mutex::new(rlt_store::Store::open(dir.join("rlt.db"))?)));
+            app.manage(update::UpdateSettings(std::sync::Mutex::new(
+                rlt_store::Store::open(dir.join("rlt.db"))?,
+            )));
             app.manage(subtitle::SubtitleState::load(dir.clone()));
+            app.manage(ask_ai::AskAiState::load(dir.clone()));
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
-            app.manage(capture::CaptureState { store: std::sync::Mutex::new(store), data_dir: dir });
+            app.manage(capture::CaptureState {
+                store: std::sync::Mutex::new(store),
+                data_dir: dir,
+            });
             let ai_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
             let ai_svc = rlt_ai::AiService::new(ai_store, ai::secret_store())
                 .with_docs_dir(dir_for_shell.clone())
                 .with_doc_helper(rlt_docs::helper::HelperCommand::current_exe()?);
             // tep tam do ghi do dang va .md khong co dong CSDL (ADR-21): don luc khoi dong, loi chi ghi ma
-            diag::mark(if ai_svc.sweep_doc_orphans().is_ok() { "doc_sweep_ok" } else { "doc_sweep_failed" });
+            diag::mark(if ai_svc.sweep_doc_orphans().is_ok() {
+                "doc_sweep_ok"
+            } else {
+                "doc_sweep_failed"
+            });
             app.manage(ai::AiState::new(ai_svc));
             let quick_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
             app.manage(quick::QuickState::new(dir_for_shell.clone(), quick_store));
-            let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(dir_for_shell.join("rlt.db"))?));
-            app.manage(session::SessionState::new(sess_store, dir_for_shell.clone()));
+            let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(
+                dir_for_shell.join("rlt.db"),
+            )?));
+            app.manage(session::SessionState::new(
+                sess_store,
+                dir_for_shell.clone(),
+            ));
             diag::mark("stores_open");
             shell::setup(app.handle(), dir_for_shell)?;
             diag::mark("shell_setup_done");
@@ -78,6 +94,7 @@ fn main() {
                 let qb = qa.clone();
                 let _ = qa.run_on_main_thread(move || {
                     quick::setup(&qb);
+                    ask_ai::prewarm(&qb);
                     diag::mark("quick_setup_done");
                 });
             });
@@ -126,6 +143,10 @@ fn main() {
             ai::docs::ai_doc_accept_consent,
             ai::docs::ai_doc_revoke_consent,
             ai::docs::ai_doc_stats,
+            ai::images::ai_image_add,
+            ai::images::ai_image_remove,
+            ai::images::ai_image_accept_consent,
+            ai::images::ai_image_revoke_consent,
             shell::settings_pane::open_system_settings,
             quick::quick_translate,
             quick::quick_cancel,
@@ -149,6 +170,20 @@ fn main() {
             shell::shortcut_reset,
             shell::shortcut_rebind,
             shell::shortcut_set_enabled,
+            shell::shell_show_main,
+            shell::shortcut_clear,
+            shell::shortcut_reset_all,
+            shell::shortcut_suspend,
+            shell::shortcut_resume,
+            ask_ai::ask_ai_toggle,
+            ask_ai::ask_ai_open,
+            ask_ai::ask_ai_hide,
+            ask_ai::ask_ai_open_settings,
+            ask_ai::ask_target,
+            ask_ai::ask_target_set,
+            ask_ai::ask_ai_prefs_get,
+            ask_ai::ask_ai_prefs_set,
+            ask_ai::ask_ai_reset_position,
             shell::autostart_get,
             shell::autostart_set,
             shell::quit_app,

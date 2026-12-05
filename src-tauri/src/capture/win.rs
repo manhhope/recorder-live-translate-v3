@@ -38,7 +38,12 @@ pub struct VirtualRect {
 pub fn to_virtual(monitor: &MonitorInfo, px: PixelRect) -> VirtualRect {
     let ox = (monitor.bounds.x * monitor.scale).round() as i32;
     let oy = (monitor.bounds.y * monitor.scale).round() as i32;
-    VirtualRect { x: ox + px.x as i32, y: oy + px.y as i32, w: px.w as i32, h: px.h as i32 }
+    VirtualRect {
+        x: ox + px.x as i32,
+        y: oy + px.y as i32,
+        w: px.w as i32,
+        h: px.h as i32,
+    }
 }
 
 /// GDI trả BGRA (alpha không đáng tin, thường 0); đổi sang RGBA và ép alpha 255.
@@ -52,7 +57,11 @@ pub fn bgra_to_rgba(buf: &mut [u8]) {
 
 /// Chụp vùng `px` (pixel thật, gốc trên trái màn) trên màn `monitor`, bỏ mọi cửa sổ trong `own_windows` (HWND).
 #[cfg(windows)]
-pub fn capture(monitor: &MonitorInfo, px: PixelRect, own_windows: &[isize]) -> Result<Rgba, CaptureError> {
+pub fn capture(
+    monitor: &MonitorInfo,
+    px: PixelRect,
+    own_windows: &[isize],
+) -> Result<Rgba, CaptureError> {
     let r = to_virtual(monitor, px);
     if r.w <= 0 || r.h <= 0 {
         return Err(CaptureError::NoDisplay);
@@ -90,7 +99,13 @@ impl ExcludeGuard {
             saved.push((h, cur));
             if cur != rlt_platform::panel::WDA_EXCLUDEFROMCAPTURE {
                 // SAFETY: như trên.
-                if unsafe { gdi::SetWindowDisplayAffinity(h as *mut _, rlt_platform::panel::WDA_EXCLUDEFROMCAPTURE) } != 0 {
+                if unsafe {
+                    gdi::SetWindowDisplayAffinity(
+                        h as *mut _,
+                        rlt_platform::panel::WDA_EXCLUDEFROMCAPTURE,
+                    )
+                } != 0
+                {
                     changed += 1;
                 }
             }
@@ -158,8 +173,26 @@ mod gdi {
         fn CreateCompatibleDC(dc: Hdc) -> Hdc;
         fn CreateCompatibleBitmap(dc: Hdc, w: i32, h: i32) -> Hgdiobj;
         fn SelectObject(dc: Hdc, obj: Hgdiobj) -> Hgdiobj;
-        fn BitBlt(dst: Hdc, x: i32, y: i32, w: i32, h: i32, src: Hdc, sx: i32, sy: i32, rop: u32) -> i32;
-        fn GetDIBits(dc: Hdc, bmp: Hgdiobj, start: u32, lines: u32, bits: *mut c_void, info: *mut BitmapInfo, usage: u32) -> i32;
+        fn BitBlt(
+            dst: Hdc,
+            x: i32,
+            y: i32,
+            w: i32,
+            h: i32,
+            src: Hdc,
+            sx: i32,
+            sy: i32,
+            rop: u32,
+        ) -> i32;
+        fn GetDIBits(
+            dc: Hdc,
+            bmp: Hgdiobj,
+            start: u32,
+            lines: u32,
+            bits: *mut c_void,
+            info: *mut BitmapInfo,
+            usage: u32,
+        ) -> i32;
         fn DeleteObject(obj: Hgdiobj) -> i32;
         fn DeleteDC(dc: Hdc) -> i32;
     }
@@ -173,7 +206,11 @@ mod gdi {
                 return Err("GetDC".into());
             }
             let mem = CreateCompatibleDC(screen);
-            let bmp = if mem.is_null() { std::ptr::null_mut() } else { CreateCompatibleBitmap(screen, r.w, r.h) };
+            let bmp = if mem.is_null() {
+                std::ptr::null_mut()
+            } else {
+                CreateCompatibleBitmap(screen, r.w, r.h)
+            };
             struct Cleanup(Hdc, Hdc, Hgdiobj);
             impl Drop for Cleanup {
                 fn drop(&mut self) {
@@ -216,7 +253,15 @@ mod gdi {
             let mut buf = vec![0u8; (r.w as usize) * (r.h as usize) * 4];
             // Bitmap phải KHÔNG được chọn vào DC nào khi gọi GetDIBits.
             SelectObject(mem, old);
-            let lines = GetDIBits(mem, bmp, 0, r.h as u32, buf.as_mut_ptr().cast(), &mut info, DIB_RGB_COLORS);
+            let lines = GetDIBits(
+                mem,
+                bmp,
+                0,
+                r.h as u32,
+                buf.as_mut_ptr().cast(),
+                &mut info,
+                DIB_RGB_COLORS,
+            );
             if lines == 0 {
                 return Err("GetDIBits".into());
             }
@@ -231,19 +276,47 @@ mod tests {
     use rlt_platform::panel_geometry::Rect;
 
     fn mon(x: f64, y: f64, w: f64, h: f64, scale: f64) -> MonitorInfo {
-        MonitorInfo { key: "m".into(), bounds: Rect::new(x, y, w, h), scale }
+        MonitorInfo {
+            key: "m".into(),
+            bounds: Rect::new(x, y, w, h),
+            scale,
+        }
     }
 
     #[test]
     fn primary_monitor_at_origin_keeps_pixels() {
-        let r = to_virtual(&mon(0.0, 0.0, 1920.0, 1080.0, 1.0), PixelRect { x: 100, y: 50, w: 300, h: 200 });
-        assert_eq!(r, VirtualRect { x: 100, y: 50, w: 300, h: 200 });
+        let r = to_virtual(
+            &mon(0.0, 0.0, 1920.0, 1080.0, 1.0),
+            PixelRect {
+                x: 100,
+                y: 50,
+                w: 300,
+                h: 200,
+            },
+        );
+        assert_eq!(
+            r,
+            VirtualRect {
+                x: 100,
+                y: 50,
+                w: 300,
+                h: 200
+            }
+        );
     }
 
     #[test]
     fn monitor_left_of_primary_gives_negative_virtual_x() {
         // Màn trái 1920x1080 ở gốc logic -1920.
-        let r = to_virtual(&mon(-1920.0, 0.0, 1920.0, 1080.0, 1.0), PixelRect { x: 10, y: 20, w: 100, h: 100 });
+        let r = to_virtual(
+            &mon(-1920.0, 0.0, 1920.0, 1080.0, 1.0),
+            PixelRect {
+                x: 10,
+                y: 20,
+                w: 100,
+                h: 100,
+            },
+        );
         assert_eq!(r.x, -1910);
         assert_eq!(r.y, 20);
     }
@@ -251,8 +324,24 @@ mod tests {
     #[test]
     fn mixed_dpi_uses_each_monitors_own_scale() {
         // Màn phụ 4K 150% đặt bên phải màn chính 1920 px: vật lý bắt đầu 1920; logic = 1920/1.5 = 1280.
-        let r = to_virtual(&mon(1280.0, 0.0, 2560.0, 1440.0, 1.5), PixelRect { x: 150, y: 300, w: 600, h: 400 });
-        assert_eq!(r, VirtualRect { x: 2070, y: 300, w: 600, h: 400 });
+        let r = to_virtual(
+            &mon(1280.0, 0.0, 2560.0, 1440.0, 1.5),
+            PixelRect {
+                x: 150,
+                y: 300,
+                w: 600,
+                h: 400,
+            },
+        );
+        assert_eq!(
+            r,
+            VirtualRect {
+                x: 2070,
+                y: 300,
+                w: 600,
+                h: 400
+            }
+        );
     }
 
     #[test]
@@ -272,7 +361,15 @@ mod tests {
     // ---- W3 (qa-tester) ----
     #[test]
     fn fractional_scale_rounds_origin_and_empty_buffer_is_noop() {
-        let r = to_virtual(&mon(-1280.5, -100.25, 1000.0, 1000.0, 1.25), PixelRect { x: 0, y: 0, w: 1, h: 1 });
+        let r = to_virtual(
+            &mon(-1280.5, -100.25, 1000.0, 1000.0, 1.25),
+            PixelRect {
+                x: 0,
+                y: 0,
+                w: 1,
+                h: 1,
+            },
+        );
         assert_eq!((r.x, r.y), (-1601, -125));
         let mut e: Vec<u8> = vec![];
         bgra_to_rgba(&mut e);

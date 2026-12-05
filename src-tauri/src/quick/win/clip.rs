@@ -15,10 +15,13 @@ use std::time::Duration;
 use windows::core::PCWSTR;
 use windows::Win32::Foundation::{GlobalFree, HANDLE, HGLOBAL};
 use windows::Win32::System::DataExchange::{
-    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData, GetClipboardFormatNameW, GetClipboardSequenceNumber,
-    OpenClipboard, RegisterClipboardFormatW, SetClipboardData,
+    CloseClipboard, EmptyClipboard, EnumClipboardFormats, GetClipboardData,
+    GetClipboardFormatNameW, GetClipboardSequenceNumber, OpenClipboard, RegisterClipboardFormatW,
+    SetClipboardData,
 };
-use windows::Win32::System::Memory::{GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE};
+use windows::Win32::System::Memory::{
+    GlobalAlloc, GlobalLock, GlobalSize, GlobalUnlock, GMEM_MOVEABLE,
+};
 
 struct Open;
 
@@ -78,7 +81,8 @@ fn read_format(id: u32) -> Option<Vec<u8>> {
 fn set_format(id: u32, data: &[u8]) -> Result<(), ClipboardError> {
     // SAFETY: clipboard đang mở. Sau `SetClipboardData` thành công hệ thống sở hữu HGLOBAL; thất bại thì ta giải phóng.
     unsafe {
-        let g = GlobalAlloc(GMEM_MOVEABLE, data.len().max(1)).map_err(|_| ClipboardError::Backend("global_alloc".into()))?;
+        let g = GlobalAlloc(GMEM_MOVEABLE, data.len().max(1))
+            .map_err(|_| ClipboardError::Backend("global_alloc".into()))?;
         let p = GlobalLock(g);
         if p.is_null() {
             let _ = GlobalFree(Some(g));
@@ -98,7 +102,11 @@ fn set_privacy_flags() {
     // Giá trị DWORD 0 cho hai cờ "Can...", cờ Exclude chỉ cần tồn tại.
     for name in PRIVACY_FORMATS {
         let id = register(name);
-        let val: [u8; 4] = if name == "ExcludeClipboardContentFromMonitorProcessing" { [0; 4] } else { 0u32.to_le_bytes() };
+        let val: [u8; 4] = if name == "ExcludeClipboardContentFromMonitorProcessing" {
+            [0; 4]
+        } else {
+            0u32.to_le_bytes()
+        };
         let _ = set_format(id, &val);
     }
 }
@@ -132,16 +140,25 @@ impl ClipboardBackend for SystemClipboard {
         for id in drop_synthesized_text(&ids) {
             let name = if id >= 0xC000 { format_name(id) } else { None };
             // Không sao lưu chính các cờ riêng tư của ta (sẽ đặt lại khi ghi).
-            if name.as_deref().is_some_and(|n| PRIVACY_FORMATS.contains(&n)) {
+            if name
+                .as_deref()
+                .is_some_and(|n| PRIVACY_FORMATS.contains(&n))
+            {
                 continue;
             }
-            let Some(uti) = uti_for(id, name.as_deref()) else { continue };
+            let Some(uti) = uti_for(id, name.as_deref()) else {
+                continue;
+            };
             if let Some(data) = read_format(id) {
                 entries.push(ClipEntry { uti, data });
             }
         }
         // Windows không có khái niệm "nhiều mục": toàn bộ định dạng là MỘT mục.
-        Ok(if entries.is_empty() { vec![] } else { vec![ClipItem { entries }] })
+        Ok(if entries.is_empty() {
+            vec![]
+        } else {
+            vec![ClipItem { entries }]
+        })
     }
 
     fn write_items(&self, items: &[ClipItem]) -> Result<i64, ClipboardError> {
@@ -189,4 +206,3 @@ impl ClipboardBackend for SystemClipboard {
         Ok(seq())
     }
 }
-

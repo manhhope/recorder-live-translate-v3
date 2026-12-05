@@ -32,7 +32,8 @@ pub fn start(app: AppHandle) {
             super::on_selection_candidate(&app);
         });
     });
-    let mon = NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseUp, &block);
+    let mon =
+        NSEvent::addGlobalMonitorForEventsMatchingMask_handler(NSEventMask::LeftMouseUp, &block);
     if let Some(m) = mon {
         if let Ok(mut g) = MONITOR.lock() {
             *g = Some(SendPtr(m));

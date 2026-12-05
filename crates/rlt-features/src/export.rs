@@ -83,10 +83,40 @@ pub struct Labels {
 
 impl Labels {
     pub fn en() -> Self {
-        Self { system: "System", mic: "Me", gap: "Connection lost", capture: "Screenshot at", started: "Started", duration: "Duration", target_lang: "Target language", not_translated: "Not translated", lines: "Lines", screenshots: "Screenshots", screenshots_missing: "Missing screenshots", no_content: "No content", speakers: "Speakers", speaker: "Speaker" }
+        Self {
+            system: "System",
+            mic: "Me",
+            gap: "Connection lost",
+            capture: "Screenshot at",
+            started: "Started",
+            duration: "Duration",
+            target_lang: "Target language",
+            not_translated: "Not translated",
+            lines: "Lines",
+            screenshots: "Screenshots",
+            screenshots_missing: "Missing screenshots",
+            no_content: "No content",
+            speakers: "Speakers",
+            speaker: "Speaker",
+        }
     }
     pub fn pt_pt() -> Self {
-        Self { system: "Sistema", mic: "Eu", gap: "Ligação perdida", capture: "Captura de ecrã às", started: "Início", duration: "Duração", target_lang: "Idioma de destino", not_translated: "Não traduzido", lines: "Linhas", screenshots: "Capturas de ecrã", screenshots_missing: "Capturas de ecrã em falta", no_content: "Sem conteúdo", speakers: "Participantes", speaker: "Participante" }
+        Self {
+            system: "Sistema",
+            mic: "Eu",
+            gap: "Ligação perdida",
+            capture: "Captura de ecrã às",
+            started: "Início",
+            duration: "Duração",
+            target_lang: "Idioma de destino",
+            not_translated: "Não traduzido",
+            lines: "Linhas",
+            screenshots: "Capturas de ecrã",
+            screenshots_missing: "Capturas de ecrã em falta",
+            no_content: "Sem conteúdo",
+            speakers: "Participantes",
+            speaker: "Participante",
+        }
     }
 }
 
@@ -120,7 +150,9 @@ pub(crate) struct Data {
 }
 
 pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Result<Data> {
-    let s = store.get_session(session_id)?.ok_or(FeatureError::NotFound("phien"))?;
+    let s = store
+        .get_session(session_id)?
+        .ok_or(FeatureError::NotFound("phien"))?;
     let mut marks = HashMap::new();
     let mut capture_marks = HashMap::new();
     for h in store.list_highlights(session_id)? {
@@ -130,7 +162,11 @@ pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Resu
             capture_marks.insert(c, h.note);
         }
     }
-    let captures = store.list_screen_captures(session_id)?.into_iter().filter(|c| c.is_attached).collect();
+    let captures = store
+        .list_screen_captures(session_id)?
+        .into_iter()
+        .filter(|c| c.is_attached)
+        .collect();
     Ok(Data {
         title: s.title,
         started_at: s.started_at,
@@ -140,7 +176,11 @@ pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Resu
         marks,
         capture_marks,
         captures,
-        speakers: store.list_session_speakers(session_id)?.into_iter().map(|x| (x.speaker_key, x.ordinal, x.display_name)).collect(),
+        speakers: store
+            .list_session_speakers(session_id)?
+            .into_iter()
+            .map(|x| (x.speaker_key, x.ordinal, x.display_name))
+            .collect(),
         with_speakers,
     })
 }
@@ -186,7 +226,10 @@ pub(crate) fn speaker_name(d: &Data, l: &CaptionLine, lb: &Labels) -> Option<Str
         return None;
     }
     let key = l.speaker_key.as_deref()?;
-    d.speakers.iter().find(|(k, _, _)| k == key).map(|(_, o, n)| speaker_display(*o, n, lb))
+    d.speakers
+        .iter()
+        .find(|(k, _, _)| k == key)
+        .map(|(_, o, n)| speaker_display(*o, n, lb))
 }
 
 /// Dong liet ke nguoi noi o dau file: "Speakers: Speaker 1, Ana"; None khi phien khong co nhan hoac tat tuy chon.
@@ -194,7 +237,11 @@ pub(crate) fn speakers_header(d: &Data, lb: &Labels) -> Option<String> {
     if !d.with_speakers || d.speakers.is_empty() {
         return None;
     }
-    let names: Vec<String> = d.speakers.iter().map(|(_, o, n)| speaker_display(*o, n, lb)).collect();
+    let names: Vec<String> = d
+        .speakers
+        .iter()
+        .map(|(_, o, n)| speaker_display(*o, n, lb))
+        .collect();
     Some(format!("{}: {}", lb.speakers, names.join(", ")))
 }
 
@@ -229,12 +276,23 @@ pub(crate) enum Missing {
     Always,
 }
 
-pub(crate) fn line_texts(l: &CaptionLine, mode: ContentMode, lb: &Labels, missing: Missing) -> (Option<String>, Option<String>) {
-    let src = mode.has_source().then(|| l.source_text.clone().unwrap_or_default());
+pub(crate) fn line_texts(
+    l: &CaptionLine,
+    mode: ContentMode,
+    lb: &Labels,
+    missing: Missing,
+) -> (Option<String>, Option<String>) {
+    let src = mode
+        .has_source()
+        .then(|| l.source_text.clone().unwrap_or_default());
     let tr = if mode.has_translation() {
         match l.translated_text.as_deref().filter(|t| !t.is_empty()) {
             Some(t) => Some(t.to_string()),
-            None if missing == Missing::Always || (missing == Missing::Auto && mode == ContentMode::TranslationOnly) => Some(lb.not_translated.to_string()),
+            None if missing == Missing::Always
+                || (missing == Missing::Auto && mode == ContentMode::TranslationOnly) =>
+            {
+                Some(lb.not_translated.to_string())
+            }
             None => None,
         }
     } else {
@@ -244,18 +302,34 @@ pub(crate) fn line_texts(l: &CaptionLine, mode: ContentMode, lb: &Labels, missin
 }
 
 /// Xuat ra chuoi (chi cac dinh dang chu). Giu cho cac noi goi cu (Drive xuat TXT, ca nguon va dich).
-pub fn export_session(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels) -> Result<String> {
+pub fn export_session(
+    store: &Store,
+    session_id: &str,
+    format: ExportFormat,
+    labels: &Labels,
+) -> Result<String> {
     export_session_mode(store, session_id, format, labels, ContentMode::Both)
 }
 
-pub fn export_session_mode(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels, mode: ContentMode) -> Result<String> {
+pub fn export_session_mode(
+    store: &Store,
+    session_id: &str,
+    format: ExportFormat,
+    labels: &Labels,
+    mode: ContentMode,
+) -> Result<String> {
     export_session_opts(store, session_id, format, labels, mode, true)
 }
 
 /// Ban gui len Google Drive (TXT, ca nguon va dich). Nhan nguoi noi (neu phien co) luon di kem, nhung TEN do chu dat
 /// (`display_name`, co the la ten that cua nguoi du hop) chi di cung khi `include_names`; mac dinh tat thi file chi co
 /// nhan trung tinh "Speaker N" theo `labels`. Ten khong bao gio duoc doc khi tat (S-1, review 2026-12-02).
-pub fn export_session_drive(store: &Store, session_id: &str, labels: &Labels, include_names: bool) -> Result<String> {
+pub fn export_session_drive(
+    store: &Store,
+    session_id: &str,
+    labels: &Labels,
+    include_names: bool,
+) -> Result<String> {
     let mut d = load(store, session_id, true)?;
     if !include_names {
         for sp in &mut d.speakers {
@@ -266,7 +340,14 @@ pub fn export_session_drive(store: &Store, session_id: &str, labels: &Labels, in
 }
 
 /// Nhu `export_session_mode`, them `with_speakers`: ghi ten nguoi noi (phien co nhan) hay khong (ADR-20, `exp.speakers`).
-pub fn export_session_opts(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels, mode: ContentMode, with_speakers: bool) -> Result<String> {
+pub fn export_session_opts(
+    store: &Store,
+    session_id: &str,
+    format: ExportFormat,
+    labels: &Labels,
+    mode: ContentMode,
+    with_speakers: bool,
+) -> Result<String> {
     let d = load(store, session_id, with_speakers)?;
     Ok(match format {
         ExportFormat::Txt => to_txt(&d, labels, mode),
@@ -339,7 +420,10 @@ fn to_txt(d: &Data, lb: &Labels, mode: ContentMode) -> String {
 }
 
 fn md_escape(s: &str) -> String {
-    s.replace('\\', "\\\\").replace('*', "\\*").replace('_', "\\_").replace('`', "\\`")
+    s.replace('\\', "\\\\")
+        .replace('*', "\\*")
+        .replace('_', "\\_")
+        .replace('`', "\\`")
 }
 
 fn to_md(d: &Data, lb: &Labels, mode: ContentMode) -> String {
@@ -362,7 +446,13 @@ fn to_md(d: &Data, lb: &Labels, mode: ContentMode) -> String {
                     (None, Some(t)) => (t, None),
                     (None, None) => (String::new(), None),
                 };
-                out.push_str(&format!("{}`{}` **{}**: {}\n", star, hms(l.offset_ms), md_escape(&speaker_label(d, l, lb)), md_escape(&main)));
+                out.push_str(&format!(
+                    "{}`{}` **{}**: {}\n",
+                    star,
+                    hms(l.offset_ms),
+                    md_escape(&speaker_label(d, l, lb)),
+                    md_escape(&main)
+                ));
                 if let Some(t) = second.filter(|t| !t.is_empty()) {
                     out.push_str(&format!("> {}\n", md_escape(&t)));
                 }
@@ -387,7 +477,11 @@ fn to_md(d: &Data, lb: &Labels, mode: ContentMode) -> String {
 
 /// Chu trong mot cue SRT: bo dong trong (dong trong ket thuc cue theo chuan SRT) va khoang trang thua.
 fn srt_clean(s: &str) -> Vec<String> {
-    s.lines().map(str::trim).filter(|l| !l.is_empty()).map(str::to_string).collect()
+    s.lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty())
+        .map(str::to_string)
+        .collect()
 }
 
 /// SRT chi co dong phu de (anh khong co moc keo dai nen khong xuat). Cue khong con chu sau khi loc theo
@@ -425,7 +519,12 @@ fn to_srt(d: &Data, lb: &Labels, mode: ContentMode) -> String {
             },
         };
         n += 1;
-        out.push_str(&format!("{}\n{} --> {}\n", n, srt_time(start), srt_time(end)));
+        out.push_str(&format!(
+            "{}\n{} --> {}\n",
+            n,
+            srt_time(start),
+            srt_time(end)
+        ));
         for b in body {
             out.push_str(&b);
             out.push('\n');

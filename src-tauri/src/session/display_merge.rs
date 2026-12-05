@@ -7,7 +7,9 @@
 //! `settings.segment_*`. `merge_mode = none` tra ve dung hanh vi cu (mot mau = mot dong).
 
 use rlt_core::StoredLine;
-use rlt_segment::{MergeMode, TranscriptFragment, TranscriptLine, TranscriptLineMerger, LINE_TYPE_SPEECH};
+use rlt_segment::{
+    MergeMode, TranscriptFragment, TranscriptLine, TranscriptLineMerger, LINE_TYPE_SPEECH,
+};
 use std::collections::HashSet;
 
 /// Cau hinh gop dong hien thi (`settings.segment_*`).
@@ -22,7 +24,12 @@ pub struct DisplayMergeCfg {
 impl Default for DisplayMergeCfg {
     /// Giong mac dinh bien ban: 70 tu, nghi 10 giay, tran 60 giay, ghep theo cau.
     fn default() -> Self {
-        Self { max_words: 70, pause_seconds: 10.0, max_duration_seconds: 60.0, mode: MergeMode::Sentence }
+        Self {
+            max_words: 70,
+            pause_seconds: 10.0,
+            max_duration_seconds: 60.0,
+            mode: MergeMode::Sentence,
+        }
     }
 }
 
@@ -75,7 +82,12 @@ pub struct DisplayMerger {
 impl DisplayMerger {
     pub fn new(cfg: DisplayMergeCfg) -> Self {
         Self {
-            merger: TranscriptLineMerger::new(cfg.max_words, cfg.pause_seconds, cfg.max_duration_seconds, cfg.mode),
+            merger: TranscriptLineMerger::new(
+                cfg.max_words,
+                cfg.pause_seconds,
+                cfg.max_duration_seconds,
+                cfg.mode,
+            ),
             used: HashSet::new(),
             open_id: 0,
             next_synthetic: -1,
@@ -84,7 +96,12 @@ impl DisplayMerger {
 
     /// Doi cau hinh giua phien: bo gop moi bat dau tu cau ke tiep (dong dang mo giu nguyen, khong bi goi lai), id da dung van nho.
     pub fn reconfigure(&mut self, cfg: DisplayMergeCfg) {
-        self.merger = TranscriptLineMerger::new(cfg.max_words, cfg.pause_seconds, cfg.max_duration_seconds, cfg.mode);
+        self.merger = TranscriptLineMerger::new(
+            cfg.max_words,
+            cfg.pause_seconds,
+            cfg.max_duration_seconds,
+            cfg.mode,
+        );
     }
 
     /// Nhan mot dong da ghi vao store, tra cac dong hien thi can gui (dong dang mo duoc gui lai cung id, roi dong moi).
@@ -107,7 +124,11 @@ impl DisplayMerger {
             caption_line_id: id,
             seq: line.last().seq as i64,
             offset_ms: line.offset_ms(),
-            source_lang: line.first().source_lang.clone().unwrap_or_else(|| l.source_lang.clone()),
+            source_lang: line
+                .first()
+                .source_lang
+                .clone()
+                .unwrap_or_else(|| l.source_lang.clone()),
             source_text: line.source_text.clone().unwrap_or_default(),
             translated_text: line.translated_text.clone(),
             fragment_source: l.source_text.clone(),
@@ -138,7 +159,15 @@ impl DisplayMerger {
 mod tests {
     use super::*;
 
-    fn sl(id: i64, source: &'static str, lang: &str, off: i64, end: i64, text: &str, tr: Option<&str>) -> StoredLine {
+    fn sl(
+        id: i64,
+        source: &'static str,
+        lang: &str,
+        off: i64,
+        end: i64,
+        text: &str,
+        tr: Option<&str>,
+    ) -> StoredLine {
         StoredLine {
             caption_line_id: id,
             seq: id,
@@ -162,13 +191,30 @@ mod tests {
         let mut m = DisplayMerger::new(DisplayMergeCfg::default());
         let a = m.push(&sl(1, "mic", "en", 0, 2_000, "Hello there.", Some("Ola.")));
         assert_eq!(a.len(), 1);
-        assert_eq!((a[0].caption_line_id, a[0].source_text.as_str()), (1, "Hello there."));
-        let b = m.push(&sl(2, "mic", "en", 2_500, 4_000, "How are you?", Some("Como esta?")));
+        assert_eq!(
+            (a[0].caption_line_id, a[0].source_text.as_str()),
+            (1, "Hello there.")
+        );
+        let b = m.push(&sl(
+            2,
+            "mic",
+            "en",
+            2_500,
+            4_000,
+            "How are you?",
+            Some("Como esta?"),
+        ));
         assert_eq!(b.len(), 1, "gop vao dong dang mo, khong them dong");
-        assert_eq!(b[0].caption_line_id, 1, "cung id nen giao dien thay tai cho");
+        assert_eq!(
+            b[0].caption_line_id, 1,
+            "cung id nen giao dien thay tai cho"
+        );
         assert_eq!(b[0].source_text, "Hello there. How are you?");
         assert_eq!(b[0].translated_text.as_deref(), Some("Ola. Como esta?"));
-        assert_eq!(b[0].fragment_source, "How are you?", "giao dien chi cat mau vua chot khoi chu tam");
+        assert_eq!(
+            b[0].fragment_source, "How are you?",
+            "giao dien chi cat mau vua chot khoi chu tam"
+        );
         assert_eq!(b[0].fragment_translation.as_deref(), Some("Como esta?"));
     }
 
@@ -178,7 +224,10 @@ mod tests {
         m.push(&sl(1, "mic", "en", 0, 2_000, "One.", None));
         let b = m.push(&sl(2, "mic", "en", 13_000, 14_000, "Two.", None));
         assert_eq!(b.len(), 1);
-        assert_eq!((b[0].caption_line_id, b[0].source_text.as_str()), (2, "Two."));
+        assert_eq!(
+            (b[0].caption_line_id, b[0].source_text.as_str()),
+            (2, "Two.")
+        );
     }
 
     #[test]
@@ -194,10 +243,22 @@ mod tests {
     #[test]
     fn alternating_speakers_never_share_a_display_line_even_with_short_pauses() {
         let mut m = DisplayMerger::new(DisplayMergeCfg::default());
-        let a1 = m.push(&spk(sl(1, "mic", "en", 0, 1_000, "Hello.", None), "mix:0:1"));
-        let b1 = m.push(&spk(sl(2, "mic", "en", 1_200, 2_000, "Hi there.", None), "mix:0:2"));
-        let a2 = m.push(&spk(sl(3, "mic", "en", 2_200, 3_000, "How are you?", None), "mix:0:1"));
-        let b2 = m.push(&spk(sl(4, "mic", "en", 3_200, 4_000, "Fine.", None), "mix:0:2"));
+        let a1 = m.push(&spk(
+            sl(1, "mic", "en", 0, 1_000, "Hello.", None),
+            "mix:0:1",
+        ));
+        let b1 = m.push(&spk(
+            sl(2, "mic", "en", 1_200, 2_000, "Hi there.", None),
+            "mix:0:2",
+        ));
+        let a2 = m.push(&spk(
+            sl(3, "mic", "en", 2_200, 3_000, "How are you?", None),
+            "mix:0:1",
+        ));
+        let b2 = m.push(&spk(
+            sl(4, "mic", "en", 3_200, 4_000, "Fine.", None),
+            "mix:0:2",
+        ));
         for (d, id) in [(&a1, 1), (&b1, 2), (&a2, 3), (&b2, 4)] {
             assert_eq!(d.len(), 1, "moi cau mot dong moi, khong thay the dong cu");
             assert_eq!(d[0].caption_line_id, id);
@@ -210,27 +271,66 @@ mod tests {
     #[test]
     fn consecutive_sentences_of_one_speaker_join_and_a_new_speaker_cuts_the_open_line() {
         let mut m = DisplayMerger::new(DisplayMergeCfg::default());
-        m.push(&spk(sl(1, "mic", "en", 0, 1_000, "One.", Some("Um.")), "mix:0:1"));
-        let b = m.push(&spk(sl(2, "mic", "en", 1_500, 2_500, "Two.", Some("Dois.")), "mix:0:1"));
-        assert_eq!((b[0].caption_line_id, b[0].source_text.as_str(), b[0].speaker_key.as_deref()), (1, "One. Two.", Some("mix:0:1")));
-        let c = m.push(&spk(sl(3, "mic", "en", 2_800, 3_500, "Three.", None), "mix:0:2"));
-        assert_eq!((c.len(), c[0].caption_line_id, c[0].source_text.as_str()), (1, 3, "Three."));
-        let d = m.push(&spk(sl(4, "mic", "en", 3_700, 4_500, "Four.", None), "mix:0:2"));
-        assert_eq!((d[0].caption_line_id, d[0].source_text.as_str()), (3, "Three. Four."));
+        m.push(&spk(
+            sl(1, "mic", "en", 0, 1_000, "One.", Some("Um.")),
+            "mix:0:1",
+        ));
+        let b = m.push(&spk(
+            sl(2, "mic", "en", 1_500, 2_500, "Two.", Some("Dois.")),
+            "mix:0:1",
+        ));
+        assert_eq!(
+            (
+                b[0].caption_line_id,
+                b[0].source_text.as_str(),
+                b[0].speaker_key.as_deref()
+            ),
+            (1, "One. Two.", Some("mix:0:1"))
+        );
+        let c = m.push(&spk(
+            sl(3, "mic", "en", 2_800, 3_500, "Three.", None),
+            "mix:0:2",
+        ));
+        assert_eq!(
+            (c.len(), c[0].caption_line_id, c[0].source_text.as_str()),
+            (1, 3, "Three.")
+        );
+        let d = m.push(&spk(
+            sl(4, "mic", "en", 3_700, 4_500, "Four.", None),
+            "mix:0:2",
+        ));
+        assert_eq!(
+            (d[0].caption_line_id, d[0].source_text.as_str()),
+            (3, "Three. Four.")
+        );
     }
 
     #[test]
     fn reconfigure_applies_from_the_next_sentence_and_keeps_the_open_line_as_it_was() {
         let mut m = DisplayMerger::new(DisplayMergeCfg::default());
         m.push(&sl(1, "mic", "en", 0, 1_000, "One.", None));
-        m.reconfigure(DisplayMergeCfg { mode: MergeMode::None, ..Default::default() });
+        m.reconfigure(DisplayMergeCfg {
+            mode: MergeMode::None,
+            ..Default::default()
+        });
         let b = m.push(&sl(2, "mic", "en", 1_500, 2_500, "Two.", None));
-        assert_eq!((b.len(), b[0].caption_line_id, b[0].source_text.as_str()), (1, 2, "Two."), "tat gop giua phien: cau ke tiep la dong moi");
+        assert_eq!(
+            (b.len(), b[0].caption_line_id, b[0].source_text.as_str()),
+            (1, 2, "Two."),
+            "tat gop giua phien: cau ke tiep la dong moi"
+        );
         m.reconfigure(DisplayMergeCfg::default());
         let c = m.push(&sl(3, "mic", "en", 3_000, 4_000, "Three.", None));
-        assert_eq!((c[0].caption_line_id, c[0].source_text.as_str()), (3, "Three."), "bat lai: dong moi, khong noi nguoc vao dong cu");
+        assert_eq!(
+            (c[0].caption_line_id, c[0].source_text.as_str()),
+            (3, "Three."),
+            "bat lai: dong moi, khong noi nguoc vao dong cu"
+        );
         let d = m.push(&sl(4, "mic", "en", 4_500, 5_500, "Four.", None));
-        assert_eq!((d[0].caption_line_id, d[0].source_text.as_str()), (3, "Three. Four."));
+        assert_eq!(
+            (d[0].caption_line_id, d[0].source_text.as_str()),
+            (3, "Three. Four.")
+        );
     }
 
     #[test]
@@ -243,34 +343,76 @@ mod tests {
 
     #[test]
     fn mode_none_keeps_one_line_per_segment() {
-        let mut m = DisplayMerger::new(DisplayMergeCfg { mode: MergeMode::None, ..Default::default() });
+        let mut m = DisplayMerger::new(DisplayMergeCfg {
+            mode: MergeMode::None,
+            ..Default::default()
+        });
         m.push(&sl(1, "mic", "en", 0, 1_000, "A.", None));
         let b = m.push(&sl(2, "mic", "en", 1_500, 2_500, "B.", None));
-        assert_eq!((b.len(), b[0].caption_line_id, b[0].source_text.as_str()), (1, 2, "B."));
+        assert_eq!(
+            (b.len(), b[0].caption_line_id, b[0].source_text.as_str()),
+            (1, 2, "B.")
+        );
     }
 
     #[test]
     fn a_line_that_would_pass_the_cap_starts_a_new_line_instead_of_growing() {
-        let cfg = DisplayMergeCfg { max_words: 30, ..Default::default() };
+        let cfg = DisplayMergeCfg {
+            max_words: 30,
+            ..Default::default()
+        };
         let mut m = DisplayMerger::new(cfg);
-        let words = |n: usize, p: &str| (0..n).map(|i| format!("{p}{i}")).collect::<Vec<_>>().join(" ");
-        m.push(&sl(1, "mic", "en", 0, 5_000, &format!("{}.", words(20, "a")), None));
-        let b = m.push(&sl(2, "mic", "en", 5_500, 10_000, &format!("{}.", words(20, "b")), None));
+        let words = |n: usize, p: &str| {
+            (0..n)
+                .map(|i| format!("{p}{i}"))
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        m.push(&sl(
+            1,
+            "mic",
+            "en",
+            0,
+            5_000,
+            &format!("{}.", words(20, "a")),
+            None,
+        ));
+        let b = m.push(&sl(
+            2,
+            "mic",
+            "en",
+            5_500,
+            10_000,
+            &format!("{}.", words(20, "b")),
+            None,
+        ));
         assert_eq!(b.len(), 1);
-        assert_eq!(b[0].caption_line_id, 2, "20 + 20 > 30 nen cau sau mo dong moi, dong 1 giu nguyen");
+        assert_eq!(
+            b[0].caption_line_id, 2,
+            "20 + 20 > 30 nen cau sau mo dong moi, dong 1 giu nguyen"
+        );
         assert_eq!(b[0].source_text.split_whitespace().count(), 20);
     }
 
     #[test]
     fn one_segment_over_the_cap_splits_into_distinct_ids() {
-        let cfg = DisplayMergeCfg { max_words: 30, ..Default::default() };
+        let cfg = DisplayMergeCfg {
+            max_words: 30,
+            ..Default::default()
+        };
         let mut m = DisplayMerger::new(cfg);
-        let text = (0..75).map(|i| format!("w{i}")).collect::<Vec<_>>().join(" ");
+        let text = (0..75)
+            .map(|i| format!("w{i}"))
+            .collect::<Vec<_>>()
+            .join(" ");
         let out = m.push(&sl(1, "mic", "en", 0, 20_000, &text, None));
         assert!(out.len() >= 3);
         let ids: HashSet<i64> = out.iter().map(|d| d.caption_line_id).collect();
         assert_eq!(ids.len(), out.len(), "moi dong mot id rieng");
         assert_eq!(out[0].caption_line_id, 1);
-        assert!(out[1..].iter().all(|d| d.caption_line_id < 0), "id am cho phan tach de khong dung id store");
+        assert!(
+            out[1..].iter().all(|d| d.caption_line_id < 0),
+            "id am cho phan tach de khong dung id store"
+        );
     }
 }

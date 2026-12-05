@@ -124,14 +124,20 @@ impl Store {
     }
 
     pub fn user_version(&self) -> Result<i64> {
-        Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
     // ---------------- cai dat ----------------
 
     /// `settings.auto_update_enabled` (US-33, AC-33.1; mac dinh 1 theo schema).
     pub fn auto_update_enabled(&self) -> Result<bool> {
-        Ok(self.conn.query_row("SELECT auto_update_enabled FROM settings WHERE settings_id = 1", [], |r| r.get::<_, i64>(0))? != 0)
+        Ok(self.conn.query_row(
+            "SELECT auto_update_enabled FROM settings WHERE settings_id = 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )? != 0)
     }
 
     pub fn set_auto_update_enabled(&self, on: bool) -> Result<()> {
@@ -144,7 +150,11 @@ impl Store {
 
     /// `settings.speaker_labels_default` (ADR-20): cong tat "Speaker labels (experimental)", mac dinh TAT.
     pub fn speaker_labels_default(&self) -> Result<bool> {
-        Ok(self.conn.query_row("SELECT speaker_labels_default FROM settings WHERE settings_id = 1", [], |r| r.get::<_, i64>(0))? != 0)
+        Ok(self.conn.query_row(
+            "SELECT speaker_labels_default FROM settings WHERE settings_id = 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )? != 0)
     }
 
     pub fn set_speaker_labels_default(&self, on: bool) -> Result<()> {
@@ -164,7 +174,15 @@ impl Store {
                     audio_source_mode, speaker_labels, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, {NOW})"
             ),
-            params![s.session_id, s.title, s.started_at, s.target_lang, s.listen_langs, s.audio_source_mode, s.speaker_labels as i64],
+            params![
+                s.session_id,
+                s.title,
+                s.started_at,
+                s.target_lang,
+                s.listen_langs,
+                s.audio_source_mode,
+                s.speaker_labels as i64
+            ],
         )?;
         Ok(())
     }
@@ -172,7 +190,11 @@ impl Store {
     pub fn get_session(&self, id: &str) -> Result<Option<Session>> {
         Ok(self
             .conn
-            .query_row("SELECT * FROM sessions WHERE session_id = ?1", [id], session_from)
+            .query_row(
+                "SELECT * FROM sessions WHERE session_id = ?1",
+                [id],
+                session_from,
+            )
             .optional()?)
     }
 
@@ -186,7 +208,13 @@ impl Store {
     }
 
     /// Dung phien: `status` la `stopped` hoac `interrupted`.
-    pub fn finish_session(&self, id: &str, status: &str, ended_at: &str, duration_ms: i64) -> Result<()> {
+    pub fn finish_session(
+        &self,
+        id: &str,
+        status: &str,
+        ended_at: &str,
+        duration_ms: i64,
+    ) -> Result<()> {
         let n = self.conn.execute(
             &format!(
                 "UPDATE sessions SET status = ?2, ended_at = ?3, duration_ms = ?4, updated_at = {NOW}
@@ -213,7 +241,10 @@ impl Store {
 
     /// Xoa phien; dong, anh, danh dau di theo (ON DELETE CASCADE).
     pub fn delete_session(&self, id: &str) -> Result<bool> {
-        Ok(self.conn.execute("DELETE FROM sessions WHERE session_id = ?1", [id])? > 0)
+        Ok(self
+            .conn
+            .execute("DELETE FROM sessions WHERE session_id = ?1", [id])?
+            > 0)
     }
 
     // ---------------- doan bien ban ----------------
@@ -251,7 +282,11 @@ impl Store {
     pub fn get_caption_line(&self, id: i64) -> Result<Option<CaptionLine>> {
         Ok(self
             .conn
-            .query_row("SELECT * FROM caption_lines WHERE caption_line_id = ?1", [id], line_from)
+            .query_row(
+                "SELECT * FROM caption_lines WHERE caption_line_id = ?1",
+                [id],
+                line_from,
+            )
             .optional()?)
     }
 
@@ -296,7 +331,12 @@ impl Store {
 
     /// Doi ten hien thi; `None` hoac chuoi rong (sau khi cat khoang trang) xoa ten ve "Speaker N".
     /// Ten da duoc chuan hoa khoang trang o day; do dai > 60 bi CHECK o schema tu choi.
-    pub fn rename_session_speaker(&self, session_id: &str, speaker_key: &str, display_name: Option<&str>) -> Result<()> {
+    pub fn rename_session_speaker(
+        &self,
+        session_id: &str,
+        speaker_key: &str,
+        display_name: Option<&str>,
+    ) -> Result<()> {
         let name = display_name.map(str::trim).filter(|n| !n.is_empty());
         let n = self.conn.execute(
             "UPDATE session_speakers SET display_name = ?3 WHERE session_id = ?1 AND speaker_key = ?2",
@@ -318,8 +358,14 @@ impl Store {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW})"
             ),
             params![
-                c.session_id, c.offset_ms, c.file_path, c.image_sha256,
-                c.width_px, c.height_px, c.byte_size, c.note
+                c.session_id,
+                c.offset_ms,
+                c.file_path,
+                c.image_sha256,
+                c.width_px,
+                c.height_px,
+                c.byte_size,
+                c.note
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -376,7 +422,12 @@ impl Store {
     }
 
     /// Ghi chu tren mot anh chup.
-    pub fn add_capture_note(&self, session_id: &str, screen_capture_id: i64, note: &str) -> Result<i64> {
+    pub fn add_capture_note(
+        &self,
+        session_id: &str,
+        screen_capture_id: i64,
+        note: &str,
+    ) -> Result<i64> {
         self.conn.execute(
             &format!(
                 "INSERT INTO highlights (session_id, screen_capture_id, note, created_at, updated_at)
@@ -399,7 +450,12 @@ impl Store {
 
     /// Tim trong chu goc va chu dich cua cac dong; `session_id` = None thi tim moi phien.
     /// `remove_diacritics 2`: "reuniao" khop "reunião".
-    pub fn search_caption_lines(&self, query: &str, session_id: Option<&str>, limit: i64) -> Result<Vec<SearchHit>> {
+    pub fn search_caption_lines(
+        &self,
+        query: &str,
+        session_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<SearchHit>> {
         let Some(q) = fts_query(query) else {
             return Ok(Vec::new());
         };

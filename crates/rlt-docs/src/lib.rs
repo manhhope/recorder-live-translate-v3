@@ -57,7 +57,10 @@ impl Warning {
     }
 
     pub fn from_code(code: &str) -> Option<Warning> {
-        let count = |prefix: &str| code.strip_prefix(prefix).and_then(|n| n.parse::<usize>().ok());
+        let count = |prefix: &str| {
+            code.strip_prefix(prefix)
+                .and_then(|n| n.parse::<usize>().ok())
+        };
         match code {
             "tables_flattened" => Some(Warning::TablesFlattened),
             "extension_mismatch" => Some(Warning::ExtensionMismatch),
@@ -109,18 +112,26 @@ where
 {
     let (tx, rx) = mpsc::channel();
     // ngan xep sau cho cac PDF long nhau
-    let spawned = std::thread::Builder::new().name("rlt-docs-convert".into()).stack_size(32 * 1024 * 1024).spawn(move || {
-        let r = catch_unwind(AssertUnwindSafe(f))
-            .unwrap_or_else(|_| Err(DocError::Corrupt("converter panicked on this file".into())));
-        let _ = tx.send(r);
-    });
+    let spawned = std::thread::Builder::new()
+        .name("rlt-docs-convert".into())
+        .stack_size(32 * 1024 * 1024)
+        .spawn(move || {
+            let r = catch_unwind(AssertUnwindSafe(f)).unwrap_or_else(|_| {
+                Err(DocError::Corrupt("converter panicked on this file".into()))
+            });
+            let _ = tx.send(r);
+        });
     if spawned.is_err() {
-        return Err(DocError::Corrupt("could not start the converter thread".into()));
+        return Err(DocError::Corrupt(
+            "could not start the converter thread".into(),
+        ));
     }
     match rx.recv_timeout(timeout) {
         Ok(r) => r,
         Err(mpsc::RecvTimeoutError::Timeout) => Err(DocError::Timeout),
-        Err(mpsc::RecvTimeoutError::Disconnected) => Err(DocError::Corrupt("converter stopped unexpectedly".into())),
+        Err(mpsc::RecvTimeoutError::Disconnected) => {
+            Err(DocError::Corrupt("converter stopped unexpectedly".into()))
+        }
     }
 }
 
@@ -128,7 +139,11 @@ where
 /// khong khop; dinh dang that lay tu byte dau.
 pub fn convert(bytes: &[u8], file_name: &str, limits: &Limits) -> Result<Converted> {
     if bytes.len() > limits.max_file_bytes {
-        return Err(DocError::TooLarge(format!("file is {} bytes (limit {})", bytes.len(), limits.max_file_bytes)));
+        return Err(DocError::TooLarge(format!(
+            "file is {} bytes (limit {})",
+            bytes.len(),
+            limits.max_file_bytes
+        )));
     }
     let format = detect(bytes)?;
     let owned = bytes.to_vec();
@@ -143,7 +158,13 @@ pub fn convert(bytes: &[u8], file_name: &str, limits: &Limits) -> Result<Convert
     if !extension_matches(file_name, format) {
         warnings.push(Warning::ExtensionMismatch);
     }
-    Ok(Converted { format, markdown: out.markdown, page_count: out.page_count, warnings, converter_version: CONVERTER_VERSION })
+    Ok(Converted {
+        format,
+        markdown: out.markdown,
+        page_count: out.page_count,
+        warnings,
+        converter_version: CONVERTER_VERSION,
+    })
 }
 
 #[cfg(test)]
@@ -167,7 +188,10 @@ mod tests {
 
     #[test]
     fn oversize_file_is_rejected_before_parsing() {
-        let limits = Limits { max_file_bytes: 10, ..Limits::default() };
+        let limits = Limits {
+            max_file_bytes: 10,
+            ..Limits::default()
+        };
         let err = convert(&[0u8; 11], "x.pdf", &limits).unwrap_err();
         assert_eq!(err.code(), "doc_too_large");
     }

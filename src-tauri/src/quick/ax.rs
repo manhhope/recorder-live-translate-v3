@@ -25,7 +25,10 @@ pub fn is_trusted() -> bool {
 /// Bundle id cua app dang o truoc (de loai app khong theo doi).
 pub fn frontmost_bundle_id() -> Option<String> {
     use objc2_app_kit::NSWorkspace;
-    NSWorkspace::sharedWorkspace().frontmostApplication()?.bundleIdentifier().map(|s| s.to_string())
+    NSWorkspace::sharedWorkspace()
+        .frontmostApplication()?
+        .bundleIdentifier()
+        .map(|s| s.to_string())
 }
 
 struct Owned(AxRef);
@@ -64,7 +67,11 @@ fn focused() -> Option<Owned> {
 
 /// `true` neu phan tu dang focus la o mat khau.
 pub fn focused_is_secure() -> bool {
-    focused().and_then(|f| attr(f.0, "AXSubrole")).and_then(|r| as_string(&r)).map(|s| s == "AXSecureTextField").unwrap_or(false)
+    focused()
+        .and_then(|f| attr(f.0, "AXSubrole"))
+        .and_then(|r| as_string(&r))
+        .map(|s| s == "AXSecureTextField")
+        .unwrap_or(false)
 }
 
 /// So ky tu dang chon (cho toolbar), khong giu noi dung.
@@ -83,8 +90,14 @@ impl SelectionReader for AxSelection {
     }
 
     fn read_selection(&self) -> AxRead {
-        let Some(f) = focused() else { return AxRead::Unsupported };
-        if attr(f.0, "AXSubrole").and_then(|r| as_string(&r)).as_deref() == Some("AXSecureTextField") {
+        let Some(f) = focused() else {
+            return AxRead::Unsupported;
+        };
+        if attr(f.0, "AXSubrole")
+            .and_then(|r| as_string(&r))
+            .as_deref()
+            == Some("AXSecureTextField")
+        {
             return AxRead::SecureField;
         }
         match attr(f.0, "AXSelectedText").and_then(|v| as_string(&v)) {
@@ -101,6 +114,9 @@ impl SelectionReader for AxSelection {
         }
         let key = CFString::new("AXSelectedText");
         let val = CFString::new(text);
-        unsafe { AXUIElementSetAttributeValue(f.0, key.as_concrete_TypeRef(), val.as_CFTypeRef()) == AX_OK }
+        unsafe {
+            AXUIElementSetAttributeValue(f.0, key.as_concrete_TypeRef(), val.as_CFTypeRef())
+                == AX_OK
+        }
     }
 }

@@ -31,9 +31,11 @@ fn wait_modifiers_released() {
 
 fn cmd(key: u16) -> Result<(), ClipboardError> {
     wait_modifiers_released();
-    let src = CGEventSource::new(CGEventSourceStateID::CombinedSessionState).map_err(|_| ClipboardError::Backend("event_source".into()))?;
+    let src = CGEventSource::new(CGEventSourceStateID::CombinedSessionState)
+        .map_err(|_| ClipboardError::Backend("event_source".into()))?;
     for down in [true, false] {
-        let ev = CGEvent::new_keyboard_event(src.clone(), key, down).map_err(|_| ClipboardError::Backend("key_event".into()))?;
+        let ev = CGEvent::new_keyboard_event(src.clone(), key, down)
+            .map_err(|_| ClipboardError::Backend("key_event".into()))?;
         ev.set_flags(CGEventFlags::CGEventFlagCommand);
         ev.post(CGEventTapLocation::HID);
     }

@@ -59,12 +59,22 @@ pub(crate) async fn send_ex(
         Ok(Ok(t)) => t,
         _ => String::new(),
     };
-    Err(classify_status(status, &body, bad_key_in_400, vision_in_400))
+    Err(classify_status(
+        status,
+        &body,
+        bad_key_in_400,
+        vision_in_400,
+    ))
 }
 
 /// Phan loai loi HTTP theo ma + than (than chi dung de doan, khong tra ra ngoai).
 /// Cac chuoi khop theo than Gemini (`error.status`/`message`), OpenAI (`error.code`) va Ollama (`error`).
-pub(crate) fn classify_status(status: u16, body: &str, bad_key_in_400: bool, vision_in_400: bool) -> AiError {
+pub(crate) fn classify_status(
+    status: u16,
+    body: &str,
+    bad_key_in_400: bool,
+    vision_in_400: bool,
+) -> AiError {
     let b = body.to_ascii_lowercase();
     let has = |s: &str| b.contains(s);
     match status {
@@ -78,11 +88,19 @@ pub(crate) fn classify_status(status: u16, body: &str, bad_key_in_400: bool, vis
         }
         404 => AiError::ModelNotFound,
         500..=599 => AiError::Unreachable(format!("http {status}")),
-        400 if vision_in_400 && (has("image") || has("vision") || has("multimodal")) => AiError::VisionUnsupported,
-        400 if bad_key_in_400 && (has("api_key_invalid") || has("api key not valid") || has("api key expired")) => {
+        400 if vision_in_400 && (has("image") || has("vision") || has("multimodal")) => {
+            AiError::VisionUnsupported
+        }
+        400 if bad_key_in_400
+            && (has("api_key_invalid") || has("api key not valid") || has("api key expired")) =>
+        {
             AiError::Unauthorized
         }
-        400 | 422 if has("not found") || has("model_not_found") || has("is not supported for generatecontent") => {
+        400 | 422
+            if has("not found")
+                || has("model_not_found")
+                || has("is not supported for generatecontent") =>
+        {
             AiError::ModelNotFound
         }
         400 if has("failed_precondition") || has("location is not supported") => AiError::Region,

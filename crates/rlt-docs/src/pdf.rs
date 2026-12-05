@@ -4,9 +4,9 @@
 //! moi trang bao `catch_unwind`, trang loi duoc dem va bo qua (canh bao `pages_failed:N`), khong lam hong ca tep.
 
 use std::io::Read;
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 
-use pdf_extract::{Document, PlainTextOutput, output_doc_page};
+use pdf_extract::{output_doc_page, Document, PlainTextOutput};
 
 use crate::clean::{clean_text, collapse_blank_lines};
 use crate::error::{DocError, Result};
@@ -21,14 +21,33 @@ const TABLE_RUN_LINES: usize = 4;
 fn reject_unbounded_lzw(bytes: &[u8]) -> Result<()> {
     const NAME: &[u8] = b"/LZWDecode";
     const fn is_delimiter(byte: u8) -> bool {
-        matches!(byte, 0 | 9 | 10 | 12 | 13 | 32 | b'(' | b')' | b'<' | b'>' | b'[' | b']' | b'{' | b'}' | b'/' | b'%')
+        matches!(
+            byte,
+            0 | 9
+                | 10
+                | 12
+                | 13
+                | 32
+                | b'('
+                | b')'
+                | b'<'
+                | b'>'
+                | b'['
+                | b']'
+                | b'{'
+                | b'}'
+                | b'/'
+                | b'%'
+        )
     }
 
     if bytes.windows(NAME.len()).enumerate().any(|(index, token)| {
         token == NAME
             && (index + NAME.len() == bytes.len() || is_delimiter(bytes[index + NAME.len()]))
     }) {
-        return Err(DocError::Unsupported("PDF LZWDecode streams are not supported".into()));
+        return Err(DocError::Unsupported(
+            "PDF LZWDecode streams are not supported".into(),
+        ));
     }
     Ok(())
 }
@@ -245,7 +264,10 @@ mod tests {
     #[test]
     fn rejects_lzw_filter_names_before_pdf_parser_runs() {
         for token in [b"/LZWDecode ".as_slice(), b"/LZWDecode/DecodeParms"] {
-            assert_eq!(reject_unbounded_lzw(token).unwrap_err().code(), "doc_unsupported");
+            assert_eq!(
+                reject_unbounded_lzw(token).unwrap_err().code(),
+                "doc_unsupported"
+            );
         }
         assert!(reject_unbounded_lzw(b"/LZWDecodeSomething ").is_ok());
     }

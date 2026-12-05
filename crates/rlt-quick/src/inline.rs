@@ -2,7 +2,8 @@
 //! Moi buoc chinh dung trait de test khong can GUI hay quyen Accessibility.
 
 use crate::clipboard::{
-    capture_selection_via_clipboard, paste_via_clipboard, ClipboardBackend, ClipboardError, KeyInjector, Timing,
+    capture_selection_via_clipboard, paste_via_clipboard, ClipboardBackend, ClipboardError,
+    KeyInjector, Timing,
 };
 use crate::translator::MAX_CHARS;
 
@@ -33,7 +34,9 @@ pub enum CaptureError {
     /// "Chua co chu nao duoc chon" (AC-37.5): 0 yeu cau dich.
     NoSelection,
     /// Qua 5.000 ky tu (AC-37.7).
-    TooLong { chars: usize },
+    TooLong {
+        chars: usize,
+    },
     /// O mat khau.
     SecureField,
     /// Clipboard qua lon: "Dung Quick Translate" (AC-38.2).
@@ -62,7 +65,12 @@ pub struct Captured {
 
 impl std::fmt::Debug for Captured {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "Captured({} ky tu, {:?})", self.text.chars().count(), self.via)
+        write!(
+            f,
+            "Captured({} ky tu, {:?})",
+            self.text.chars().count(),
+            self.via
+        )
     }
 }
 
@@ -98,12 +106,18 @@ pub fn capture_selection(
                 return Err(CaptureError::NoSelection);
             }
             check_len(&t)?;
-            Ok(Captured { text: t, via: CaptureVia::Accessibility })
+            Ok(Captured {
+                text: t,
+                via: CaptureVia::Accessibility,
+            })
         }
         AxRead::Unsupported => match capture_selection_via_clipboard(cb, keys, timing) {
             Ok(Some(t)) if !t.trim().is_empty() => {
                 check_len(&t)?;
-                Ok(Captured { text: t, via: CaptureVia::Clipboard })
+                Ok(Captured {
+                    text: t,
+                    via: CaptureVia::Clipboard,
+                })
             }
             Ok(_) => Err(CaptureError::NoSelection),
             Err(ClipboardError::TooLarge) => Err(CaptureError::ClipboardTooLarge),
@@ -144,7 +158,10 @@ pub fn paste_back(
 }
 
 /// Nut "Sao chep": dua ban dich vao clipboard (cai nay CO Y doi clipboard, nen khong khoi phuc).
-pub fn copy_translation(cb: &dyn ClipboardBackend, translation: &str) -> Result<(), ClipboardError> {
+pub fn copy_translation(
+    cb: &dyn ClipboardBackend,
+    translation: &str,
+) -> Result<(), ClipboardError> {
     cb.write_text(translation).map(|_| ())
 }
 
@@ -156,7 +173,11 @@ mod tests {
     use std::time::Duration;
 
     fn fast() -> Timing {
-        Timing { poll: Duration::from_millis(1), copy_timeout: Duration::from_millis(30), paste_settle: Duration::from_millis(1) }
+        Timing {
+            poll: Duration::from_millis(1),
+            copy_timeout: Duration::from_millis(30),
+            paste_settle: Duration::from_millis(1),
+        }
     }
 
     struct FakeAx {
@@ -167,7 +188,12 @@ mod tests {
     }
     impl FakeAx {
         fn new(read: AxRead) -> Self {
-            Self { trusted: true, read, writable: true, written: Mutex::new(vec![]) }
+            Self {
+                trusted: true,
+                read,
+                writable: true,
+                written: Mutex::new(vec![]),
+            }
         }
     }
     impl SelectionReader for FakeAx {
@@ -192,7 +218,10 @@ mod tests {
         let mut ax = FakeAx::new(AxRead::Text("abc".into()));
         ax.trusted = false;
         for _ in 0..5 {
-            assert_eq!(capture_selection(&ax, &cb, &keys, &fast()), Err(CaptureError::NeedsAccessibility));
+            assert_eq!(
+                capture_selection(&ax, &cb, &keys, &fast()),
+                Err(CaptureError::NeedsAccessibility)
+            );
         }
         assert_eq!(cb.items(), vec![text_item("giu")]);
     }
@@ -202,8 +231,17 @@ mod tests {
         let cb = MemoryClipboard::with_items(vec![text_item("giu")]);
         let before = cb.change_count();
         let keys = FakeKeys::new(&cb, None);
-        let c = capture_selection(&FakeAx::new(AxRead::Text("xin chao".into())), &cb, &keys, &fast()).unwrap();
-        assert_eq!((c.text.as_str(), c.via), ("xin chao", CaptureVia::Accessibility));
+        let c = capture_selection(
+            &FakeAx::new(AxRead::Text("xin chao".into())),
+            &cb,
+            &keys,
+            &fast(),
+        )
+        .unwrap();
+        assert_eq!(
+            (c.text.as_str(), c.via),
+            ("xin chao", CaptureVia::Accessibility)
+        );
         assert_eq!(cb.change_count(), before);
     }
 
@@ -212,10 +250,16 @@ mod tests {
         let cb = MemoryClipboard::new();
         let keys = FakeKeys::new(&cb, None);
         for r in [AxRead::Empty, AxRead::Text("  \n".into())] {
-            assert_eq!(capture_selection(&FakeAx::new(r), &cb, &keys, &fast()), Err(CaptureError::NoSelection));
+            assert_eq!(
+                capture_selection(&FakeAx::new(r), &cb, &keys, &fast()),
+                Err(CaptureError::NoSelection)
+            );
         }
         // AX khong ho tro, Cmd+C cung khong ra chu.
-        assert_eq!(capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()), Err(CaptureError::NoSelection));
+        assert_eq!(
+            capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()),
+            Err(CaptureError::NoSelection)
+        );
     }
 
     #[test]
@@ -223,7 +267,10 @@ mod tests {
         let cb = MemoryClipboard::new();
         let before = cb.change_count();
         let keys = FakeKeys::new(&cb, Some("mat-khau"));
-        assert_eq!(capture_selection(&FakeAx::new(AxRead::SecureField), &cb, &keys, &fast()), Err(CaptureError::SecureField));
+        assert_eq!(
+            capture_selection(&FakeAx::new(AxRead::SecureField), &cb, &keys, &fast()),
+            Err(CaptureError::SecureField)
+        );
         assert_eq!(cb.change_count(), before, "khong cham clipboard");
         assert!(cb.items().is_empty());
     }
@@ -233,7 +280,10 @@ mod tests {
         let cb = MemoryClipboard::with_items(vec![text_item("cu")]);
         let keys = FakeKeys::new(&cb, Some("chon tu electron"));
         let c = capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()).unwrap();
-        assert_eq!((c.text.as_str(), c.via), ("chon tu electron", CaptureVia::Clipboard));
+        assert_eq!(
+            (c.text.as_str(), c.via),
+            ("chon tu electron", CaptureVia::Clipboard)
+        );
         assert_eq!(cb.items(), vec![text_item("cu")]);
     }
 
@@ -243,28 +293,49 @@ mod tests {
         let cb = MemoryClipboard::with_items(vec![text_item("cu")]);
         let keys = FakeKeys::new(&cb, Some(&long));
         assert_eq!(
-            capture_selection(&FakeAx::new(AxRead::Text(long.clone())), &cb, &keys, &fast()),
+            capture_selection(
+                &FakeAx::new(AxRead::Text(long.clone())),
+                &cb,
+                &keys,
+                &fast()
+            ),
             Err(CaptureError::TooLong { chars: 5001 })
         );
         assert_eq!(
             capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()),
             Err(CaptureError::TooLong { chars: 5001 })
         );
-        assert_eq!(cb.items(), vec![text_item("cu")], "AC-37.7: 0 thay doi clipboard");
+        assert_eq!(
+            cb.items(),
+            vec![text_item("cu")],
+            "AC-37.7: 0 thay doi clipboard"
+        );
         let ok = "a".repeat(5000);
         assert!(capture_selection(&FakeAx::new(AxRead::Text(ok)), &cb, &keys, &fast()).is_ok());
     }
 
     #[test]
     fn clipboard_qua_lon_thi_tu_choi_kem_thong_diep_dung_quick() {
-        let big = vec![ClipItem { entries: vec![ClipEntry { uti: UTI_PNG.into(), data: vec![0; crate::clipboard::MAX_TOTAL_BYTES + 1] }] }];
+        let big = vec![ClipItem {
+            entries: vec![ClipEntry {
+                uti: UTI_PNG.into(),
+                data: vec![0; crate::clipboard::MAX_TOTAL_BYTES + 1],
+            }],
+        }];
         let cb = MemoryClipboard::with_items(big);
         let keys = FakeKeys::new(&cb, Some("x"));
-        let e = capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()).unwrap_err();
+        let e =
+            capture_selection(&FakeAx::new(AxRead::Unsupported), &cb, &keys, &fast()).unwrap_err();
         assert_eq!(e, CaptureError::ClipboardTooLarge);
         assert_eq!(e.i18n_key(), "quick.inline.err.clipboardlarge");
         use crate::clipboard::{ClipEntry, ClipItem};
-        let _ = (ClipEntry { uti: String::new(), data: vec![] }, ClipItem::default());
+        let _ = (
+            ClipEntry {
+                uti: String::new(),
+                data: vec![],
+            },
+            ClipItem::default(),
+        );
     }
 
     #[test]
@@ -273,13 +344,19 @@ mod tests {
         let keys = FakeKeys::new(&cb, None);
         // 1) AX ghi duoc.
         let ax = FakeAx::new(AxRead::Empty);
-        assert_eq!(paste_back(&ax, &cb, &keys, &fast(), "dich 1"), PasteOutcome::Pasted);
+        assert_eq!(
+            paste_back(&ax, &cb, &keys, &fast(), "dich 1"),
+            PasteOutcome::Pasted
+        );
         assert_eq!(ax.written.lock().unwrap().as_slice(), ["dich 1"]);
         assert!(keys.pasted.lock().unwrap().is_empty());
         // 2) AX khong ghi duoc: Cmd+V, clipboard tra lai.
         let mut ax2 = FakeAx::new(AxRead::Empty);
         ax2.writable = false;
-        assert_eq!(paste_back(&ax2, &cb, &keys, &fast(), "dich 2"), PasteOutcome::Pasted);
+        assert_eq!(
+            paste_back(&ax2, &cb, &keys, &fast(), "dich 2"),
+            PasteOutcome::Pasted
+        );
         assert_eq!(keys.pasted.lock().unwrap().as_slice(), ["dich 2"]);
         assert_eq!(cb.items(), vec![text_item("cu")]);
     }
@@ -298,7 +375,10 @@ mod tests {
         let cb = MemoryClipboard::with_items(vec![text_item("cu")]);
         let mut ax = FakeAx::new(AxRead::Empty);
         ax.writable = false;
-        assert_eq!(paste_back(&ax, &cb, &DeadKeys, &fast(), "ban dich"), PasteOutcome::CopiedInstead);
+        assert_eq!(
+            paste_back(&ax, &cb, &DeadKeys, &fast(), "ban dich"),
+            PasteOutcome::CopiedInstead
+        );
         assert_eq!(cb.read_text().as_deref(), Some("ban dich"));
     }
 

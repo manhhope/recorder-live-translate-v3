@@ -63,10 +63,18 @@ impl Sleeper for ThreadSleeper {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SyncOutcome {
-    Synced { file_id: String, attempts: i64 },
+    Synced {
+        file_id: String,
+        attempts: i64,
+    },
     /// Het 6 lan hoac loi khong thu lai duoc; `last_error` la ma loi.
-    Failed { attempts: i64, last_error: String },
-    WaitingNetwork { attempts: i64 },
+    Failed {
+        attempts: i64,
+        last_error: String,
+    },
+    WaitingNetwork {
+        attempts: i64,
+    },
     NotConnected,
 }
 
@@ -125,7 +133,14 @@ pub fn sync_session(
     client: &dyn DriveClient,
     sleeper: &dyn Sleeper,
 ) -> Result<SyncOutcome> {
-    sync_session_with(store, session_id, reason, client, sleeper, SyncOptions::default())
+    sync_session_with(
+        store,
+        session_id,
+        reason,
+        client,
+        sleeper,
+        SyncOptions::default(),
+    )
 }
 
 pub fn sync_session_with(
@@ -140,7 +155,14 @@ pub fn sync_session_with(
     run_job_with(store, id, client, sleeper, opts)
 }
 
-fn set_job(store: &Store, job_id: i64, status: &str, attempts: i64, next_in: Option<u64>, err: Option<&str>) -> Result<()> {
+fn set_job(
+    store: &Store,
+    job_id: i64,
+    status: &str,
+    attempts: i64,
+    next_in: Option<u64>,
+    err: Option<&str>,
+) -> Result<()> {
     let finished = matches!(status, "done" | "failed" | "cancelled");
     let next = match next_in {
         Some(s) => format!("strftime('%Y-%m-%dT%H:%M:%fZ','now','+{s} seconds')"),
@@ -159,7 +181,13 @@ fn set_job(store: &Store, job_id: i64, status: &str, attempts: i64, next_in: Opt
     Ok(())
 }
 
-fn set_sync(store: &Store, session_id: &str, status: &str, file_id: Option<&str>, err: Option<&str>) -> Result<()> {
+fn set_sync(
+    store: &Store,
+    session_id: &str,
+    status: &str,
+    file_id: Option<&str>,
+    err: Option<&str>,
+) -> Result<()> {
     let synced = status == "synced";
     store.conn().execute(
         &format!(
@@ -175,11 +203,22 @@ fn set_sync(store: &Store, session_id: &str, status: &str, file_id: Option<&str>
 }
 
 /// Chay mot viec cho den khi xong, het luot, mat mang hoac loi khong thu lai duoc.
-pub fn run_job(store: &Store, job_id: i64, client: &dyn DriveClient, sleeper: &dyn Sleeper) -> Result<SyncOutcome> {
+pub fn run_job(
+    store: &Store,
+    job_id: i64,
+    client: &dyn DriveClient,
+    sleeper: &dyn Sleeper,
+) -> Result<SyncOutcome> {
     run_job_with(store, job_id, client, sleeper, SyncOptions::default())
 }
 
-pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleeper: &dyn Sleeper, opts: SyncOptions) -> Result<SyncOutcome> {
+pub fn run_job_with(
+    store: &Store,
+    job_id: i64,
+    client: &dyn DriveClient,
+    sleeper: &dyn Sleeper,
+    opts: SyncOptions,
+) -> Result<SyncOutcome> {
     let (session_id, status, mut attempts): (String, String, i64) = store
         .conn()
         .query_row(
@@ -192,12 +231,25 @@ pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleepe
     if !matches!(status.as_str(), "pending" | "running" | "waiting_network") {
         return Err(FeatureError::Invalid("sync_job_closed"));
     }
-    let session = store.get_session(&session_id)?.ok_or(FeatureError::NotFound("phien"))?;
-    let existing: Option<String> = store
-        .conn()
-        .query_row("SELECT drive_file_id FROM session_syncs WHERE session_id = ?1", [&session_id], |r| r.get(0))?;
-    let content = export_session_drive(store, &session_id, &Labels::en(), opts.include_speaker_names)?;
-    let req = UploadRequest { name: format!("{}.txt", session.title), content, existing_file_id: existing };
+    let session = store
+        .get_session(&session_id)?
+        .ok_or(FeatureError::NotFound("phien"))?;
+    let existing: Option<String> = store.conn().query_row(
+        "SELECT drive_file_id FROM session_syncs WHERE session_id = ?1",
+        [&session_id],
+        |r| r.get(0),
+    )?;
+    let content = export_session_drive(
+        store,
+        &session_id,
+        &Labels::en(),
+        opts.include_speaker_names,
+    )?;
+    let req = UploadRequest {
+        name: format!("{}.txt", session.title),
+        content,
+        existing_file_id: existing,
+    };
 
     set_job(store, job_id, "running", attempts, None, None)?;
     set_sync(store, &session_id, "syncing", None, None)?;
@@ -207,21 +259,51 @@ pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleepe
             Ok(f) => {
                 set_job(store, job_id, "done", attempts, None, None)?;
                 set_sync(store, &session_id, "synced", Some(&f.file_id), None)?;
-                return Ok(SyncOutcome::Synced { file_id: f.file_id, attempts });
+                return Ok(SyncOutcome::Synced {
+                    file_id: f.file_id,
+                    attempts,
+                });
             }
             Err(DriveError::Offline) => {
                 attempts -= 1; // mat mang khong tinh lan thu
-                set_job(store, job_id, "waiting_network", attempts, Some(60), Some("offline"))?;
+                set_job(
+                    store,
+                    job_id,
+                    "waiting_network",
+                    attempts,
+                    Some(60),
+                    Some("offline"),
+                )?;
                 set_sync(store, &session_id, "waiting_network", None, Some("offline"))?;
                 return Ok(SyncOutcome::WaitingNetwork { attempts });
             }
             Err(DriveError::TokenRevoked) => {
-                set_job(store, job_id, "failed", attempts, None, Some("drive_token_revoked"))?;
-                set_sync(store, &session_id, "error", None, Some("drive_token_revoked"))?;
-                return Ok(SyncOutcome::Failed { attempts, last_error: "drive_token_revoked".into() });
+                set_job(
+                    store,
+                    job_id,
+                    "failed",
+                    attempts,
+                    None,
+                    Some("drive_token_revoked"),
+                )?;
+                set_sync(
+                    store,
+                    &session_id,
+                    "error",
+                    None,
+                    Some("drive_token_revoked"),
+                )?;
+                return Ok(SyncOutcome::Failed {
+                    attempts,
+                    last_error: "drive_token_revoked".into(),
+                });
             }
             Err(e @ (DriveError::ClientConfigMissing | DriveError::NotConnected)) => {
-                let code = if e == DriveError::NotConnected { "drive_not_connected" } else { "drive_client_config_missing" };
+                let code = if e == DriveError::NotConnected {
+                    "drive_not_connected"
+                } else {
+                    "drive_client_config_missing"
+                };
                 set_job(store, job_id, "cancelled", attempts, None, Some(code))?;
                 set_sync(store, &session_id, "not_connected", None, Some(code))?;
                 return Ok(SyncOutcome::NotConnected);
@@ -230,7 +312,10 @@ pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleepe
                 if attempts >= MAX_ATTEMPTS {
                     set_job(store, job_id, "failed", attempts, None, Some(&code))?;
                     set_sync(store, &session_id, "error", None, Some(&code))?;
-                    return Ok(SyncOutcome::Failed { attempts, last_error: code });
+                    return Ok(SyncOutcome::Failed {
+                        attempts,
+                        last_error: code,
+                    });
                 }
                 let delay = RETRY_DELAYS_SECS[(attempts - 1) as usize];
                 set_job(store, job_id, "running", attempts, Some(delay), Some(&code))?;
@@ -239,9 +324,25 @@ pub fn run_job_with(store: &Store, job_id: i64, client: &dyn DriveClient, sleepe
         }
     }
     // Viec duoc chay lai khi da het luot (attempt_count = 6 con mo): dong thanh loi.
-    set_job(store, job_id, "failed", attempts, None, Some("attempts_exhausted"))?;
-    set_sync(store, &session_id, "error", None, Some("attempts_exhausted"))?;
-    Ok(SyncOutcome::Failed { attempts, last_error: "attempts_exhausted".into() })
+    set_job(
+        store,
+        job_id,
+        "failed",
+        attempts,
+        None,
+        Some("attempts_exhausted"),
+    )?;
+    set_sync(
+        store,
+        &session_id,
+        "error",
+        None,
+        Some("attempts_exhausted"),
+    )?;
+    Ok(SyncOutcome::Failed {
+        attempts,
+        last_error: "attempts_exhausted".into(),
+    })
 }
 
 /// Trang thai dong bo hien thi cho phien (AC-10.6).

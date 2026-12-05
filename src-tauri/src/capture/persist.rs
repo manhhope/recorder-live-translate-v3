@@ -64,7 +64,10 @@ pub fn save(
     if img.is_all_black() {
         return Err(SaveError::AllBlack);
     }
-    let used = store.list_screen_captures(session_id).map_err(|e| SaveError::Db(e.to_string()))?.len();
+    let used = store
+        .list_screen_captures(session_id)
+        .map_err(|e| SaveError::Db(e.to_string()))?
+        .len();
     if used >= MAX_PER_SESSION {
         return Err(SaveError::LimitReached);
     }
@@ -103,9 +106,20 @@ pub fn save(
     // `NewScreenCapture` chưa có `thumb_path`; cập nhật bằng UPDATE (xem báo cáo, mục hạn chế).
     store
         .conn()
-        .execute("UPDATE screen_captures SET thumb_path = ?1 WHERE screen_capture_id = ?2", (rel_thumb.as_str(), id))
+        .execute(
+            "UPDATE screen_captures SET thumb_path = ?1 WHERE screen_capture_id = ?2",
+            (rel_thumb.as_str(), id),
+        )
         .map_err(|e| rollback(SaveError::Db(e.to_string())))?;
-    Ok(Saved { screen_capture_id: id, file_path: rel, thumb_path: rel_thumb, width_px: w, height_px: h, byte_size: png.len(), sha256: sha })
+    Ok(Saved {
+        screen_capture_id: id,
+        file_path: rel,
+        thumb_path: rel_thumb,
+        width_px: w,
+        height_px: h,
+        byte_size: png.len(),
+        sha256: sha,
+    })
 }
 
 /// Một ảnh chụp của phiên để hiện trong chi tiết phiên (và làm đầu vào xuất Word).
@@ -131,25 +145,44 @@ const B64: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz012
 pub fn base64_encode(b: &[u8]) -> String {
     let mut o = String::with_capacity(b.len().div_ceil(3) * 4);
     for c in b.chunks(3) {
-        let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32;
+        let n = (c[0] as u32) << 16
+            | (*c.get(1).unwrap_or(&0) as u32) << 8
+            | *c.get(2).unwrap_or(&0) as u32;
         o.push(B64[(n >> 18) as usize & 63] as char);
         o.push(B64[(n >> 12) as usize & 63] as char);
-        o.push(if c.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        o.push(if c.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        o.push(if c.len() > 1 {
+            B64[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        o.push(if c.len() > 2 {
+            B64[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     o
 }
 
 /// Ảnh của một phiên theo thứ tự mốc thời gian. `file_path` trong DB là tương đối so với `data_dir`.
-pub fn list_for_session(store: &Store, data_dir: &Path, session_id: &str) -> Result<Vec<CaptureRow>, SaveError> {
+pub fn list_for_session(
+    store: &Store,
+    data_dir: &Path,
+    session_id: &str,
+) -> Result<Vec<CaptureRow>, SaveError> {
     if !safe_session_id(session_id) {
         return Err(SaveError::BadSessionId);
     }
-    let rows = store.list_screen_captures(session_id).map_err(|e| SaveError::Db(e.to_string()))?;
+    let rows = store
+        .list_screen_captures(session_id)
+        .map_err(|e| SaveError::Db(e.to_string()))?;
     Ok(rows
         .into_iter()
         .map(|r| {
-            let thumb = r.file_path.strip_suffix(".png").map(|stem| format!("{stem}-thumb.png"));
+            let thumb = r
+                .file_path
+                .strip_suffix(".png")
+                .map(|stem| format!("{stem}-thumb.png"));
             let thumb_data_url = thumb
                 .and_then(|t| std::fs::read(data_dir.join(t)).ok())
                 .map(|b| format!("data:image/png;base64,{}", base64_encode(&b)))
@@ -174,7 +207,17 @@ mod tests {
     use rlt_store::NewSession;
 
     fn lit(w: u32, h: u32) -> Rgba {
-        Rgba::new(w, h, [30u8, 120, 200, 255].iter().copied().cycle().take((w * h * 4) as usize).collect()).unwrap()
+        Rgba::new(
+            w,
+            h,
+            [30u8, 120, 200, 255]
+                .iter()
+                .copied()
+                .cycle()
+                .take((w * h * 4) as usize)
+                .collect(),
+        )
+        .unwrap()
     }
     fn tmp(n: &str) -> std::path::PathBuf {
         let d = std::env::temp_dir().join(format!("rlt-cap-{}-{n}", std::process::id()));
@@ -184,7 +227,8 @@ mod tests {
     fn store_with_session() -> (Store, String) {
         let s = Store::open_in_memory().unwrap();
         let sid = "11111111-2222-4333-8444-555555555555".to_string();
-        s.create_session(&NewSession::new(&sid, "t", "2026-11-14T10:00:00Z", "vi")).unwrap();
+        s.create_session(&NewSession::new(&sid, "t", "2026-11-14T10:00:00Z", "vi"))
+            .unwrap();
         (s, sid)
     }
 
@@ -193,18 +237,27 @@ mod tests {
         let (store, sid) = store_with_session();
         let dir = tmp("ok");
         let r = save(&store, &dir, &sid, 12_345, &lit(800, 400), Some("note")).unwrap();
-        assert!(r.file_path.starts_with(&format!("sessions/{sid}/captures/")));
+        assert!(r
+            .file_path
+            .starts_with(&format!("sessions/{sid}/captures/")));
         let bytes = std::fs::read(dir.join(&r.file_path)).unwrap();
         assert_eq!(sha256_hex(&bytes), r.sha256);
         assert_eq!(bytes.len(), r.byte_size);
         assert!(dir.join(&r.thumb_path).exists());
         let rows = store.list_screen_captures(&sid).unwrap();
         assert_eq!(rows.len(), 1);
-        assert_eq!((rows[0].offset_ms, rows[0].width_px, rows[0].height_px), (12_345, 800, 400));
+        assert_eq!(
+            (rows[0].offset_ms, rows[0].width_px, rows[0].height_px),
+            (12_345, 800, 400)
+        );
         assert_eq!(rows[0].image_sha256, r.sha256);
         let thumb: Option<String> = store
             .conn()
-            .query_row("SELECT thumb_path FROM screen_captures WHERE screen_capture_id = ?1", [r.screen_capture_id], |x| x.get(0))
+            .query_row(
+                "SELECT thumb_path FROM screen_captures WHERE screen_capture_id = ?1",
+                [r.screen_capture_id],
+                |x| x.get(0),
+            )
             .unwrap();
         assert_eq!(thumb.as_deref(), Some(r.thumb_path.as_str()));
         let _ = std::fs::remove_dir_all(dir);
@@ -214,12 +267,27 @@ mod tests {
     fn rejects_small_black_and_unsafe_ids_without_touching_disk_or_db() {
         let (store, sid) = store_with_session();
         let dir = tmp("rej");
-        assert_eq!(save(&store, &dir, &sid, 0, &lit(49, 200), None), Err(SaveError::TooSmall));
-        assert_eq!(save(&store, &dir, &sid, 0, &lit(200, 49), None), Err(SaveError::TooSmall));
+        assert_eq!(
+            save(&store, &dir, &sid, 0, &lit(49, 200), None),
+            Err(SaveError::TooSmall)
+        );
+        assert_eq!(
+            save(&store, &dir, &sid, 0, &lit(200, 49), None),
+            Err(SaveError::TooSmall)
+        );
         let black = Rgba::new(100, 100, vec![0; 100 * 100 * 4]).unwrap();
-        assert_eq!(save(&store, &dir, &sid, 0, &black, None), Err(SaveError::AllBlack));
-        assert_eq!(save(&store, &dir, "../evil", 0, &lit(100, 100), None), Err(SaveError::BadSessionId));
-        assert_eq!(save(&store, &dir, "", 0, &lit(100, 100), None), Err(SaveError::BadSessionId));
+        assert_eq!(
+            save(&store, &dir, &sid, 0, &black, None),
+            Err(SaveError::AllBlack)
+        );
+        assert_eq!(
+            save(&store, &dir, "../evil", 0, &lit(100, 100), None),
+            Err(SaveError::BadSessionId)
+        );
+        assert_eq!(
+            save(&store, &dir, "", 0, &lit(100, 100), None),
+            Err(SaveError::BadSessionId)
+        );
         assert!(store.list_screen_captures(&sid).unwrap().is_empty());
         assert!(!dir.exists(), "khong tao thu muc khi loi");
     }
@@ -236,14 +304,21 @@ mod tests {
     fn stops_at_200_per_session_and_other_sessions_unaffected() {
         let (store, sid) = store_with_session();
         let other = "99999999-2222-4333-8444-555555555555";
-        store.finish_session(&sid, "stopped", "2026-11-14T10:30:00Z", 1_800_000).unwrap(); // chi 1 phien 'recording'
-        store.create_session(&NewSession::new(other, "o", "2026-11-14T10:00:00Z", "vi")).unwrap();
+        store
+            .finish_session(&sid, "stopped", "2026-11-14T10:30:00Z", 1_800_000)
+            .unwrap(); // chi 1 phien 'recording'
+        store
+            .create_session(&NewSession::new(other, "o", "2026-11-14T10:00:00Z", "vi"))
+            .unwrap();
         let dir = tmp("limit");
         let img = lit(50, 50);
         for i in 0..200 {
             save(&store, &dir, &sid, i, &img, None).unwrap();
         }
-        assert_eq!(save(&store, &dir, &sid, 999, &img, None), Err(SaveError::LimitReached));
+        assert_eq!(
+            save(&store, &dir, &sid, 999, &img, None),
+            Err(SaveError::LimitReached)
+        );
         assert_eq!(store.list_screen_captures(&sid).unwrap().len(), 200);
         assert!(save(&store, &dir, other, 0, &img, None).is_ok());
         let _ = std::fs::remove_dir_all(dir);
@@ -255,16 +330,32 @@ mod tests {
         let dir = tmp("dup");
         let img = lit(100, 100);
         save(&store, &dir, &sid, 5, &img, None).unwrap();
-        assert!(matches!(save(&store, &dir, &sid, 5, &img, None), Err(SaveError::Db(_))));
+        assert!(matches!(
+            save(&store, &dir, &sid, 5, &img, None),
+            Err(SaveError::Db(_))
+        ));
         assert_eq!(store.list_screen_captures(&sid).unwrap().len(), 1);
-        let files = std::fs::read_dir(dir.join(format!("sessions/{sid}/captures"))).unwrap().count();
-        assert_eq!(files, 2, "bản trùng không để lại file mồ côi (chỉ còn ảnh + thumbnail của lần đầu)");
+        let files = std::fs::read_dir(dir.join(format!("sessions/{sid}/captures")))
+            .unwrap()
+            .count();
+        assert_eq!(
+            files, 2,
+            "bản trùng không để lại file mồ côi (chỉ còn ảnh + thumbnail của lần đầu)"
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
     #[test]
     fn base64_matches_rfc4648_vectors() {
-        for (i, o) in [("", ""), ("f", "Zg=="), ("fo", "Zm8="), ("foo", "Zm9v"), ("foob", "Zm9vYg=="), ("fooba", "Zm9vYmE="), ("foobar", "Zm9vYmFy")] {
+        for (i, o) in [
+            ("", ""),
+            ("f", "Zg=="),
+            ("fo", "Zm8="),
+            ("foo", "Zm9v"),
+            ("foob", "Zm9vYg=="),
+            ("fooba", "Zm9vYmE="),
+            ("foobar", "Zm9vYmFy"),
+        ] {
             assert_eq!(base64_encode(i.as_bytes()), o);
         }
     }
@@ -277,10 +368,18 @@ mod tests {
         save(&store, &dir, &sid, 90_000, &img, None).unwrap();
         save(&store, &dir, &sid, 15_000, &img, None).unwrap();
         let rows = list_for_session(&store, &dir, &sid).unwrap();
-        assert_eq!(rows.iter().map(|r| r.offset_ms).collect::<Vec<_>>(), vec![15_000, 90_000]);
-        assert!(rows[0].abs_path.starts_with(dir.to_str().unwrap()) && rows[0].abs_path.ends_with(".png"));
+        assert_eq!(
+            rows.iter().map(|r| r.offset_ms).collect::<Vec<_>>(),
+            vec![15_000, 90_000]
+        );
+        assert!(
+            rows[0].abs_path.starts_with(dir.to_str().unwrap())
+                && rows[0].abs_path.ends_with(".png")
+        );
         assert!(std::path::Path::new(&rows[0].abs_path).exists());
-        assert!(rows[0].thumb_data_url.starts_with("data:image/png;base64,iVBOR"));
+        assert!(rows[0]
+            .thumb_data_url
+            .starts_with("data:image/png;base64,iVBOR"));
         assert_eq!((rows[0].width_px, rows[0].height_px), (100, 80));
         assert!(list_for_session(&store, &dir, "../x").is_err());
         let _ = std::fs::remove_dir_all(dir);

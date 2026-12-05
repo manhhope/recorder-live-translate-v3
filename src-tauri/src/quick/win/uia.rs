@@ -8,8 +8,12 @@
 //! - Windows không đòi quyền Trợ năng như macOS nên `is_trusted` luôn `true`.
 
 use rlt_quick::inline::{AxRead, SelectionReader};
-use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED};
-use windows::Win32::UI::Accessibility::{CUIAutomation, IUIAutomation, IUIAutomationTextPattern, UIA_TextPatternId};
+use windows::Win32::System::Com::{
+    CoCreateInstance, CoInitializeEx, CoUninitialize, CLSCTX_INPROC_SERVER, COINIT_MULTITHREADED,
+};
+use windows::Win32::UI::Accessibility::{
+    CUIAutomation, IUIAutomation, IUIAutomationTextPattern, UIA_TextPatternId,
+};
 
 /// Trần số ký tự đọc cho một vùng chọn (đủ cho giới hạn dịch, tránh kéo cả tài liệu lớn).
 const MAX_CHARS: i32 = 100_000;
@@ -41,15 +45,23 @@ pub struct UiaSelection;
 
 fn read() -> AxRead {
     let _com = Com::init();
-    let Some(auto) = automation() else { return AxRead::Unsupported };
+    let Some(auto) = automation() else {
+        return AxRead::Unsupported;
+    };
     // SAFETY: các interface COM sống trong phạm vi hàm, `_com` giữ COM đến cuối.
     unsafe {
-        let Ok(el) = auto.GetFocusedElement() else { return AxRead::Unsupported };
+        let Ok(el) = auto.GetFocusedElement() else {
+            return AxRead::Unsupported;
+        };
         if el.CurrentIsPassword().map(|b| b.as_bool()).unwrap_or(false) {
             return AxRead::SecureField;
         }
-        let Ok(pat) = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else { return AxRead::Unsupported };
-        let Ok(ranges) = pat.GetSelection() else { return AxRead::Unsupported };
+        let Ok(pat) = el.GetCurrentPatternAs::<IUIAutomationTextPattern>(UIA_TextPatternId) else {
+            return AxRead::Unsupported;
+        };
+        let Ok(ranges) = pat.GetSelection() else {
+            return AxRead::Unsupported;
+        };
         let n = ranges.Length().unwrap_or(0);
         if n <= 0 {
             return AxRead::Empty;

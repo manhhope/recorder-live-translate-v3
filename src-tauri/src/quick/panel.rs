@@ -5,7 +5,9 @@
 
 use objc2::runtime::{AnyClass, AnyObject};
 use objc2::{define_class, ClassType, MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowSharingType, NSWindowStyleMask};
+use objc2_app_kit::{
+    NSPanel, NSWindow, NSWindowCollectionBehavior, NSWindowSharingType, NSWindowStyleMask,
+};
 use std::ffi::c_void;
 use std::sync::atomic::AtomicBool;
 
@@ -59,7 +61,10 @@ pub unsafe fn apply(ns_window: *mut c_void) -> Result<(), PanelError> {
     if obj.class() != cls {
         let (a, b) = (obj.class().instance_size(), cls.instance_size());
         if a != b {
-            return Err(PanelError::LayoutMismatch { window: a, panel: b });
+            return Err(PanelError::LayoutMismatch {
+                window: a,
+                panel: b,
+            });
         }
         AnyObject::set_class(obj, cls);
     }

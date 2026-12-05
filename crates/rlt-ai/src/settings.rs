@@ -11,6 +11,8 @@ const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
 pub const CONSENT_VERSION: &str = "1";
 /// Dong y gui TAI LIEU tach rieng voi dong y gui ban ghi (ADR-21 muc 6.3).
 pub const DOC_CONSENT_VERSION: &str = "1";
+/// Dong y gui ANH tach rieng voi ban ghi va tai lieu (ADR-22 QD-9, AC-78.4).
+pub const IMAGE_CONSENT_VERSION: &str = "1";
 /// Mien hop le cua `ai_doc_context_max_chars` (khop CHECK o schema).
 pub const DOC_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
 pub const MAX_PROMPT_CHARS: usize = 2000;
@@ -57,6 +59,12 @@ pub struct ProviderSettings {
     pub consented: bool,
     /// Da dong y gui TAI LIEU toi nha cung cap nay. Ollama/endpoint tuong thich tren loopback khong can dong y.
     pub doc_consented: bool,
+    /// Da dong y gui ANH toi nha cung cap nay (rieng voi `consented` va `doc_consented`). Chi Ollama/Compat o loopback
+    /// duoc mien; Ollama Cloud va moi CLI KHONG duoc mien (ADR-22 QD-9).
+    pub image_consented: bool,
+    /// Nha cung cap nay doc duoc anh dinh kem (nguon su that: `service::accepts_images`). Giao dien dung de canh bao, khong tu doan.
+    #[serde(default)]
+    pub accepts_images: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -106,43 +114,67 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
     )?;
     let mut providers = Vec::new();
     for kind in ProviderKind::ALL.into_iter().filter(|k| k.is_enabled()) {
-        let (model, url, consent, doc_consent): (Option<String>, Option<String>, Option<String>, Option<String>) = st.conn().query_row(
-            "SELECT model_name, base_url, consent_version, doc_consent_version FROM ai_provider_settings WHERE provider = ?1",
+        type Row = (Option<String>, Option<String>, Option<String>, Option<String>, Option<String>);
+        let (model, url, consent, doc_consent, image_consent): Row = st.conn().query_row(
+            "SELECT model_name, base_url, consent_version, doc_consent_version, image_consent_version \
+             FROM ai_provider_settings WHERE provider = ?1",
             [kind.as_str()],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )?;
         providers.push(ProviderSettings {
             provider: kind,
-            model_name: model.filter(|m| !m.trim().is_empty()).unwrap_or_else(|| kind.default_model().to_string()),
+            model_name: model
+                .filter(|m| !m.trim().is_empty())
+                .unwrap_or_else(|| kind.default_model().to_string()),
             base_url: if kind.is_cli() {
                 url.clone().filter(|u| !u.trim().is_empty())
             } else if kind.has_custom_url() {
-                Some(url.clone().filter(|u| !u.is_empty()).unwrap_or_else(|| kind.default_base_url().to_string()))
+                Some(
+                    url.clone()
+                        .filter(|u| !u.is_empty())
+                        .unwrap_or_else(|| kind.default_base_url().to_string()),
+                )
             } else {
                 None
             },
             // Ollama khong co khoa; endpoint tuong thich co khoa tuy chon nen chi bao co/khong that.
-            has_key: if kind == ProviderKind::Ollama || kind.is_cli() { true } else { has_key(kind) },
+            has_key: if kind == ProviderKind::Ollama || kind.is_cli() {
+                true
+            } else {
+                has_key(kind)
+            },
             consented: match kind {
                 ProviderKind::Ollama => true,
                 // Loopback (LM Studio tren may nay) khong gui du lieu ra ngoai: coi nhu da dong y (AC-57.10).
                 ProviderKind::Compat => {
                     consent.is_some()
-                        || crate::compat::is_loopback(url.as_deref().filter(|u| !u.is_empty()).unwrap_or(kind.default_base_url()))
+                        || crate::compat::is_loopback(
+                            url.as_deref()
+                                .filter(|u| !u.is_empty())
+                                .unwrap_or(kind.default_base_url()),
+                        )
                 }
                 _ => consent.is_some(),
             },
             doc_consented: doc_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
+            image_consented: image_consent.is_some() || doc_needs_no_consent(kind, url.as_deref()),
+            accepts_images: crate::service::accepts_images(kind),
         });
     }
     let mut chip_prompts = Vec::new();
     for chip in Chip::ALL {
-        let p: Option<String> =
-            st.conn().query_row("SELECT prompt_text FROM ai_chip_prompts WHERE chip_kind = ?1", [chip.as_str()], |r| r.get(0))?;
+        let p: Option<String> = st.conn().query_row(
+            "SELECT prompt_text FROM ai_chip_prompts WHERE chip_kind = ?1",
+            [chip.as_str()],
+            |r| r.get(0),
+        )?;
         chip_prompts.push(ChipPrompt { chip, prompt: p });
     }
     Ok(AiSettings {
-        default_provider: dp.as_deref().and_then(ProviderKind::parse).filter(|k| k.is_enabled()),
+        default_provider: dp
+            .as_deref()
+            .and_then(ProviderKind::parse)
+            .filter(|k| k.is_enabled()),
         context_max_chars: chars,
         doc_context_max_chars: doc_chars,
         context_max_turns: turns,
@@ -155,34 +187,50 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
 /// `::1`). Moi dia chi khac, va moi nha cung cap dam may/CLI, can dong y rieng (ADR-21 muc 6.3).
 fn doc_needs_no_consent(kind: ProviderKind, url: Option<&str>) -> bool {
     match kind {
-        ProviderKind::Ollama | ProviderKind::Compat => {
-            crate::compat::is_loopback(url.filter(|u| !u.is_empty()).unwrap_or(kind.default_base_url()))
-        }
+        ProviderKind::Ollama | ProviderKind::Compat => crate::compat::is_loopback(
+            url.filter(|u| !u.is_empty())
+                .unwrap_or(kind.default_base_url()),
+        ),
         _ => false,
     }
 }
 
 fn valid_base_url(u: &str) -> bool {
-    (u.starts_with("http://") || u.starts_with("https://")) && u.len() <= 500 && !u.contains(char::is_whitespace)
+    (u.starts_with("http://") || u.starts_with("https://"))
+        && u.len() <= 500
+        && !u.contains(char::is_whitespace)
 }
 
 pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
     if !(2000..=200_000).contains(&input.context_max_chars) {
-        return Err(AiError::InvalidInput("context_max_chars_out_of_range".into()));
+        return Err(AiError::InvalidInput(
+            "context_max_chars_out_of_range".into(),
+        ));
     }
-    if input.doc_context_max_chars.is_some_and(|v| !DOC_CONTEXT_RANGE.contains(&v)) {
-        return Err(AiError::InvalidInput("doc_context_max_chars_out_of_range".into()));
+    if input
+        .doc_context_max_chars
+        .is_some_and(|v| !DOC_CONTEXT_RANGE.contains(&v))
+    {
+        return Err(AiError::InvalidInput(
+            "doc_context_max_chars_out_of_range".into(),
+        ));
     }
     if !(0..=20).contains(&input.context_max_turns) {
-        return Err(AiError::InvalidInput("context_max_turns_out_of_range".into()));
+        return Err(AiError::InvalidInput(
+            "context_max_turns_out_of_range".into(),
+        ));
     }
-    if input.default_provider.is_some_and(|k| !k.is_enabled()) || input.providers.iter().any(|p| !p.provider.is_enabled()) {
+    if input.default_provider.is_some_and(|k| !k.is_enabled())
+        || input.providers.iter().any(|p| !p.provider.is_enabled())
+    {
         return Err(AiError::InvalidInput("provider_disabled".into()));
     }
     for p in &input.providers {
         if let Some(u) = p.base_url.as_deref().filter(|u| !u.is_empty()) {
             let ok = match p.provider {
-                ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => crate::cli::validate_path_override(u).is_ok(),
+                ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => {
+                    crate::cli::validate_path_override(u).is_ok()
+                }
                 ProviderKind::Ollama => valid_base_url(u),
                 ProviderKind::Compat => crate::compat::validate_base_url(u).is_ok(),
                 _ => false,
@@ -212,8 +260,16 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
         conn.execute(&format!("UPDATE settings SET ai_doc_context_max_chars = ?1, updated_at = {NOW} WHERE settings_id = 1"), [v])?;
     }
     for p in &input.providers {
-        let model = p.model_name.as_deref().map(str::trim).filter(|m| !m.is_empty());
-        let url = if p.provider.has_custom_url() { p.base_url.as_deref().filter(|u| !u.is_empty()) } else { None };
+        let model = p
+            .model_name
+            .as_deref()
+            .map(str::trim)
+            .filter(|m| !m.is_empty());
+        let url = if p.provider.has_custom_url() {
+            p.base_url.as_deref().filter(|u| !u.is_empty())
+        } else {
+            None
+        };
         conn.execute(
             &format!("UPDATE ai_provider_settings SET model_name = ?2, base_url = ?3, updated_at = {NOW} WHERE provider = ?1"),
             params![p.provider.as_str(), model, url],
@@ -261,6 +317,33 @@ pub fn revoke_doc_consent(st: &Store, kind: ProviderKind) -> Result<()> {
     st.conn().execute(
         &format!(
             "UPDATE ai_provider_settings SET doc_consent_version = NULL, doc_consented_at = NULL, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str()],
+    )?;
+    Ok(())
+}
+
+/// Ghi dong y gui ANH cho mot nha cung cap (ADR-22 QD-9). Cot rieng, khong dong vao `consent_*` hay `doc_consent_*`.
+pub fn accept_image_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    if !kind.is_enabled() {
+        return Err(AiError::InvalidInput("provider_disabled".into()));
+    }
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET image_consent_version = ?2, image_consented_at = {NOW}, updated_at = {NOW} \
+             WHERE provider = ?1"
+        ),
+        params![kind.as_str(), IMAGE_CONSENT_VERSION],
+    )?;
+    Ok(())
+}
+
+/// "Thu hoi dong y gui anh" (AC-78.5): gui anh lai se hien hop dong y.
+pub fn revoke_image_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+    st.conn().execute(
+        &format!(
+            "UPDATE ai_provider_settings SET image_consent_version = NULL, image_consented_at = NULL, updated_at = {NOW} \
              WHERE provider = ?1"
         ),
         params![kind.as_str()],

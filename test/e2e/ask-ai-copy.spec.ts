@@ -21,8 +21,7 @@ for (const locale of ["en", "pt-PT"] as const) {
     });
 
     test("man Hoi AI: icon o goc duoi phai, khong con nut chu, bam chep dung bong bong, doi dau tich roi tro lai", async ({ page, rlt }) => {
-      await rlt.open({ ...withAi, locale });
-      await page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ ...withAi, locale });
       const chat = page.getByRole("region", { name: rlt.t("ask.input") });
       await twoReplies(rlt, chat);
       if (SHOT) await page.screenshot({ path: `docs/ask-ai-copy-img/${SHOT}-${locale}.png` });
@@ -56,8 +55,7 @@ for (const locale of ["en", "pt-PT"] as const) {
 
     test("cua so nho nhat 720x520: icon trong khung nhin, khong che chu (chua padding duoi)", async ({ page, rlt }) => {
       await page.setViewportSize({ width: 720, height: 520 });
-      await rlt.open({ ...withAi, locale });
-      await page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ ...withAi, locale });
       const chat = page.getByRole("region", { name: rlt.t("ask.input") });
       await twoReplies(rlt, chat);
       if (SHOT) await page.screenshot({ path: `docs/ask-ai-copy-img/${SHOT}-720x520-${locale}.png` });
@@ -76,10 +74,7 @@ for (const locale of ["en", "pt-PT"] as const) {
     });
 
     test("panel Hoi AI o chi tiet bien ban (Sessions): cung nut icon, chep dung noi dung", async ({ page, rlt }) => {
-      await rlt.open({ ...withAi, locale });
-      await rlt.nav("nav.sessions").click();
-      await page.locator(".sesrow button").first().click();
-      await rlt.page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ ...withAi, locale }, "s-weekly");
       const chat = page.getByRole("region", { name: rlt.t("ask.input") });
       await twoReplies(rlt, chat);
       if (SHOT) await page.screenshot({ path: `docs/ask-ai-copy-img/${SHOT}-sessions-${locale}.png` });
@@ -94,8 +89,7 @@ for (const locale of ["en", "pt-PT"] as const) {
     });
 
     test("focus-visible va mau tuong phan AA o nen sang va toi", async ({ page, rlt }) => {
-      await rlt.open({ ...withAi, locale });
-      await page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ ...withAi, locale });
       const chat = page.getByRole("region", { name: rlt.t("ask.input") });
       await twoReplies(rlt, chat);
       const btn = chat.getByRole("button", { name: rlt.t("ask.copy"), exact: true }).first();

@@ -6,11 +6,18 @@ use serde_json::Value;
 
 fn golden() -> Value {
     let p = concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/golden-70-10.json");
-    serde_json::from_str(&std::fs::read_to_string(p).expect("thiếu fixtures/golden-70-10.json")).unwrap()
+    serde_json::from_str(&std::fs::read_to_string(p).expect("thiếu fixtures/golden-70-10.json"))
+        .unwrap()
 }
 
 fn case(kind: &str, id: &str) -> Value {
-    golden()[kind].as_array().unwrap().iter().find(|c| c["id"] == id).unwrap_or_else(|| panic!("không có vector {id}")).clone()
+    golden()[kind]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|c| c["id"] == id)
+        .unwrap_or_else(|| panic!("không có vector {id}"))
+        .clone()
 }
 
 fn s(v: &Value) -> Option<String> {
@@ -22,8 +29,18 @@ fn i(v: &Value) -> Option<i64> {
 
 pub fn run_sentence_case(id: &str) {
     let c = case("sentences", id);
-    let expected: Vec<String> = c["expected"].as_array().unwrap().iter().map(|x| x.as_str().unwrap().to_string()).collect();
-    assert_eq!(sentences(c["input"].as_str().unwrap()), expected, "vector {id}: {:?}", c["input"]);
+    let expected: Vec<String> = c["expected"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|x| x.as_str().unwrap().to_string())
+        .collect();
+    assert_eq!(
+        sentences(c["input"].as_str().unwrap()),
+        expected,
+        "vector {id}: {:?}",
+        c["input"]
+    );
 }
 
 fn token(v: &Value) -> SttToken {
@@ -54,11 +71,28 @@ pub fn run_tracker_case(id: &str) {
     let c = case("tracker", id);
     let mut t = SegmentTracker::new();
     for (n, step) in c["steps"].as_array().unwrap().iter().enumerate() {
-        let toks: Vec<SttToken> = step["tokens"].as_array().unwrap().iter().map(token).collect();
-        let got: Vec<Value> = t.on_tokens(&toks, step["now_ms"].as_i64().unwrap()).iter().map(seg_json).collect();
+        let toks: Vec<SttToken> = step["tokens"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(token)
+            .collect();
+        let got: Vec<Value> = t
+            .on_tokens(&toks, step["now_ms"].as_i64().unwrap())
+            .iter()
+            .map(seg_json)
+            .collect();
         let exp = &c["expected_batches"][n];
-        assert_eq!(Value::Array(got), exp["segments"], "vector {id}, lô {n}: đoạn đóng");
-        assert_eq!(t.current_translation(), exp["current_translation"].as_str().unwrap(), "vector {id}, lô {n}: dịch tạm");
+        assert_eq!(
+            Value::Array(got),
+            exp["segments"],
+            "vector {id}, lô {n}: đoạn đóng"
+        );
+        assert_eq!(
+            t.current_translation(),
+            exp["current_translation"].as_str().unwrap(),
+            "vector {id}, lô {n}: dịch tạm"
+        );
     }
     if c["flush"].as_bool().unwrap() {
         let got: Vec<Value> = t.flush().iter().map(seg_json).collect();
@@ -91,7 +125,12 @@ fn frag_json(f: &TranscriptFragment) -> Value {
 
 pub fn run_merger_case(id: &str) {
     let c = case("merger", id);
-    let frags: Vec<TranscriptFragment> = c["fragments"].as_array().unwrap().iter().map(frag).collect();
+    let frags: Vec<TranscriptFragment> = c["fragments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(frag)
+        .collect();
     let cfg = &golden()["config"];
     let lines = TranscriptLineMerger::merge_all(
         frags,

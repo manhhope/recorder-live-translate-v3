@@ -10,11 +10,23 @@ fn moi_tuan_co_cache_rieng_va_ghi_de_ban_cu() {
     assert_eq!(uc::get(&s, "2026-04-27", NOW).unwrap(), None);
     uc::put(&s, "2026-04-27", r#"{"a":1}"#, NOW - 100, NOW).unwrap();
     uc::put(&s, "2026-04-20", r#"{"a":2}"#, NOW - 200, NOW).unwrap();
-    assert_eq!(uc::get(&s, "2026-04-27", NOW).unwrap(), Some((r#"{"a":1}"#.into(), NOW - 100)));
-    assert_eq!(uc::get(&s, "2026-04-20", NOW).unwrap(), Some((r#"{"a":2}"#.into(), NOW - 200)));
+    assert_eq!(
+        uc::get(&s, "2026-04-27", NOW).unwrap(),
+        Some((r#"{"a":1}"#.into(), NOW - 100))
+    );
+    assert_eq!(
+        uc::get(&s, "2026-04-20", NOW).unwrap(),
+        Some((r#"{"a":2}"#.into(), NOW - 200))
+    );
     uc::put(&s, "2026-04-27", r#"{"a":3}"#, NOW, NOW).unwrap();
-    assert_eq!(uc::get(&s, "2026-04-27", NOW).unwrap(), Some((r#"{"a":3}"#.into(), NOW)));
-    let n: i64 = s.conn().query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0)).unwrap();
+    assert_eq!(
+        uc::get(&s, "2026-04-27", NOW).unwrap(),
+        Some((r#"{"a":3}"#.into(), NOW))
+    );
+    let n: i64 = s
+        .conn()
+        .query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 2);
 }
 
@@ -26,16 +38,29 @@ fn het_han_sau_30_ngay_khong_tra_ve_va_bi_xoa() {
     assert!(uc::get(&s, "2026-03-30", NOW).unwrap().is_some());
     // qua 1 giay: het han
     assert_eq!(uc::get(&s, "2026-03-30", NOW + 1).unwrap(), None);
-    let n: i64 = s.conn().query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0)).unwrap();
+    let n: i64 = s
+        .conn()
+        .query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 0, "hang het han bi xoa khi doc");
 }
 
 #[test]
 fn ghi_moi_don_cac_hang_het_han() {
     let s = Store::open_in_memory().unwrap();
-    uc::put(&s, "2026-01-05", "{}", NOW - MAX_AGE_SECS - 10, NOW - MAX_AGE_SECS).unwrap();
+    uc::put(
+        &s,
+        "2026-01-05",
+        "{}",
+        NOW - MAX_AGE_SECS - 10,
+        NOW - MAX_AGE_SECS,
+    )
+    .unwrap();
     uc::put(&s, "2026-04-27", "{}", NOW, NOW).unwrap();
-    let n: i64 = s.conn().query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0)).unwrap();
+    let n: i64 = s
+        .conn()
+        .query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(n, 1);
 }
 

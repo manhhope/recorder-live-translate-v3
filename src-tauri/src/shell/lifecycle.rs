@@ -9,9 +9,11 @@ pub enum CloseDecision {
 }
 
 pub const MAIN_LABEL: &str = "main";
+/// Cửa sổ Hỏi AI nổi (ADR-22): đóng chỉ ẩn để lần mở sau tức thì và giữ nguyên hội thoại đang dở.
+pub const ASK_AI_LABEL: &str = "ask-ai";
 
 pub fn on_close_requested(label: &str) -> CloseDecision {
-    if label == MAIN_LABEL {
+    if label == MAIN_LABEL || label == ASK_AI_LABEL {
         CloseDecision::HideWindow
     } else {
         CloseDecision::Destroy
@@ -54,7 +56,6 @@ pub struct AutostartPolicy {
     pub enable_on_first_run: bool,
 }
 
-
 /// Giữ máy thức khi ghi: mặc định BẬT (AC-54.5).
 pub const KEEP_AWAKE_DEFAULT: bool = true;
 
@@ -70,7 +71,12 @@ mod tests {
     #[test]
     fn closing_main_hides_instead_of_quitting() {
         assert_eq!(on_close_requested("main"), CloseDecision::HideWindow);
-        for l in ["overlay", "quick-translate", "ask-ai", "region-capture"] {
+        assert_eq!(
+            on_close_requested("ask-ai"),
+            CloseDecision::HideWindow,
+            "ADR-22: cua so Hoi AI noi chi an"
+        );
+        for l in ["overlay", "quick-translate", "region-capture"] {
             assert_eq!(on_close_requested(l), CloseDecision::Destroy);
         }
     }
@@ -100,7 +106,10 @@ mod tests {
         const { assert!(KEEP_AWAKE_DEFAULT) };
         assert!(should_hold_awake(true, true));
         assert!(!should_hold_awake(true, false));
-        assert!(!should_hold_awake(false, true), "AC-54.4: khong ghi thi khong giu");
+        assert!(
+            !should_hold_awake(false, true),
+            "AC-54.4: khong ghi thi khong giu"
+        );
         assert!(!should_hold_awake(false, false));
     }
 }

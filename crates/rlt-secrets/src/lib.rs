@@ -146,7 +146,10 @@ pub struct CachedSecretStore {
 
 impl CachedSecretStore {
     pub fn new(inner: Arc<dyn SecretStore>) -> Self {
-        Self { inner, state: Mutex::new(CacheState::default()) }
+        Self {
+            inner,
+            state: Mutex::new(CacheState::default()),
+        }
     }
 }
 
@@ -178,7 +181,8 @@ impl SecretStore for CachedSecretStore {
         match self.inner.get(kind) {
             Ok(v) => {
                 st.errors.remove(&kind);
-                st.presence.insert(kind, v.as_ref().is_some_and(|x| !x.is_empty()));
+                st.presence
+                    .insert(kind, v.as_ref().is_some_and(|x| !x.is_empty()));
                 st.values.insert(kind, v.clone());
                 Ok(v)
             }
@@ -256,11 +260,15 @@ mod keychain {
     impl KeychainSecretStore {
         /// Dung service mac dinh cua v3.
         pub fn new() -> Self {
-            Self { service: KEYCHAIN_SERVICE.to_string() }
+            Self {
+                service: KEYCHAIN_SERVICE.to_string(),
+            }
         }
         /// Service tuy chon (chi dung cho test de khong dung vao khoa that).
         pub fn with_service(service: impl Into<String>) -> Self {
-            Self { service: service.into() }
+            Self {
+                service: service.into(),
+            }
         }
         fn entry(&self, kind: SecretKind) -> Result<keyring::Entry, SecretError> {
             keyring::Entry::new(&self.service, kind.account())
@@ -346,17 +354,25 @@ mod tests {
     #[test]
     fn kinds_are_independent() {
         let s = InMemorySecretStore::new();
-        s.set(SecretKind::Soniox, &SecretValue::new("A-FAKE")).unwrap();
-        s.set(SecretKind::Gemini, &SecretValue::new("B-FAKE")).unwrap();
+        s.set(SecretKind::Soniox, &SecretValue::new("A-FAKE"))
+            .unwrap();
+        s.set(SecretKind::Gemini, &SecretValue::new("B-FAKE"))
+            .unwrap();
         s.delete(SecretKind::Soniox).unwrap();
-        assert_eq!(s.get(SecretKind::Gemini).unwrap().unwrap().expose(), "B-FAKE");
+        assert_eq!(
+            s.get(SecretKind::Gemini).unwrap().unwrap().expose(),
+            "B-FAKE"
+        );
         assert_eq!(s.get(SecretKind::OpenAi).unwrap(), None);
     }
 
     #[test]
     fn empty_value_rejected() {
         let s = InMemorySecretStore::new();
-        assert_eq!(s.set(SecretKind::OpenAi, &SecretValue::new("")), Err(SecretError::Empty));
+        assert_eq!(
+            s.set(SecretKind::OpenAi, &SecretValue::new("")),
+            Err(SecretError::Empty)
+        );
     }
 
     #[test]
@@ -426,7 +442,8 @@ mod tests {
             self.inner.delete(k)
         }
         fn exists(&self, k: SecretKind) -> Result<bool, SecretError> {
-            self.exists_calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            self.exists_calls
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             Ok(self.inner.get(k)?.is_some())
         }
     }
@@ -434,10 +451,15 @@ mod tests {
     #[test]
     fn cache_reads_backend_once_per_key_even_when_called_many_times() {
         let b = Counting::new();
-        b.inner.set(SecretKind::Soniox, &SecretValue::new("S-FAKE")).unwrap();
+        b.inner
+            .set(SecretKind::Soniox, &SecretValue::new("S-FAKE"))
+            .unwrap();
         let c = CachedSecretStore::new(b.clone());
         for _ in 0..10 {
-            assert_eq!(c.get(SecretKind::Soniox).unwrap().unwrap().expose(), "S-FAKE");
+            assert_eq!(
+                c.get(SecretKind::Soniox).unwrap().unwrap().expose(),
+                "S-FAKE"
+            );
         }
         assert_eq!(b.gets(), 1);
         // khoa khac van doc rieng dung mot lan; khoa vang mat cung duoc nho
@@ -450,7 +472,9 @@ mod tests {
     #[test]
     fn exists_does_not_read_value_and_is_cached() {
         let b = Counting::new();
-        b.inner.set(SecretKind::DeepL, &SecretValue::new("D-FAKE")).unwrap();
+        b.inner
+            .set(SecretKind::DeepL, &SecretValue::new("D-FAKE"))
+            .unwrap();
         let c = CachedSecretStore::new(b.clone());
         for _ in 0..5 {
             assert!(c.exists(SecretKind::DeepL).unwrap());
@@ -463,8 +487,12 @@ mod tests {
     fn set_and_delete_update_cache_without_extra_backend_reads() {
         let b = Counting::new();
         let c = CachedSecretStore::new(b.clone());
-        c.set(SecretKind::OpenAi, &SecretValue::new("O-FAKE")).unwrap();
-        assert_eq!(c.get(SecretKind::OpenAi).unwrap().unwrap().expose(), "O-FAKE");
+        c.set(SecretKind::OpenAi, &SecretValue::new("O-FAKE"))
+            .unwrap();
+        assert_eq!(
+            c.get(SecretKind::OpenAi).unwrap().unwrap().expose(),
+            "O-FAKE"
+        );
         assert!(c.exists(SecretKind::OpenAi).unwrap());
         c.delete(SecretKind::OpenAi).unwrap();
         assert_eq!(c.get(SecretKind::OpenAi).unwrap(), None);
@@ -486,7 +514,9 @@ mod tests {
     #[test]
     fn concurrent_gets_hit_backend_once() {
         let b = Counting::new();
-        b.inner.set(SecretKind::Soniox, &SecretValue::new("S-FAKE")).unwrap();
+        b.inner
+            .set(SecretKind::Soniox, &SecretValue::new("S-FAKE"))
+            .unwrap();
         let c = Arc::new(CachedSecretStore::new(b.clone()));
         let hs: Vec<_> = (0..8)
             .map(|_| {

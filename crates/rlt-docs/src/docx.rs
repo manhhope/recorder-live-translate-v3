@@ -45,16 +45,36 @@ impl Styles {
         let mut map = HashMap::new();
         if let Some(root) = root {
             for st in root.elems().filter(|n| n.is(NS_W, "style")) {
-                let Some(id) = st.attr(NS_W, "styleId") else { continue };
-                let name = st.child(NS_W, "name").and_then(|n| n.attr(NS_W, "val")).unwrap_or("").to_lowercase();
+                let Some(id) = st.attr(NS_W, "styleId") else {
+                    continue;
+                };
+                let name = st
+                    .child(NS_W, "name")
+                    .and_then(|n| n.attr(NS_W, "val"))
+                    .unwrap_or("")
+                    .to_lowercase();
                 let outline = st
                     .child(NS_W, "pPr")
                     .and_then(|p| p.child(NS_W, "outlineLvl"))
                     .and_then(|o| o.attr(NS_W, "val"))
                     .and_then(|v| v.parse::<u32>().ok());
-                let based_on = st.child(NS_W, "basedOn").and_then(|n| n.attr(NS_W, "val")).map(str::to_string);
-                let list_level = st.child(NS_W, "pPr").and_then(|p| p.child(NS_W, "numPr")).and_then(list_level_of);
-                map.insert(id.to_string(), StyleInfo { name, outline, based_on, list_level });
+                let based_on = st
+                    .child(NS_W, "basedOn")
+                    .and_then(|n| n.attr(NS_W, "val"))
+                    .map(str::to_string);
+                let list_level = st
+                    .child(NS_W, "pPr")
+                    .and_then(|p| p.child(NS_W, "numPr"))
+                    .and_then(list_level_of);
+                map.insert(
+                    id.to_string(),
+                    StyleInfo {
+                        name,
+                        outline,
+                        based_on,
+                        list_level,
+                    },
+                );
             }
         }
         Styles { map }
@@ -98,7 +118,10 @@ impl Styles {
 
 /// `numPr` -> cap `ilvl` neu co `numId` khac 0 (`numId` 0 = tat danh sach).
 fn list_level_of(numpr: &Node) -> Option<usize> {
-    let on = numpr.child(NS_W, "numId").and_then(|n| n.attr(NS_W, "val")).is_some_and(|v| v != "0");
+    let on = numpr
+        .child(NS_W, "numId")
+        .and_then(|n| n.attr(NS_W, "val"))
+        .is_some_and(|v| v != "0");
     on.then(|| {
         numpr
             .child(NS_W, "ilvl")
@@ -120,7 +143,9 @@ fn is_off(n: &Node) -> bool {
 }
 
 fn run_is_hidden(run: &Node) -> bool {
-    run.child(NS_W, "rPr").and_then(|rp| rp.child(NS_W, "vanish")).is_some_and(|v| !is_off(v))
+    run.child(NS_W, "rPr")
+        .and_then(|rp| rp.child(NS_W, "vanish"))
+        .is_some_and(|v| !is_off(v))
 }
 
 /// Gom chu hien thi cua mot nut (doan, hyperlink, ...) vao `out`.
@@ -131,7 +156,8 @@ fn collect_inline(node: &Node, ctx: &mut Ctx, out: &mut String) {
         }
         match ch.name.as_str() {
             // bo: van ban bi xoa, thuoc tinh doan, ma truong, moc binh luan
-            "del" | "moveFrom" | "pPr" | "rPrChange" | "instrText" | "delText" | "commentRangeStart" | "commentRangeEnd" => {}
+            "del" | "moveFrom" | "pPr" | "rPrChange" | "instrText" | "delText"
+            | "commentRangeStart" | "commentRangeEnd" => {}
             "r" => {
                 if !run_is_hidden(ch) {
                     collect_run(ch, ctx, out);
@@ -170,7 +196,10 @@ fn collect_run(run: &Node, ctx: &mut Ctx, out: &mut String) {
                     if let Some(dp) = ch.find(&|n| n.is(NS_WP, "docPr")) {
                         let alt = one_line(dp.attr("", "descr").unwrap_or(""));
                         if !alt.is_empty() {
-                            out.push_str(&format!("[Ảnh: {}]", truncate_chars(&alt, IMAGE_ALT_MAX)));
+                            out.push_str(&format!(
+                                "[Ảnh: {}]",
+                                truncate_chars(&alt, IMAGE_ALT_MAX)
+                            ));
                         }
                     }
                 }
@@ -238,10 +267,14 @@ fn table_to_markdown(tbl: &Node, ctx: &mut Ctx) -> Option<String> {
                 .unwrap_or(1)
                 .clamp(1, 64);
             let vmerge = tcpr.and_then(|p| p.child(NS_W, "vMerge"));
-            let continues = vmerge.is_some_and(|m| m.attr(NS_W, "val").is_none_or(|v| v == "continue"));
+            let continues =
+                vmerge.is_some_and(|m| m.attr(NS_W, "val").is_none_or(|v| v == "continue"));
             let value = if continues {
                 // lap gia tri o phia tren cung cot
-                grid.last().and_then(|prev| prev.get(row.len())).cloned().unwrap_or_default()
+                grid.last()
+                    .and_then(|prev| prev.get(row.len()))
+                    .cloned()
+                    .unwrap_or_default()
             } else {
                 let mut paras = Vec::new();
                 cell_paragraphs(tc, ctx, &mut paras);
@@ -286,14 +319,18 @@ fn walk_blocks(container: &Node, styles: &Styles, ctx: &mut Ctx, out: &mut Vec<B
                     continue;
                 }
                 let ppr = ch.child(NS_W, "pPr");
-                let style = ppr.and_then(|p| p.child(NS_W, "pStyle")).and_then(|s| s.attr(NS_W, "val"));
+                let style = ppr
+                    .and_then(|p| p.child(NS_W, "pStyle"))
+                    .and_then(|s| s.attr(NS_W, "val"));
                 let direct_outline = ppr
                     .and_then(|p| p.child(NS_W, "outlineLvl"))
                     .and_then(|o| o.attr(NS_W, "val"))
                     .and_then(|v| v.parse::<u32>().ok())
                     .filter(|o| *o < 9)
                     .map(|o| (o as usize + 1).min(6));
-                let level = style.and_then(|s| styles.heading_level(s)).or(direct_outline);
+                let level = style
+                    .and_then(|s| styles.heading_level(s))
+                    .or(direct_outline);
                 let numpr = ppr.and_then(|p| p.child(NS_W, "numPr"));
                 // numPr truc tiep thang kieu; `numId` 0 truc tiep tat danh sach cua kieu
                 let list_level = match numpr {
@@ -307,12 +344,19 @@ fn walk_blocks(container: &Node, styles: &Styles, ctx: &mut Ctx, out: &mut Vec<B
                 } else {
                     Kind::Plain
                 };
-                let text = if matches!(kind, Kind::Heading(_) | Kind::ListItem(_)) { one_line(&text) } else { text };
+                let text = if matches!(kind, Kind::Heading(_) | Kind::ListItem(_)) {
+                    one_line(&text)
+                } else {
+                    text
+                };
                 out.push(Block { kind, text });
             }
             "tbl" => {
                 if let Some(md) = table_to_markdown(ch, ctx) {
-                    out.push(Block { kind: Kind::Table, text: md });
+                    out.push(Block {
+                        kind: Kind::Table,
+                        text: md,
+                    });
                 }
             }
             "sdt" => {
@@ -353,7 +397,9 @@ fn read_notes(root: Option<&Node>, tag: &str, ctx: &mut Ctx) -> BTreeMap<i64, St
         if note.attr(NS_W, "type").is_some_and(|t| t != "normal") {
             continue;
         }
-        let Some(id) = note.attr(NS_W, "id").and_then(|v| v.parse::<i64>().ok()) else { continue };
+        let Some(id) = note.attr(NS_W, "id").and_then(|v| v.parse::<i64>().ok()) else {
+            continue;
+        };
         let mut paras = Vec::new();
         cell_paragraphs(note, ctx, &mut paras);
         let text = paras.join(" ");
@@ -375,7 +421,9 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
     let endnotes_xml = pkg.read_xml("word/endnotes.xml")?;
     deadline.check()?;
 
-    let body = doc.child(NS_W, "body").ok_or_else(|| DocError::Corrupt("docx: missing w:body".into()))?;
+    let body = doc
+        .child(NS_W, "body")
+        .ok_or_else(|| DocError::Corrupt("docx: missing w:body".into()))?;
     let mut ctx = Ctx::default();
     let mut blocks = Vec::new();
     walk_blocks(body, &styles, &mut ctx, &mut blocks);
@@ -400,7 +448,10 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         return Err(DocError::EmptyText("This DOCX has no readable text".into()));
     }
     if md.chars().count() > limits.max_md_chars {
-        return Err(DocError::TooLarge(format!("converted text exceeds {} characters", limits.max_md_chars)));
+        return Err(DocError::TooLarge(format!(
+            "converted text exceeds {} characters",
+            limits.max_md_chars
+        )));
     }
 
     let skipped_parts = pkg
@@ -408,7 +459,8 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
         .iter()
         .filter(|n| {
             n.as_str() == "word/comments.xml"
-                || ((n.starts_with("word/header") || n.starts_with("word/footer")) && n.ends_with(".xml"))
+                || ((n.starts_with("word/header") || n.starts_with("word/footer"))
+                    && n.ends_with(".xml"))
         })
         .count()
         + ctx.skipped_textboxes;
@@ -416,5 +468,9 @@ pub(crate) fn convert(bytes: &[u8], limits: &Limits, deadline: &Deadline) -> Res
     if skipped_parts > 0 {
         warnings.push(Warning::PartsSkipped(skipped_parts));
     }
-    Ok(Output { markdown: md, page_count: None, warnings })
+    Ok(Output {
+        markdown: md,
+        page_count: None,
+        warnings,
+    })
 }

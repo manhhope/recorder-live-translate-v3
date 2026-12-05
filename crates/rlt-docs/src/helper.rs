@@ -149,10 +149,12 @@ impl<'a> Cursor<'a> {
         self.take(1).map(|b| b[0])
     }
     fn u32(&mut self) -> Option<u32> {
-        self.take(4).map(|b| u32::from_le_bytes(b.try_into().unwrap()))
+        self.take(4)
+            .map(|b| u32::from_le_bytes(b.try_into().unwrap()))
     }
     fn u64(&mut self) -> Option<u64> {
-        self.take(8).map(|b| u64::from_le_bytes(b.try_into().unwrap()))
+        self.take(8)
+            .map(|b| u64::from_le_bytes(b.try_into().unwrap()))
     }
     fn string(&mut self) -> Option<String> {
         let n = self.u32()? as usize;
@@ -244,7 +246,13 @@ fn decode_reply(buf: &[u8]) -> Option<Result<Converted>> {
             }
             let len = usize::try_from(c.u64()?).ok()?;
             let markdown = String::from_utf8(c.take(len)?.to_vec()).ok()?;
-            Some(Ok(Converted { format, markdown, page_count, warnings, converter_version }))
+            Some(Ok(Converted {
+                format,
+                markdown,
+                page_count,
+                warnings,
+                converter_version,
+            }))
         }
         1 => {
             let code = c.string()?;
@@ -263,12 +271,19 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> std::io::Result<()> 
     input.read_exact(&mut head)?;
     let mut c = Cursor { buf: &head };
     if c.take(REQUEST_MAGIC.len()) != Some(&REQUEST_MAGIC[..]) {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "bad request"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "bad request",
+        ));
     }
-    let limits = decode_limits(&mut c).ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "bad limits"))?;
+    let limits = decode_limits(&mut c)
+        .ok_or_else(|| std::io::Error::new(std::io::ErrorKind::InvalidData, "bad limits"))?;
     let name_len = c.u32().unwrap_or(0) as usize;
     if name_len > 64 * 1024 {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "name too long"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "name too long",
+        ));
     }
     let mut name = vec![0u8; name_len];
     input.read_exact(&mut name)?;
@@ -278,12 +293,18 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> std::io::Result<()> 
     let data_len = u64::from_le_bytes(len);
 
     let result = if data_len > limits.max_file_bytes as u64 {
-        Err(DocError::TooLarge(format!("file is {data_len} bytes (limit {})", limits.max_file_bytes)))
+        Err(DocError::TooLarge(format!(
+            "file is {data_len} bytes (limit {})",
+            limits.max_file_bytes
+        )))
     } else {
         let mut data = Vec::with_capacity(data_len as usize);
         input.take(data_len).read_to_end(&mut data)?;
         if data.len() as u64 != data_len {
-            return Err(std::io::Error::new(std::io::ErrorKind::UnexpectedEof, "short body"));
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::UnexpectedEof,
+                "short body",
+            ));
         }
         convert(&data, &name, &limits)
     };
@@ -294,7 +315,8 @@ fn serve(input: &mut impl Read, output: &mut impl Write) -> std::io::Result<()> 
 /// Diem vao cua tien trinh helper. Doc `--mem-limit=<byte>` (bat buoc: thieu thi tu choi chay), xu ly dung MOT yeu cau tu
 /// stdin, ghi tra loi ra stdout roi thoat (luong parser con ket cung bi giet theo tien trinh).
 pub fn run_helper_main() -> ! {
-    let cap = std::env::args().find_map(|a| a.strip_prefix(MEM_FLAG).and_then(|v| v.parse::<u64>().ok()));
+    let cap =
+        std::env::args().find_map(|a| a.strip_prefix(MEM_FLAG).and_then(|v| v.parse::<u64>().ok()));
     let Some(cap) = cap else {
         eprintln!("rlt-docs helper: missing {MEM_FLAG}<bytes>");
         std::process::exit(2);
@@ -319,7 +341,11 @@ pub struct HelperCommand {
 
 impl HelperCommand {
     pub fn new(program: impl Into<PathBuf>) -> Self {
-        Self { program: program.into(), args: Vec::new(), kill_grace: Duration::from_secs(5) }
+        Self {
+            program: program.into(),
+            args: Vec::new(),
+            kill_grace: Duration::from_secs(5),
+        }
     }
 
     pub fn arg(mut self, a: impl Into<OsString>) -> Self {
@@ -341,9 +367,18 @@ impl HelperCommand {
 
 /// Chuyen mot tep trong tien trinh helper rieng. Loi hop le cua helper (tep hong, qua lon...) duoc giu nguyen ma;
 /// helper chet vi vuot tran bo nho -> `doc_too_large`; qua han -> giet helper, `doc_timeout`; chet kieu khac -> `doc_corrupt`.
-pub fn convert_isolated(cmd: &HelperCommand, bytes: &[u8], file_name: &str, limits: &Limits) -> Result<Converted> {
+pub fn convert_isolated(
+    cmd: &HelperCommand,
+    bytes: &[u8],
+    file_name: &str,
+    limits: &Limits,
+) -> Result<Converted> {
     if bytes.len() > limits.max_file_bytes {
-        return Err(DocError::TooLarge(format!("file is {} bytes (limit {})", bytes.len(), limits.max_file_bytes)));
+        return Err(DocError::TooLarge(format!(
+            "file is {} bytes (limit {})",
+            bytes.len(),
+            limits.max_file_bytes
+        )));
     }
     let mut request = Vec::with_capacity(REQUEST_MAGIC.len() + 13 * 8 + 12 + file_name.len());
     request.extend_from_slice(REQUEST_MAGIC);
@@ -363,17 +398,23 @@ pub fn convert_isolated(cmd: &HelperCommand, bytes: &[u8], file_name: &str, limi
         use std::os::windows::process::CommandExt;
         command.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
     }
-    let mut child = command.spawn().map_err(|_| DocError::Corrupt("could not start the converter process".into()))?;
+    let mut child = command
+        .spawn()
+        .map_err(|_| DocError::Corrupt("could not start the converter process".into()))?;
     let mut stdin = child.stdin.take().expect("piped");
     let stdout = child.stdout.take().expect("piped");
     let stderr = child.stderr.take().expect("piped");
-    let reply_cap = (limits.max_md_chars as u64).saturating_mul(4).saturating_add(1 << 20);
+    let reply_cap = (limits.max_md_chars as u64)
+        .saturating_mul(4)
+        .saturating_add(1 << 20);
     let hard = limits.timeout.saturating_add(cmd.kill_grace);
 
     std::thread::scope(|scope| {
         scope.spawn(move || {
             // helper co the dong stdin som (chet): loi ghi khong quan trong, ket qua lay tu stdout/trang thai
-            let _ = stdin.write_all(&request).and_then(|_| stdin.write_all(bytes));
+            let _ = stdin
+                .write_all(&request)
+                .and_then(|_| stdin.write_all(bytes));
         });
         let (tx_out, rx_out) = mpsc::channel();
         scope.spawn(move || {
@@ -403,11 +444,16 @@ pub fn convert_isolated(cmd: &HelperCommand, bytes: &[u8], file_name: &str, limi
             return r;
         }
         if err_text.windows(MARKER.len()).any(|w| w == MARKER) {
-            return Err(DocError::TooLarge(format!("converter exceeded its {} byte memory limit", limits.max_memory_bytes)));
+            return Err(DocError::TooLarge(format!(
+                "converter exceeded its {} byte memory limit",
+                limits.max_memory_bytes
+            )));
         }
         Err(DocError::Corrupt(format!(
             "converter process stopped unexpectedly ({})",
-            status.map(|s| s.to_string()).unwrap_or_else(|_| "unknown".into())
+            status
+                .map(|s| s.to_string())
+                .unwrap_or_else(|_| "unknown".into())
         )))
     })
 }
@@ -426,19 +472,55 @@ mod tests {
             converter_version: 7,
         });
         let back = decode_reply(&encode_reply(&ok)).unwrap().unwrap();
-        assert_eq!((back.format, back.markdown.as_str(), back.page_count, back.converter_version), (Format::Pdf, "xin chào <!-- p:1 -->", Some(3), 7));
-        assert_eq!(back.warnings, vec![Warning::PartsSkipped(2), Warning::TablesFlattened]);
-        let none: Result<Converted> = Ok(Converted { format: Format::Docx, markdown: String::new(), page_count: None, warnings: vec![], converter_version: 1 });
-        assert_eq!(decode_reply(&encode_reply(&none)).unwrap().unwrap().page_count, None);
-        for e in [DocError::Timeout, DocError::Encrypted, DocError::TooLarge("x".into()), DocError::EmptyText("y".into())] {
-            let back = decode_reply(&encode_reply(&Err(e.clone()))).unwrap().unwrap_err();
+        assert_eq!(
+            (
+                back.format,
+                back.markdown.as_str(),
+                back.page_count,
+                back.converter_version
+            ),
+            (Format::Pdf, "xin chào <!-- p:1 -->", Some(3), 7)
+        );
+        assert_eq!(
+            back.warnings,
+            vec![Warning::PartsSkipped(2), Warning::TablesFlattened]
+        );
+        let none: Result<Converted> = Ok(Converted {
+            format: Format::Docx,
+            markdown: String::new(),
+            page_count: None,
+            warnings: vec![],
+            converter_version: 1,
+        });
+        assert_eq!(
+            decode_reply(&encode_reply(&none))
+                .unwrap()
+                .unwrap()
+                .page_count,
+            None
+        );
+        for e in [
+            DocError::Timeout,
+            DocError::Encrypted,
+            DocError::TooLarge("x".into()),
+            DocError::EmptyText("y".into()),
+        ] {
+            let back = decode_reply(&encode_reply(&Err(e.clone())))
+                .unwrap()
+                .unwrap_err();
             assert_eq!(back, e);
         }
     }
 
     #[test]
     fn truncated_reply_is_not_decoded() {
-        let ok: Result<Converted> = Ok(Converted { format: Format::Pdf, markdown: "abc".into(), page_count: None, warnings: vec![], converter_version: 1 });
+        let ok: Result<Converted> = Ok(Converted {
+            format: Format::Pdf,
+            markdown: "abc".into(),
+            page_count: None,
+            warnings: vec![],
+            converter_version: 1,
+        });
         let mut buf = encode_reply(&ok);
         buf.truncate(buf.len() - 1);
         assert!(decode_reply(&buf).is_none());
@@ -447,10 +529,23 @@ mod tests {
 
     #[test]
     fn limits_round_trip() {
-        let l = Limits { max_pages: 7, timeout: Duration::from_millis(1234), max_memory_bytes: 99, ..Limits::default() };
+        let l = Limits {
+            max_pages: 7,
+            timeout: Duration::from_millis(1234),
+            max_memory_bytes: 99,
+            ..Limits::default()
+        };
         let mut buf = Vec::new();
         encode_limits(&mut buf, &l);
         let back = decode_limits(&mut Cursor { buf: &buf }).unwrap();
-        assert_eq!((back.max_pages, back.timeout, back.max_memory_bytes, back.max_xml_nodes), (7, Duration::from_millis(1234), 99, l.max_xml_nodes));
+        assert_eq!(
+            (
+                back.max_pages,
+                back.timeout,
+                back.max_memory_bytes,
+                back.max_xml_nodes
+            ),
+            (7, Duration::from_millis(1234), 99, l.max_xml_nodes)
+        );
     }
 }

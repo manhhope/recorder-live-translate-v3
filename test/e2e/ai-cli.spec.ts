@@ -2,13 +2,10 @@
 import { test, expect, type Rlt } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
-const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai (nut Hoi AI o thanh tren da bo)
-
 for (const loc of ["en", "pt-PT"] as const) {
   test.describe(`Hoi AI qua CLI (${loc})`, () => {
     test("dong y lan dau: phai tick o rui ro moi bam Dong y duoc, va luc nao cung co ghi chu rui ro", async ({ page, rlt }) => {
-      await rlt.open({ locale: loc, aiKeys: { gemini: false, openai: false } });
-      await askBtn(rlt).click();
+      await rlt.openAsk({ locale: loc, aiKeys: { gemini: false, openai: false } });
       // Khong co khoa thi KHONG tu chon CLI: phai chon tay (CLI co rui ro dieu khoan).
       await expect(page.getByText(rlt.t("ask.nocfg.title"))).toBeVisible();
       await page.getByLabel(rlt.t("ask.model.pick")).selectOption("claude_cli");

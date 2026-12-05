@@ -27,8 +27,14 @@ impl fmt::Debug for NewQuickTranslation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("NewQuickTranslation")
             .field("origin", &self.origin)
-            .field("source_text", &format_args!("<{} ky tu>", self.source_text.chars().count()))
-            .field("translated_text", &format_args!("<{} ky tu>", self.translated_text.chars().count()))
+            .field(
+                "source_text",
+                &format_args!("<{} ky tu>", self.source_text.chars().count()),
+            )
+            .field(
+                "translated_text",
+                &format_args!("<{} ky tu>", self.translated_text.chars().count()),
+            )
             .field("target_lang", &self.target_lang)
             .finish()
     }
@@ -97,7 +103,10 @@ impl Store {
 
     /// Xoa muc cu hon `cutoff` (chuoi ISO UTC, so sanh theo chuoi). Goi luc mo app va moi ngay.
     pub fn purge_quick_translations_before(&self, cutoff: &str) -> Result<usize> {
-        Ok(self.conn().execute("DELETE FROM quick_translations WHERE created_at < ?1", [cutoff])?)
+        Ok(self.conn().execute(
+            "DELETE FROM quick_translations WHERE created_at < ?1",
+            [cutoff],
+        )?)
     }
 
     /// Xoa muc cu hon `days` ngay so voi bay gio (theo dong ho SQLite).

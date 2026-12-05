@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { CLI_PROVIDERS, PROVIDERS, canLogin, cliKey, docBudgetTokens, docFormatOfName, cliStatusKey, enabledProviders, errKey, isCli, loginActive, loginErrKey, providerLabelKey, signInPrimary } from "./api.ts";
+import { CLI_PROVIDERS, PROVIDERS, canLogin, cliKey, docBudgetTokens, docFormatOfName, cliStatusKey, enabledProviders, errKey, imagesFromClipboard, imgErrKey, isCli, isImageErr, isPastableImage, loginActive, loginErrKey, providerLabelKey, signInPrimary } from "./api.ts";
 
 const load = (l: string) => JSON.parse(readFileSync(new URL(`../locales/${l}.json`, import.meta.url), "utf8")) as Record<string, string>;
 
@@ -124,10 +124,38 @@ test("giao dien Hoi AI khong ve markdown/HTML tu van ban mo hinh: khong {@html},
     const src = readFileSync(new URL(f, dir), "utf8").replace(/<!--[\s\S]*?-->/g, "").replace(/\/\*[\s\S]*?\*\//g, "").replace(/^\s*\/\/.*$/gm, "");
     assert.ok(!/\{@html\b/.test(src), `${f} dung {@html}`);
     assert.ok(!/<a[\s>]/.test(src), `${f} co the <a>`);
-    assert.ok(!/<img[\s>]/.test(src), `${f} co the <img>`);
+    // Ngoai le duy nhat: khay anh nguoi dung dan (ImageTray) hien anh thu nho do chinh Rust tao (data URL), khong phai van ban mo hinh.
+    if (f !== "ImageTray.svelte") assert.ok(!/<img[\s>]/.test(src), `${f} co the <img>`);
+    else for (const m of src.matchAll(/<img\b[^>]*>/g)) assert.ok(/\bsrc=\{im\.thumb\}/.test(m[0]), `ImageTray: <img> chi duoc dung src={im.thumb}: ${m[0]}`);
     assert.ok(!/\bfrom\s+["'](marked|markdown-it|showdown|remark|micromark|snarkdown)/.test(src), `${f} nhap thu vien markdown`);
   }
   const pkg = JSON.parse(readFileSync(new URL("../../package.json", import.meta.url), "utf8"));
   const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies });
   assert.deepEqual(deps.filter(d => /^(marked|markdown-it|showdown|remark|micromark|snarkdown|dompurify)/.test(d)), []);
+});
+
+test("dan anh: chi PNG/JPEG tu clipboardData, khong lay gif/webp/van ban", () => {
+  assert.ok(isPastableImage({ type: "image/png" }) && isPastableImage({ type: "IMAGE/JPEG" }));
+  assert.ok(!isPastableImage({ type: "image/gif" }) && !isPastableImage({ type: "image/webp" }) && !isPastableImage({ type: "" }));
+  const png = { type: "image/png" } as File, gif = { type: "image/gif" } as File, jpg = { type: "image/jpeg" } as File;
+  const item = (kind: string, f: File | null) => ({ kind, getAsFile: () => f });
+  const dt = { items: [item("string", null), item("file", png), item("file", gif), item("file", jpg)], files: [] } as unknown as DataTransfer;
+  assert.deepEqual(imagesFromClipboard(dt), [png, jpg]);
+  // Khong co `items` (mot so webview) thi doc `files`; khong co gi thi rong.
+  assert.deepEqual(imagesFromClipboard({ files: [gif, png] } as unknown as DataTransfer), [png]);
+  assert.deepEqual(imagesFromClipboard(null), []);
+  assert.deepEqual(imagesFromClipboard({ items: [item("string", null)], files: [] } as unknown as DataTransfer), []);
+});
+
+test("dan anh: ma loi anh ra chuoi rieng; CLI khong doc duoc anh dung cau rieng; moi khoa co o en va pt-PT", () => {
+  assert.equal(imgErrKey("image_expired"), "ask.img.expired");
+  assert.equal(imgErrKey("provider_no_vision", "openai"), "ask.img.no_vision");
+  assert.equal(imgErrKey("provider_no_vision", "codex_cli"), "ask.img.no_vision_cli");
+  assert.equal(errKey("image_too_big"), "ask.img.too_big");
+  assert.ok(isImageErr("image_format") && isImageErr("provider_no_vision") && !isImageErr("provider_unreachable") && !isImageErr(null));
+  const en = load("en"), pt = load("pt-PT");
+  for (const code of ["image_too_many", "image_too_big", "image_total_too_big", "image_format", "image_read_failed", "image_expired", "image_consent_required", "provider_no_vision"]) {
+    const k = imgErrKey(code, "openai");
+    assert.ok(en[k] && pt[k], `${code} -> ${k} thieu ban dich`);
+  }
 });

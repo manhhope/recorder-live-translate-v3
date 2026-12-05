@@ -14,9 +14,18 @@ pub fn is_removed_char(c: char) -> bool {
         // C0, DEL va C1
         c if (c as u32) < 0x20 || (0x7F..=0x9F).contains(&(c as u32)) => true,
         // dao chieu van ban (Trojan Source), danh dau chieu
-        '\u{202A}'..='\u{202E}' | '\u{2065}'..='\u{2069}' | '\u{200E}' | '\u{200F}' | '\u{061C}' => true,
+        '\u{202A}'..='\u{202E}'
+        | '\u{2065}'..='\u{2069}'
+        | '\u{200E}'
+        | '\u{200F}'
+        | '\u{061C}' => true,
         // BOM, rong-bang-khong, word joiner, toan tu vo hinh, soft hyphen, combining grapheme joiner, mongolian vowel sep
-        '\u{FEFF}' | '\u{200B}'..='\u{200D}' | '\u{2060}'..='\u{2064}' | '\u{00AD}' | '\u{034F}' | '\u{180E}' => true,
+        '\u{FEFF}'
+        | '\u{200B}'..='\u{200D}'
+        | '\u{2060}'..='\u{2064}'
+        | '\u{00AD}'
+        | '\u{034F}'
+        | '\u{180E}' => true,
         // Unicode Tag U+E0000..U+E007F (giau chi dan vo hinh)
         '\u{E0000}'..='\u{E007F}' => true,
         _ => false,
@@ -34,7 +43,11 @@ pub fn clean_text(s: &str) -> String {
     // NFC sau khi bo ky tu vo hinh: `<!` + ZWSP + `--` thanh `<!--` roi moi bi thoat
     let nfc: String = stripped.nfc().collect();
     let escaped = nfc.replace(MARKER_OPEN, "&lt;!--");
-    escaped.split('\n').map(|l| l.trim_end_matches([' ', '\t'])).collect::<Vec<_>>().join("\n")
+    escaped
+        .split('\n')
+        .map(|l| l.trim_end_matches([' ', '\t']))
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Gop dong trong: toi da 2 dong trong lien tiep (ADR: "gop dong trong > 2 lien tiep"), bo dong trong dau/cuoi.
@@ -59,7 +72,10 @@ pub fn collapse_blank_lines(s: &str) -> String {
 
 /// Mot dong gon: thay moi chuoi khoang trang/xuong dong bang 1 dau cach. Dung cho tieu de, o bang, ghi chu anh.
 pub fn one_line(s: &str) -> String {
-    clean_text(s).split_whitespace().collect::<Vec<_>>().join(" ")
+    clean_text(s)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ")
 }
 
 /// Cat theo so ky tu (khong cat giua ky tu), them `...` neu bi cat.
@@ -104,7 +120,13 @@ mod tests {
 
     #[test]
     fn cannot_forge_page_markers() {
-        for evil in ["<!-- p:99 -->", "<!--", "<!\u{200B}-- s:3 -->", "<\u{202E}!-- p:1 -->", "x<!-- p:1 -->y"] {
+        for evil in [
+            "<!-- p:99 -->",
+            "<!--",
+            "<!\u{200B}-- s:3 -->",
+            "<\u{202E}!-- p:1 -->",
+            "x<!-- p:1 -->y",
+        ] {
             let out = clean_text(evil);
             assert!(!out.contains("<!--"), "{out:?}");
             assert!(!out.lines().any(|l| l.trim() == "<!-- p:99 -->"));
@@ -119,7 +141,10 @@ mod tests {
 
     #[test]
     fn collapse_keeps_at_most_two_blank_lines() {
-        assert_eq!(collapse_blank_lines("\n\na\n\n\n\n\nb\n\nc\n\n\n"), "a\n\n\nb\n\nc");
+        assert_eq!(
+            collapse_blank_lines("\n\na\n\n\n\n\nb\n\nc\n\n\n"),
+            "a\n\n\nb\n\nc"
+        );
     }
 
     #[test]

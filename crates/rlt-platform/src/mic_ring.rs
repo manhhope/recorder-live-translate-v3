@@ -40,7 +40,8 @@ impl SampleRing {
             return false;
         }
         for i in 0..n {
-            self.slots[head.wrapping_add(i) % self.slots.len()].store(sample(i).to_bits(), Ordering::Relaxed);
+            self.slots[head.wrapping_add(i) % self.slots.len()]
+                .store(sample(i).to_bits(), Ordering::Relaxed);
         }
         self.head.store(head.wrapping_add(n), Ordering::Release);
         true
@@ -53,7 +54,9 @@ impl SampleRing {
         let n = head.wrapping_sub(tail);
         out.reserve(n);
         for i in 0..n {
-            out.push(f32::from_bits(self.slots[tail.wrapping_add(i) % self.slots.len()].load(Ordering::Relaxed)));
+            out.push(f32::from_bits(
+                self.slots[tail.wrapping_add(i) % self.slots.len()].load(Ordering::Relaxed),
+            ));
         }
         self.tail.store(head, Ordering::Release);
         n
@@ -124,6 +127,9 @@ mod tests {
             std::thread::yield_now();
         }
         producer.join().unwrap();
-        assert!(got.iter().enumerate().all(|(i, &v)| v == i as f32), "mau bi mat hoac sai thu tu");
+        assert!(
+            got.iter().enumerate().all(|(i, &v)| v == i as f32),
+            "mau bi mat hoac sai thu tu"
+        );
     }
 }

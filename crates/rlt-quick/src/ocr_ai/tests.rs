@@ -32,7 +32,11 @@ fn read_request(sock: &mut std::net::TcpStream) -> String {
         if let Some(h) = text.find("\r\n\r\n") {
             let len = text[..h]
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
                 .unwrap_or(0);
             if buf.len() >= h + 4 + len {
                 break;
@@ -71,7 +75,10 @@ fn png_bytes() -> Vec<u8> {
         let mut e = png::Encoder::new(&mut out, 4, 4);
         e.set_color(png::ColorType::Rgb);
         e.set_depth(png::BitDepth::Eight);
-        e.write_header().unwrap().write_image_data(&[200u8; 48]).unwrap();
+        e.write_header()
+            .unwrap()
+            .write_image_data(&[200u8; 48])
+            .unwrap();
     }
     out
 }
@@ -96,19 +103,42 @@ fn engine(kind: ProviderKind, f: &Fake, key: Option<&str>) -> AiVisionOcr {
 }
 
 fn gemini_ok(text: &str) -> Reply {
-    Reply(200, format!("data: {{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{}}}]}}}}]}}\n\n", serde_json_str(text)))
+    Reply(
+        200,
+        format!(
+            "data: {{\"candidates\":[{{\"content\":{{\"parts\":[{{\"text\":{}}}]}}}}]}}\n\n",
+            serde_json_str(text)
+        ),
+    )
 }
 
 fn openai_ok(text: &str) -> Reply {
-    Reply(200, format!("data: {{\"choices\":[{{\"delta\":{{\"content\":{}}}}}]}}\n\ndata: [DONE]\n\n", serde_json_str(text)))
+    Reply(
+        200,
+        format!(
+            "data: {{\"choices\":[{{\"delta\":{{\"content\":{}}}}}]}}\n\ndata: [DONE]\n\n",
+            serde_json_str(text)
+        ),
+    )
 }
 
 fn ollama_ok(text: &str) -> Reply {
-    Reply(200, format!("{{\"message\":{{\"content\":{}}},\"done\":true}}\n", serde_json_str(text)))
+    Reply(
+        200,
+        format!(
+            "{{\"message\":{{\"content\":{}}},\"done\":true}}\n",
+            serde_json_str(text)
+        ),
+    )
 }
 
 fn serde_json_str(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n"))
+    format!(
+        "\"{}\"",
+        s.replace('\\', "\\\\")
+            .replace('"', "\\\"")
+            .replace('\n', "\\n")
+    )
 }
 
 fn b64_of(bytes: &[u8]) -> String {
@@ -124,11 +154,21 @@ impl B64Test for ImagePart {
         const T: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
         let mut out = String::new();
         for c in self.data.chunks(3) {
-            let n = (u32::from(c[0]) << 16) | (u32::from(*c.get(1).unwrap_or(&0)) << 8) | u32::from(*c.get(2).unwrap_or(&0));
+            let n = (u32::from(c[0]) << 16)
+                | (u32::from(*c.get(1).unwrap_or(&0)) << 8)
+                | u32::from(*c.get(2).unwrap_or(&0));
             out.push(T[(n >> 18) as usize & 63] as char);
             out.push(T[(n >> 12) as usize & 63] as char);
-            out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-            out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+            out.push(if c.len() > 1 {
+                T[(n >> 6) as usize & 63] as char
+            } else {
+                '='
+            });
+            out.push(if c.len() > 2 {
+                T[n as usize & 63] as char
+            } else {
+                '='
+            });
         }
         out
     }
@@ -148,33 +188,50 @@ fn count(f: &Fake) -> usize {
 #[test]
 fn gemini_gui_anh_inline_data_va_tra_chu_tho() {
     let f = fake(vec![gemini_ok("Menu do dia\nSopa")]);
-    let text = engine(ProviderKind::Gemini, &f, Some(KEY)).recognize(&img(), &[]).unwrap();
+    let text = engine(ProviderKind::Gemini, &f, Some(KEY))
+        .recognize(&img(), &[])
+        .unwrap();
     assert_eq!(text, "Menu do dia\nSopa");
     let rq = request(&f, 0);
     assert!(rq.starts_with("POST /v1beta/models/m:streamGenerateContent?alt=sse"));
-    assert!(rq.to_ascii_lowercase().contains(&format!("x-goog-api-key: {}", KEY.to_ascii_lowercase())));
+    assert!(rq
+        .to_ascii_lowercase()
+        .contains(&format!("x-goog-api-key: {}", KEY.to_ascii_lowercase())));
     assert!(rq.contains("\"inline_data\""));
     assert!(rq.contains("\"mime_type\":\"image/png\""));
-    assert!(rq.contains(&b64_of(&png_bytes())), "anh phai di kem dang base64");
+    assert!(
+        rq.contains(&b64_of(&png_bytes())),
+        "anh phai di kem dang base64"
+    );
     assert!(rq.contains("ONLY the raw text") && rq.contains("Do not translate"));
 }
 
 #[test]
 fn openai_gui_anh_image_url_data_uri() {
     let f = fake(vec![openai_ok("Hello 123")]);
-    let text = engine(ProviderKind::OpenAi, &f, Some(KEY)).recognize(&img(), &[]).unwrap();
+    let text = engine(ProviderKind::OpenAi, &f, Some(KEY))
+        .recognize(&img(), &[])
+        .unwrap();
     assert_eq!(text, "Hello 123");
     let rq = request(&f, 0);
     assert!(rq.starts_with("POST /v1/chat/completions"));
-    assert!(rq.to_ascii_lowercase().contains(&format!("authorization: bearer {}", KEY.to_ascii_lowercase())));
+    assert!(rq.to_ascii_lowercase().contains(&format!(
+        "authorization: bearer {}",
+        KEY.to_ascii_lowercase()
+    )));
     assert!(rq.contains("\"type\":\"image_url\""));
     assert!(rq.contains(&format!("data:image/png;base64,{}", b64_of(&png_bytes()))));
 }
 
 #[test]
 fn ollama_co_vision_gui_anh_trong_mang_images_khong_can_khoa() {
-    let f = fake(vec![Reply(200, "{\"capabilities\":[\"completion\",\"vision\"]}".into()), ollama_ok("Ola")]);
-    let text = engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]).unwrap();
+    let f = fake(vec![
+        Reply(200, "{\"capabilities\":[\"completion\",\"vision\"]}".into()),
+        ollama_ok("Ola"),
+    ]);
+    let text = engine(ProviderKind::Ollama, &f, None)
+        .recognize(&img(), &[])
+        .unwrap();
     assert_eq!(text, "Ola");
     assert!(request(&f, 0).starts_with("POST /api/show"));
     let chat = request(&f, 1);
@@ -185,7 +242,10 @@ fn ollama_co_vision_gui_anh_trong_mang_images_khong_can_khoa() {
 
 #[test]
 fn ollama_model_khong_co_vision_bao_loi_ro_va_khong_gui_anh() {
-    let f = fake(vec![Reply(200, "{\"capabilities\":[\"completion\"]}".into())]);
+    let f = fake(vec![Reply(
+        200,
+        "{\"capabilities\":[\"completion\"]}".into(),
+    )]);
     let r = engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]);
     assert_eq!(r, Err(OcrError::VisionUnsupported));
     assert_eq!(r.unwrap_err().to_string(), "ocr_vision_unsupported");
@@ -194,24 +254,51 @@ fn ollama_model_khong_co_vision_bao_loi_ro_va_khong_gui_anh() {
 
 #[test]
 fn ollama_ban_cu_khong_co_capabilities_loi_400_van_thanh_vision_unsupported() {
-    let f = fake(vec![Reply(200, "{\"modelfile\":\"x\"}".into()), Reply(400, "{\"error\":\"this model does not support images\"}".into())]);
-    assert_eq!(engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]), Err(OcrError::VisionUnsupported));
+    let f = fake(vec![
+        Reply(200, "{\"modelfile\":\"x\"}".into()),
+        Reply(
+            400,
+            "{\"error\":\"this model does not support images\"}".into(),
+        ),
+    ]);
+    assert_eq!(
+        engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]),
+        Err(OcrError::VisionUnsupported)
+    );
 }
 
 #[test]
 fn ollama_400_khong_lien_quan_anh_la_loi_nha_cung_cap() {
-    let f = fake(vec![Reply(200, "{}".into()), Reply(400, "{\"error\":\"bad option\"}".into())]);
-    assert_eq!(engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]), Err(OcrError::Provider("provider_rejected")));
+    let f = fake(vec![
+        Reply(200, "{}".into()),
+        Reply(400, "{\"error\":\"bad option\"}".into()),
+    ]);
+    assert_eq!(
+        engine(ProviderKind::Ollama, &f, None).recognize(&img(), &[]),
+        Err(OcrError::Provider("provider_rejected"))
+    );
 }
 
 // ---------- loi tu nha cung cap ----------
 
 #[test]
 fn loi_401_429_5xx_ca_ba_nha_cung_cap() {
-    for (kind, key) in [(ProviderKind::Gemini, Some(KEY)), (ProviderKind::OpenAi, Some(KEY)), (ProviderKind::Ollama, None)] {
-        for (code, expect) in [(401, "provider_unauthorized"), (429, "provider_rate_limited"), (503, "provider_unreachable")] {
+    for (kind, key) in [
+        (ProviderKind::Gemini, Some(KEY)),
+        (ProviderKind::OpenAi, Some(KEY)),
+        (ProviderKind::Ollama, None),
+    ] {
+        for (code, expect) in [
+            (401, "provider_unauthorized"),
+            (429, "provider_rate_limited"),
+            (503, "provider_unreachable"),
+        ] {
             // Ollama: /api/show tra 200 {} roi /api/chat moi gap loi.
-            let replies = if kind == ProviderKind::Ollama { vec![Reply(200, "{}".into()), Reply(code, "{}".into())] } else { vec![Reply(code, "{}".into())] };
+            let replies = if kind == ProviderKind::Ollama {
+                vec![Reply(200, "{}".into()), Reply(code, "{}".into())]
+            } else {
+                vec![Reply(code, "{}".into())]
+            };
             let f = fake(replies);
             let r = engine(kind, &f, key).recognize(&img(), &[]);
             assert_eq!(r, Err(OcrError::Provider(expect)), "{kind:?} {code}");
@@ -221,7 +308,13 @@ fn loi_401_429_5xx_ca_ba_nha_cung_cap() {
 
 #[test]
 fn may_chu_khong_ton_tai_thanh_unreachable_va_loi_khong_lo_khoa() {
-    let e = AiVisionOcr::new(cfg(ProviderKind::OpenAi, "http://127.0.0.1:1", Some(KEY), true)).unwrap();
+    let e = AiVisionOcr::new(cfg(
+        ProviderKind::OpenAi,
+        "http://127.0.0.1:1",
+        Some(KEY),
+        true,
+    ))
+    .unwrap();
     let err = e.recognize(&img(), &[]).unwrap_err();
     assert_eq!(err, OcrError::Provider("provider_unreachable"));
     assert!(!format!("{err:?} {err}").contains(KEY));
@@ -243,19 +336,34 @@ fn chua_dong_y_thi_khong_tao_engine_va_khong_gui_gi() {
 fn chua_co_khoa_thi_khong_gui_gi() {
     let f = fake(vec![openai_ok("x")]);
     for kind in [ProviderKind::Gemini, ProviderKind::OpenAi] {
-        assert_eq!(AiVisionOcr::new(cfg(kind, &f.url, None, true)).err(), Some(OcrError::NoKey));
-        assert_eq!(AiVisionOcr::new(cfg(kind, &f.url, Some(""), true)).err(), Some(OcrError::NoKey));
+        assert_eq!(
+            AiVisionOcr::new(cfg(kind, &f.url, None, true)).err(),
+            Some(OcrError::NoKey)
+        );
+        assert_eq!(
+            AiVisionOcr::new(cfg(kind, &f.url, Some(""), true)).err(),
+            Some(OcrError::NoKey)
+        );
     }
     assert_eq!(count(&f), 0);
 }
 
 #[test]
 fn cong_chan_thu_tu_dong_y_truoc_khoa_sau_va_ollama_khong_can_khoa() {
-    assert_eq!(check_gate(ProviderKind::OpenAi, false, false), Err(OcrError::ConsentRequired));
-    assert_eq!(check_gate(ProviderKind::OpenAi, false, true), Err(OcrError::NoKey));
+    assert_eq!(
+        check_gate(ProviderKind::OpenAi, false, false),
+        Err(OcrError::ConsentRequired)
+    );
+    assert_eq!(
+        check_gate(ProviderKind::OpenAi, false, true),
+        Err(OcrError::NoKey)
+    );
     assert_eq!(check_gate(ProviderKind::Ollama, false, true), Ok(()));
     assert_eq!(check_gate(ProviderKind::Gemini, true, true), Ok(()));
-    assert_eq!(OcrError::ConsentRequired.to_string(), "ocr_consent_required");
+    assert_eq!(
+        OcrError::ConsentRequired.to_string(),
+        "ocr_consent_required"
+    );
     assert_eq!(OcrError::NoKey.to_string(), "ocr_no_key");
 }
 
@@ -263,8 +371,19 @@ fn cong_chan_thu_tu_dong_y_truoc_khoa_sau_va_ollama_khong_can_khoa() {
 fn anh_hong_bi_chan_truoc_khi_gui_ra_ngoai() {
     let f = fake(vec![openai_ok("x")]);
     let e = engine(ProviderKind::OpenAi, &f, Some(KEY));
-    assert_eq!(e.recognize(&OcrImage { bytes: b"khong phai anh".to_vec() }, &[]), Err(OcrError::BadImage));
-    assert_eq!(e.recognize(&OcrImage { bytes: vec![] }, &[]), Err(OcrError::BadImage));
+    assert_eq!(
+        e.recognize(
+            &OcrImage {
+                bytes: b"khong phai anh".to_vec()
+            },
+            &[]
+        ),
+        Err(OcrError::BadImage)
+    );
+    assert_eq!(
+        e.recognize(&OcrImage { bytes: vec![] }, &[]),
+        Err(OcrError::BadImage)
+    );
     assert_eq!(count(&f), 0);
 }
 
@@ -279,7 +398,9 @@ fn config_debug_khong_lo_khoa() {
 #[test]
 fn goi_y_ngon_ngu_di_vao_prompt_va_dau_hieu_khong_co_chu_thanh_chuoi_rong() {
     let f = fake(vec![openai_ok("NO_TEXT")]);
-    let text = engine(ProviderKind::OpenAi, &f, Some(KEY)).recognize(&img(), &["pt-PT".into(), "en".into()]).unwrap();
+    let text = engine(ProviderKind::OpenAi, &f, Some(KEY))
+        .recognize(&img(), &["pt-PT".into(), "en".into()])
+        .unwrap();
     assert_eq!(text, "");
     assert!(request(&f, 0).contains("probably in: pt-PT, en"));
 }
@@ -298,20 +419,35 @@ fn dich_van_di_qua_translator_ai_chi_goi_mot_lan_de_doc_chu() {
     let f = fake(vec![openai_ok("Menu do dia\nSopa")]);
     let ocr = engine(ProviderKind::OpenAi, &f, Some(KEY));
     let t = MockTranslator::new();
-    let r = recognize_then_translate(&ocr, &t, &img(), &[], Some("pt"), "vi", &CancelToken::new()).unwrap();
+    let r = recognize_then_translate(&ocr, &t, &img(), &[], Some("pt"), "vi", &CancelToken::new())
+        .unwrap();
     assert_eq!(r.recognized, "Menu do dia\nSopa");
-    assert_eq!(r.translation.text, "[vi] Menu do dia\nSopa", "ban dich den tu TextTranslator");
+    assert_eq!(
+        r.translation.text, "[vi] Menu do dia\nSopa",
+        "ban dich den tu TextTranslator"
+    );
     assert_eq!(t.calls(), 1);
     assert_eq!(count(&f), 1, "AI chi nhan dung 1 yeu cau (doc chu)");
     let rq = request(&f, 0);
-    assert!(!rq.contains("\"vi\"") && !rq.contains("target"), "ngon ngu dich khong duoc gui cho mo hinh AI");
+    assert!(
+        !rq.contains("\"vi\"") && !rq.contains("target"),
+        "ngon ngu dich khong duoc gui cho mo hinh AI"
+    );
 }
 
 #[test]
 fn khong_thay_chu_thi_translator_khong_duoc_goi() {
     let f = fake(vec![openai_ok("NO_TEXT")]);
     let t = MockTranslator::new();
-    let r = recognize_then_translate(&engine(ProviderKind::OpenAi, &f, Some(KEY)), &t, &img(), &[], None, "en", &CancelToken::new());
+    let r = recognize_then_translate(
+        &engine(ProviderKind::OpenAi, &f, Some(KEY)),
+        &t,
+        &img(),
+        &[],
+        None,
+        "en",
+        &CancelToken::new(),
+    );
     assert_eq!(r, Err(OcrFlowError::NoText));
     assert_eq!(t.calls(), 0);
 }
@@ -320,14 +456,40 @@ fn khong_thay_chu_thi_translator_khong_duoc_goi() {
 fn loi_ai_thi_khong_dich_gi_va_loi_dich_tach_rieng() {
     let f = fake(vec![Reply(401, "{}".into())]);
     let t = MockTranslator::new();
-    let r = recognize_then_translate(&engine(ProviderKind::OpenAi, &f, Some(KEY)), &t, &img(), &[], None, "en", &CancelToken::new());
-    assert_eq!(r, Err(OcrFlowError::Ocr(OcrError::Provider("provider_unauthorized"))));
+    let r = recognize_then_translate(
+        &engine(ProviderKind::OpenAi, &f, Some(KEY)),
+        &t,
+        &img(),
+        &[],
+        None,
+        "en",
+        &CancelToken::new(),
+    );
+    assert_eq!(
+        r,
+        Err(OcrFlowError::Ocr(OcrError::Provider(
+            "provider_unauthorized"
+        )))
+    );
     assert_eq!(t.calls(), 0);
 
     let f = fake(vec![openai_ok("abc")]);
     let bad = MockTranslator::failing(crate::TranslateError::QuotaExceeded);
-    let r = recognize_then_translate(&engine(ProviderKind::OpenAi, &f, Some(KEY)), &bad, &img(), &[], None, "en", &CancelToken::new());
-    assert_eq!(r, Err(OcrFlowError::Translate(crate::TranslateError::QuotaExceeded)));
+    let r = recognize_then_translate(
+        &engine(ProviderKind::OpenAi, &f, Some(KEY)),
+        &bad,
+        &img(),
+        &[],
+        None,
+        "en",
+        &CancelToken::new(),
+    );
+    assert_eq!(
+        r,
+        Err(OcrFlowError::Translate(
+            crate::TranslateError::QuotaExceeded
+        ))
+    );
 }
 
 #[test]
@@ -335,7 +497,18 @@ fn ban_soniox_mac_dinh_van_la_duong_dich_va_chua_xac_nhan() {
     // CQ-v3-11 chua dong: translator that tra NotVerified, OCR khong "cuu" bang cach nho AI dich.
     let f = fake(vec![openai_ok("abc")]);
     let soniox = crate::SonioxWsTranslator::planned(Some(crate::translator::ApiKey::new("k")));
-    let r = recognize_then_translate(&engine(ProviderKind::OpenAi, &f, Some(KEY)), &soniox as &dyn TextTranslator, &img(), &[], None, "en", &CancelToken::new());
-    assert_eq!(r, Err(OcrFlowError::Translate(crate::TranslateError::NotVerified)));
+    let r = recognize_then_translate(
+        &engine(ProviderKind::OpenAi, &f, Some(KEY)),
+        &soniox as &dyn TextTranslator,
+        &img(),
+        &[],
+        None,
+        "en",
+        &CancelToken::new(),
+    );
+    assert_eq!(
+        r,
+        Err(OcrFlowError::Translate(crate::TranslateError::NotVerified))
+    );
     assert_eq!(count(&f), 1);
 }

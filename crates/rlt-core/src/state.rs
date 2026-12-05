@@ -29,7 +29,11 @@ pub struct InvalidTransition {
 
 impl fmt::Display for InvalidTransition {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "khong the {:?} khi dang {:?}", self.transition, self.from)
+        write!(
+            f,
+            "khong the {:?} khi dang {:?}",
+            self.transition, self.from
+        )
     }
 }
 
@@ -89,7 +93,14 @@ mod tests {
             (Stopping, Start),
             (Idle, Finish),
         ] {
-            assert_eq!(from.apply(t), Err(InvalidTransition { from, transition: t }), "{from:?} {t:?}");
+            assert_eq!(
+                from.apply(t),
+                Err(InvalidTransition {
+                    from,
+                    transition: t
+                }),
+                "{from:?} {t:?}"
+            );
         }
     }
 

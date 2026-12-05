@@ -11,9 +11,18 @@ use rusqlite::{params, OptionalExtension};
 pub const MAX_AGE_SECS: i64 = 30 * 86_400;
 
 /// Ghi de ban cua `week_start`, dong thoi don cac hang het han. `now` tinh het han.
-pub fn put(store: &Store, week_start: &str, payload: &str, fetched_at: i64, now: i64) -> Result<()> {
+pub fn put(
+    store: &Store,
+    week_start: &str,
+    payload: &str,
+    fetched_at: i64,
+    now: i64,
+) -> Result<()> {
     let c = store.conn();
-    c.execute("DELETE FROM usage_soniox_cache WHERE fetched_at < ?1", params![now - MAX_AGE_SECS])?;
+    c.execute(
+        "DELETE FROM usage_soniox_cache WHERE fetched_at < ?1",
+        params![now - MAX_AGE_SECS],
+    )?;
     c.execute(
         "INSERT INTO usage_soniox_cache (week_start, payload, fetched_at) VALUES (?1, ?2, ?3)
          ON CONFLICT(week_start) DO UPDATE SET payload = excluded.payload, fetched_at = excluded.fetched_at",
@@ -26,11 +35,18 @@ pub fn put(store: &Store, week_start: &str, payload: &str, fetched_at: i64, now:
 pub fn get(store: &Store, week_start: &str, now: i64) -> Result<Option<(String, i64)>> {
     let c = store.conn();
     let row: Option<(String, i64)> = c
-        .query_row("SELECT payload, fetched_at FROM usage_soniox_cache WHERE week_start = ?1", params![week_start], |r| Ok((r.get(0)?, r.get(1)?)))
+        .query_row(
+            "SELECT payload, fetched_at FROM usage_soniox_cache WHERE week_start = ?1",
+            params![week_start],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
         .optional()?;
     match row {
         Some((_, at)) if now - at > MAX_AGE_SECS => {
-            c.execute("DELETE FROM usage_soniox_cache WHERE week_start = ?1", params![week_start])?;
+            c.execute(
+                "DELETE FROM usage_soniox_cache WHERE week_start = ?1",
+                params![week_start],
+            )?;
             Ok(None)
         }
         other => Ok(other),

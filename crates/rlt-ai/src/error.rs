@@ -54,6 +54,9 @@ pub enum AiError {
     /// `doc_corrupt`, `doc_timeout`, `doc_limit_reached`, `doc_missing`, `doc_consent_required`. Chi giu MA, khong
     /// giu noi dung tai lieu.
     Doc(&'static str),
+    /// Loi anh dan vao Hoi AI (ADR-22): `image_too_many`, `image_too_big`, `image_total_too_big`, `image_format`,
+    /// `image_read_failed`, `image_expired`, `image_consent_required`. Chi giu MA, khong giu noi dung anh.
+    Image(&'static str),
 }
 
 impl AiError {
@@ -81,7 +84,7 @@ impl AiError {
             AiError::CliQuotaExhausted => "cli_quota_exhausted",
             AiError::CliTimeout => "cli_timeout",
             AiError::CliUnknown(_) => "cli_unknown",
-            AiError::Doc(code) => code,
+            AiError::Doc(code) | AiError::Image(code) => code,
         }
     }
 }

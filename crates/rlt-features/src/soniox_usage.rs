@@ -9,8 +9,8 @@
 //! - Tien la chuoi thap phan 10 chu so; cong don o don vi 1e-10 USD (so nguyen) roi moi doi sang micro-USD.
 //! - Doi dia chi goc qua `base_url` de test chay voi may chu gia, khong goi Soniox that.
 
-use rlt_secrets::{SecretKind, SecretStore};
 use reqwest::blocking::{Client, Response};
+use rlt_secrets::{SecretKind, SecretStore};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -73,7 +73,10 @@ pub fn parse_usd_e10(s: &str) -> Option<i128> {
         None => (false, s),
     };
     let (int, frac) = s.split_once('.').unwrap_or((s, ""));
-    if int.is_empty() && frac.is_empty() || !int.bytes().all(|b| b.is_ascii_digit()) || !frac.bytes().all(|b| b.is_ascii_digit()) {
+    if int.is_empty() && frac.is_empty()
+        || !int.bytes().all(|b| b.is_ascii_digit())
+        || !frac.bytes().all(|b| b.is_ascii_digit())
+    {
         return None;
     }
     let mut f = frac.chars().take(10).collect::<String>();
@@ -112,17 +115,25 @@ impl LogEntry {
 
 fn is_date(s: &str) -> bool {
     let b = s.as_bytes();
-    b.len() == 10 && b[4] == b'-' && b[7] == b'-' && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit())
 }
 
 fn req_str(v: &Value, k: &str) -> Result<String, UsageApiError> {
-    v[k].as_str().map(str::to_string).ok_or(UsageApiError::BadResponse)
+    v[k].as_str()
+        .map(str::to_string)
+        .ok_or(UsageApiError::BadResponse)
 }
 fn req_i64(v: &Value, k: &str) -> Result<i64, UsageApiError> {
     v[k].as_i64().ok_or(UsageApiError::BadResponse)
 }
 fn cost(v: &Value, k: &str) -> Result<i128, UsageApiError> {
-    parse_usd_e10(v[k].as_str().ok_or(UsageApiError::BadResponse)?).ok_or(UsageApiError::BadResponse)
+    parse_usd_e10(v[k].as_str().ok_or(UsageApiError::BadResponse)?)
+        .ok_or(UsageApiError::BadResponse)
 }
 
 fn parse_entry(v: &Value) -> Result<LogEntry, UsageApiError> {
@@ -141,9 +152,17 @@ fn parse_entry(v: &Value) -> Result<LogEntry, UsageApiError> {
 /// Mot trang `GetUsageLogsResponse`.
 pub fn parse_logs_page(body: &str) -> Result<(Vec<LogEntry>, Option<String>), UsageApiError> {
     let v: Value = serde_json::from_str(body).map_err(|_| UsageApiError::BadResponse)?;
-    let items = v["usage_logs"].as_array().ok_or(UsageApiError::BadResponse)?;
-    let entries = items.iter().map(parse_entry).collect::<Result<Vec<_>, _>>()?;
-    let next = v["next_page_cursor"].as_str().filter(|s| !s.is_empty()).map(str::to_string);
+    let items = v["usage_logs"]
+        .as_array()
+        .ok_or(UsageApiError::BadResponse)?;
+    let entries = items
+        .iter()
+        .map(parse_entry)
+        .collect::<Result<Vec<_>, _>>()?;
+    let next = v["next_page_cursor"]
+        .as_str()
+        .filter(|s| !s.is_empty())
+        .map(str::to_string);
     Ok((entries, next))
 }
 
@@ -167,17 +186,36 @@ fn arr_str(v: &Value, k: &str, n: usize) -> Result<Vec<String>, UsageApiError> {
     if a.len() != n {
         return Err(UsageApiError::BadResponse);
     }
-    a.iter().map(|x| x.as_str().map(str::to_string).ok_or(UsageApiError::BadResponse)).collect()
+    a.iter()
+        .map(|x| {
+            x.as_str()
+                .map(str::to_string)
+                .ok_or(UsageApiError::BadResponse)
+        })
+        .collect()
 }
 fn arr_cost(v: &Value, k: &str, n: usize) -> Result<Vec<i128>, UsageApiError> {
-    arr_str(v, k, n)?.iter().map(|s| parse_usd_e10(s).ok_or(UsageApiError::BadResponse)).collect()
+    arr_str(v, k, n)?
+        .iter()
+        .map(|s| parse_usd_e10(s).ok_or(UsageApiError::BadResponse))
+        .collect()
 }
 
 fn parse_summary_entry(v: &Value) -> Result<SummaryEntry, UsageApiError> {
     let days = v["days"].as_array().ok_or(UsageApiError::BadResponse)?;
     let n = days.len();
-    let days: Vec<String> = days.iter().map(|d| d.as_str().filter(|s| is_date(s)).map(str::to_string).ok_or(UsageApiError::BadResponse)).collect::<Result<_, _>>()?;
-    let reqs = v["num_requests"].as_array().ok_or(UsageApiError::BadResponse)?;
+    let days: Vec<String> = days
+        .iter()
+        .map(|d| {
+            d.as_str()
+                .filter(|s| is_date(s))
+                .map(str::to_string)
+                .ok_or(UsageApiError::BadResponse)
+        })
+        .collect::<Result<_, _>>()?;
+    let reqs = v["num_requests"]
+        .as_array()
+        .ok_or(UsageApiError::BadResponse)?;
     if reqs.len() != n {
         return Err(UsageApiError::BadResponse);
     }
@@ -190,7 +228,10 @@ fn parse_summary_entry(v: &Value) -> Result<SummaryEntry, UsageApiError> {
         cost_e10: arr_cost(v, "cost_usd", n)?,
         api_cost_e10: arr_cost(v, "api_cost_usd", n)?,
         playground_cost_e10: arr_cost(v, "playground_cost_usd", n)?,
-        num_requests: reqs.iter().map(|x| x.as_i64().ok_or(UsageApiError::BadResponse)).collect::<Result<_, _>>()?,
+        num_requests: reqs
+            .iter()
+            .map(|x| x.as_i64().ok_or(UsageApiError::BadResponse))
+            .collect::<Result<_, _>>()?,
         total_num_requests: req_i64(v, "total_num_requests")?,
     })
 }
@@ -205,7 +246,12 @@ pub fn parse_summary(body: &str) -> Result<Summary, UsageApiError> {
     let v: Value = serde_json::from_str(body).map_err(|_| UsageApiError::BadResponse)?;
     Ok(Summary {
         total: parse_summary_entry(&v["total"])?,
-        models: v["models"].as_array().ok_or(UsageApiError::BadResponse)?.iter().map(parse_summary_entry).collect::<Result<_, _>>()?,
+        models: v["models"]
+            .as_array()
+            .ok_or(UsageApiError::BadResponse)?
+            .iter()
+            .map(parse_summary_entry)
+            .collect::<Result<_, _>>()?,
     })
 }
 
@@ -225,7 +271,11 @@ pub fn date_to_days(s: &str) -> Option<i64> {
     if !is_date(s) {
         return None;
     }
-    Some(days_from_civil(s[..4].parse().ok()?, s[5..7].parse().ok()?, s[8..].parse().ok()?))
+    Some(days_from_civil(
+        s[..4].parse().ok()?,
+        s[5..7].parse().ok()?,
+        s[8..].parse().ok()?,
+    ))
 }
 
 pub fn days_to_date(days: i64) -> String {
@@ -260,27 +310,53 @@ pub fn local_monday(epoch_secs: i64, weeks_ago: i64, off: OffsetFn) -> String {
 /// `[start, end)` (epoch UTC) cua tuan dia phuong bat dau `monday`: 00:00 Thu Hai toi 00:00 Thu Hai ke tiep (gio dia phuong).
 pub fn local_week_epochs(monday: &str, off: OffsetFn) -> Option<(i64, i64)> {
     let d = date_to_days(monday)?;
-    Some((local_midnight_epoch(d, off), local_midnight_epoch(d + 7, off)))
+    Some((
+        local_midnight_epoch(d, off),
+        local_midnight_epoch(d + 7, off),
+    ))
 }
 
 /// `YYYY-MM-DDTHH:MM:SSZ` cua thoi diem Unix (cho tham so API).
 pub fn epoch_to_utc_rfc3339(epoch: i64) -> String {
     let rem = epoch.rem_euclid(86_400);
-    format!("{}T{:02}:{:02}:{:02}Z", days_to_date(epoch.div_euclid(86_400)), rem / 3600, rem % 3600 / 60, rem % 60)
+    format!(
+        "{}T{:02}:{:02}:{:02}Z",
+        days_to_date(epoch.div_euclid(86_400)),
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60
+    )
 }
 
 /// `YYYY-MM-DDTHH:MM:SS+HH:MM` theo do lech `offset_secs` (dung cho CSV: moc gio kem mui gio).
 pub fn epoch_to_rfc3339_offset(epoch: i64, offset_secs: i64) -> String {
     let l = epoch + offset_secs;
     let rem = l.rem_euclid(86_400);
-    let (sign, o) = if offset_secs < 0 { ('-', -offset_secs) } else { ('+', offset_secs) };
-    format!("{}T{:02}:{:02}:{:02}{sign}{:02}:{:02}", days_to_date(l.div_euclid(86_400)), rem / 3600, rem % 3600 / 60, rem % 60, o / 3600, o % 3600 / 60)
+    let (sign, o) = if offset_secs < 0 {
+        ('-', -offset_secs)
+    } else {
+        ('+', offset_secs)
+    };
+    format!(
+        "{}T{:02}:{:02}:{:02}{sign}{:02}:{:02}",
+        days_to_date(l.div_euclid(86_400)),
+        rem / 3600,
+        rem % 3600 / 60,
+        rem % 60,
+        o / 3600,
+        o % 3600 / 60
+    )
 }
 
 /// Epoch giay cua chuoi RFC 3339 (`...Z` hoac `+HH:MM`/`-HH:MM`, co the co phan thap phan giay). None neu khong doc duoc.
 pub fn parse_rfc3339(s: &str) -> Option<i64> {
     let b = s.as_bytes();
-    if b.len() < 20 || !is_date(s.get(..10)?) || !(b[10] == b'T' || b[10] == b' ') || b[13] != b':' || b[16] != b':' {
+    if b.len() < 20
+        || !is_date(s.get(..10)?)
+        || !(b[10] == b'T' || b[10] == b' ')
+        || b[13] != b':'
+        || b[16] != b':'
+    {
         return None;
     }
     let n = |r: std::ops::Range<usize>| s.get(r)?.parse::<i64>().ok();
@@ -299,7 +375,11 @@ pub fn parse_rfc3339(s: &str) -> Option<i64> {
         b'Z' | b'z' if i + 1 == b.len() => 0,
         c @ (b'+' | b'-') if b.len() == i + 6 && b[i + 3] == b':' => {
             let v = n(i + 1..i + 3)? * 3600 + n(i + 4..i + 6)? * 60;
-            if c == b'+' { v } else { -v }
+            if c == b'+' {
+                v
+            } else {
+                -v
+            }
         }
         _ => return None,
     };
@@ -315,8 +395,15 @@ pub struct SonioxUsageClient {
 
 impl SonioxUsageClient {
     pub fn new(base_url: &str) -> Result<Self, UsageApiError> {
-        let http = Client::builder().timeout(Duration::from_secs(15)).connect_timeout(Duration::from_secs(8)).build().map_err(|_| UsageApiError::Network)?;
-        Ok(SonioxUsageClient { base_url: base_url.trim_end_matches('/').to_string(), http })
+        let http = Client::builder()
+            .timeout(Duration::from_secs(15))
+            .connect_timeout(Duration::from_secs(8))
+            .build()
+            .map_err(|_| UsageApiError::Network)?;
+        Ok(SonioxUsageClient {
+            base_url: base_url.trim_end_matches('/').to_string(),
+            http,
+        })
     }
 
     /// Doc khoa Soniox tu kho bi mat (trong Rust).
@@ -328,10 +415,23 @@ impl SonioxUsageClient {
         }
     }
 
-    fn get(&self, key: &str, path: &str, query: &[(&str, String)]) -> Result<String, UsageApiError> {
-        let mut url = url::Url::parse(&format!("{}{}", self.base_url, path)).map_err(|_| UsageApiError::BadResponse)?;
-        url.query_pairs_mut().extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
-        let resp: Response = self.http.get(url).bearer_auth(key).header("Accept", "application/json").send().map_err(|_| UsageApiError::Network)?;
+    fn get(
+        &self,
+        key: &str,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<String, UsageApiError> {
+        let mut url = url::Url::parse(&format!("{}{}", self.base_url, path))
+            .map_err(|_| UsageApiError::BadResponse)?;
+        url.query_pairs_mut()
+            .extend_pairs(query.iter().map(|(k, v)| (*k, v.as_str())));
+        let resp: Response = self
+            .http
+            .get(url)
+            .bearer_auth(key)
+            .header("Accept", "application/json")
+            .send()
+            .map_err(|_| UsageApiError::Network)?;
         let status = resp.status().as_u16();
         match status {
             200 => resp.text().map_err(|_| UsageApiError::Network),
@@ -344,7 +444,12 @@ impl SonioxUsageClient {
     }
 
     /// Lay HET cac trang `usage-logs` trong `[start, end)` (loc theo end_time), cung `sort` o moi trang.
-    pub fn fetch_logs(&self, key: &str, start: &str, end: &str) -> Result<Vec<LogEntry>, UsageApiError> {
+    pub fn fetch_logs(
+        &self,
+        key: &str,
+        start: &str,
+        end: &str,
+    ) -> Result<Vec<LogEntry>, UsageApiError> {
         let mut all = Vec::new();
         let mut cursor: Option<String> = None;
         for _ in 0..MAX_PAGES {
@@ -368,8 +473,16 @@ impl SonioxUsageClient {
         Err(UsageApiError::BadResponse)
     }
 
-    pub fn fetch_summary(&self, key: &str, start: &str, end: &str) -> Result<Summary, UsageApiError> {
-        let q = [("start_time", start.to_string()), ("end_time", end.to_string())];
+    pub fn fetch_summary(
+        &self,
+        key: &str,
+        start: &str,
+        end: &str,
+    ) -> Result<Summary, UsageApiError> {
+        let q = [
+            ("start_time", start.to_string()),
+            ("end_time", end.to_string()),
+        ];
         parse_summary(&self.get(key, "/v1/usage/summary", &q)?)
     }
 }
@@ -414,7 +527,17 @@ pub struct WeekReport {
 /// Ranh gioi hai dau cua 7 ngay dia phuong cua tuan bat dau `monday`: `(ngay, start_epoch, end_epoch)`.
 pub fn local_week_days(monday: &str, off: OffsetFn) -> Option<Vec<(String, i64, i64)>> {
     let d0 = date_to_days(monday)?;
-    Some((0..7).map(|i| (days_to_date(d0 + i), local_midnight_epoch(d0 + i, off), local_midnight_epoch(d0 + i + 1, off))).collect())
+    Some(
+        (0..7)
+            .map(|i| {
+                (
+                    days_to_date(d0 + i),
+                    local_midnight_epoch(d0 + i, off),
+                    local_midnight_epoch(d0 + i + 1, off),
+                )
+            })
+            .collect(),
+    )
 }
 
 /// Gom TOAN BO so lieu (tien, am thanh, so lan goi, theo nguon va theo model) tu `logs` theo NGAY DIA PHUONG cua `end_time`.
@@ -433,7 +556,9 @@ pub fn build_week_local(monday: &str, logs: &[LogEntry], off: OffsetFn) -> Optio
     let mut per_model: BTreeMap<&str, Acc> = BTreeMap::new();
     for l in logs {
         let Some(e) = l.end_epoch() else { continue };
-        let Some(i) = axis.iter().position(|(_, s, en)| e >= *s && e < *en) else { continue };
+        let Some(i) = axis.iter().position(|(_, s, en)| e >= *s && e < *en) else {
+            continue;
+        };
         let apply = |a: &mut Acc| {
             a.total += l.cost_e10;
             if l.request_scope == "playground" {
@@ -469,8 +594,20 @@ pub fn build_week_local(monday: &str, logs: &[LogEntry], off: OffsetFn) -> Optio
         t.audio += a.audio;
         t
     });
-    let mut models: Vec<WeekModel> = per_model.iter().map(|(m, a)| WeekModel { model: m.to_string(), cost_micros: e10_to_micros(a.total), requests: a.req, audio_ms: a.audio }).collect();
-    models.sort_by(|a, b| b.cost_micros.cmp(&a.cost_micros).then(a.model.cmp(&b.model)));
+    let mut models: Vec<WeekModel> = per_model
+        .iter()
+        .map(|(m, a)| WeekModel {
+            model: m.to_string(),
+            cost_micros: e10_to_micros(a.total),
+            requests: a.req,
+            audio_ms: a.audio,
+        })
+        .collect();
+    models.sort_by(|a, b| {
+        b.cost_micros
+            .cmp(&a.cost_micros)
+            .then(a.model.cmp(&b.model))
+    });
     Some(WeekReport {
         total_cost_micros: e10_to_micros(all.total),
         api_cost_micros: e10_to_micros(all.api),
@@ -484,7 +621,12 @@ pub fn build_week_local(monday: &str, logs: &[LogEntry], off: OffsetFn) -> Optio
 
 /// Lay du lieu that cua mot tuan DIA PHUONG (Thu Hai `monday`): doc khoa, goi `usage-logs` voi cua so UTC tuong ung roi gom lai
 /// theo ngay dia phuong. KHONG dung `usage/summary` (chi tra theo ngay UTC, khong gom lai duoc).
-pub fn fetch_week(client: &SonioxUsageClient, secrets: &dyn SecretStore, monday: &str, off: OffsetFn) -> Result<WeekReport, UsageApiError> {
+pub fn fetch_week(
+    client: &SonioxUsageClient,
+    secrets: &dyn SecretStore,
+    monday: &str,
+    off: OffsetFn,
+) -> Result<WeekReport, UsageApiError> {
     let key = SonioxUsageClient::read_key(secrets)?;
     let (s, e) = local_week_epochs(monday, off).ok_or(UsageApiError::BadResponse)?;
     let logs = client.fetch_logs(&key, &epoch_to_utc_rfc3339(s), &epoch_to_utc_rfc3339(e))?;

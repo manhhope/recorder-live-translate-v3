@@ -12,7 +12,9 @@
 //!
 //! CHUA kiem chung voi lan cai that tren Windows/macOS: test dung runner gia.
 
-use crate::cli::{base_command, candidate_dirs, kill_pid_tree, kill_tree, CliKind, Env, Os, TempWorkDir};
+use crate::cli::{
+    base_command, candidate_dirs, kill_pid_tree, kill_tree, CliKind, Env, Os, TempWorkDir,
+};
 use serde::Serialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -90,8 +92,14 @@ pub fn find_npm(os: Os, env: &Env, is_file: &dyn Fn(&Path) -> bool) -> Option<Pa
             }
         }
     }
-    let names: &[&str] = if os == Os::Windows { &["npm.cmd", "npm.exe"] } else { &["npm"] };
-    dirs.iter().flat_map(|d| names.iter().map(move |n| d.join(n))).find(|p| is_file(p))
+    let names: &[&str] = if os == Os::Windows {
+        &["npm.cmd", "npm.exe"]
+    } else {
+        &["npm"]
+    };
+    dirs.iter()
+        .flat_map(|d| names.iter().map(move |n| d.join(n)))
+        .find(|p| is_file(p))
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -124,22 +132,42 @@ pub struct Runner {
     pub(crate) path_prepend: Option<PathBuf>,
 }
 
-pub fn runner_with(kind: CliKind, os: Os, env: &Env, is_file: &dyn Fn(&Path) -> bool) -> Result<Runner, InstallError> {
+pub fn runner_with(
+    kind: CliKind,
+    os: Os,
+    env: &Env,
+    is_file: &dyn Fn(&Path) -> bool,
+) -> Result<Runner, InstallError> {
     let s = |v: &str| v.to_string();
     match kind {
         CliKind::Claude => Err(InstallError::Unsupported),
         CliKind::Codex => {
             let npm = find_npm(os, env, is_file).ok_or(InstallError::NpmMissing)?;
             let dir = npm.parent().map(Path::to_path_buf);
-            Ok(Runner { program: npm, args: vec![s("install"), s("-g"), s("@openai/codex")], path_prepend: dir })
+            Ok(Runner {
+                program: npm,
+                args: vec![s("install"), s("-g"), s("@openai/codex")],
+                path_prepend: dir,
+            })
         }
         CliKind::Antigravity if os == Os::Windows => {
-            let root = std::env::var_os("SystemRoot").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("C:\\Windows"));
+            let root = std::env::var_os("SystemRoot")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| PathBuf::from("C:\\Windows"));
             let ps = root.join("System32\\WindowsPowerShell\\v1.0\\powershell.exe");
-            let program = if is_file(&ps) { ps } else { PathBuf::from("powershell.exe") };
+            let program = if is_file(&ps) {
+                ps
+            } else {
+                PathBuf::from("powershell.exe")
+            };
             Ok(Runner {
                 program,
-                args: vec![s("-NoProfile"), s("-NonInteractive"), s("-Command"), s(AGY_CMD_WIN)],
+                args: vec![
+                    s("-NoProfile"),
+                    s("-NonInteractive"),
+                    s("-Command"),
+                    s(AGY_CMD_WIN),
+                ],
                 path_prepend: None,
             })
         }
@@ -269,12 +297,19 @@ impl InstallManager {
 /// Mot dong dau ra -> dong an toan de hien: bo ANSI, ky tu dieu khien, cat do dai. `None` neu rong.
 pub fn clean_line(raw: &str) -> Option<String> {
     let t = crate::login::strip_ansi(raw);
-    let t: String = t.chars().filter(|c| !c.is_control()).take(MAX_LINE).collect();
+    let t: String = t
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(MAX_LINE)
+        .collect();
     let t = t.trim();
     (!t.is_empty()).then(|| t.to_string())
 }
 
-fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(mut r: R, shared: Arc<Mutex<Shared>>) {
+fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+    mut r: R,
+    shared: Arc<Mutex<Shared>>,
+) {
     tokio::spawn(async move {
         let mut pending = String::new();
         let mut tmp = [0u8; 2048];
@@ -323,7 +358,10 @@ async fn run_install(runner: Runner, shared: Arc<Mutex<Shared>>, total: Duration
         return;
     };
     let mut c = base_command(&runner.program, work.path());
-    c.args(&runner.args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(&runner.args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     if let Some(dir) = &runner.path_prepend {
         let mut paths = vec![dir.clone()];
         if let Some(p) = std::env::var_os("PATH") {
