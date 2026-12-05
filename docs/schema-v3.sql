@@ -938,3 +938,531 @@ VALUES (11, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'Cache s�
 
 PRAGMA user_version = 11;
 -- @@MIGRATION 11 END
+
+-- @@MIGRATION 12 BEGIN
+-- US-57: nhà cung cấp thứ tư 'compat' (endpoint tương thích OpenAI, vd LM Studio) cho Hỏi AI.
+-- SQLite không sửa được CHECK tại chỗ nên dựng lại ba bảng theo quy trình 12 bước của SQLite
+-- (migrate::run tắt foreign_keys và bật legacy_alter_table NGOÀI transaction, rồi chạy foreign_key_check).
+-- Khóa của endpoint nằm ở Keychain/Credential Manager (compat-ai-key), KHÔNG có cột nào ở đây.
+CREATE TABLE ai_conversations_new (
+    ai_conversation_id  INTEGER NOT NULL PRIMARY KEY,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,  -- AC-46.8: xóa phiên xóa chat
+    provider            TEXT    NOT NULL                         -- AC-46.6: Gemini, OpenAI, Ollama; 'javis' chỉ để nhập chat cũ của v2
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat', 'javis')),
+    model_name          TEXT,                                    -- model của cuộc chat, cố định lúc tạo (AC-47.2)
+    title               TEXT
+                        CHECK (title IS NULL OR length(title) <= 200),
+    conversation_ref    TEXT                                     -- mã 8 ký tự cho nhánh Javis (ADR-12); NULL ở nhánh BYOK
+                        CHECK (conversation_ref IS NULL OR length(conversation_ref) = 8),
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL
+);
+INSERT INTO ai_conversations_new SELECT * FROM ai_conversations;
+DROP TABLE ai_conversations;
+ALTER TABLE ai_conversations_new RENAME TO ai_conversations;
+CREATE INDEX idx_ai_conversations_session_updated ON ai_conversations (session_id, updated_at DESC);
+CREATE UNIQUE INDEX uq_ai_conversations_conversation_ref ON ai_conversations (conversation_ref)
+    WHERE conversation_ref IS NOT NULL;
+
+CREATE TABLE settings_new (
+    settings_id         INTEGER NOT NULL PRIMARY KEY CHECK (settings_id = 1),
+    -- Giao diện (US-49)
+    ui_language         TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (ui_language IN ('pt-PT', 'en')),
+    -- Màn Ghi (US-44, US-28): lựa chọn cho phiên kế tiếp, khóa khi đang ghi
+    record_target_lang  TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(record_target_lang) BETWEEN 2 AND 12),
+    record_listen_langs TEXT    NOT NULL DEFAULT '["en"]'        -- '[]' = Tự nhận
+                        CHECK (json_valid(record_listen_langs) AND json_type(record_listen_langs) = 'array'
+                               AND json_array_length(record_listen_langs) <= 60),
+    audio_source_mode   TEXT    NOT NULL DEFAULT 'mixed'
+                        CHECK (audio_source_mode IN ('mixed', 'system_only', 'mic_only')),
+    render_device_id    TEXT,
+    render_device_name  TEXT,
+    capture_device_id   TEXT,
+    capture_device_name TEXT,
+    -- Quick Translate (AC-44.5, AC-31.5): nguồn và đích LƯU ĐỘC LẬP với màn Ghi
+    quick_source_lang   TEXT                                     -- NULL = Tự nhận
+                        CHECK (quick_source_lang IS NULL OR length(quick_source_lang) BETWEEN 2 AND 12),
+    quick_target_lang   TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(quick_target_lang) BETWEEN 2 AND 12),
+    -- Ngắt đoạn (US-21)
+    segment_pause_seconds        INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(segment_pause_seconds) = 'integer' AND segment_pause_seconds BETWEEN 1 AND 30),
+    segment_max_duration_seconds INTEGER NOT NULL DEFAULT 60
+                        CHECK (typeof(segment_max_duration_seconds) = 'integer'
+                               AND segment_max_duration_seconds BETWEEN 20 AND 120
+                               AND segment_max_duration_seconds % 5 = 0),
+    segment_max_words            INTEGER NOT NULL DEFAULT 70
+                        CHECK (typeof(segment_max_words) = 'integer'
+                               AND segment_max_words BETWEEN 30 AND 120 AND segment_max_words % 5 = 0),
+    segment_merge_mode           TEXT    NOT NULL DEFAULT 'sentence'
+                        CHECK (segment_merge_mode IN ('sentence', 'pause', 'none')),
+    show_provisional_translation INTEGER NOT NULL DEFAULT 1 CHECK (show_provisional_translation IN (0, 1)),
+    retranslate_paragraph_enabled INTEGER NOT NULL DEFAULT 0 CHECK (retranslate_paragraph_enabled IN (0, 1)),
+    -- Ghi âm (US-22)
+    audio_recording_default       INTEGER NOT NULL DEFAULT 0 CHECK (audio_recording_default IN (0, 1)),
+    audio_recording_consent_at    TEXT,
+    audio_storage_limit_bytes     INTEGER NOT NULL DEFAULT 524288000      -- 500 MB (chốt 2026-11-09)
+                        CHECK (typeof(audio_storage_limit_bytes) = 'integer' AND audio_storage_limit_bytes > 0),
+    -- Chi phí (US-32, AC-24.9, AC-32.5): chỉ cảnh báo, không chặn
+    cost_cap_usd_cents_per_hour   INTEGER NOT NULL DEFAULT 100
+                        CHECK (typeof(cost_cap_usd_cents_per_hour) = 'integer'
+                               AND cost_cap_usd_cents_per_hour BETWEEN 5 AND 500
+                               AND cost_cap_usd_cents_per_hour % 5 = 0),
+    cost_cap_usd_cents_per_day    INTEGER                        -- NULL = tắt (mặc định, AC-32.5)
+                        CHECK (cost_cap_usd_cents_per_day IS NULL OR cost_cap_usd_cents_per_day > 0),
+    -- Đồng ý gửi dữ liệu tới Soniox (AC-09.1) và Hỏi AI
+    consent_version     TEXT,
+    consent_accepted_at TEXT,
+    -- Drive (US-10): id thư mục và email KHÔNG phải bí mật nhưng là PII
+    sync_enabled        INTEGER NOT NULL DEFAULT 1 CHECK (sync_enabled IN (0, 1)),
+    drive_folder_id     TEXT,
+    drive_account_email TEXT,                                    -- [NHẠY CẢM - PII] xóa khi Ngắt kết nối
+    -- Hỏi AI (US-47)
+    ai_default_provider TEXT                                     -- NULL = "Chưa cấu hình" (AC-47.2)
+                        CHECK (ai_default_provider IS NULL OR ai_default_provider IN ('gemini', 'openai', 'ollama', 'compat')),
+    ai_context_max_chars INTEGER NOT NULL DEFAULT 60000
+                        CHECK (typeof(ai_context_max_chars) = 'integer' AND ai_context_max_chars BETWEEN 2000 AND 200000),
+    ai_context_max_turns INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(ai_context_max_turns) = 'integer' AND ai_context_max_turns BETWEEN 0 AND 20),
+    -- Ứng dụng desktop (US-33, US-51, US-54)
+    auto_update_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_update_enabled IN (0, 1)),    -- AC-33.1 (cần xác nhận)
+    launch_at_login     INTEGER NOT NULL DEFAULT 0 CHECK (launch_at_login IN (0, 1)),        -- AC-51.1; trạng thái THẬT lấy từ hệ điều hành (AC-51.5)
+    keep_awake_while_recording INTEGER NOT NULL DEFAULT 1 CHECK (keep_awake_while_recording IN (0, 1)),  -- AC-54.5
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO settings_new SELECT * FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+
+CREATE TABLE ai_provider_settings_new (
+    provider            TEXT    NOT NULL PRIMARY KEY
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat')),
+    model_name          TEXT,                                    -- NULL = dùng model mặc định trong mã
+    base_url            TEXT                                     -- dùng cho Ollama và endpoint tương thích OpenAI (URL do người dùng nhập); không phải bí mật
+                        CHECK (base_url IS NULL OR length(base_url) <= 500),
+    consent_version     TEXT,                                    -- AC-46.9: đồng ý gửi dữ liệu tới nhà cung cấp này
+    consent_accepted_at TEXT,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO ai_provider_settings_new SELECT * FROM ai_provider_settings;
+DROP TABLE ai_provider_settings;
+ALTER TABLE ai_provider_settings_new RENAME TO ai_provider_settings;
+INSERT INTO ai_provider_settings (provider, base_url, updated_at)
+VALUES ('compat', 'http://localhost:1234/v1', strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (12, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'US-57: nhà cung cấp compat cho Hỏi AI');
+
+PRAGMA user_version = 12;
+-- @@MIGRATION 12 END
+
+-- @@MIGRATION 13 BEGIN
+-- US-58: hai nhà cung cấp 'claude_cli' và 'codex_cli' (đăng nhập CLI có sẵn, dự phòng cạnh khóa API) cho Hỏi AI.
+-- Dựng lại ba bảng để đổi CHECK như migration 12. KHÔNG có cột token: app không đọc, không lưu token của CLI.
+-- Cột ai_provider_settings.base_url của hai kind này giữ "Đường dẫn CLI" do người dùng nhập (trống = tự dò).
+CREATE TABLE ai_conversations_new (
+    ai_conversation_id  INTEGER NOT NULL PRIMARY KEY,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,  -- AC-46.8: xóa phiên xóa chat
+    provider            TEXT    NOT NULL                         -- AC-46.6: Gemini, OpenAI, Ollama; 'javis' chỉ để nhập chat cũ của v2
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat', 'javis', 'claude_cli', 'codex_cli')),
+    model_name          TEXT,                                    -- model của cuộc chat, cố định lúc tạo (AC-47.2)
+    title               TEXT
+                        CHECK (title IS NULL OR length(title) <= 200),
+    conversation_ref    TEXT                                     -- mã 8 ký tự cho nhánh Javis (ADR-12); NULL ở nhánh BYOK
+                        CHECK (conversation_ref IS NULL OR length(conversation_ref) = 8),
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL
+);
+INSERT INTO ai_conversations_new SELECT * FROM ai_conversations;
+DROP TABLE ai_conversations;
+ALTER TABLE ai_conversations_new RENAME TO ai_conversations;
+CREATE INDEX idx_ai_conversations_session_updated ON ai_conversations (session_id, updated_at DESC);
+CREATE UNIQUE INDEX uq_ai_conversations_conversation_ref ON ai_conversations (conversation_ref)
+    WHERE conversation_ref IS NOT NULL;
+
+CREATE TABLE settings_new (
+    settings_id         INTEGER NOT NULL PRIMARY KEY CHECK (settings_id = 1),
+    -- Giao diện (US-49)
+    ui_language         TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (ui_language IN ('pt-PT', 'en')),
+    -- Màn Ghi (US-44, US-28): lựa chọn cho phiên kế tiếp, khóa khi đang ghi
+    record_target_lang  TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(record_target_lang) BETWEEN 2 AND 12),
+    record_listen_langs TEXT    NOT NULL DEFAULT '["en"]'        -- '[]' = Tự nhận
+                        CHECK (json_valid(record_listen_langs) AND json_type(record_listen_langs) = 'array'
+                               AND json_array_length(record_listen_langs) <= 60),
+    audio_source_mode   TEXT    NOT NULL DEFAULT 'mixed'
+                        CHECK (audio_source_mode IN ('mixed', 'system_only', 'mic_only')),
+    render_device_id    TEXT,
+    render_device_name  TEXT,
+    capture_device_id   TEXT,
+    capture_device_name TEXT,
+    -- Quick Translate (AC-44.5, AC-31.5): nguồn và đích LƯU ĐỘC LẬP với màn Ghi
+    quick_source_lang   TEXT                                     -- NULL = Tự nhận
+                        CHECK (quick_source_lang IS NULL OR length(quick_source_lang) BETWEEN 2 AND 12),
+    quick_target_lang   TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(quick_target_lang) BETWEEN 2 AND 12),
+    -- Ngắt đoạn (US-21)
+    segment_pause_seconds        INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(segment_pause_seconds) = 'integer' AND segment_pause_seconds BETWEEN 1 AND 30),
+    segment_max_duration_seconds INTEGER NOT NULL DEFAULT 60
+                        CHECK (typeof(segment_max_duration_seconds) = 'integer'
+                               AND segment_max_duration_seconds BETWEEN 20 AND 120
+                               AND segment_max_duration_seconds % 5 = 0),
+    segment_max_words            INTEGER NOT NULL DEFAULT 70
+                        CHECK (typeof(segment_max_words) = 'integer'
+                               AND segment_max_words BETWEEN 30 AND 120 AND segment_max_words % 5 = 0),
+    segment_merge_mode           TEXT    NOT NULL DEFAULT 'sentence'
+                        CHECK (segment_merge_mode IN ('sentence', 'pause', 'none')),
+    show_provisional_translation INTEGER NOT NULL DEFAULT 1 CHECK (show_provisional_translation IN (0, 1)),
+    retranslate_paragraph_enabled INTEGER NOT NULL DEFAULT 0 CHECK (retranslate_paragraph_enabled IN (0, 1)),
+    -- Ghi âm (US-22)
+    audio_recording_default       INTEGER NOT NULL DEFAULT 0 CHECK (audio_recording_default IN (0, 1)),
+    audio_recording_consent_at    TEXT,
+    audio_storage_limit_bytes     INTEGER NOT NULL DEFAULT 524288000      -- 500 MB (chốt 2026-11-09)
+                        CHECK (typeof(audio_storage_limit_bytes) = 'integer' AND audio_storage_limit_bytes > 0),
+    -- Chi phí (US-32, AC-24.9, AC-32.5): chỉ cảnh báo, không chặn
+    cost_cap_usd_cents_per_hour   INTEGER NOT NULL DEFAULT 100
+                        CHECK (typeof(cost_cap_usd_cents_per_hour) = 'integer'
+                               AND cost_cap_usd_cents_per_hour BETWEEN 5 AND 500
+                               AND cost_cap_usd_cents_per_hour % 5 = 0),
+    cost_cap_usd_cents_per_day    INTEGER                        -- NULL = tắt (mặc định, AC-32.5)
+                        CHECK (cost_cap_usd_cents_per_day IS NULL OR cost_cap_usd_cents_per_day > 0),
+    -- Đồng ý gửi dữ liệu tới Soniox (AC-09.1) và Hỏi AI
+    consent_version     TEXT,
+    consent_accepted_at TEXT,
+    -- Drive (US-10): id thư mục và email KHÔNG phải bí mật nhưng là PII
+    sync_enabled        INTEGER NOT NULL DEFAULT 1 CHECK (sync_enabled IN (0, 1)),
+    drive_folder_id     TEXT,
+    drive_account_email TEXT,                                    -- [NHẠY CẢM - PII] xóa khi Ngắt kết nối
+    -- Hỏi AI (US-47)
+    ai_default_provider TEXT                                     -- NULL = "Chưa cấu hình" (AC-47.2)
+                        CHECK (ai_default_provider IS NULL OR ai_default_provider IN ('gemini', 'openai', 'ollama', 'compat', 'claude_cli', 'codex_cli')),
+    ai_context_max_chars INTEGER NOT NULL DEFAULT 60000
+                        CHECK (typeof(ai_context_max_chars) = 'integer' AND ai_context_max_chars BETWEEN 2000 AND 200000),
+    ai_context_max_turns INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(ai_context_max_turns) = 'integer' AND ai_context_max_turns BETWEEN 0 AND 20),
+    -- Ứng dụng desktop (US-33, US-51, US-54)
+    auto_update_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_update_enabled IN (0, 1)),    -- AC-33.1 (cần xác nhận)
+    launch_at_login     INTEGER NOT NULL DEFAULT 0 CHECK (launch_at_login IN (0, 1)),        -- AC-51.1; trạng thái THẬT lấy từ hệ điều hành (AC-51.5)
+    keep_awake_while_recording INTEGER NOT NULL DEFAULT 1 CHECK (keep_awake_while_recording IN (0, 1)),  -- AC-54.5
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO settings_new SELECT * FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+
+CREATE TABLE ai_provider_settings_new (
+    provider            TEXT    NOT NULL PRIMARY KEY
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat', 'claude_cli', 'codex_cli')),
+    model_name          TEXT,                                    -- NULL = dùng model mặc định trong mã
+    base_url            TEXT                                     -- dùng cho Ollama và endpoint tương thích OpenAI (URL do người dùng nhập); không phải bí mật
+                        CHECK (base_url IS NULL OR length(base_url) <= 500),
+    consent_version     TEXT,                                    -- AC-46.9: đồng ý gửi dữ liệu tới nhà cung cấp này
+    consent_accepted_at TEXT,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO ai_provider_settings_new SELECT * FROM ai_provider_settings;
+DROP TABLE ai_provider_settings;
+ALTER TABLE ai_provider_settings_new RENAME TO ai_provider_settings;
+INSERT INTO ai_provider_settings (provider, base_url, updated_at) VALUES
+    ('claude_cli', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    ('codex_cli', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (13, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'US-58: nhà cung cấp claude_cli, codex_cli cho Hỏi AI');
+
+PRAGMA user_version = 13;
+-- @@MIGRATION 13 END
+
+-- @@MIGRATION 14 BEGIN
+-- 3.0.6: nhà cung cấp 'antigravity_cli' (CLI `agy`, đăng nhập có sẵn trong keyring của hệ điều hành) cho Hỏi AI.
+-- Dựng lại ba bảng để đổi CHECK như migration 13; dữ liệu cũ được chép nguyên. KHÔNG có cột token.
+CREATE TABLE ai_conversations_new (
+    ai_conversation_id  INTEGER NOT NULL PRIMARY KEY,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,  -- AC-46.8: xóa phiên xóa chat
+    provider            TEXT    NOT NULL                         -- AC-46.6: Gemini, OpenAI, Ollama; 'javis' chỉ để nhập chat cũ của v2
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat', 'javis', 'claude_cli', 'codex_cli', 'antigravity_cli')),
+    model_name          TEXT,                                    -- model của cuộc chat, cố định lúc tạo (AC-47.2)
+    title               TEXT
+                        CHECK (title IS NULL OR length(title) <= 200),
+    conversation_ref    TEXT                                     -- mã 8 ký tự cho nhánh Javis (ADR-12); NULL ở nhánh BYOK
+                        CHECK (conversation_ref IS NULL OR length(conversation_ref) = 8),
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL
+);
+INSERT INTO ai_conversations_new SELECT * FROM ai_conversations;
+DROP TABLE ai_conversations;
+ALTER TABLE ai_conversations_new RENAME TO ai_conversations;
+CREATE INDEX idx_ai_conversations_session_updated ON ai_conversations (session_id, updated_at DESC);
+CREATE UNIQUE INDEX uq_ai_conversations_conversation_ref ON ai_conversations (conversation_ref)
+    WHERE conversation_ref IS NOT NULL;
+
+CREATE TABLE settings_new (
+    settings_id         INTEGER NOT NULL PRIMARY KEY CHECK (settings_id = 1),
+    -- Giao diện (US-49)
+    ui_language         TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (ui_language IN ('pt-PT', 'en')),
+    -- Màn Ghi (US-44, US-28): lựa chọn cho phiên kế tiếp, khóa khi đang ghi
+    record_target_lang  TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(record_target_lang) BETWEEN 2 AND 12),
+    record_listen_langs TEXT    NOT NULL DEFAULT '["en"]'        -- '[]' = Tự nhận
+                        CHECK (json_valid(record_listen_langs) AND json_type(record_listen_langs) = 'array'
+                               AND json_array_length(record_listen_langs) <= 60),
+    audio_source_mode   TEXT    NOT NULL DEFAULT 'mixed'
+                        CHECK (audio_source_mode IN ('mixed', 'system_only', 'mic_only')),
+    render_device_id    TEXT,
+    render_device_name  TEXT,
+    capture_device_id   TEXT,
+    capture_device_name TEXT,
+    -- Quick Translate (AC-44.5, AC-31.5): nguồn và đích LƯU ĐỘC LẬP với màn Ghi
+    quick_source_lang   TEXT                                     -- NULL = Tự nhận
+                        CHECK (quick_source_lang IS NULL OR length(quick_source_lang) BETWEEN 2 AND 12),
+    quick_target_lang   TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(quick_target_lang) BETWEEN 2 AND 12),
+    -- Ngắt đoạn (US-21)
+    segment_pause_seconds        INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(segment_pause_seconds) = 'integer' AND segment_pause_seconds BETWEEN 1 AND 30),
+    segment_max_duration_seconds INTEGER NOT NULL DEFAULT 60
+                        CHECK (typeof(segment_max_duration_seconds) = 'integer'
+                               AND segment_max_duration_seconds BETWEEN 20 AND 120
+                               AND segment_max_duration_seconds % 5 = 0),
+    segment_max_words            INTEGER NOT NULL DEFAULT 70
+                        CHECK (typeof(segment_max_words) = 'integer'
+                               AND segment_max_words BETWEEN 30 AND 120 AND segment_max_words % 5 = 0),
+    segment_merge_mode           TEXT    NOT NULL DEFAULT 'sentence'
+                        CHECK (segment_merge_mode IN ('sentence', 'pause', 'none')),
+    show_provisional_translation INTEGER NOT NULL DEFAULT 1 CHECK (show_provisional_translation IN (0, 1)),
+    retranslate_paragraph_enabled INTEGER NOT NULL DEFAULT 0 CHECK (retranslate_paragraph_enabled IN (0, 1)),
+    -- Ghi âm (US-22)
+    audio_recording_default       INTEGER NOT NULL DEFAULT 0 CHECK (audio_recording_default IN (0, 1)),
+    audio_recording_consent_at    TEXT,
+    audio_storage_limit_bytes     INTEGER NOT NULL DEFAULT 524288000      -- 500 MB (chốt 2026-11-09)
+                        CHECK (typeof(audio_storage_limit_bytes) = 'integer' AND audio_storage_limit_bytes > 0),
+    -- Chi phí (US-32, AC-24.9, AC-32.5): chỉ cảnh báo, không chặn
+    cost_cap_usd_cents_per_hour   INTEGER NOT NULL DEFAULT 100
+                        CHECK (typeof(cost_cap_usd_cents_per_hour) = 'integer'
+                               AND cost_cap_usd_cents_per_hour BETWEEN 5 AND 500
+                               AND cost_cap_usd_cents_per_hour % 5 = 0),
+    cost_cap_usd_cents_per_day    INTEGER                        -- NULL = tắt (mặc định, AC-32.5)
+                        CHECK (cost_cap_usd_cents_per_day IS NULL OR cost_cap_usd_cents_per_day > 0),
+    -- Đồng ý gửi dữ liệu tới Soniox (AC-09.1) và Hỏi AI
+    consent_version     TEXT,
+    consent_accepted_at TEXT,
+    -- Drive (US-10): id thư mục và email KHÔNG phải bí mật nhưng là PII
+    sync_enabled        INTEGER NOT NULL DEFAULT 1 CHECK (sync_enabled IN (0, 1)),
+    drive_folder_id     TEXT,
+    drive_account_email TEXT,                                    -- [NHẠY CẢM - PII] xóa khi Ngắt kết nối
+    -- Hỏi AI (US-47)
+    ai_default_provider TEXT                                     -- NULL = "Chưa cấu hình" (AC-47.2)
+                        CHECK (ai_default_provider IS NULL OR ai_default_provider IN ('gemini', 'openai', 'ollama', 'compat', 'claude_cli', 'codex_cli', 'antigravity_cli')),
+    ai_context_max_chars INTEGER NOT NULL DEFAULT 60000
+                        CHECK (typeof(ai_context_max_chars) = 'integer' AND ai_context_max_chars BETWEEN 2000 AND 200000),
+    ai_context_max_turns INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(ai_context_max_turns) = 'integer' AND ai_context_max_turns BETWEEN 0 AND 20),
+    -- Ứng dụng desktop (US-33, US-51, US-54)
+    auto_update_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_update_enabled IN (0, 1)),    -- AC-33.1 (cần xác nhận)
+    launch_at_login     INTEGER NOT NULL DEFAULT 0 CHECK (launch_at_login IN (0, 1)),        -- AC-51.1; trạng thái THẬT lấy từ hệ điều hành (AC-51.5)
+    keep_awake_while_recording INTEGER NOT NULL DEFAULT 1 CHECK (keep_awake_while_recording IN (0, 1)),  -- AC-54.5
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO settings_new SELECT * FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+
+CREATE TABLE ai_provider_settings_new (
+    provider            TEXT    NOT NULL PRIMARY KEY
+                        CHECK (provider IN ('gemini', 'openai', 'ollama', 'compat', 'claude_cli', 'codex_cli', 'antigravity_cli')),
+    model_name          TEXT,                                    -- NULL = dùng model mặc định trong mã
+    base_url            TEXT                                     -- dùng cho Ollama và endpoint tương thích OpenAI (URL do người dùng nhập); không phải bí mật
+                        CHECK (base_url IS NULL OR length(base_url) <= 500),
+    consent_version     TEXT,                                    -- AC-46.9: đồng ý gửi dữ liệu tới nhà cung cấp này
+    consent_accepted_at TEXT,
+    updated_at          TEXT    NOT NULL,
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO ai_provider_settings_new SELECT * FROM ai_provider_settings;
+DROP TABLE ai_provider_settings;
+ALTER TABLE ai_provider_settings_new RENAME TO ai_provider_settings;
+INSERT INTO ai_provider_settings (provider, base_url, updated_at) VALUES
+    ('antigravity_cli', NULL, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (14, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'Đăng nhập AI trong app: nhà cung cấp antigravity_cli cho Hỏi AI');
+
+PRAGMA user_version = 14;
+-- @@MIGRATION 14 END
+
+-- @@MIGRATION 15 BEGIN
+-- ADR-20 (docs/adr-popup-ask-ai-speaker-labels.md mục 2.5): nhãn người nói (diarization) cho phiên ghi.
+-- Khối CHỈ THÊM, không dựng lại bảng nào, không đụng khối 10..13 đã phát hành, KHÔNG đổi
+-- session_events.event_type (CHECK đóng, ADR 2.5 dòng 8), KHÔNG đổi caption_lines_fts (dòng 9).
+-- Phiên cũ: speaker_labels = 0, dòng cũ: speaker_key = NULL. Xuất file và UI coi NULL như hiện nay.
+--
+-- 1) Cờ tính năng, mặc định TẮT. settings.* là giá trị cho phiên kế tiếp; sessions.* là bản chụp lúc mở phiên.
+ALTER TABLE settings ADD COLUMN speaker_labels_default INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels_default IN (0, 1));
+ALTER TABLE sessions ADD COLUMN speaker_labels INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels IN (0, 1));
+
+-- 2) Nhãn người nói trên từng dòng phụ đề. NULL với dòng gap và với phiên không bật nhãn.
+ALTER TABLE caption_lines ADD COLUMN speaker_key TEXT
+    CHECK (speaker_key IS NULL OR length(speaker_key) BETWEEN 1 AND 64);
+-- Nhãn thô theo token (nhãn, start_ms, end_ms) dạng JSON, tối đa 2048 ký tự.
+ALTER TABLE caption_lines ADD COLUMN speaker_spans_json TEXT
+    CHECK (speaker_spans_json IS NULL OR (json_valid(speaker_spans_json) AND length(speaker_spans_json) <= 2048));
+
+-- 3) Người nói của một phiên. Xóa phiên xóa luôn các dòng này (ON DELETE CASCADE), kể cả display_name.
+CREATE TABLE session_speakers (
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    speaker_key         TEXT    NOT NULL
+                        CHECK (length(speaker_key) BETWEEN 1 AND 64),
+    stream_tag          TEXT    NOT NULL
+                        CHECK (stream_tag IN ('mic', 'system', 'mix')),
+    stream_epoch        INTEGER NOT NULL
+                        CHECK (stream_epoch >= 0),
+    soniox_label        TEXT    NOT NULL
+                        CHECK (length(soniox_label) BETWEEN 1 AND 64),
+    ordinal             INTEGER NOT NULL
+                        CHECK (ordinal >= 1),
+    display_name        TEXT                                     -- [NHẠY CẢM - PII] tên do chủ nhập, tối đa 60 ký tự; NULL = chưa đặt tên
+                        CHECK (display_name IS NULL OR length(trim(display_name)) BETWEEN 1 AND 60),
+    created_at          TEXT    NOT NULL,
+    PRIMARY KEY (session_id, speaker_key)
+);
+CREATE UNIQUE INDEX uq_session_speakers_ordinal ON session_speakers (session_id, ordinal);
+
+-- 4) Toàn vẹn caption_lines.speaker_key -> session_speakers (ADR 2.5 dòng 7).
+-- Chọn TRIGGER thay cho FK phức hợp: ALTER ADD COLUMN không thêm được FK nhiều cột, còn dựng lại
+-- caption_lines kéo theo FTS và 3 trigger. HỆ QUẢ cho Rust: ghi session_speakers TRƯỚC khi ghi dòng
+-- dùng khóa đó (cùng transaction được). Không có trigger khi xóa: xóa phiên xóa cả hai bảng theo CASCADE,
+-- thứ tự nội bộ không xác định nên một guard khi xóa sẽ làm hỏng CASCADE.
+CREATE TRIGGER trg_caption_lines_speaker_bi
+BEFORE INSERT ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+CREATE TRIGGER trg_caption_lines_speaker_bu
+BEFORE UPDATE OF speaker_key, session_id ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (15, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'ADR-20: nhãn người nói (session_speakers, speaker_key, stream_tag, display_name PII)');
+
+PRAGMA user_version = 15;
+-- @@MIGRATION 15 END
+
+-- @@MIGRATION 16 BEGIN
+-- ADR-21 (docs/adr-ask-ai-documents.md mục 3.4): tài liệu PDF, PPTX, DOCX trong popup Hỏi AI.
+-- Khối CHỈ THÊM: 3 bảng, 2 cột (ai_messages.context_doc_truncated, ai_provider_settings.doc_*), 1 khóa cài đặt.
+-- Không dựng lại bảng nào. Nội dung .md nằm ở đĩa (md_path TƯƠNG ĐỐI so với thư mục dữ liệu app), KHÔNG trong DB.
+-- Khóa API và nội dung tài liệu không có cột nào ở đây.
+
+-- 1) Thư viện tài liệu, dùng chung mọi phiên.
+CREATE TABLE ai_documents (
+    document_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    display_name        TEXT    NOT NULL                         -- [NHẠY CẢM] tên tệp gốc đã làm sạch, chỉ để hiển thị
+                        CHECK (length(display_name) BETWEEN 1 AND 200),
+    format              TEXT    NOT NULL
+                        CHECK (format IN ('pdf', 'docx', 'pptx')),
+    content_sha256      TEXT    NOT NULL UNIQUE                  -- băm byte gốc, chống chuyển đổi lại cùng một tệp
+                        CHECK (length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_sha256           TEXT    NOT NULL                         -- băm .md, phát hiện tệp bị sửa tay (doc_missing)
+                        CHECK (length(md_sha256) = 64 AND md_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_path             TEXT    NOT NULL                         -- tương đối, vd 'documents/00000012.md'
+                        CHECK (length(md_path) BETWEEN 1 AND 260
+                               AND md_path NOT LIKE '/%' AND md_path NOT LIKE '%:%'
+                               AND md_path NOT LIKE '%..%' AND md_path NOT LIKE '%\%'),
+    original_bytes      INTEGER NOT NULL CHECK (original_bytes >= 0),
+    md_chars            INTEGER NOT NULL CHECK (md_chars >= 0),  -- đếm theo Unicode scalar
+    est_tokens          INTEGER NOT NULL CHECK (est_tokens >= 0),-- ceil(md_chars / 3), [CHƯA KIỂM] với bộ đếm thật
+    page_count          INTEGER                                  -- trang PDF hoặc số slide; NULL với DOCX
+                        CHECK (page_count IS NULL OR page_count >= 1),
+    warnings            TEXT    NOT NULL DEFAULT '[]'            -- JSON mảng mã cảnh báo
+                        CHECK (json_valid(warnings) AND json_type(warnings) = 'array'),
+    converter_version   TEXT    NOT NULL
+                        CHECK (length(converter_version) BETWEEN 1 AND 40),
+    created_at          TEXT    NOT NULL,
+    last_used_at        TEXT
+);
+
+-- 2) Gắn tài liệu vào cuộc hội thoại. Xóa cuộc hội thoại hoặc phiên chỉ gỡ gắn, KHÔNG xóa tài liệu.
+CREATE TABLE ai_conversation_documents (
+    conversation_id     INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    document_id         INTEGER NOT NULL
+                        REFERENCES ai_documents (document_id) ON DELETE CASCADE,
+    attached_at         TEXT    NOT NULL,
+    PRIMARY KEY (conversation_id, document_id)
+);
+CREATE INDEX idx_ai_conversation_documents_document ON ai_conversation_documents (document_id);
+
+-- Tối đa 5 tài liệu mỗi cuộc hội thoại (cùng kiểu trg_ai_messages_check_bi / ai_turn_limit_reached).
+CREATE TRIGGER trg_ai_conversation_documents_limit_bi
+BEFORE INSERT ON ai_conversation_documents
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+CREATE TRIGGER trg_ai_conversation_documents_limit_bu
+BEFORE UPDATE OF conversation_id ON ai_conversation_documents
+WHEN new.conversation_id IS NOT old.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+
+-- 3) Lượt hỏi đã dùng tài liệu nào. document_id SET NULL khi xóa tài liệu; document_name giữ tên để lịch sử vẫn đọc được.
+CREATE TABLE ai_message_documents (
+    message_id          INTEGER NOT NULL
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    document_id         INTEGER
+                        REFERENCES ai_documents (document_id) ON DELETE SET NULL,
+    document_name       TEXT    NOT NULL                         -- [NHẠY CẢM] ảnh chụp tên lúc hỏi
+                        CHECK (length(document_name) BETWEEN 1 AND 200),
+    chars_sent          INTEGER NOT NULL CHECK (chars_sent >= 0),
+    chunks_used         INTEGER NOT NULL CHECK (chunks_used >= 0),
+    chunks_total        INTEGER NOT NULL CHECK (chunks_total >= 0),
+    PRIMARY KEY (message_id, document_name),
+    CHECK (chunks_used <= chunks_total)
+);
+CREATE INDEX idx_ai_message_documents_document ON ai_message_documents (document_id) WHERE document_id IS NOT NULL;
+
+-- 4) Hai cột mới. context_doc_truncated song song với context_truncated (0/1/NULL, chỉ lượt user).
+ALTER TABLE ai_messages ADD COLUMN context_doc_truncated INTEGER
+    CHECK (context_doc_truncated IS NULL OR (context_doc_truncated IN (0, 1) AND role = 'user'));
+-- Đồng ý gửi tài liệu, TÁCH khỏi consent_version/consent_accepted_at (đồng ý gửi transcript) hiện có.
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consented_at TEXT
+    CHECK ((doc_consent_version IS NULL) = (doc_consented_at IS NULL));
+
+-- 5) Khóa cài đặt: ngân sách ký tự tài liệu mỗi lượt hỏi, mặc định 40000, hợp lệ 5000..200000.
+ALTER TABLE settings ADD COLUMN ai_doc_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_doc_context_max_chars) = 'integer' AND ai_doc_context_max_chars BETWEEN 5000 AND 200000);
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (16, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-21: tài liệu PDF/PPTX/DOCX cho Hỏi AI (ai_documents, ai_conversation_documents, ai_message_documents)');
+PRAGMA user_version = 16;
+-- @@MIGRATION 16 END

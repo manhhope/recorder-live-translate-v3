@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Ask AI popup v2: one-row title bar, one-line documents (owner's image 2 is the reference)</title>
+<style>
+/* ===== Tokens: same values as tokens-v3.css (option A, Quiet Native) ===== */
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI","Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,"SF Mono",Menlo,monospace;--sw:1.5;--fs:13px;--fh:15px;--hc:28px;--rb:6px;--rc:10px;--rw:12px;--sh1:0 1px 2px rgba(0,0,0,.08);--sh2:0 8px 24px rgba(0,0,0,.18)}
+html[data-theme=light]{--page:#E3E3E8;--bg:#F5F5F7;--card:#FFFFFF;--side:#EBEBF0;--ctl:#E8E8ED;--line:#D8D8DE;--text:#1D1D1F;--text2:#5C5C63;--fill:#0A5BC4;--onfill:#FFFFFF;--acc:#0A5BC4;--rec:#C5221A;--ok:#1A7436;--warn:#8A5A00;--sel:rgba(10,91,196,.12);--scrim:rgba(0,0,0,.28);color-scheme:light}
+html[data-theme=dark]{--page:#0E0E10;--bg:#1C1C1E;--card:#2C2C2E;--side:#242426;--ctl:#3A3A3E;--line:#3F3F44;--text:#F5F5F7;--text2:#A6A6AD;--fill:#2F6FDE;--onfill:#FFFFFF;--acc:#6AA6FF;--rec:#FF6B63;--ok:#5EC977;--warn:#F2B84B;--sel:rgba(106,166,255,.18);--scrim:rgba(0,0,0,.5);--sh1:0 1px 2px rgba(0,0,0,.4);--sh2:0 8px 24px rgba(0,0,0,.5);color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;font:var(--fs)/1.4 var(--font);color:var(--text);background:var(--page)}
+button,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.i{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:var(--sw);stroke-linecap:round;stroke-linejoin:round;flex:none;vertical-align:-3px}
+.i.fill{fill:currentColor}
+/* ===== Page chrome ===== */
+.top{position:sticky;top:0;z-index:100;background:var(--bg);border-bottom:1px solid var(--line);padding:10px 24px;display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.top h1{font:600 16px var(--font);margin:0}.top .sp{flex:1}
+.wrap{max-width:1240px;margin:0 auto;padding:20px 24px 80px}
+h2.sec{font:700 20px var(--font);margin:36px 0 4px;padding-top:8px;border-top:2px solid var(--line)}
+h3{font:600 15px var(--font);margin:22px 0 4px}
+.note{font-size:12px;color:var(--text2);margin:2px 0 12px;max-width:960px}.note b{color:var(--text)}
+.ref{border:2px solid var(--acc);border-radius:var(--rc);background:var(--card);padding:10px 14px;margin:0 0 14px;max-width:960px}
+.ref b.big{display:block;font:700 15px var(--font);color:var(--acc);letter-spacing:.02em}
+.ref p{margin:4px 0 0;font-size:12px;color:var(--text2)}
+.seg{display:inline-flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:var(--rb);background:var(--ctl)}
+.seg button{border:0;background:transparent;padding:3px 10px;border-radius:4px;color:var(--text2)}
+.seg button[aria-pressed=true]{background:var(--card);color:var(--text);font-weight:600;box-shadow:var(--sh1)}
+.index{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;padding:0;list-style:none}
+.index a{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-radius:99px;color:var(--text);text-decoration:none;background:var(--card);font-size:12px}
+.ctl{display:flex;gap:14px;flex-wrap:wrap;align-items:center;margin:0 0 14px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--rc);background:var(--card);font-size:12px}
+.ctl label{display:inline-flex;gap:6px;align-items:center}
+.ctl select{height:24px;border:1px solid var(--line);border-radius:var(--rb);background:var(--card);padding:0 6px}
+.cmp{display:flex;gap:28px;flex-wrap:wrap;align-items:flex-start}
+.cmp .col{min-width:0}
+.cap{font:600 11px var(--font);letter-spacing:.04em;text-transform:uppercase;color:var(--text2);margin:0 0 6px}
+.gal{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:26px 22px;align-items:start}
+.gcell .hint{margin:6px 0 0;max-width:360px}
+.gcell .g-note{font-size:11px;color:var(--text2);margin:4px 0 0;max-width:360px}
+table.t{border-collapse:collapse;width:100%;font-size:12px;background:var(--card)}
+table.t th,table.t td{border:1px solid var(--line);padding:5px 8px;text-align:left;vertical-align:top}
+table.t th{background:var(--side);font-weight:600}
+table.t code,code{font:11px var(--mono)}
+.tag{font:600 10px var(--mono);padding:1px 6px;border-radius:99px;border:1px solid var(--line)}.tag.new{color:var(--acc);border-color:var(--acc)}.tag.rm{color:var(--rec);border-color:var(--rec)}.tag.mv{color:var(--warn);border-color:var(--warn)}.tag.fu{color:var(--text2)}
+.meter{margin:14px 0 0;max-width:820px}
+.meter td.n{font:600 13px var(--mono);text-align:right;white-space:nowrap}
+.good{color:var(--ok);font-weight:600}
+ol.tab li,ul.k li{margin:3px 0}
+/* ===== Shared widgets ===== */
+.btn{display:inline-flex;align-items:center;gap:6px;height:var(--hc);padding:0 12px;border-radius:var(--rb);border:1px solid var(--line);background:var(--ctl);color:var(--text);font-weight:500;white-space:nowrap}
+.btn.primary{background:var(--fill);color:var(--onfill);border-color:transparent}
+.btn.dangerfill{background:var(--rec);color:#fff;border-color:transparent}
+html[data-theme=dark] .btn.dangerfill{color:#1C1C1E}
+.btn.ghost{background:transparent;border-color:transparent;color:var(--acc)}
+.btn.sm{height:22px;padding:0 9px;font-size:12px}
+.btn[disabled]{opacity:.45;cursor:default}
+.btn.icon{padding:0;width:var(--hc);justify-content:center}
+.hint{font-size:11px;color:var(--text2);margin:4px 0 0}
+.sel{display:inline-flex;align-items:center;height:var(--hc);padding:0 8px;border:1px solid var(--line);border-radius:var(--rb);background:var(--card);min-width:150px;color:var(--text);font-size:var(--fs)}
+.pbox{position:relative;width:var(--w,360px);height:var(--h,480px);max-width:100%;display:flex;flex-direction:column;background:var(--card);border:1px solid var(--line);border-radius:var(--rw);box-shadow:var(--sh2);overflow:hidden}
+.log{flex:1 1 0;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:10px;padding:2px}
+.greet{margin:auto;text-align:center}.greet p{margin:0}
+.msg{display:flex;flex-direction:column;max-width:92%}.msg.user{align-self:flex-end;align-items:flex-end}
+.bub{white-space:pre-wrap;overflow-wrap:anywhere;padding:8px 10px;border-radius:var(--rb);border:1px solid var(--line);font-size:var(--fs)}
+.msg.user .bub{background:var(--fill);color:var(--onfill);border-color:transparent}
+.chips,.row{display:flex;gap:6px;align-items:flex-end;flex-wrap:wrap}
+.row .ta{flex:1;min-height:40px;resize:none;border:1px solid var(--line);border-radius:var(--rb);background:var(--card);color:var(--text);padding:8px}
+.dtype{flex:none;width:36px;height:26px;border-radius:5px;display:grid;place-items:center;font:700 10px var(--mono);border:1.5px solid currentColor;color:var(--text2)}
+.t-pdf{color:var(--rec)}.t-pptx{color:var(--warn)}.t-docx{color:var(--acc)}.t-ses{color:var(--text2)}
+.dname{font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.dmeta{font-size:11px;color:var(--text2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.spin{animation:sp 1s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}
+/* ===== BEFORE: replica of today's AskAiPopup.svelte (owner's image 1) ===== */
+.ask{display:flex;flex-direction:column;gap:8px;flex:1;min-height:0;padding:12px;color:var(--text)}
+.ask .ttl{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.ask .ttl b{display:flex;align-items:center;gap:6px;font-size:var(--fh)}
+.ask .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.ask .acts{display:flex;gap:2px;flex-wrap:wrap;align-items:center}
+.ask .risk{display:flex;gap:6px;align-items:center;margin:0}
+.ask .banner{flex:none;display:flex;gap:8px;align-items:center;justify-content:space-between;padding:8px 10px;border:1px solid var(--warn);border-radius:var(--rb)}
+.ask .banner .bt{flex:1;min-width:0}.ask .banner .ba{flex:none;display:flex;flex-direction:column;gap:4px}
+.ask .banner b{font-size:12px}.ask .banner .hint{font-size:11px;line-height:1.35}
+.ask .ack{display:flex;gap:6px;align-items:center;margin-top:6px}
+.dtray{border:1px solid var(--line);border-radius:var(--rb);background:var(--bg);flex:0 1 auto;display:flex;flex-direction:column;min-height:0;overflow:hidden}
+.dth{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:11px;color:var(--text2)}.dth b{color:var(--text);font-size:12px;font-weight:600;margin-right:auto}
+.dlist{max-height:112px;min-height:44px;overflow:auto;display:flex;flex-direction:column;border-top:1px solid var(--line)}
+.drow{display:flex;gap:8px;align-items:center;padding:5px 4px 5px 8px;border-bottom:1px solid var(--line)}.drow:last-child{border-bottom:0}
+.dmain{flex:1;min-width:0;text-align:left}
+.strip{display:flex;gap:6px;align-items:center;margin:0}
+/* ===== AFTER v2: one-row title bar, one-line documents (owner's image 2) ===== */
+.ask3{position:relative;display:flex;flex-direction:column;flex:1;min-height:0;padding:8px 12px 10px;color:var(--text)}
+.hdr{display:flex;align-items:center;gap:2px;height:28px;flex:none;margin-bottom:6px}
+.hdr .logo{width:28px;height:28px;display:grid;place-items:center;flex:none;color:var(--text)}
+.hdr .sp{flex:1;min-width:4px}
+.hdr .btn.ghost,.ibtn{color:var(--text2)}
+.hdr .btn.ghost:hover,.ibtn:hover{color:var(--text);background:var(--sel)}
+.pchip{position:relative;display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 8px;border:1px solid var(--line);border-radius:8px;background:transparent;font-size:12px;font-weight:500;min-width:0;max-width:200px;margin-left:2px}
+.pchip .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pchip select{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer;font-size:12px}
+.pchip:focus-within{outline:2px solid var(--acc);outline-offset:2px}
+.pchip.dis{opacity:.55}
+.dot{width:8px;height:8px;border-radius:50%;flex:none}.dot.ok{background:var(--ok)}.dot.warn{background:var(--warn)}.dot.err{background:var(--rec)}
+.ask3 .mid{position:relative;flex:1;min-height:0;display:flex}
+.ask3 .mid .log{flex:1}
+.ask3 .log{padding:2px;gap:10px}
+.ask3 .greet{margin:0;text-align:left}
+.ask3 .greet .hint{margin:0}
+.ask3 .msg{max-width:100%}
+.ask3 .msg.user{align-self:flex-end;max-width:88%}
+.ask3 .msg.user .bub{background:var(--ctl);color:var(--text);border:0;border-radius:10px;padding:8px 12px}
+.ask3 .msg.assistant{align-self:flex-start;align-items:flex-start;text-align:left}
+.ask3 .msg.assistant .bub{border:0;padding:2px 2px;background:transparent;text-align:left}
+.caret{display:inline-block;width:7px;height:13px;background:var(--text2);vertical-align:-2px;margin-left:2px}
+.err{display:flex;gap:8px;align-items:center;justify-content:space-between;border:1px solid var(--rec);border-radius:var(--rb);padding:6px 8px;font-size:12px;text-align:left}
+.err .i{color:var(--rec)}.err .et{flex:1;min-width:0;display:flex;gap:6px;align-items:flex-start}
+.foot{flex:none;position:relative;display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.dl1{position:relative;display:flex;align-items:center;gap:6px;height:30px}
+.dline{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:30px;padding:0 6px;border:1px solid var(--line);border-radius:var(--rb);background:var(--bg);text-align:left}
+.dline[aria-expanded=true]{background:var(--sel)}
+.dline .dtype{width:30px;height:18px;border-radius:4px;font-size:9px;border-width:1px}
+.dline .dtype .i{width:12px;height:12px}
+.dline .nm{flex:1;min-width:0;font-weight:600;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.dline .mt{flex:none;font-size:11px;color:var(--text2);white-space:nowrap;display:inline-flex;gap:4px;align-items:center}
+.dline .mt.wait{color:var(--warn)}
+.dline .mt .i{width:12px;height:12px}
+.cnt{flex:none;height:20px;padding:0 7px;border-radius:99px;background:var(--ctl);font:600 11px/20px var(--font);color:var(--text)}
+.dline.derr{height:auto;min-height:30px;padding:3px 4px 3px 8px;gap:6px;border-color:var(--rec);font-size:11px;cursor:default}
+.dline.derr .i{color:var(--rec)}
+.ibtn{position:relative;flex:none}
+.ibtn .nd{position:absolute;top:3px;right:3px;width:9px;height:9px;border-radius:50%;background:var(--warn);border:2px solid var(--card)}
+.iw{position:relative;flex:none;display:inline-flex}
+.chips{display:flex;gap:6px;align-items:center;height:24px;flex-wrap:wrap}
+.chips .pill{height:24px;padding:0 12px;border-radius:99px;background:transparent;border:1px solid var(--line);font-size:12px;font-weight:500;color:var(--text)}
+.chips .ibtn{margin:-2px 0 -2px auto}
+.inbox{position:relative;display:flex;align-items:center;gap:4px;height:40px;padding:4px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+.inbox:focus-within{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc)}
+.inbox .ta{flex:1;min-width:0;height:28px;border:0;outline:0;background:transparent;resize:none;padding:4px 4px;line-height:20px}
+.inbox .ta::placeholder{color:var(--text2)}
+.inbox .btn.icon{height:28px;color:var(--text2)}
+.inbox .sendb{flex:none;width:28px;height:28px;border-radius:8px;border:0;background:var(--fill);color:var(--onfill);display:grid;place-items:center;padding:0}
+.inbox .sendb.stop{background:var(--ctl);color:var(--text);border:1px solid var(--line)}
+.inbox .sendb[disabled]{opacity:.45;cursor:default}
+.pop{position:absolute;z-index:20;background:var(--card);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--sh2);padding:4px;text-align:left}
+.pop .ph{display:flex;align-items:center;gap:8px;padding:4px 8px;font-size:11px;color:var(--text2)}.pop .ph b{color:var(--text);font-size:12px;font-weight:600;margin-right:auto}
+.pop.hist{top:42px;left:12px;right:12px;max-height:230px;overflow:auto;display:flex;flex-direction:column;gap:2px}
+.pop.tray{bottom:calc(100% + 6px);left:0;right:0}
+.pop.tray .tl{max-height:176px;overflow:auto;display:flex;flex-direction:column}
+.trow{display:flex;gap:8px;align-items:center;height:40px;padding:0 2px 0 6px;border-top:1px solid var(--line)}
+.trow .tn{flex:1;min-width:0;border:0;background:transparent;text-align:left;padding:0;height:36px;display:flex;flex-direction:column;justify-content:center;border-radius:4px}
+.trow .tn:hover .dname{text-decoration:underline}
+.trow .dtype{width:32px;height:20px;font-size:9px;border-width:1px;border-radius:4px}
+.trow .dtype .i{width:13px;height:13px}
+.pop.info{bottom:calc(100% + 6px);right:0;width:300px;padding:10px 12px;display:flex;flex-direction:column;gap:8px;font-size:12px}
+.pop.info b{font-size:12px}
+.pop.info .ir{display:flex;gap:8px;align-items:flex-start;margin:0;color:var(--text2);font-size:11px;line-height:1.4}
+.pop.info .ir.w .i{color:var(--warn)}
+.pop.info .ir .i{width:14px;height:14px;margin-top:1px}
+.pop.amenu{bottom:calc(100% + 6px);left:-1px;width:250px;display:flex;flex-direction:column}
+.pop.amenu .hint{padding:2px 8px;margin:0}.pop.amenu .hint.e{color:var(--rec)}
+.mi{display:flex;gap:8px;align-items:center;height:32px;width:100%;border:0;background:transparent;border-radius:5px;padding:0 8px;text-align:left;font-size:12px;color:var(--text)}
+.mi:hover:not([aria-disabled=true]){background:var(--sel)}
+.mi[aria-disabled=true]{opacity:.45;cursor:default}
+.mi.destr{color:var(--rec)}
+.mi.fut{justify-content:flex-start}
+.mi .tg{margin-left:auto}
+.pop hr{border:0;border-top:1px solid var(--line);margin:3px 0;width:100%}
+.pop .it{display:flex;gap:8px;align-items:center;height:30px;padding:0 8px;border-radius:var(--rb);font-size:12px;border:0;background:transparent;text-align:left;width:100%;color:var(--text)}
+.pop .it[aria-current=true]{background:var(--sel);font-weight:600}
+.pop .it:hover{background:var(--sel)}
+.scrim{position:absolute;inset:0;z-index:30;background:var(--scrim);display:grid;place-items:center;padding:16px}
+.dlg{background:var(--card);border:1px solid var(--line);border-radius:var(--rc);box-shadow:var(--sh2);padding:14px;width:100%;max-width:300px;text-align:left}
+.dlg b{display:block;font:600 var(--fh) var(--font);margin-bottom:4px}
+.dlg p{margin:0 0 12px;font-size:12px;color:var(--text2)}
+.dlg .ba{display:flex;gap:8px;justify-content:flex-end}
+.sheet{position:absolute;left:0;right:0;bottom:0;z-index:15;max-height:100%;overflow:auto;background:var(--card);border:1px solid var(--warn);border-radius:var(--rb);box-shadow:var(--sh2);padding:10px;text-align:left}
+.sheet b{display:block;font-size:12px;margin-bottom:4px}
+.sheet p{margin:0;font-size:11px;line-height:1.4;color:var(--text2)}
+.sheet .ack{display:flex;gap:6px;align-items:flex-start;margin:8px 0 0;font-size:11px;color:var(--text2)}
+.sheet .ba{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="sparkle" viewBox="0 0 24 24"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16v4M17 18h4"/></symbol>
+  <symbol id="minus" viewBox="0 0 24 24"><path d="M5 12h14"/></symbol>
+  <symbol id="close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="trash" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></symbol>
+  <symbol id="warn" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.2v.01"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></symbol>
+  <symbol id="clip" viewBox="0 0 24 24"><path d="M20 11l-8.5 8.5a5 5 0 01-7-7L13 4a3.5 3.5 0 015 5l-8.5 8.5a2 2 0 01-3-3L14 8"/></symbol>
+  <symbol id="clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="arrow" viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></symbol>
+  <symbol id="stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1.5"/></symbol>
+  <symbol id="chat" viewBox="0 0 24 24"><path d="M5 6h14v9H10l-4 3v-3H5z"/></symbol>
+  <symbol id="upload" viewBox="0 0 24 24"><path d="M12 16V5M7 10l5-5 5 5M5 19h14"/></symbol>
+  <symbol id="book" viewBox="0 0 24 24"><path d="M5 5h6a2 2 0 012 2v12a2 2 0 00-2-2H5zM19 5h-6a0 0 0 000 0v14a2 2 0 012-2h4z"/></symbol>
+  <symbol id="refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 10-2.3 5.7M20 5v6h-6"/></symbol>
+  <symbol id="spinner" viewBox="0 0 24 24"><path d="M12 3a9 9 0 019 9"/></symbol>
+</svg>
+
+<div class="top">
+  <h1>Ask AI popup v2: owner's image 2 as the standard</h1>
+  <span class="seg" role="group" aria-label="Interface language"><button type="button" data-lang="en" aria-pressed="true">en</button><button type="button" data-lang="pt-PT" aria-pressed="false">pt-PT</button></span>
+  <span class="seg" role="group" aria-label="Theme"><button type="button" data-theme-btn="light" aria-pressed="false">Light</button><button type="button" data-theme-btn="dark" aria-pressed="true">Dark</button></span>
+  <span class="sp"></span>
+  <button type="button" class="btn sm" id="reset">Reset playground</button>
+</div>
+
+<div class="wrap">
+<div class="ref" role="note">
+  <b class="big">HÌNH 2 CỦA CHỦ LÀ MẪU CHUẨN / OWNER'S IMAGE 2 IS THE REFERENCE</b>
+  <p>The popups below copy the layout of image 2 (<code>paste-1796388004.png</code>): one-row title bar (star, provider chip with status dot, <b>+</b>, history clock, minimise, close), chat area taking almost all the height, then ONE document line (type badge, name, <i>27 pp · ~4.9k chars</i>, <b>+4</b> chip) with an (i) button, then the quick chips, then the input box with the paperclip on the left and an arrow send button on the right. AI text is left aligned. Image 1 (<code>paste-1796387635.png</code>) is today's app and is the "before". If anything here disagrees with image 2, image 2 wins and the mockup is the bug.</p>
+</div>
+<p class="note"><b>Mockup for the owner to review. Not app code, and not built in the app yet.</b> Design system A (Quiet Native), same tokens as <code>tokens-v3.css</code> (dark is the default theme here because image 2 is dark). Every text inside a popup comes from the string table in section 6 (en and pt-PT only) and follows the language switch above. Text outside the popups is design notes. Conversation titles, file names, session names, page, slide and character counts, and chat messages are <b>sample data</b>, not UI strings. This version <b>replaces</b> the earlier two-row proposal (v1).</p>
+<ul class="index"><li><a href="#s1">1 Playground: before and after</a></li><li><a href="#s2">2 All states</a></li><li><a href="#s3">3 Numbers</a></li><li><a href="#s4">4 Behaviour</a></li><li><a href="#s5">5 Keyboard, accessibility</a></li><li><a href="#s6">6 Strings en and pt-PT</a></li><li><a href="#s7">7 Not checked, open questions</a></li></ul>
+
+<h2 class="sec" id="s1">1 Playground: before and after</h2>
+<p class="note">Left: today's popup rebuilt from <code>AskAiPopup.svelte</code> (static, same as image 1). Right: the v2 design, <b>fully interactive</b>. Try: the <b>+N</b> document line (opens the full list, Esc closes, remove a document), the <b>(i)</b> button, the <b>clock</b> (chat list and Clear chat history with confirmation), the <b>paperclip</b> (first time it asks for agreement before anything else), Send (shows the answering state, then Stop). <b>Esc</b> closes the top layer first.</p>
+<div class="ctl" role="group" aria-label="Demo controls">
+  <label>Size <select id="c-size"><option value="360x480">360 x 480 (smallest)</option><option value="360x430">360 x 430</option><option value="420x600">420 x 600</option></select></label>
+  <label>Provider <select id="c-prov"><option value="codexcli">ChatGPT / Codex (CLI login)</option><option value="claudecli">Claude (CLI login)</option><option value="gemini">Google Gemini (API key)</option></select></label>
+  <label>Chat <select id="c-msgs"><option value="none">Empty</option><option value="few">A few messages</option><option value="many">Many messages</option></select></label>
+  <label>Attached <select id="c-docs"><option value="0">None</option><option value="1">1 document</option><option value="3">3 documents</option><option value="5">5 documents (max)</option></select></label>
+  <label>Agreement <select id="c-cons"><option value="none">Already given</option><option value="doc">Documents: not given yet</option><option value="tc">Transcript: not given yet</option></select></label>
+  <label><input type="checkbox" id="c-fut" checked> Show "Add sessions" slot (future)</label>
+</div>
+<div class="cmp">
+  <div class="col"><p class="cap">Before (today, image 1, static replica)</p><div id="before"></div></div>
+  <div class="col"><p class="cap">After (v2, image 2, interactive)</p><div id="pop-pg" data-pop="pg"></div></div>
+</div>
+<table class="t meter" aria-label="Live measurement in this page"><caption style="text-align:left;font-size:11px;color:var(--text2);padding-bottom:4px">Measured live in this page from the two popups above (CSS px, border excluded). The app was not measured.</caption>
+  <thead><tr><th>What</th><th>Before</th><th>After</th><th>Change</th></tr></thead>
+  <tbody id="meter"></tbody>
+</table>
+
+<h2 class="sec" id="s2">2 All states</h2>
+<p class="note">Every popup is 360 x 480, the smallest supported size, and every one is interactive on its own. Use the en / pt-PT switch on top to check both languages. The line under each popup is measured live (height left for messages).</p>
+<div class="gal" id="gal"></div>
+
+<h2 class="sec" id="s3">3 Numbers</h2>
+<p class="note">Window 360 x 480, CLI provider, en. <b>Header</b> = from the popup's top edge to the top of the chat area. <b>Chat area</b> = height left for messages. Values are <b>computed from the CSS</b> (arithmetic) and the live table in section 1 shows what a browser measures. The before values for the old layout come from the app CSS (control height 28, small button 22, hint line about 16, padding 12, gap 8) and image 1. <b>Real numbers in the app are still to be measured after the build.</b></p>
+<table class="t">
+  <thead><tr><th>Scenario (360 x 480)</th><th>Before (today)</th><th>After (v2)</th><th>Change</th></tr></thead>
+  <tbody>
+    <tr><td>1. Header, CLI, en</td><td>12 + 22 + 8 + 82 + 8 + 16 + 8 = <b>156 px</b><br><span class="hint">title 22, provider 28, gap 8, action rows 22 + 2 + 22 = 46, risk line 16</span></td><td>8 + 28 + 6 = <b>42 px</b><br><span class="hint">top padding 8, ONE row 28, gap 6</span></td><td class="good">-114 px (-73%)</td></tr>
+    <tr><td>2. Header, CLI, pt-PT</td><td><b>171 px</b><br><span class="hint">the risk sentence wraps to 2 lines (+15)</span></td><td><b>42 px</b><br><span class="hint">no sentence in the header any more</span></td><td class="good">-129 px (-75%)</td></tr>
+    <tr><td>3. Foot, no documents</td><td>chips 22 + input row 52 + padding 12 + gaps 16 = <b>102 px</b></td><td>8 + chips 24 + 6 + input box 40 + 10 = <b>88 px</b><br><span class="hint">(i) joins the chips row, no extra height</span></td><td class="good">-14 px</td></tr>
+    <tr><td>4. Chat area, no documents</td><td>480 - 2 - 156 - 102 = <b>220 px</b></td><td>478 - 42 - 88 = <b>348 px</b></td><td class="good">+128 px (+58%)</td></tr>
+    <tr><td>5. Documents area, 1 document</td><td>tray 72 + 8 + strip 16 + 8 = <b>104 px</b></td><td>document line 30 + gap 6 = <b>36 px</b></td><td class="good">-68 px (-65%)</td></tr>
+    <tr><td>6. Documents area, 5 documents</td><td>tray 25 + list 112 (max) + 3 + 8 + 16 + 8 = <b>172 px</b><br><span class="hint">the list is capped at 112, and 3 documents already hit the cap</span></td><td><b>36 px</b> (same for 1 to 5)<br><span class="hint">the list is hidden, +4 chip instead</span></td><td class="good">-136 px (-79%)</td></tr>
+    <tr><td>7. Chat area, 1 document</td><td>220 - 104 = <b>116 px</b></td><td>478 - 42 - 88 - 36 = <b>312 px</b></td><td class="good">+196 px (x2.7)</td></tr>
+    <tr><td>8. Chat area, 5 documents</td><td>220 - 172 = <b>48 px</b></td><td><b>312 px</b></td><td class="good">+264 px (x6.5)</td></tr>
+    <tr><td>9. CLI warning and "Documents are sent to..."</td><td>16 (en) or 31 (pt-PT) in the header, plus 16 + 8 under the tray, always on screen</td><td><b>0 px</b> always on screen: an amber dot on the provider chip and the (i) button. The full text opens in a popover that floats over the chat</td><td class="good">-40 to -55 px</td></tr>
+    <tr><td>10. Agreement box, CLI, en</td><td>about <b>187 px</b> pushed into the layout, chat left about 33 px (estimate +/- 15)</td><td>about <b>190 px</b> as a sheet over the bottom of the chat, <b>0 px pushed</b>; about 158 px of chat stay visible above it (no documents), 122 px with the document line (estimates +/- 15)</td><td class="good">no layout jump, directly above the input</td></tr>
+  </tbody>
+</table>
+<p class="note" style="margin-top:8px"><b>Stack at 360 x 480 (after, one or more documents):</b> padding 8 + header row 28 + gap 6 + chat area 312 + gap 8 + document line 30 + gap 6 + chips 24 + gap 6 + input box 40 + padding 10 = 478. Without documents the chat area is 348.</p>
+
+<h2 class="sec" id="s4">4 Behaviour</h2>
+<h3>What moved where</h3>
+<table class="t">
+  <thead><tr><th>Today (image 1)</th><th>v2 (image 2)</th></tr></thead>
+  <tbody>
+    <tr><td>Title row: star, "Ask AI", minimise, close</td><td><b>The only header row</b>: star (decorative), provider chip, <b>+</b>, clock, minimise, close. The words "Ask AI" are gone from the screen and live on as the accessible name of the popup.</td></tr>
+    <tr><td>Provider select row</td><td>Provider chip in the same row: status dot + short name + chevron. Dot: <b>amber</b> = CLI login, <b>green</b> = API key, <b>red</b> = no key. A native select sits invisibly on top, so the list, keyboard and screen reader stay native. The select list keeps the full names and the warning prefix (AC-58.1).</td></tr>
+    <tr><td>"Chat list (3/20)" text button</td><td>Clock icon button. Tooltip and accessible name stay <i>Chat list (3/20)</i>. Opens a panel over the chat with the chats, and at the bottom (after a divider) <b>Clear chat history</b> in the danger colour, with the same confirmation as v1.</td></tr>
+    <tr><td>"+ New conversation" text button</td><td><b>+</b> icon button, one click, disabled while an answer runs (as today).</td></tr>
+    <tr><td>"Clear chat history" text button</td><td>Inside the clock panel, with confirmation (alertdialog, focus on Cancel). Disabled when the chat is empty or an answer is running.</td></tr>
+    <tr><td>Warning "Uses your own Codex CLI login. Check the provider's terms." always visible</td><td>Inside the <b>(i)</b> popover. Reminder kept by (1) the amber dot on the provider chip, (2) an amber dot on the (i) button until the first-use terms are agreed, (3) the first-use agreement sheet itself, unchanged.</td></tr>
+    <tr><td>Documents tray (always open, 1 of 5) and "Documents are sent to ..." strip</td><td><b>One line</b>: first item (badge, name, short meta) plus a <b>+N</b> chip when more are attached. The tray opens only when you click the line or the +N chip, as a popover with all items, each with a remove button. The "sent to" sentence is in (i).</td></tr>
+    <tr><td>Agreement banner pushed above the chat</td><td>Compact <b>sheet</b> sitting on top of the input area (over the bottom of the chat), same text and checkbox. It appears <b>at once</b> when you click the paperclip for the first time, before the menu or file picker.</td></tr>
+    <tr><td>Chips row with Stop or Try again</td><td>Chips as pills. <b>Stop</b> takes the place of the send arrow while an answer runs. <b>Try again</b> sits inside the error message. This keeps the chips row on one line.</td></tr>
+    <tr><td>Text input row, Send button</td><td>One bordered box: paperclip left, text, arrow button right. Single line that grows with the text.</td></tr>
+  </tbody>
+</table>
+<h3>The document line (+N)</h3>
+<ul class="k">
+  <li>Shows the <b>first attached item</b> only. Everything else is counted in <b>+N</b> where N is the number of all other attached items (documents and, later, sessions together).</li>
+  <li>Click anywhere on the line (including +N) toggles the full list. With one item and no +N the line still opens the list, so it can be removed.</li>
+  <li>The list is a popover over the chat, 4 rows visible then it scrolls (rows 40 px). Each row: badge, name (opens the existing preview), full meta (<i>27 pages · ~4,944 characters</i>), remove button. <b>Esc</b>, a second click on the line, or a click outside closes it. Removing the last item closes it.</li>
+  <li>While converting, the first item shows a spinner and <i>Converting to Markdown...</i>. A rejected file (wrong type, too big, too many) replaces the line with a red message and a dismiss button (this line may grow to 2 text lines).</li>
+  <li>If agreement is still missing, the meta reads <i>Waiting for your agreement</i> in amber and nothing is sent.</li>
+</ul>
+<h3>The (i) button</h3>
+<ul class="k">
+  <li>Lives at the right end of the document line. <b>With no attachments it moves to the right end of the chips row</b>, so it is always reachable. Same component, same behaviour.</li>
+  <li>Click toggles a popover with: the provider's full name, the CLI terms sentence (only for CLI providers, existing <code>ask.cli.risk.*</code>), and the privacy sentence (existing <code>ask.doc.privacy</code>). Esc, a second click or a click outside closes it. Nothing here needs hover.</li>
+  <li><b>Reminder dot:</b> for a CLI provider whose first-use terms are <b>not agreed yet</b>, the button carries an amber dot and its accessible name ends with <i>needs your attention</i>. The dot disappears once the terms are agreed. The provider chip's amber dot stays for every CLI provider.</li>
+</ul>
+<h3>Agreement boxes (no stuck state)</h3>
+<ul class="k">
+  <li><b>Documents:</b> the first click on the paperclip (or a dropped file) shows the sheet immediately. Focus goes to the checkbox (CLI) or <b>Agree and send</b>. <b>Cancel and Esc always close it</b> and give focus back to the paperclip. After <b>Agree and send</b> the paperclip menu opens by itself (or, if a file was waiting, it is converted).</li>
+  <li><b>Transcript, first use:</b> same sheet and text as today, no Cancel (the app blocks asking until you agree), but the provider chip stays enabled so a different provider is one click away. The input is disabled while it shows.</li>
+  <li>The sheet never pushes the layout. It scrolls inside itself if the window is very small.</li>
+</ul>
+<h3>The "Add sessions" slot (spec for multiple sessions is not built)</h3>
+<ul class="k">
+  <li>The paperclip menu has a reserved last item after a divider: <i>Add sessions...</i>. It is drawn here with a <span class="tag fu">future</span> tag. <b>The developer must not ship it enabled or visible</b> until the sessions feature exists; the layout only has to leave the slot.</li>
+  <li>A session attachment uses the <b>same line and the same list rows</b> as a document (a chat icon in place of the file-type badge, name, duration). Documents and sessions are counted together in <b>+N</b>. See the "many chips" state below (turn the slot checkbox off to hide the menu item).</li>
+</ul>
+
+<h2 class="sec" id="s5">5 Keyboard, accessibility</h2>
+<h3>Tab order (equals visual order)</h3>
+<ol class="tab">
+  <li><b>Provider</b> chip (native select)</li>
+  <li><b>New conversation</b> (+)</li>
+  <li><b>Chat list</b> (clock; <code>aria-expanded</code>, <code>aria-controls</code>)</li>
+  <li><b>Minimise</b></li>
+  <li><b>Close</b></li>
+  <li>Chat messages (<code>role="log"</code>, <code>tabindex="0"</code>, <code>aria-live="polite"</code>)</li>
+  <li><b>Document line</b> (one stop; <code>aria-expanded</code>, <code>aria-controls</code>), then the list rows if open (name button, remove button, per row)</li>
+  <li><b>(i)</b> button, then its popover content if open</li>
+  <li>Quick chips: Summarise, Explain, Action items</li>
+  <li><b>Attach</b> (paperclip), the question box, <b>Send</b> (or <b>Stop</b> while answering)</li>
+</ol>
+<p class="note">With no attachments, (i) is the last item of the chips row (after Action items), so step 7 disappears and 8 moves after the chips. On opening the popup the app still puts focus in the question box (existing behaviour).</p>
+<h3>Keys and roles</h3>
+<table class="t">
+  <thead><tr><th>Part</th><th>Keys</th><th>Roles and names</th></tr></thead>
+  <tbody>
+    <tr><td>Popup</td><td>Esc closes the <b>top layer first</b>: clear confirmation, then agreement sheet (documents), then any popover or menu, then the popup (existing rule).</td><td><code>section</code> with <code>aria-label</code> = <i>Ask AI</i> (the title that is no longer drawn). The star is <code>aria-hidden</code>.</td></tr>
+    <tr><td>Provider chip</td><td>Native select keys. Disabled while answering.</td><td>Select <code>aria-label</code> <i>Choose AI model</i>, <code>title</code> = full name incl. <i>(CLI login)</i>. The dot is decorative (<code>aria-hidden</code>); the CLI state is in the text of the selected option, so it is not colour-only.</td></tr>
+    <tr><td>+ and clock</td><td>Enter or Space. Clock toggles the panel; Esc closes it and returns focus to the clock.</td><td>Names <i>New conversation</i> and <i>Chat list (3/20)</i>. Current chat <code>aria-current="true"</code>.</td></tr>
+    <tr><td>Clear confirmation</td><td>Focus starts on Cancel. Tab cycles Cancel and Clear. Esc = Cancel, focus back to the clock.</td><td><code>role="alertdialog"</code>, <code>aria-labelledby</code> title, <code>aria-describedby</code> body. Result announced in a <code>role="status"</code> region.</td></tr>
+    <tr><td>Document line</td><td>Enter or Space toggles the list. Esc closes and returns focus to the line.</td><td>Button. Accessible name = the visible text plus <i>Show all documents</i>, e.g. <i>3. Saturday EMBA326.pdf, 27 pp · ~4.9k chars, +4. Show all documents</i> (contains the visible text, WCAG 2.5.3). <code>aria-expanded</code>. The +N chip is inside the button, not a second stop.</td></tr>
+    <tr><td>Remove</td><td>Enter or Space. Focus then goes to the next row's remove button, else to the previous one, else to the paperclip.</td><td>Name <i>Remove {name} from this conversation</i> (existing <code>ask.doc.remove</code>).</td></tr>
+    <tr><td>(i) popover</td><td>Enter or Space toggles. Esc closes and returns focus to (i). Focus is not moved into it (it is plain text), so reading continues in order.</td><td>Button <i>Privacy and provider terms</i> plus <i>: needs your attention</i> when the dot shows. Popover <code>role="region"</code> with the same label.</td></tr>
+    <tr><td>Paperclip menu</td><td>Enter, Space or Down opens and focuses the first item. Up, Down, Home, End move. Esc closes and returns focus to the paperclip. Tab closes it.</td><td>Button <code>aria-haspopup="menu"</code>, <code>aria-expanded</code>. Panel <code>role="menu"</code>, items <code>role="menuitem"</code>. Upload is <code>aria-disabled</code> when 5 documents are attached.</td></tr>
+    <tr><td>Agreement sheet</td><td>Focus to checkbox (CLI) or Agree. Agree stays disabled until the box is ticked (CLI). Cancel and Esc (documents).</td><td><code>role="alertdialog"</code>, labelled by the title, described by the body. Not modal: the rest of the popup stays reachable.</td></tr>
+    <tr><td>Answering</td><td>Stop is reachable by Tab from the question box; chips, +, provider and Send are disabled.</td><td>Log is <code>aria-live="polite"</code>. A status region says <i>Answering...</i> (existing <code>ask.pop.answering</code>). Error blocks are <code>role="alert"</code>.</td></tr>
+  </tbody>
+</table>
+<h3>Targets and small windows</h3>
+<ul class="k">
+  <li>Header buttons 28 x 28, chip 28 high, (i) 28 x 28, chips 24 high, send 28 x 28, remove 28 x 28: all at or above the WCAG 2.2 target size of 24 x 24.</li>
+  <li><b>360 wide:</b> header needs about 28 + 4 + 148 (chip) + 118 (four buttons) = 298 px of the 334 px content width; the chip name truncates with an ellipsis before anything wraps. The document line gives the name all the free width and the meta never wraps (it is fixed: <i>27 pp · ~4.9k chars</i>). Popovers are at most the popup width and scroll inside the popup.</li>
+  <li><b>360 x 430</b> leaves a chat area of 262 px, <b>420 x 600</b> leaves 432 px (use the size selector).</li>
+</ul>
+
+<h2 class="sec" id="s6">6 Strings en and pt-PT</h2>
+<p class="note">Reused strings keep their existing key and text. <span class="tag new">new</span> = add to both locale files. <span class="tag mv">moved</span> = same string, now shown somewhere else. <span class="tag fu">future</span> = add together with the sessions feature. Provider names go into <code>{provider}</code>. Numbers use the locale's formatting (<code>4,944</code> en, <code>4944</code> pt-PT; short form <code>4.9k</code> en, <code>4,9k</code> pt-PT). New pt-PT strings are written by the designer: please have someone who speaks European Portuguese check them.</p>
+<table class="t" id="strtab"><thead><tr><th>Key</th><th>en</th><th>pt-PT</th><th></th></tr></thead><tbody></tbody></table>
+<h3>Strings removed or no longer shown in the popup</h3>
+<table class="t">
+  <thead><tr><th>Key</th><th>What happens</th></tr></thead>
+  <tbody>
+    <tr><td><code>ask.doc.strip</code> (<i>Documents are sent to {provider}</i>)</td><td><span class="tag rm">remove</span> The strip is gone. Its job is done by <code>ask.doc.privacy</code> in the (i) popover.</td></tr>
+    <tr><td><code>ask.pop.title</code> (<i>Ask AI</i>)</td><td>Not drawn any more, kept as the popup's <code>aria-label</code>.</td></tr>
+    <tr><td><code>ask.list.title</code> + count as visible button text</td><td>Now only the clock's tooltip, accessible name and the panel heading.</td></tr>
+    <tr><td><code>ask.chat.new</code>, <code>ask.clear</code> as visible button text</td><td>Now only tooltip / accessible name (+) and the panel item (Clear).</td></tr>
+    <tr><td><code>ask.cli.risk.*</code> as an always-visible line</td><td><span class="tag mv">moved</span> into the (i) popover.</td></tr>
+    <tr><td><code>ask.doc.privacy</code> inside the paperclip menu</td><td><span class="tag mv">moved</span> into the (i) popover (the menu keeps only the formats and the "at most 5" hints).</td></tr>
+    <tr><td>v1 proposal strings <code>ask.more</code> and <code>ask.cli.chip</code></td><td>Never reached the app. <b>Do not add them.</b> v2 has no "more actions" menu and no "Check terms" chip.</td></tr>
+  </tbody>
+</table>
+
+<h2 class="sec" id="s7">7 Not checked, open questions</h2>
+<h3>Not checked</h3>
+<ul class="k">
+  <li><b>Not built in the app.</b> All px values for the app are arithmetic. This HTML was written without being opened in a browser on the designer's side (no tool to run one): the first real measurement is the live table in section 1. Report any gap larger than a few px.</li>
+  <li>Image 1 and image 2 are 432 to 452 px wide screenshots at an unknown display scale; the design follows their layout, not their pixel sizes.</li>
+  <li>Provider chip is a visual wrapper around a native select. A custom listbox (dots inside the list) would look closer but costs a lot of accessibility work; not proposed.</li>
+  <li>Not drawn: popup embedded in a tab (no title row; the chip row alone), the Antigravity provider (same pattern, own sentence <code>ask.cli.risk.agy</code>), the "not configured" banner (stays inline), the preview and saved-documents windows (unchanged).</li>
+  <li>Screen readers (NVDA, VoiceOver) and Windows high contrast were not tested.</li>
+</ul>
+<h3>Open questions for the owner</h3>
+<ul class="k">
+  <li><b>Q1 (legal).</b> The old rule <b>AC-59.4</b> says the CLI terms reminder is always visible, not only on hover. v2 follows image 2 and moves the sentence into (i). What stays always visible is the amber dot on the provider chip (every CLI provider) and the amber dot on (i) until first agreement; the sentence itself needs one click. If you want the words visible, the fallback is a short <i>Check terms</i> text next to the chip (costs about 90 px of width in the header). Recommended: keep image 2 as is. Needs your yes, because it changes an agreed acceptance criterion.</li>
+  <li><b>Q2.</b> <b>Stop</b> moves from the chips row to the send button's place while answering. OK?</li>
+  <li><b>Q3.</b> <b>Clear chat history</b> sits at the bottom of the clock panel. It clears the <i>current</i> chat only (the confirmation says so). OK, or do you prefer it somewhere else?</li>
+</ul>
+</div>
+
+<script>
+/* ===== String table: en and pt-PT only. ===== */
+const T={
+ en:{
+  title:'Ask AI',min:'Minimise',close:'Close (Esc)',pick:'Choose AI model',list:'Chat list',new:'New conversation',clear:'Clear chat history',
+  info:'Privacy and provider terms',infoTodo:'needs your attention',
+  riskcodexcli:"Uses your own Codex CLI login. Check the provider's terms.",riskclaudecli:"Uses your own Claude CLI login. Check the provider's terms.",
+  privacy:'Documents are converted on this computer. Their text is sent to {provider} with your question while they are attached.',
+  cfmT:'Clear this chat history?',cfmB:'All messages in this conversation will be deleted. This cannot be undone.',cfmOk:'Clear',cancel:'Cancel',done:'Chat history cleared',
+  greet:'Hello! Ask me anything about this transcript.',greetDoc:'Attach a PDF, PPTX or DOCX and I will answer from it together with the transcript.',
+  chipsAria:'Quick questions',cSum:'Summarise',cExp:'Explain',cTodo:'Action items',input:'Ask AI...',send:'Send',stop:'Stop',attach:'Attach a document',answering:'Answering...',retry:'Try again',keep:'Your question has been kept.',
+  docs:'Documents',docCount:'{n} of {max}',lineShow:'Show all documents',
+  pgOne:'{n} page',pgOther:'{n} pages',slOne:'{n} slide',slOther:'{n} slides',chars:'~{n} characters',
+  sPg:'{n} pp',sSl:'{n} sl',sChars:'~{n} chars',waiting:'Waiting for your agreement',converting:'Converting to Markdown...',errType:'This format is not supported. Use PDF, PPTX or DOCX.',dismiss:'Dismiss',remove:'Remove {name} from this conversation',
+  menuUpload:'Upload from this computer...',menuSaved:'Saved documents ({n})',formats:'PDF, PPTX or DOCX, up to 20 MB',errMax:'At most 5 documents per conversation.',addSes:'Add sessions...',soon:'future',
+  tcT_codexcli:'ChatGPT / Codex (CLI login) will receive the transcript content',
+  tcB_codexcli:'The transcript content is sent to ChatGPT through the Codex CLI signed in on this computer. The app never reads your sign-in token. The provider\'s terms may not allow using the CLI from another app, so your account could be limited. Until you agree, nothing is sent.',
+  tcT_claudecli:'Claude (CLI login) will receive the transcript content',
+  tcB_claudecli:'The transcript content is sent to Claude through the CLI signed in on this computer. The app never reads your sign-in token. The provider\'s terms may not allow using the CLI from another app, so your account could be limited. Until you agree, nothing is sent.',
+  tcT_gemini:'Gemini will receive the transcript content',
+  tcB_gemini:'The first time you use Gemini, the transcript content (and images, if attached) is sent to Gemini. Until you agree, not a single byte is sent.',
+  cdTitle:'{provider} will receive the text of your documents',
+  cdBodyApi:'The text of the attached documents is sent to {provider} with each question. Files are converted on this computer and the original file is not kept. Until you agree, nothing is sent.',
+  cdBodyCli:'The text of the attached documents is sent through the CLI signed in on this computer. Files are converted on this computer and the original file is not kept. Until you agree, nothing is sent.',
+  cdCheck:'I understand the risk to my account and want to continue',agree:'Agree and send',
+  pgemini:'Google Gemini',pcodexcli:'ChatGPT / Codex (CLI login)',pclaudecli:'Claude (CLI login)',
+  sgemini:'Google Gemini',scodexcli:'ChatGPT / Codex',sclaudecli:'Claude',
+  sQ:'What did we decide about the budget?',sA:'The team agreed to keep the current budget and review it in the next meeting.',sAp:'The team agreed to keep the current budget and',
+  sErr:'Cannot reach {provider}.',
+  c1:'Budget decision',c2:'Action items',c3:'Speaker summary',sesMeta:'{n} min'
+ },
+ 'pt-PT':{
+  title:'Perguntar à IA',min:'Minimizar',close:'Fechar (Esc)',pick:'Escolher modelo de IA',list:'Lista de conversas',new:'Nova conversa',clear:'Limpar histórico da conversa',
+  info:'Privacidade e termos do fornecedor',infoTodo:'requer a sua atenção',
+  riskcodexcli:'Usa o seu próprio login da CLI do Codex. Consulte os termos do fornecedor.',riskclaudecli:'Usa o seu próprio login da CLI do Claude. Consulte os termos do fornecedor.',
+  privacy:'Os documentos são convertidos neste computador. O texto é enviado para {provider} com a sua pergunta enquanto estiverem anexados.',
+  cfmT:'Limpar o histórico desta conversa?',cfmB:'Todas as mensagens desta conversa serão eliminadas. Não é possível anular.',cfmOk:'Limpar',cancel:'Cancelar',done:'Histórico da conversa limpo',
+  greet:'Olá! Pergunte-me o que quiser sobre esta ata.',greetDoc:'Anexe um PDF, PPTX ou DOCX e respondo com base nele e na transcrição.',
+  chipsAria:'Perguntas rápidas',cSum:'Resumir',cExp:'Explicar',cTodo:'Tarefas',input:'Perguntar à IA...',send:'Enviar',stop:'Parar',attach:'Anexar um documento',answering:'A responder...',retry:'Tentar novamente',keep:'A sua pergunta foi mantida.',
+  docs:'Documentos',docCount:'{n} de {max}',lineShow:'Mostrar todos os documentos',
+  pgOne:'{n} página',pgOther:'{n} páginas',slOne:'{n} diapositivo',slOther:'{n} diapositivos',chars:'~{n} caracteres',
+  sPg:'{n} pág.',sSl:'{n} diap.',sChars:'~{n} car.',waiting:'À espera da sua aceitação',converting:'A converter para Markdown...',errType:'Este formato não é suportado. Use PDF, PPTX ou DOCX.',dismiss:'Dispensar',remove:'Remover {name} desta conversa',
+  menuUpload:'Carregar a partir deste computador...',menuSaved:'Documentos guardados ({n})',formats:'PDF, PPTX ou DOCX, até 20 MB',errMax:'No máximo 5 documentos por conversa.',addSes:'Adicionar sessões...',soon:'futuro',
+  tcT_codexcli:'O ChatGPT / Codex (login da CLI) vai receber o conteúdo da ata',
+  tcB_codexcli:'O conteúdo da ata é enviado ao ChatGPT através da CLI do Codex com sessão iniciada neste computador. A aplicação nunca lê o seu token de sessão. Os termos do fornecedor podem não permitir usar a CLI a partir de outra aplicação, pelo que a sua conta pode ser limitada. Até concordar, nada é enviado.',
+  tcT_claudecli:'O Claude (login da CLI) vai receber o conteúdo da ata',
+  tcB_claudecli:'O conteúdo da ata é enviado ao Claude através da CLI com sessão iniciada neste computador. A aplicação nunca lê o seu token de sessão. Os termos do fornecedor podem não permitir usar a CLI a partir de outra aplicação, por isso a sua conta pode ser limitada. Até aceitar, nada é enviado.',
+  tcT_gemini:'O Gemini vai receber o conteúdo da ata',
+  tcB_gemini:'Na primeira utilização do Gemini, o conteúdo da ata (e as imagens, se anexadas) é enviado ao Gemini. Sem o seu consentimento, não é enviado nenhum byte.',
+  cdTitle:'{provider} vai receber o texto dos seus documentos',
+  cdBodyApi:'O texto dos documentos anexados é enviado para {provider} com cada pergunta. Os ficheiros são convertidos neste computador e o ficheiro original não é guardado. Até concordar, nada é enviado.',
+  cdBodyCli:'O texto dos documentos anexados é enviado através da CLI com sessão iniciada neste computador. Os ficheiros são convertidos neste computador e o ficheiro original não é guardado. Até concordar, nada é enviado.',
+  cdCheck:'Compreendo o risco para a minha conta e quero continuar',agree:'Aceitar e enviar',
+  pgemini:'Google Gemini',pcodexcli:'ChatGPT / Codex (login da CLI)',pclaudecli:'Claude (login da CLI)',
+  sgemini:'Google Gemini',scodexcli:'ChatGPT / Codex',sclaudecli:'Claude',
+  sQ:'O que decidimos sobre o orçamento?',sA:'A equipa acordou manter o orçamento atual e revê-lo na próxima reunião.',sAp:'A equipa acordou manter o orçamento atual e',
+  sErr:'Não foi possível contactar {provider}.',
+  c1:'Decisão sobre o orçamento',c2:'Tarefas',c3:'Resumo por orador',sesMeta:'{n} min'
+ }
+};
+/* [mockup key, app key, status]. status: reused | new | moved | future */
+const KEYS=[
+ ['new','ask.chat.new','reused'],['list','ask.list.title','reused'],['clear','ask.clear','reused'],['min','ask.pop.minimize','reused'],['close','ask.pop.close','reused'],['title','ask.pop.title','reused'],['pick','ask.model.pick','reused'],
+ ['scodexcli','ask.model.short.codex','new'],['sclaudecli','ask.model.short.claude','new'],
+ ['info','ask.info','new'],['infoTodo','ask.info.todo','new'],
+ ['riskcodexcli','ask.cli.risk.codex','moved'],['riskclaudecli','ask.cli.risk','moved'],['privacy','ask.doc.privacy','moved'],
+ ['cfmT','ask.clear.confirm.title','new'],['cfmB','ask.clear.confirm.body','new'],['cfmOk','ask.clear.confirm.ok','new'],['done','ask.clear.done','new'],['cancel','common.cancel','reused'],
+ ['lineShow','ask.doc.line.show','new'],['sPg','ask.doc.short.pages','new'],['sSl','ask.doc.short.slides','new'],['sChars','ask.doc.short.chars','new'],['waiting','ask.doc.waiting','new'],
+ ['docs','ask.doc.tray.title','reused'],['docCount','ask.doc.tray.count','reused'],['pgOne','ask.doc.meta.pages.one','reused'],['pgOther','ask.doc.meta.pages.other','reused'],['slOne','ask.doc.meta.slides.one','reused'],['slOther','ask.doc.meta.slides.other','reused'],['chars','ask.doc.meta.chars','reused'],
+ ['converting','ask.doc.converting','reused'],['errType','ask.doc.err.type','reused'],['dismiss','ask.doc.dismiss','reused'],['remove','ask.doc.remove','reused'],
+ ['attach','ask.doc.attach','reused'],['menuUpload','ask.doc.menu.upload','reused'],['menuSaved','ask.doc.menu.saved','reused'],['formats','ask.doc.formats','reused'],['errMax','ask.doc.err.max','reused'],['addSes','ask.sessions.add','future'],
+ ['cdTitle','ai.consent.doc.title','reused'],['cdBodyApi','ai.consent.doc.body','reused'],['cdBodyCli','ai.consent.doc.cli.body','reused'],['cdCheck','ai.consent.cli.check','reused'],['agree','ask.consent.ok','reused'],
+ ['tcT_codexcli','ai.consent.cli.title.codex','reused'],['tcB_codexcli','ai.consent.cli.body.codex','reused'],
+ ['chipsAria','ai.chips','reused'],['cSum','ask.chip.summary','reused'],['cExp','ask.chip.explain','reused'],['cTodo','ask.chip.todo','reused'],['input','ask.input','reused'],['send','common.send','reused'],['stop','ai.stop','reused'],['retry','common.retry','reused'],['keep','ask.err.keep','reused'],['answering','ask.pop.answering','reused'],
+ ['greet','ask.greet','reused'],['greetDoc','ask.doc.greet.hint','reused']
+];
+const PROV={gemini:{cli:false},codexcli:{cli:true},claudecli:{cli:true}};
+const MAXDOC=5, LONG='Marketing management framework, lecture notes, final reviewed version for the autumn term.pdf';
+const G={lang:'en',theme:'dark',future:true};
+const DOCS=[
+ {k:'doc',name:'3. Saturday EMBA326.pdf',ty:'pdf',unit:'p',n:27,ch:4944},
+ {k:'doc',name:'Q3 report.pptx',ty:'pptx',unit:'s',n:18,ch:3120},
+ {k:'doc',name:'Interview notes.docx',ty:'docx',unit:'p',n:6,ch:1210},
+ {k:'doc',name:'Budget 2027.pdf',ty:'pdf',unit:'p',n:12,ch:2840},
+ {k:'doc',name:'Contract draft.docx',ty:'docx',unit:'p',n:9,ch:2300}];
+const SES=[{k:'ses',name:'Standup 3 Dec',min:42},{k:'ses',name:'Client call 1 Dec',min:58},{k:'ses',name:'Budget review 28 Nov',min:35}];
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+const t=(k,v)=>{let s=(T[G.lang][k]??k);if(v)for(const a in v)s=s.split('{'+a+'}').join(v[a]);return s};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const ic=(n,c)=>`<svg class="i${c?' '+c:''}" aria-hidden="true"><use href="#${n}"/></svg>`;
+const nf=n=>new Intl.NumberFormat(G.lang).format(n);
+const kfmt=n=>n>=1000?new Intl.NumberFormat(G.lang,{maximumFractionDigits:1}).format(n/1000)+'k':String(n);
+const pname=S=>t('p'+S.prov), sname=S=>t('s'+S.prov);
+const mk=o=>Object.assign({prov:'codexcli',msgs:'few',docs:5,ses:0,consent:'none',ack:false,tcDone:true,docDone:true,open:'none',busy:false,fail:false,dstate:'ok',longname:false,draft:'',focus:null,toast:false,size:'360x480'},o||{});
+const items=S=>{const it=DOCS.slice(0,S.docs).concat(SES.slice(0,S.ses)).map(x=>({...x}));if(S.longname&&it[0])it[0].name=LONG;return it};
+const metaFull=d=>d.k==='ses'?t('sesMeta',{n:d.min}):(d.unit==='s'?t(d.n===1?'slOne':'slOther',{n:d.n}):t(d.n===1?'pgOne':'pgOther',{n:d.n}))+' · '+t('chars',{n:nf(d.ch)});
+const metaShort=d=>d.k==='ses'?t('sesMeta',{n:d.min}):t(d.unit==='s'?'sSl':'sPg',{n:d.n})+' · '+t('sChars',{n:kfmt(d.ch)});
+const badge=d=>d.k==='ses'?`<span class="dtype t-ses" aria-hidden="true">${ic('chat')}</span>`:`<span class="dtype t-${d.ty}" aria-hidden="true">${d.ty.toUpperCase()}</span>`;
+const blockedOf=S=>S.busy||S.consent!=='none';
+const OPENABLE=['hist','info','attach','tray'];
+
+/* ---------- shared pieces ---------- */
+function logHTML(S){
+  if(S.msgs==='none')return `<div class="greet"><p class="hint">${esc(t('greet'))}<br>${esc(t('greetDoc'))}</p></div>`;
+  const n=S.msgs==='few'?1:4;let h='';
+  for(let i=0;i<n;i++){
+    const last=i===n-1;
+    h+=`<div class="msg user"><div class="bub">${esc(t('sQ'))}</div></div>`;
+    if(last&&S.busy)h+=`<div class="msg assistant"><div class="bub" aria-busy="true">${esc(t('sAp'))}<span class="caret" aria-hidden="true"></span></div></div>`;
+    else if(last&&S.fail)h+=`<div class="err" role="alert"><span class="et">${ic('warn')}<span>${esc(t('sErr',{provider:sname(S)}))} ${esc(t('keep'))}</span></span><button type="button" class="btn sm" data-act="retry" data-f="retry">${ic('refresh')}${esc(t('retry'))}</button></div>`;
+    else h+=`<div class="msg assistant"><div class="bub">${esc(t('sA'))}</div></div>`;
+  }
+  return h;
+}
+const chipsHTML=(S,extra)=>`<div class="chips" role="group" aria-label="${esc(t('chipsAria'))}">${[['cSum'],['cExp'],['cTodo']].map(([k])=>`<button type="button" class="btn sm pill" data-act="chip" ${blockedOf(S)?'disabled':''}>${esc(t(k))}</button>`).join('')}${extra||''}</div>`;
+
+/* ---------- BEFORE: static replica of today's popup (image 1) ---------- */
+function before(S){
+  const cli=PROV[S.prov].cli,it=items(S).filter(d=>d.k==='doc'),p=pname(S);
+  const row=d=>`<div class="drow"><span class="dtype t-${d.ty}">${d.ty.toUpperCase()}</span><span class="dmain"><span class="dname">${esc(d.name)}</span><span class="dmeta">${esc(metaFull(d))}</span></span><button type="button" class="btn icon sm ghost" style="height:22px">${ic('close')}</button></div>`;
+  let banner='';
+  if(S.consent==='doc'){const b=cli?t('cdBodyCli'):t('cdBodyApi');banner=`<div class="banner" role="group"><div class="bt"><b>${esc(t('cdTitle',{provider:p}))}</b><div class="hint">${esc(b)}</div>${cli?`<label class="hint ack"><input type="checkbox"> ${esc(t('cdCheck'))}</label>`:''}</div><div class="ba"><button type="button" class="btn sm primary">${esc(t('agree'))}</button></div></div>`}
+  else if(S.consent==='tc'){banner=`<div class="banner" role="group"><div class="bt"><b>${esc(t('tcT_'+S.prov))}</b><div class="hint">${esc(t('tcB_'+S.prov))}</div>${cli?`<label class="hint ack"><input type="checkbox"> ${esc(t('cdCheck'))}</label>`:''}</div><div class="ba"><button type="button" class="btn sm primary">${esc(t('agree'))}</button></div></div>`}
+  const tray=it.length?`<div class="dtray"><div class="dth"><b>${esc(t('docs'))}</b><span>${esc(t('docCount',{n:it.length,max:MAXDOC}))}</span></div><div class="dlist">${it.map(row).join('')}</div></div><p class="hint strip">${ic('info')} Documents are sent to ${esc(p)}</p>`:'';
+  const acc={en:['Chat list','New conversation','Clear chat history'],'pt-PT':[t('list'),t('new'),t('clear')]}[G.lang];
+  return `<div class="pbox" data-box><div inert class="ask" aria-hidden="true">
+   <div class="ttl"><b>${ic('sparkle')}${esc(t('title'))}</b><div class="acts"><button type="button" class="btn icon sm ghost" style="height:22px">${ic('minus')}</button><button type="button" class="btn icon sm ghost" style="height:22px">${ic('close')}</button></div></div>
+   <header class="hd"><select class="sel"><option>${cli?'⚠ ':''}${esc(p)}</option></select><div class="acts"><button type="button" class="btn sm ghost">${esc(acc[0])} (3/20)</button><button type="button" class="btn sm ghost">${ic('plus')}${esc(acc[1])}</button><button type="button" class="btn sm ghost">${ic('trash')}${esc(acc[2])}</button></div></header>
+   ${cli?`<p class="hint risk">${ic('warn')} ${esc(t('risk'+S.prov))}</p>`:''}
+   ${banner}
+   <div class="log">${logHTML({...S,busy:false,fail:false})}</div>
+   <div class="chips" role="group">${['cSum','cExp','cTodo'].map(k=>`<button type="button" class="btn sm">${esc(t(k))}</button>`).join('')}</div>${tray}
+   <div class="row"><button type="button" class="btn icon">${ic('clip')}</button><textarea class="ta" rows="2" placeholder="${esc(t('input'))}"></textarea><button type="button" class="btn primary">${esc(t('send'))}</button></div>
+  </div></div>`;
+}
+
+/* ---------- AFTER v2: interactive ---------- */
+function infoBtn(id,S){
+  const cli=PROV[S.prov].cli,todo=cli&&!S.tcDone,o=S.open,p=pname(S);
+  const name=t('info')+(todo?': '+t('infoTodo'):'');
+  const pop=o==='info'?`<div class="pop info" id="${id}-info" role="region" aria-label="${esc(t('info'))}"><b>${esc(p)}</b>${cli?`<p class="ir w">${ic('warn')}<span>${esc(t('risk'+S.prov))}</span></p>`:''}<p class="ir">${ic('info')}<span>${esc(t('privacy',{provider:p}))}</span></p></div>`:'';
+  return `<span class="iw"><button type="button" class="btn icon ghost ibtn" data-act="info" data-f="info" aria-expanded="${o==='info'}" aria-controls="${id}-info" aria-label="${esc(name)}" title="${esc(name)}">${ic('info')}${todo?'<span class="nd" aria-hidden="true"></span>':''}</button>${pop}</span>`;
+}
+function docLine(id,S,its){
+  const o=S.open,first=its[0],rest=its.length-1,p=pname(S);
+  let line;
+  if(S.dstate==='err'){
+    line=`<div class="dline derr" role="alert">${ic('warn')}<span style="flex:1;min-width:0">${esc(t('errType'))}</span><button type="button" class="btn icon sm ghost" style="height:22px;width:22px" data-act="dismiss" data-f="dismiss" aria-label="${esc(t('dismiss'))}" title="${esc(t('dismiss'))}">${ic('close')}</button></div>`;
+  }else{
+    const wait=S.consent==='doc',conv=S.dstate==='convert';
+    const meta=conv?`${ic('spinner','spin')}${esc(t('converting'))}`:wait?esc(t('waiting')):esc(metaShort(first));
+    const mtxt=conv?t('converting'):wait?t('waiting'):metaShort(first);
+    const aria=`${first.name}, ${mtxt}${rest?', +'+rest:''}. ${t('lineShow')}`;
+    line=`<button type="button" class="dline" data-act="dline" data-f="dline" aria-expanded="${o==='tray'}" aria-controls="${id}-tray" aria-label="${esc(aria)}" title="${esc(t('lineShow'))}">${badge(first)}<span class="nm">${esc(first.name)}</span><span class="mt${wait?' wait':''}">${meta}</span>${rest?`<span class="cnt" aria-hidden="true">+${rest}</span>`:''}</button>`;
+  }
+  const tray=o==='tray'?`<div class="pop tray" id="${id}-tray" role="group" aria-label="${esc(t('docs'))}"><div class="ph"><b>${esc(t('docs'))}</b><span>${esc(t('docCount',{n:its.length,max:MAXDOC}))}</span></div><div class="tl">${its.map((d,i)=>`<div class="trow">${badge(d)}<button type="button" class="tn" data-act="prev" title="${esc(d.name)}"><span class="dname">${esc(d.name)}</span><span class="dmeta">${esc(metaFull(d))}</span></button><button type="button" class="btn icon sm ghost" style="color:var(--text2)" data-act="rm" data-i="${i}" data-f="rm-${i}" aria-label="${esc(t('remove',{name:d.name}))}" title="${esc(t('remove',{name:d.name}))}">${ic('close')}</button></div>`).join('')}</div></div>`:'';
+  return `<div class="dl1">${line}${tray}${infoBtn(id,S)}</div>`;
+}
+function sheet(id,S){
+  const cli=PROV[S.prov].cli,p=pname(S);
+  if(S.consent==='doc'){
+    return `<div class="sheet" role="alertdialog" aria-labelledby="${id}-st" aria-describedby="${id}-sb"><b id="${id}-st">${esc(t('cdTitle',{provider:p}))}</b><p id="${id}-sb">${esc(cli?t('cdBodyCli'):t('cdBodyApi',{provider:p}))}</p>${cli?`<label class="ack"><input type="checkbox" data-act="ack" data-f="ack" ${S.ack?'checked':''}> ${esc(t('cdCheck'))}</label>`:''}<div class="ba"><button type="button" class="btn sm ghost" data-act="cd-cancel" data-f="cd-cancel">${esc(t('cancel'))}</button><button type="button" class="btn sm primary" data-act="cd-ok" data-f="cd-ok" ${cli&&!S.ack?'disabled':''}>${esc(t('agree'))}</button></div></div>`;
+  }
+  if(S.consent==='tc'){
+    return `<div class="sheet" role="alertdialog" aria-labelledby="${id}-st" aria-describedby="${id}-sb"><b id="${id}-st">${esc(t('tcT_'+S.prov))}</b><p id="${id}-sb">${esc(t('tcB_'+S.prov))}</p>${cli?`<label class="ack"><input type="checkbox" data-act="ack" data-f="ack" ${S.ack?'checked':''}> ${esc(t('cdCheck'))}</label>`:''}<div class="ba"><button type="button" class="btn sm primary" data-act="tc-ok" data-f="tc-ok" ${cli&&!S.ack?'disabled':''}>${esc(t('agree'))}</button></div></div>`;
+  }
+  return '';
+}
+function popup(id){
+  const S=inst[id],cli=PROV[S.prov].cli,o=S.open,its=items(S),n=its.length;
+  const empty=S.msgs==='none',canClear=!empty&&!S.busy,full=S.docs>=MAXDOC;
+  const convs=[t('c1'),t('c2'),t('c3')],cnt=convs.length+'/20';
+  const hist=o==='hist'?`<div class="pop hist" id="${id}-hist" role="group" aria-label="${esc(t('list'))}"><div class="ph"><b>${esc(t('list'))}</b><span>${cnt}</span></div>${convs.map((c,i)=>`<button type="button" class="it" data-act="conv" ${i===0?'aria-current="true"':''}>${esc(c)}</button>`).join('')}<hr role="separator"><button type="button" class="mi destr" data-act="clear" data-f="clear" aria-disabled="${!canClear}">${ic('trash')}${esc(t('clear'))}</button></div>`:'';
+  const confirm=o==='confirm'?`<div class="scrim"><div class="dlg" role="alertdialog" aria-modal="true" aria-labelledby="${id}-ct" aria-describedby="${id}-cb"><b id="${id}-ct">${esc(t('cfmT'))}</b><p id="${id}-cb">${esc(t('cfmB'))}</p><div class="ba"><button type="button" class="btn" data-act="cfm-cancel" data-f="cfm-cancel">${esc(t('cancel'))}</button><button type="button" class="btn dangerfill" data-act="cfm-ok" data-f="cfm-ok">${esc(t('cfmOk'))}</button></div></div></div>`:'';
+  const amenu=o==='attach'?`<div class="pop amenu" id="${id}-amenu" role="menu" aria-label="${esc(t('attach'))}">
+     <button type="button" class="mi" role="menuitem" tabindex="-1" data-act="mi" data-f="mi-0" aria-disabled="${full}">${ic('upload')}${esc(t('menuUpload'))}</button>
+     <button type="button" class="mi" role="menuitem" tabindex="-1" data-act="mi" data-f="mi-1">${ic('book')}${esc(t('menuSaved',{n:4}))}</button>
+     ${G.future?`<hr role="separator"><button type="button" class="mi fut" role="menuitem" tabindex="-1" data-act="mi" data-f="mi-2">${ic('chat')}${esc(t('addSes'))}<span class="tag fu tg">${esc(t('soon'))}</span></button>`:''}
+     <p class="hint">${esc(t('formats'))}</p>${full?`<p class="hint e">${esc(t('errMax'))}</p>`:''}</div>`:'';
+  const optHtml=Object.keys(PROV).map(p=>`<option value="${p}"${p===S.prov?' selected':''}>${PROV[p].cli?'⚠ ':''}${esc(t('p'+p))}</option>`).join('');
+  const dot=cli?'warn':'ok';
+  const chip=`<label class="pchip${S.busy?' dis':''}"><span class="dot ${dot}" aria-hidden="true"></span><span class="pn">${esc(sname(S))}</span>${ic('chev')}<select data-f="prov" aria-label="${esc(t('pick'))}" title="${esc(pname(S))}" ${S.busy?'disabled':''}>${optHtml}</select></label>`;
+  const sendBtn=S.busy?`<button type="button" class="sendb stop" data-act="stop" data-f="send" aria-label="${esc(t('stop'))}" title="${esc(t('stop'))}">${ic('stop','fill')}</button>`:`<button type="button" class="sendb" data-act="send" data-f="send" aria-label="${esc(t('send'))}" title="${esc(t('send'))}" ${blockedOf(S)||!S.draft.trim()?'disabled':''}>${ic('arrow')}</button>`;
+  const taDis=S.consent==='tc';
+  return `<div class="pbox" data-box><section class="ask3" aria-label="${esc(t('title'))}">
+   <div class="hdr">
+     <span class="logo" aria-hidden="true">${ic('sparkle')}</span>${chip}<span class="sp"></span>
+     <button type="button" class="btn icon ghost" data-act="new" data-f="new" aria-label="${esc(t('new'))}" title="${esc(t('new'))}" ${S.busy?'disabled':''}>${ic('plus')}</button>
+     <button type="button" class="btn icon ghost" data-act="hist" data-f="hist" aria-expanded="${o==='hist'}" aria-controls="${id}-hist" aria-label="${esc(t('list'))} (${cnt})" title="${esc(t('list'))} (${cnt})">${ic('clock')}</button>
+     <button type="button" class="btn icon ghost" aria-label="${esc(t('min'))}" title="${esc(t('min'))}">${ic('minus')}</button>
+     <button type="button" class="btn icon ghost" aria-label="${esc(t('close'))}" title="${esc(t('close'))}">${ic('close')}</button>
+   </div>
+   ${hist}
+   <div class="mid"><div class="log" ${empty?'':'role="log" tabindex="0"'} aria-live="polite" aria-label="${esc(t('title'))}">${logHTML(S)}</div>${sheet(id,S)}</div>
+   <div class="foot">
+     ${n?docLine(id,S,its):''}
+     ${chipsHTML(S,n?'':infoBtn(id,S))}
+     <div class="inbox">
+       <button type="button" class="btn icon ghost" data-act="clip" data-f="clip" aria-haspopup="menu" aria-expanded="${o==='attach'}" aria-label="${esc(t('attach'))}" title="${esc(t('attach'))}">${ic('clip')}</button>
+       <textarea class="ta" rows="1" data-f="ta" data-ta aria-label="${esc(t('input'))}" placeholder="${esc(t('input'))}" ${taDis?'disabled':''}>${esc(S.draft)}</textarea>
+       ${sendBtn}${amenu}
+     </div>
+   </div>
+   ${confirm}
+   <div class="sr" role="status">${S.busy?esc(t('answering')):S.toast?esc(t('done')):''}</div>
+  </section></div>`;
+}
+
+/* ---------- instances, measurement, render ---------- */
+const inst={};
+const GAL=[
+ ['g1','1 Normal','Image 2: one-row title bar, one document line with +4 and (i), chips, input box. Amber dot = CLI login.',{}],
+ ['g2','2 Answering','Chips, +, provider and Send are disabled; Stop replaces the send arrow; the AI text streams, left aligned.',{busy:true}],
+ ['g3','3 Agreement for documents (first click on the paperclip)','Sheet appears at once, above the input, with Cancel. Nothing else is needed first.',{docs:0,docDone:false,consent:'doc'}],
+ ['g4','4 Agreement for documents (file dropped, waiting)','Same sheet. The line says "Waiting for your agreement" in amber. Nothing is sent.',{docs:1,docDone:false,consent:'doc'}],
+ ['g5','5 Agreement for the transcript (CLI, first use)','Same text as today. (i) carries the amber reminder dot. No Cancel: the provider chip stays enabled.',{docs:0,tcDone:false,consent:'tc',msgs:'none'}],
+ ['g6','6 Document list open (+N)','Click the line or +4. Five rows, scrolls after four. Each row has remove. Esc closes.',{open:'tray'}],
+ ['g7','7 Many chips: documents and sessions, long name','2 documents + 3 sessions (future) and a very long first name. One line, ellipsis, +4. Sessions use the same rows.',{docs:2,ses:3,longname:true,open:'tray',msgs:'many'}],
+ ['g8','8 Error','The error block holds Try again. The question is kept. The chips row stays on one line.',{fail:true}],
+ ['g9','9 Converting a document','First item shows a spinner and "Converting to Markdown...".',{docs:1,dstate:'convert'}],
+ ['g10','10 Document rejected','Red line with dismiss in place of the document line (may be two text lines).',{docs:1,dstate:'err'}],
+ ['g11','11 Clock panel','Chats, then Clear chat history (danger colour) after a divider.',{open:'hist'}],
+ ['g12','12 Clear confirmation','Alert dialog, focus on Cancel, Esc cancels.',{open:'confirm'}],
+ ['g13','13 (i) popover','Provider name, CLI terms sentence, privacy sentence. Click or Enter. Esc closes.',{open:'info'}],
+ ['g14','14 Paperclip menu with the future slot','Upload, Saved documents, divider, Add sessions (future tag, must not ship visible). Toggle the slot above.',{open:'attach'}],
+ ['g15','15 No documents, empty chat','(i) moves to the end of the chips row. Greeting is left aligned.',{docs:0,msgs:'none'}],
+ ['g16','16 API provider (Gemini)','Green dot, no CLI sentence in (i), same layout.',{prov:'gemini'}]
+];
+inst.pg=mk({});
+GAL.forEach(g=>{inst[g[0]]=mk(g[3])});
+$('#gal').innerHTML=GAL.map(g=>`<div class="gcell"><p class="cap">${esc(g[1])}</p><div id="pop-${g[0]}" data-pop="${g[0]}"></div><p class="hint" id="m-${g[0]}"></p><p class="g-note">${esc(g[2])}</p></div>`).join('');
+
+function meas(root){
+  const box=$('[data-box]',root),log=$('.log',box),b=box.getBoundingClientRect(),l=log.getBoundingClientRect();
+  const ban=$('.banner',box),sh=$('.sheet',box),foot=$('.foot',box);
+  return {head:Math.round(l.top-b.top-1),chat:Math.round(l.height),ban:ban?Math.round(ban.getBoundingClientRect().height):0,sheet:sh?Math.round(sh.getBoundingClientRect().height):0,foot:foot?Math.round(foot.getBoundingClientRect().height):0};
+}
+function meter(){
+  const a=meas($('#before')),b=meas($('#pop-pg'));
+  const row=(n,x,y,good,note)=>{const d=y-x,p=x?Math.round(d/x*100):0;return `<tr><th scope="row">${n}</th><td class="n">${x} px</td><td class="n">${y} px${note||''}</td><td class="n ${good(d)?'good':''}">${d>0?'+':''}${d} px (${p>0?'+':''}${p}%)</td></tr>`};
+  let h=row('Header above the chat area',a.head,b.head,d=>d<0)+row('Chat area height',a.chat,b.chat,d=>d>0);
+  if(a.ban||b.sheet)h+=`<tr><th scope="row">Agreement box (height)</th><td class="n">${a.ban} px (pushes layout)</td><td class="n">${b.sheet} px (overlay, pushes 0)</td><td class="n ${b.sheet?'good':''}">no layout jump</td></tr>`;
+  $('#meter').innerHTML=h;
+}
+function render(id){
+  const el=$('#pop-'+id);if(!el)return;const S=inst[id];
+  el.innerHTML=popup(id);
+  const [w,h]=(id==='pg'?S.size:'360x480').split('x');const bx=$('.pbox',el);bx.style.setProperty('--w',w+'px');bx.style.setProperty('--h',h+'px');
+  if(S.focus){const f=$(`[data-f="${S.focus}"]`,el);if(f)f.focus();S.focus=null}
+  if(id==='pg'){$('#before').innerHTML=before(S);const bb=$('#before .pbox');bb.style.setProperty('--w',w+'px');bb.style.setProperty('--h',h+'px');meter()}
+  else{const m=$('#m-'+id);if(m){const r=meas(el);m.textContent='Measured: header '+r.head+' px, chat area '+r.chat+' px'}}
+}
+function renderAll(){
+  document.documentElement.lang=G.lang;document.documentElement.dataset.theme=G.theme;
+  $$('[data-lang]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.lang===G.lang));
+  $$('[data-theme-btn]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.themeBtn===G.theme));
+  const S=inst.pg;$('#c-size').value=S.size;$('#c-prov').value=S.prov;$('#c-msgs').value=S.msgs;$('#c-docs').value=String(S.docs);$('#c-cons').value=S.consent;$('#c-fut').checked=G.future;
+  Object.keys(inst).forEach(render);
+}
+const upd=(id,o,f)=>{Object.assign(inst[id],o);if(f)inst[id].focus=f;render(id);if(id==='pg')syncCtl()};
+function syncCtl(){const S=inst.pg;$('#c-docs').value=String(S.docs);$('#c-cons').value=S.consent;$('#c-msgs').value=S.msgs}
+let lastId='pg';
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const pop=e.target.closest('[data-pop]'),id=pop?pop.dataset.pop:null;
+  if(id)lastId=id;
+  for(const k in inst){if(k===id)continue;if(OPENABLE.includes(inst[k].open)){inst[k].open='none';render(k)}}
+  if(!id)return;
+  const S=inst[id],a=e.target.closest('[data-act]');
+  if(!a){if(OPENABLE.includes(S.open)&&!e.target.closest('.pop'))upd(id,{open:'none'});return}
+  const act=a.dataset.act,cli=PROV[S.prov].cli,its=items(S);S.toast=false;
+  switch(act){
+    case 'new':if(S.busy)return;upd(id,{msgs:'none',open:'none',draft:'',fail:false},'ta');break;
+    case 'hist':upd(id,{open:S.open==='hist'?'none':'hist'},'hist');break;
+    case 'info':upd(id,{open:S.open==='info'?'none':'info'},'info');break;
+    case 'dline':upd(id,{open:S.open==='tray'?'none':'tray'},'dline');break;
+    case 'clip':
+      if(!S.docDone){upd(id,{consent:'doc',open:'none',ack:false},cli?'ack':'cd-ok')}
+      else upd(id,{open:S.open==='attach'?'none':'attach'},S.open==='attach'?'clip':'mi-0');
+      break;
+    case 'mi':if(a.getAttribute('aria-disabled')==='true')return;upd(id,{open:'none'},'clip');break;
+    case 'conv':upd(id,{msgs:'few',open:'none',fail:false},'ta');break;
+    case 'clear':if(a.getAttribute('aria-disabled')==='true')return;upd(id,{open:'confirm'},'cfm-cancel');break;
+    case 'cfm-cancel':upd(id,{open:'none'},'hist');break;
+    case 'cfm-ok':upd(id,{open:'none',msgs:'none',fail:false,toast:true},'hist');break;
+    case 'rm':{
+      const i=+a.dataset.i;const o={};
+      if(i<S.docs)o.docs=S.docs-1;else o.ses=S.ses-1;
+      const left=its.length-1;if(!left)o.open='none';
+      upd(id,o,left?('rm-'+Math.min(i,left-1)):'clip');break}
+    case 'ack':S.ack=a.checked;render(id);{const c=$('[data-f="ack"]',$('#pop-'+id));if(c)c.focus()}break;
+    case 'cd-ok':upd(id,{docDone:true,consent:'none',ack:false,dstate:'ok',open:its.length?'none':'attach'},its.length?'ta':'mi-0');break;
+    case 'cd-cancel':upd(id,{consent:'none',ack:false},'clip');break;
+    case 'tc-ok':upd(id,{tcDone:true,consent:'none',ack:false},'ta');break;
+    case 'send':if(blockedOf(S)||!S.draft.trim())return;upd(id,{msgs:S.msgs==='none'?'few':S.msgs,busy:true,draft:'',fail:false},'send');break;
+    case 'chip':if(blockedOf(S))return;upd(id,{msgs:S.msgs==='none'?'few':S.msgs,busy:true,fail:false});break;
+    case 'stop':upd(id,{busy:false},'ta');break;
+    case 'retry':upd(id,{fail:false,busy:true});break;
+    case 'dismiss':upd(id,{dstate:'ok'},'ta');break;
+  }
+});
+document.addEventListener('change',e=>{
+  const sel=e.target.closest('select[data-f="prov"]');if(!sel)return;
+  const id=sel.closest('[data-pop]').dataset.pop;upd(id,{prov:sel.value,ack:false},'prov');
+});
+document.addEventListener('input',e=>{
+  const ta=e.target.closest('[data-ta]');if(!ta)return;
+  const id=ta.closest('[data-pop]').dataset.pop,S=inst[id];S.draft=ta.value;
+  const b=$('[data-act="send"]',$('#pop-'+id));if(b)b.disabled=blockedOf(S)||!S.draft.trim();
+});
+document.addEventListener('keydown',e=>{
+  const pop=e.target.closest&&e.target.closest('[data-pop]');if(!pop)return;
+  const id=pop.dataset.pop,S=inst[id];lastId=id;
+  if(e.key==='Escape'){
+    if(S.open==='confirm'){e.preventDefault();upd(id,{open:'none'},'hist');return}
+    if(S.consent==='doc'){e.preventDefault();upd(id,{consent:'none',ack:false},'clip');return}
+    if(S.open!=='none'){e.preventDefault();upd(id,{open:'none'},{hist:'hist',info:'info',attach:'clip',tray:'dline'}[S.open]);return}
+    return;
+  }
+  if(S.open==='attach'){
+    const its=$$('[role=menuitem]:not([disabled])',pop),i=its.indexOf(document.activeElement);
+    if(e.key==='ArrowDown'){e.preventDefault();its[(i+1)%its.length].focus()}
+    else if(e.key==='ArrowUp'){e.preventDefault();its[(i-1+its.length)%its.length].focus()}
+    else if(e.key==='Home'){e.preventDefault();its[0].focus()}
+    else if(e.key==='End'){e.preventDefault();its[its.length-1].focus()}
+    else if(e.key==='Tab'){S.open='none';const m=$('.amenu',pop);if(m)m.remove();const c=$('[data-f="clip"]',pop);if(c)c.setAttribute('aria-expanded','false')}
+  }
+  if(e.target.matches('[data-f="clip"]')&&S.open==='none'&&S.docDone&&e.key==='ArrowDown'){e.preventDefault();upd(id,{open:'attach'},'mi-0')}
+  if(S.open==='confirm'&&e.key==='Tab'){
+    const bs=$$('.dlg button',pop),f=bs[0],l=bs[bs.length-1];
+    if(e.shiftKey&&document.activeElement===f){e.preventDefault();l.focus()}
+    else if(!e.shiftKey&&document.activeElement===l){e.preventDefault();f.focus()}
+  }
+});
+/* page controls */
+$$('[data-lang]').forEach(b=>b.addEventListener('click',()=>{G.lang=b.dataset.lang;renderAll()}));
+$$('[data-theme-btn]').forEach(b=>b.addEventListener('click',()=>{G.theme=b.dataset.themeBtn;renderAll()}));
+$('#c-size').addEventListener('change',e=>upd('pg',{size:e.target.value}));
+$('#c-prov').addEventListener('change',e=>upd('pg',{prov:e.target.value,ack:false}));
+$('#c-msgs').addEventListener('change',e=>upd('pg',{msgs:e.target.value,fail:false}));
+$('#c-docs').addEventListener('change',e=>upd('pg',{docs:+e.target.value,open:'none',dstate:'ok'}));
+$('#c-cons').addEventListener('change',e=>{const v=e.target.value;upd('pg',{consent:v,ack:false,docDone:v!=='doc',tcDone:v!=='tc'})});
+$('#c-fut').addEventListener('change',e=>{G.future=e.target.checked;renderAll()});
+$('#reset').addEventListener('click',()=>{inst.pg=mk({});renderAll()});
+
+function strtab(){
+  const tag={reused:'',new:'<span class="tag new">new</span>',moved:'<span class="tag mv">moved</span>',future:'<span class="tag fu">future</span>'};
+  $('#strtab tbody').innerHTML=KEYS.map(([k,key,st])=>`<tr><td><code>${key}</code></td><td>${esc(T.en[k])}</td><td>${esc(T['pt-PT'][k])}</td><td>${tag[st]||'reused'}</td></tr>`).join('');
+}
+strtab();renderAll();
+</script>
+</body>
+</html>

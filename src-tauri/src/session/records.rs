@@ -3,7 +3,7 @@
 
 use rlt_features::drive::{self, DriveClient, Sleeper, SyncOutcome};
 use rlt_features::drive_google::GoogleDrive;
-use rlt_features::export::{export_session_mode, ExportFormat, Labels};
+use rlt_features::export::{export_session_opts, ExportFormat, Labels};
 use rlt_features::{glossary, highlights, import_dotnet, search, usage, FeatureError};
 use rlt_store::Store;
 use serde::{Deserialize, Serialize};
@@ -48,6 +48,8 @@ pub struct SessionRow {
     /// So anh chup vung DA dinh kem (cung nguon voi ban xuat Word).
     pub attached_images: i64,
     pub sync_status: String,
+    /// Phien nay co bat nhan nguoi noi luc mo (ADR-20).
+    pub speaker_labels: bool,
 }
 
 fn sync_of(store: &Store, id: &str) -> String {
@@ -70,6 +72,7 @@ pub fn list_sessions(store: &Store, limit: i64, offset: i64) -> Res<Vec<SessionR
                 status: s.status,
                 audio_source_mode: s.audio_source_mode,
                 target_lang: s.target_lang,
+                speaker_labels: s.speaker_labels,
             })
         })
         .collect()
@@ -86,6 +89,7 @@ pub struct LineRow {
     pub source_lang: Option<String>,
     pub source_text: Option<String>,
     pub translated_text: Option<String>,
+    pub speaker_key: Option<String>,
     pub highlighted: bool,
     pub note: Option<String>,
 }
@@ -96,6 +100,49 @@ pub struct SessionDetail {
     pub session: SessionRow,
     pub lines: Vec<LineRow>,
     pub sync_last_at: Option<String>,
+    /// Nguoi noi cua phien theo thu tu xuat hien (rong khi phien khong bat nhan).
+    pub speakers: Vec<SpeakerRow>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerRow {
+    pub speaker_key: String,
+    pub stream_tag: String,
+    pub ordinal: i64,
+    /// Ten do chu nhap (du lieu ca nhan); `None` = hien `Speaker N`.
+    pub display_name: Option<String>,
+}
+
+pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
+    Ok(store
+        .list_session_speakers(session_id)
+        .map_err(se)?
+        .into_iter()
+        .map(|s| SpeakerRow { speaker_key: s.speaker_key, stream_tag: s.stream_tag, ordinal: s.ordinal, display_name: s.display_name })
+        .collect())
+}
+
+/// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 24 ky tu (thiet ke SP-09),
+/// khong trung ten nguoi khac trong cung phien (khong phan biet hoa thuong, SP-10).
+pub fn rename_speaker(store: &Store, session_id: &str, speaker_key: &str, display_name: &str) -> Res<()> {
+    let name = display_name.split_whitespace().collect::<Vec<_>>().join(" ");
+    if name.chars().count() > 24 || name.chars().any(char::is_control) {
+        return Err("speaker_name_invalid".into());
+    }
+    if !name.is_empty() {
+        let dup = store
+            .list_session_speakers(session_id)
+            .map_err(se)?
+            .iter()
+            .any(|x| x.speaker_key != speaker_key && x.display_name.as_deref().is_some_and(|n| n.to_lowercase() == name.to_lowercase()));
+        if dup {
+            return Err("speaker_name_duplicate".into());
+        }
+    }
+    store
+        .rename_session_speaker(session_id, speaker_key, Some(name.as_str()))
+        .map_err(|e| if matches!(e, rlt_store::StoreError::NotFound(_)) { "not_found".to_string() } else { "store_error".to_string() })
 }
 
 pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
@@ -121,6 +168,7 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             source_lang: l.source_lang,
             source_text: l.source_text,
             translated_text: l.translated_text,
+            speaker_key: l.speaker_key,
         })
         .collect::<Vec<_>>();
     let (sync_status, sync_last_at) = drive::sync_status(store, id).unwrap_or(("not_connected".into(), None));
@@ -136,9 +184,11 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             status: s.status,
             audio_source_mode: s.audio_source_mode,
             target_lang: s.target_lang,
+            speaker_labels: s.speaker_labels,
         },
         lines,
         sync_last_at,
+        speakers: list_speakers(store, id)?,
     })
 }
 
@@ -246,15 +296,15 @@ pub fn safe_name(title: &str) -> String {
 
 /// Xuat ra byte (van ban UTF-8 hoac goi .docx) + so anh docx khong doc duoc (ma `export_image_missing` o UI khi > 0).
 /// `data_dir` chi can cho docx (doc anh da dinh kem).
-pub fn export_bytes(store: &Store, id: &str, format: &str, content: &str, ui_lang: &str, data_dir: &std::path::Path) -> Res<(String, Vec<u8>, usize)> {
+pub fn export_bytes(store: &Store, id: &str, format: &str, content: &str, ui_lang: &str, with_speakers: bool, data_dir: &std::path::Path) -> Res<(String, Vec<u8>, usize)> {
     let fmt = parse_format(format)?;
     let mode = parse_content(content)?;
     let s = store.get_session(id).map_err(se)?.ok_or("not_found")?;
     let lb = labels(ui_lang);
     let (bytes, missing) = if fmt == ExportFormat::Docx {
-        rlt_features::docx::export_docx_report(store, id, &lb, mode, data_dir).map_err(err)?
+        rlt_features::docx::export_docx_opts(store, id, &lb, mode, data_dir, with_speakers).map_err(err)?
     } else {
-        (export_session_mode(store, id, fmt, &lb, mode).map_err(err)?.into_bytes(), 0)
+        (export_session_opts(store, id, fmt, &lb, mode, with_speakers).map_err(err)?.into_bytes(), 0)
     };
     Ok((format!("{}.{}", safe_name(&s.title), fmt.extension()), bytes, missing))
 }
@@ -402,8 +452,8 @@ pub struct DriveOut {
 }
 
 /// Chay mot viec dong bo voi `sleeper` cho truoc (lich thu lai 5, 15, 30, 60, 120 giay).
-pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient, sleeper: &dyn Sleeper) -> Res<DriveOut> {
-    let o = drive::sync_session(store, session_id, "manual", client, sleeper).map_err(err)?;
+pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient, sleeper: &dyn Sleeper, opts: drive::SyncOptions) -> Res<DriveOut> {
+    let o = drive::sync_session_with(store, session_id, "manual", client, sleeper, opts).map_err(err)?;
     let (status, attempts, connected) = match o {
         SyncOutcome::Synced { attempts, .. } => ("synced", attempts, true),
         SyncOutcome::Failed { attempts, .. } => ("error", attempts, true),
@@ -416,21 +466,21 @@ pub fn drive_sync_with(store: &Store, session_id: &str, client: &dyn DriveClient
 /// Nhu `drive_sync_with` nhung khong cho (test).
 #[cfg(test)]
 pub fn drive_sync(store: &Store, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
-    drive_sync_with(store, session_id, client, &NoSleep)
+    drive_sync_with(store, session_id, client, &NoSleep, drive::SyncOptions::default())
 }
 
 /// Gui that, co cho giua cac lan thu. KHONG giu khoa kho du lieu chung trong luc cho: mo mot ket noi rieng toi
 /// cung file DB (WAL), neu DB trong bo nho thi moi dung kho chung.
-pub fn drive_sync_blocking(shared: &std::sync::Mutex<Store>, session_id: &str, client: &dyn DriveClient) -> Res<DriveOut> {
+pub fn drive_sync_blocking(shared: &std::sync::Mutex<Store>, session_id: &str, client: &dyn DriveClient, opts: drive::SyncOptions) -> Res<DriveOut> {
     let path = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
         g.conn().path().filter(|p| !p.is_empty()).map(std::path::PathBuf::from)
     };
     match path.and_then(|p| Store::open(p).ok()) {
-        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper),
+        Some(own) => drive_sync_with(&own, session_id, client, &drive::ThreadSleeper, opts),
         None => {
             let g = shared.lock().unwrap_or_else(|e| e.into_inner());
-            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper)
+            drive_sync_with(&g, session_id, client, &drive::ThreadSleeper, opts)
         }
     }
 }
@@ -463,17 +513,9 @@ pub fn drive_save_config(g: &GoogleDrive, client_id: &str, client_secret: Option
     Ok(drive_connection(g))
 }
 
-/// Mo URL trong trinh duyet mac dinh (chi macOS o M3).
+/// Mo URL trong trinh duyet mac dinh (macOS `open`, Windows `ShellExecuteW`; chi nhan http/https).
 pub fn open_in_browser(url: &str) -> bool {
-    #[cfg(target_os = "macos")]
-    {
-        std::process::Command::new("open").arg(url).status().map(|s| s.success()).unwrap_or(false)
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        let _ = url;
-        false
-    }
+    rlt_platform::opener::open_uri(url)
 }
 
 /// Thoi gian toi da cho nguoi dung xac nhan o trinh duyet.
@@ -503,7 +545,7 @@ pub struct DriveSyncAllOut {
 }
 
 /// "Sync ngay": gui moi phien da dung ma chua dong bo. Dung o loi dau tien thuoc loai "chua ket noi".
-pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn DriveClient) -> Res<DriveSyncAllOut> {
+pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn DriveClient, opts: drive::SyncOptions) -> Res<DriveSyncAllOut> {
     let ids: Vec<String> = {
         let g = shared.lock().unwrap_or_else(|e| e.into_inner());
         g.list_sessions(500, 0)
@@ -515,7 +557,7 @@ pub fn drive_sync_all_blocking(shared: &std::sync::Mutex<Store>, client: &dyn Dr
     };
     let mut out = DriveSyncAllOut { oauth_connected: true, ..Default::default() };
     for id in ids {
-        let d = drive_sync_blocking(shared, &id, client)?;
+        let d = drive_sync_blocking(shared, &id, client, opts)?;
         if !d.oauth_connected {
             out.oauth_connected = false;
             break;
@@ -569,15 +611,18 @@ pub struct RecordPrefs {
     pub listen_langs: Vec<String>,
     pub mode: String,
     pub ui_language: String,
+    /// "Speaker labels (experimental)" (ADR-20), mac dinh TAT; ap cho phien KE TIEP.
+    #[serde(default)]
+    pub speaker_labels: bool,
 }
 
 pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
-    let (t, l, m, u): (String, String, String, String) = store
+    let (t, l, m, u, sp): (String, String, String, String, i64) = store
         .conn()
         .query_row(
-            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language FROM settings WHERE settings_id = 1",
+            "SELECT record_target_lang, record_listen_langs, audio_source_mode, ui_language, speaker_labels_default FROM settings WHERE settings_id = 1",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .map_err(|_| "store_error".to_string())?;
     let listen: Vec<String> = serde_json::from_str(&l).unwrap_or_default();
@@ -586,7 +631,7 @@ pub fn get_prefs(store: &Store) -> Res<RecordPrefs> {
         "mic_only" => "mic",
         _ => "mixed",
     };
-    Ok(RecordPrefs { target_lang: t, listen_langs: listen, mode: mode.into(), ui_language: u })
+    Ok(RecordPrefs { target_lang: t, listen_langs: listen, mode: mode.into(), ui_language: u, speaker_labels: sp != 0 })
 }
 
 pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
@@ -604,8 +649,70 @@ pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
         .conn()
         .execute(
             "UPDATE settings SET record_target_lang = ?1, record_listen_langs = ?2, audio_source_mode = ?3, ui_language = ?4,
+                    speaker_labels_default = ?5, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
+            rusqlite::params![p.target_lang, listen, mode, p.ui_language, p.speaker_labels as i64],
+        )
+        .map_err(|_| "prefs_invalid".to_string())?;
+    Ok(())
+}
+
+/// Nhu `set_prefs` nhung "Speaker labels (experimental)" bi KHOA khi dang ghi (ADR-20): chan o day, khong chi o giao dien.
+pub fn set_prefs_checked(store: &Store, recording: bool, p: &RecordPrefs) -> Res<()> {
+    if recording && get_prefs(store)?.speaker_labels != p.speaker_labels {
+        return Err("recording_locked".into());
+    }
+    set_prefs(store, p)
+}
+
+/// Gop dong hien thi (cua so ghi va phu de): doc/ghi `settings.segment_*`. Doi giua phien: ap dung tu cau chot ke tiep.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SegmentPrefs {
+    /// `false` = `segment_merge_mode = none` (mot cau mot dong nhu truoc).
+    pub merge_enabled: bool,
+    /// Nghi toi da giua hai cau van con noi vao cung mot dong, 1-30 giay.
+    pub pause_seconds: i64,
+    /// So tu toi da moi dong, 30-120, boi cua 5.
+    pub max_words: i64,
+    /// Do dai toi da moi dong, 20-120 giay, boi cua 5.
+    pub max_duration_seconds: i64,
+}
+
+pub fn get_segment_prefs(store: &Store) -> Res<SegmentPrefs> {
+    store
+        .conn()
+        .query_row(
+            "SELECT segment_merge_mode, segment_pause_seconds, segment_max_words, segment_max_duration_seconds FROM settings WHERE settings_id = 1",
+            [],
+            |r| {
+                Ok(SegmentPrefs {
+                    merge_enabled: r.get::<_, String>(0)? != "none",
+                    pause_seconds: r.get(1)?,
+                    max_words: r.get(2)?,
+                    max_duration_seconds: r.get(3)?,
+                })
+            },
+        )
+        .map_err(|_| "store_error".to_string())
+}
+
+pub fn set_segment_prefs(store: &Store, p: &SegmentPrefs) -> Res<()> {
+    if !(1..=30).contains(&p.pause_seconds)
+        || !(30..=120).contains(&p.max_words)
+        || p.max_words % 5 != 0
+        || !(20..=120).contains(&p.max_duration_seconds)
+        || p.max_duration_seconds % 5 != 0
+    {
+        return Err("prefs_invalid".into());
+    }
+    // Bat lai thi giu 'pause' neu dang la 'pause' (chi UI bat/tat), nguoc lai 'sentence'.
+    store
+        .conn()
+        .execute(
+            "UPDATE settings SET segment_merge_mode = CASE WHEN ?1 = 0 THEN 'none' WHEN segment_merge_mode = 'pause' THEN 'pause' ELSE 'sentence' END,
+                    segment_pause_seconds = ?2, segment_max_words = ?3, segment_max_duration_seconds = ?4,
                     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE settings_id = 1",
-            rusqlite::params![p.target_lang, listen, mode, p.ui_language],
+            rusqlite::params![p.merge_enabled as i64, p.pause_seconds, p.max_words, p.max_duration_seconds],
         )
         .map_err(|_| "prefs_invalid".to_string())?;
     Ok(())

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { afterFinal, fromPartial, type PartialDto } from "./live.ts";
+import { afterFinal, afterLine, fromPartial, type PartialDto } from "./live.ts";
 
 const p = (sourceText: string, translatedText: string | null = null, source: "mic" | "system" = "system"): PartialDto =>
   ({ source, offsetMs: 0, sourceLang: "en", sourceText, translatedText });
@@ -43,4 +43,18 @@ test("a final line that is not at the start of the live text leaves it alone", (
 test("it never cuts in the middle of a word", () => {
   const live = fromPartial(p("Oneness is", "x"));
   assert.equal(afterFinal(live, "One", null), live);
+});
+
+test("a merged display line drops only the sentence just closed from the live text, not the whole line", () => {
+  const live = fromPartial(p("Two. Three", "Dois. Tres"));
+  const line = { sourceText: "One. Two.", translatedText: "Um. Dois.", fragmentSource: "Two.", fragmentTranslation: "Dois." };
+  assert.equal(afterFinal(live, line.sourceText, line.translatedText), live, "ca dong khong la tien to cua chu tam");
+  const rest = afterLine(live, line);
+  assert.deepEqual([rest?.source, rest?.translation], ["Three", "Tres"]);
+});
+
+test("a line without fragment fields (older backend, or one segment per line) behaves as before", () => {
+  const live = fromPartial(p("One. Two", "Um. Dois"));
+  const rest = afterLine(live, { sourceText: "One.", translatedText: "Um." });
+  assert.deepEqual([rest?.source, rest?.translation], ["Two", "Dois"]);
 });

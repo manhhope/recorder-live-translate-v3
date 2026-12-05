@@ -2,7 +2,7 @@
 //! `ContentMode`, anh chup vung DA DINH KEM chen ngay giua cac dong dung moc timeline (dong truoc anh khi bang moc).
 //! Anh chua dinh kem khong vao file. Doc tung anh tu dia roi giai phong ngay (khong nap ca 200 anh cung luc).
 
-use crate::export::{hms, line_texts, load, speaker, timeline, ContentMode, Item, Labels, Missing};
+use crate::export::{hms, line_texts, load, speaker, speaker_name, speakers_header, timeline, ContentMode, Item, Labels, Missing};
 use crate::zipmini::ZipWriter;
 use crate::Result;
 use rlt_store::Store;
@@ -59,6 +59,20 @@ fn para(st: &Style, text: &str) -> String {
     )
 }
 
+/// Dong tieu de cua mot dong noi co nguoi noi: phan dau xam (META), TEN in dam, phan cuoi (ngon ngu) xam.
+fn para_speaker(before: &str, name: &str, after: &str) -> String {
+    let run = |bold: bool, t: &str| {
+        format!(
+            "<w:r><w:rPr>{}<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/></w:rPr><w:t xml:space=\"preserve\">{}</w:t></w:r>",
+            if bold { "<w:b/>" } else { "" },
+            META.color,
+            META.size,
+            esc(t)
+        )
+    };
+    format!("<w:p><w:pPr><w:spacing w:after=\"60\"/><w:ind w:left=\"{}\"/></w:pPr>{}{}{}</w:p>", META.indent, run(false, before), run(true, name), run(false, after))
+}
+
 /// (rong, cao) px cua anh PNG tu IHDR; `None` neu khong phai PNG.
 fn png_size(b: &[u8]) -> Option<(i64, i64)> {
     if b.len() < 24 || &b[..8] != b"\x89PNG\r\n\x1a\n" {
@@ -102,8 +116,13 @@ pub fn export_docx(store: &Store, session_id: &str, labels: &Labels, mode: Conte
 
 /// Nhu `export_docx`, kem so anh DA DINH KEM nhung khong doc duoc (mat file / duong dan khong hop le): khong bo qua im lang (`export_image_missing`).
 pub fn export_docx_report(store: &Store, session_id: &str, labels: &Labels, mode: ContentMode, data_dir: &Path) -> Result<(Vec<u8>, usize)> {
+    export_docx_opts(store, session_id, labels, mode, data_dir, true)
+}
+
+/// Nhu `export_docx_report`, them `with_speakers`: ten nguoi noi in dam sau nhan nguon (ADR-20, `exp.speakers`).
+pub fn export_docx_opts(store: &Store, session_id: &str, labels: &Labels, mode: ContentMode, data_dir: &Path, with_speakers: bool) -> Result<(Vec<u8>, usize)> {
     let mut missing = 0usize;
-    let d = load(store, session_id)?;
+    let d = load(store, session_id, with_speakers)?;
     let mut body = String::new();
     let mut media: Vec<(String, Vec<u8>)> = Vec::new(); // (ten trong goi, byte)
 
@@ -113,6 +132,9 @@ pub fn export_docx_report(store: &Store, session_id: &str, labels: &Labels, mode
     }
     head.push(format!("{}: {}", labels.target_lang, d.target_lang));
     head.push(format!("{}: {}", labels.lines, d.lines.len()));
+    if let Some(h) = speakers_header(&d, labels) {
+        head.push(h);
+    }
 
     let mut content = String::new();
     for it in timeline(&d) {
@@ -124,7 +146,10 @@ pub fn export_docx_report(store: &Store, session_id: &str, labels: &Labels, mode
                 let mark = d.marks.get(&l.caption_line_id);
                 let star = if mark.is_some() { "[*] " } else { "" };
                 let lang = l.source_lang.as_deref().filter(|s| !s.is_empty()).map(|s| format!(" ({s})")).unwrap_or_default();
-                content.push_str(&para(&META, &format!("{star}[{}] {}{}", hms(l.offset_ms), speaker(l, labels), lang)));
+                match speaker_name(&d, l, labels) {
+                    Some(n) => content.push_str(&para_speaker(&format!("{star}[{}] {} · ", hms(l.offset_ms), speaker(l, labels)), &n, &lang)),
+                    None => content.push_str(&para(&META, &format!("{star}[{}] {}{}", hms(l.offset_ms), speaker(l, labels), lang))),
+                }
                 let (src, tr) = line_texts(l, mode, labels, Missing::Always);
                 if let Some(s) = src.filter(|s| !s.is_empty()) {
                     content.push_str(&para(&BODY, &s));

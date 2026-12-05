@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speakers-list"
+description = "Enables the speakers_list command without any pre-configured scope."
+commands.allow = ["speakers_list"]
+
+[[permission]]
+identifier = "deny-speakers-list"
+description = "Denies the speakers_list command without any pre-configured scope."
+commands.deny = ["speakers_list"]

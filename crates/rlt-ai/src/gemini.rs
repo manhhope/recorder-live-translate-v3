@@ -126,7 +126,7 @@ mod tests {
     use super::*;
 
     fn req(model: &str, max: Option<u32>) -> ChatRequest {
-        ChatRequest { model: model.into(), system: None, messages: vec![ChatMessage::user("hi")], max_output_tokens: max }
+        ChatRequest { model: model.into(), system: None, messages: vec![ChatMessage::user("hi")], max_output_tokens: max, num_ctx: None }
     }
 
     #[test]

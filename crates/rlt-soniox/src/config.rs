@@ -6,6 +6,15 @@ pub const SAMPLE_RATE: u32 = 16_000;
 /// Soniox gioi han `context` khoang 10.000 ky tu (tai lieu Soniox, muc Context). Vuot thi khong gui.
 pub const MAX_CONTEXT_CHARS: usize = 10_000;
 
+/// Doi ma ngon ngu cua app (BCP-47: `pt-PT`, `zh-Hans`, `zh-TW`...) thanh ma Soniox chap nhan.
+/// Tai lieu Soniox (Supported languages) chi liet ke ma ISO 639-1 hai chu cai (`pt`, `zh`, `en`...),
+/// va `language_hints` sai ma bi tra 400 "Invalid language hint." Chi lay tieu chuan chinh, viet thuong.
+/// Chi dung khi gui Soniox; giao dien va DB van giu ma goc (vd `pt-PT`).
+pub fn soniox_code(code: &str) -> String {
+    let primary = code.trim().split(['-', '_']).next().unwrap_or("");
+    primary.to_ascii_lowercase()
+}
+
 /// Cấu hình luồng (không chứa khoá API).
 #[derive(Clone, Debug)]
 pub struct SonioxConfig {
@@ -17,6 +26,8 @@ pub struct SonioxConfig {
     pub max_endpoint_delay_ms: u32,
     /// Khoa `context` (terms, translation_terms...) gui kem cau hinh dau tien. Chot luc mo phien.
     pub context: Option<Value>,
+    /// Nhãn người nói (ADR-20). Mặc định TẮT: tắt thì `start_message()` giống y hệt bản trước khi có cờ này.
+    pub speaker_diarization: bool,
 }
 
 impl SonioxConfig {
@@ -28,6 +39,7 @@ impl SonioxConfig {
             listen_languages: Vec::new(),
             max_endpoint_delay_ms: 700,
             context: None,
+            speaker_diarization: false,
         }
     }
 
@@ -47,14 +59,16 @@ impl SonioxConfig {
         m.insert("audio_format".into(), json!("pcm_s16le"));
         m.insert("sample_rate".into(), json!(SAMPLE_RATE));
         m.insert("num_channels".into(), json!(1));
-        if !self.listen_languages.is_empty() {
-            let mut hints = vec![self.target_language.clone()];
-            hints.extend(
-                self.listen_languages
-                    .iter()
-                    .filter(|l| **l != self.target_language)
-                    .cloned(),
-            );
+        // `language_hints` chi la goi y cho ngon ngu NGHE; ngon ngu dich khong phai ngon ngu duoc noi nen khong dua vao.
+        // Ma da chuan hoa, bo trung (Soniox bao loi "Language hints must be unique"), bo ma rong.
+        let mut hints: Vec<String> = Vec::new();
+        for l in &self.listen_languages {
+            let c = soniox_code(l);
+            if !c.is_empty() && !hints.contains(&c) {
+                hints.push(c);
+            }
+        }
+        if !hints.is_empty() {
             m.insert("language_hints".into(), json!(hints));
         }
         m.insert("enable_language_identification".into(), json!(true));
@@ -65,10 +79,13 @@ impl SonioxConfig {
         );
         m.insert(
             "translation".into(),
-            json!({"type": "one_way", "target_language": self.target_language}),
+            json!({"type": "one_way", "target_language": soniox_code(&self.target_language)}),
         );
         if let Some(ctx) = &self.context {
             m.insert("context".into(), ctx.clone());
+        }
+        if self.speaker_diarization {
+            m.insert("enable_speaker_diarization".into(), json!(true));
         }
         Value::Object(m).to_string()
     }
@@ -81,15 +98,57 @@ mod tests {
     #[test]
     fn start_message_has_no_api_key_and_uses_v6_pcm16k() {
         let mut c = SonioxConfig::new("pt");
-        c.listen_languages = vec!["en".into(), "pt".into()];
+        c.listen_languages = vec!["en".into()];
         let v: Value = serde_json::from_str(&c.start_message()).unwrap();
         assert!(v.get("api_key").is_none());
         assert_eq!(v["model"], "stt-rt-v6");
         assert_eq!(v["audio_format"], "pcm_s16le");
         assert_eq!(v["sample_rate"], 16000);
         assert_eq!(v["num_channels"], 1);
-        assert_eq!(v["language_hints"], json!(["pt", "en"]));
+        assert_eq!(v["language_hints"], json!(["en"]));
         assert_eq!(v["translation"]["type"], "one_way");
+    }
+
+    fn msg(target: &str, listen: &[&str]) -> Value {
+        let mut c = SonioxConfig::new(target);
+        c.listen_languages = listen.iter().map(|s| s.to_string()).collect();
+        serde_json::from_str(&c.start_message()).unwrap()
+    }
+
+    #[test]
+    fn target_pt_pt_is_normalised_and_not_in_hints() {
+        // Loi that tren Windows: target pt-PT, nghe ["en"] -> 400 "Invalid language hint."
+        let v = msg("pt-PT", &["en"]);
+        assert_eq!(v["translation"]["target_language"], "pt");
+        assert_eq!(v["language_hints"], json!(["en"]));
+    }
+
+    #[test]
+    fn target_en_vi_zh_hans() {
+        let v = msg("en", &["vi"]);
+        assert_eq!(v["translation"]["target_language"], "en");
+        assert_eq!(v["language_hints"], json!(["vi"]));
+        let v = msg("vi", &["en", "pt-PT"]);
+        assert_eq!(v["translation"]["target_language"], "vi");
+        assert_eq!(v["language_hints"], json!(["en", "pt"]));
+        let v = msg("zh-Hans", &["en"]);
+        assert_eq!(v["translation"]["target_language"], "zh");
+        assert_eq!(v["language_hints"], json!(["en"]));
+    }
+
+    #[test]
+    fn listen_codes_are_normalised_and_deduplicated() {
+        let v = msg("vi", &["zh-Hans", "zh-Hant", "ZH", "en_US", ""]);
+        assert_eq!(v["language_hints"], json!(["zh", "en"]));
+        // Chi con ma rong -> bo khoa.
+        assert!(msg("vi", &[""]).get("language_hints").is_none());
+    }
+
+    #[test]
+    fn soniox_code_keeps_primary_subtag_only() {
+        for (i, o) in [("pt-PT", "pt"), ("pt-BR", "pt"), ("zh-Hans", "zh"), ("zh_TW", "zh"), ("en", "en"), ("VI", "vi"), (" ja ", "ja")] {
+            assert_eq!(soniox_code(i), o);
+        }
     }
 
     #[test]
@@ -104,6 +163,40 @@ mod tests {
         assert!(!big.set_context(huge));
         let v: Value = serde_json::from_str(&big.start_message()).unwrap();
         assert!(v.get("context").is_none());
+    }
+
+    /// Khoá hành vi cũ: cờ tắt (mặc định) thì tin nhắn đầu là CHÍNH XÁC chuỗi này, không có khoá nào mới.
+    /// Chuỗi dưới đây là đầu ra của `start_message()` trước khi thêm cờ diarization.
+    #[test]
+    fn start_message_is_byte_identical_to_the_pre_diarization_one_when_flag_off() {
+        let mut c = SonioxConfig::new("pt");
+        assert!(!c.speaker_diarization, "mac dinh phai TAT");
+        c.listen_languages = vec!["en".into(), "pt".into()];
+        let ctx = json!({"terms": ["latency"]});
+        assert!(c.set_context(ctx));
+        let expected = r#"{"audio_format":"pcm_s16le","context":{"terms":["latency"]},"enable_endpoint_detection":true,"enable_language_identification":true,"language_hints":["en","pt"],"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
+        assert_eq!(c.start_message(), expected);
+        // Cấu hình tối thiểu (không hint, không context) cũng không đổi.
+        let minimal = r#"{"audio_format":"pcm_s16le","enable_endpoint_detection":true,"enable_language_identification":true,"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
+        assert_eq!(SonioxConfig::new("pt").start_message(), minimal);
+    }
+
+    #[test]
+    fn flag_on_adds_only_the_diarization_key() {
+        let off = SonioxConfig::new("pt");
+        let mut on = SonioxConfig::new("pt");
+        on.speaker_diarization = true;
+        let mut v_off: Value = serde_json::from_str(&off.start_message()).unwrap();
+        let v_on: Value = serde_json::from_str(&on.start_message()).unwrap();
+        assert_eq!(v_on["enable_speaker_diarization"], json!(true));
+        assert_eq!(v_on["enable_endpoint_detection"], json!(true), "van giu endpoint (ADR-20 quyet dinh 2)");
+        assert_eq!(v_on["max_endpoint_delay_ms"], json!(700));
+        v_off
+            .as_object_mut()
+            .unwrap()
+            .insert("enable_speaker_diarization".into(), json!(true));
+        assert_eq!(v_on, v_off, "bat co chi them dung mot khoa");
+        assert!(v_on.get("api_key").is_none());
     }
 
     #[test]

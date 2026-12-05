@@ -75,14 +75,18 @@ pub struct Labels {
     pub screenshots: &'static str,
     pub screenshots_missing: &'static str,
     pub no_content: &'static str,
+    /// Tieu de dong liet ke nguoi noi o dau file ("Speakers"), ADR-20.
+    pub speakers: &'static str,
+    /// Tien to ten mac dinh khi chu chua dat ten ("Speaker" -> "Speaker 3").
+    pub speaker: &'static str,
 }
 
 impl Labels {
     pub fn en() -> Self {
-        Self { system: "System", mic: "Me", gap: "Connection lost", capture: "Screenshot at", started: "Started", duration: "Duration", target_lang: "Target language", not_translated: "Not translated", lines: "Lines", screenshots: "Screenshots", screenshots_missing: "Missing screenshots", no_content: "No content" }
+        Self { system: "System", mic: "Me", gap: "Connection lost", capture: "Screenshot at", started: "Started", duration: "Duration", target_lang: "Target language", not_translated: "Not translated", lines: "Lines", screenshots: "Screenshots", screenshots_missing: "Missing screenshots", no_content: "No content", speakers: "Speakers", speaker: "Speaker" }
     }
     pub fn pt_pt() -> Self {
-        Self { system: "Sistema", mic: "Eu", gap: "Ligação perdida", capture: "Captura de ecrã às", started: "Início", duration: "Duração", target_lang: "Idioma de destino", not_translated: "Não traduzido", lines: "Linhas", screenshots: "Capturas de ecrã", screenshots_missing: "Capturas de ecrã em falta", no_content: "Sem conteúdo" }
+        Self { system: "Sistema", mic: "Eu", gap: "Ligação perdida", capture: "Captura de ecrã às", started: "Início", duration: "Duração", target_lang: "Idioma de destino", not_translated: "Não traduzido", lines: "Linhas", screenshots: "Capturas de ecrã", screenshots_missing: "Capturas de ecrã em falta", no_content: "Sem conteúdo", speakers: "Participantes", speaker: "Participante" }
     }
 }
 
@@ -109,9 +113,13 @@ pub(crate) struct Data {
     /// screen_capture_id da danh dau
     pub(crate) capture_marks: HashMap<i64, Option<String>>,
     pub(crate) captures: Vec<ScreenCapture>,
+    /// speaker_key -> (ordinal, ten do chu dat). Rong khi phien khong bat nhan nguoi noi.
+    pub(crate) speakers: Vec<(String, i64, Option<String>)>,
+    /// Ghi ten nguoi noi vao file (tuy chon `exp.speakers`); tat thi file xuat y het phien cu.
+    pub(crate) with_speakers: bool,
 }
 
-pub(crate) fn load(store: &Store, session_id: &str) -> Result<Data> {
+pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Result<Data> {
     let s = store.get_session(session_id)?.ok_or(FeatureError::NotFound("phien"))?;
     let mut marks = HashMap::new();
     let mut capture_marks = HashMap::new();
@@ -132,6 +140,8 @@ pub(crate) fn load(store: &Store, session_id: &str) -> Result<Data> {
         marks,
         capture_marks,
         captures,
+        speakers: store.list_session_speakers(session_id)?.into_iter().map(|x| (x.speaker_key, x.ordinal, x.display_name)).collect(),
+        with_speakers,
     })
 }
 
@@ -153,12 +163,52 @@ pub(crate) fn timeline(d: &Data) -> Vec<Item<'_>> {
     items.into_iter().map(|(_, _, _, it)| it).collect()
 }
 
+/// Nhan nguon cua dong: "Me" (mic) hoac "System" (cac nguon con lai).
 pub(crate) fn speaker(l: &CaptionLine, lb: &Labels) -> &'static str {
     if l.source == "mic" {
         lb.mic
     } else {
         lb.system
     }
+}
+
+/// Ten hien thi cua mot nguoi noi: ten chu dat, khong thi "Speaker {ordinal}" theo ngon ngu luc xuat.
+fn speaker_display(ordinal: i64, name: &Option<String>, lb: &Labels) -> String {
+    match name.as_deref().map(str::trim).filter(|n| !n.is_empty()) {
+        Some(n) => one_line(n),
+        None => format!("{} {}", lb.speaker, ordinal),
+    }
+}
+
+/// Ten nguoi noi cua dong (None neu tat tuy chon, dong gap, hoac dong khong co khoa).
+pub(crate) fn speaker_name(d: &Data, l: &CaptionLine, lb: &Labels) -> Option<String> {
+    if !d.with_speakers || l.line_type == "gap" {
+        return None;
+    }
+    let key = l.speaker_key.as_deref()?;
+    d.speakers.iter().find(|(k, _, _)| k == key).map(|(_, o, n)| speaker_display(*o, n, lb))
+}
+
+/// Dong liet ke nguoi noi o dau file: "Speakers: Speaker 1, Ana"; None khi phien khong co nhan hoac tat tuy chon.
+pub(crate) fn speakers_header(d: &Data, lb: &Labels) -> Option<String> {
+    if !d.with_speakers || d.speakers.is_empty() {
+        return None;
+    }
+    let names: Vec<String> = d.speakers.iter().map(|(_, o, n)| speaker_display(*o, n, lb)).collect();
+    Some(format!("{}: {}", lb.speakers, names.join(", ")))
+}
+
+/// Nhan o dau dong TXT/MD: "System · Ana" khi co nguoi noi, con lai chi nhan nguon (giu hanh vi cu).
+fn speaker_label(d: &Data, l: &CaptionLine, lb: &Labels) -> String {
+    match speaker_name(d, l, lb) {
+        Some(n) => format!("{} · {}", speaker(l, lb), n),
+        None => speaker(l, lb).to_string(),
+    }
+}
+
+/// Ten nguoi dung nhap co the chua xuong dong (khong the, da loc o nhap) hoac khoang trang thua: ep ve mot dong.
+fn one_line(s: &str) -> String {
+    s.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
 fn mark_suffix(note: &Option<String>) -> String {
@@ -199,7 +249,25 @@ pub fn export_session(store: &Store, session_id: &str, format: ExportFormat, lab
 }
 
 pub fn export_session_mode(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels, mode: ContentMode) -> Result<String> {
-    let d = load(store, session_id)?;
+    export_session_opts(store, session_id, format, labels, mode, true)
+}
+
+/// Ban gui len Google Drive (TXT, ca nguon va dich). Nhan nguoi noi (neu phien co) luon di kem, nhung TEN do chu dat
+/// (`display_name`, co the la ten that cua nguoi du hop) chi di cung khi `include_names`; mac dinh tat thi file chi co
+/// nhan trung tinh "Speaker N" theo `labels`. Ten khong bao gio duoc doc khi tat (S-1, review 2026-12-02).
+pub fn export_session_drive(store: &Store, session_id: &str, labels: &Labels, include_names: bool) -> Result<String> {
+    let mut d = load(store, session_id, true)?;
+    if !include_names {
+        for sp in &mut d.speakers {
+            sp.2 = None;
+        }
+    }
+    Ok(to_txt(&d, labels, ContentMode::Both))
+}
+
+/// Nhu `export_session_mode`, them `with_speakers`: ghi ten nguoi noi (phien co nhan) hay khong (ADR-20, `exp.speakers`).
+pub fn export_session_opts(store: &Store, session_id: &str, format: ExportFormat, labels: &Labels, mode: ContentMode, with_speakers: bool) -> Result<String> {
+    let d = load(store, session_id, with_speakers)?;
     Ok(match format {
         ExportFormat::Txt => to_txt(&d, labels, mode),
         ExportFormat::Markdown => to_md(&d, labels, mode),
@@ -214,6 +282,9 @@ fn header_meta(d: &Data, lb: &Labels) -> Vec<String> {
         v.push(format!("{}: {}", lb.duration, hms(ms)));
     }
     v.push(format!("{}: {}", lb.target_lang, d.target_lang));
+    if let Some(h) = speakers_header(d, lb) {
+        v.push(h);
+    }
     v
 }
 
@@ -244,7 +315,7 @@ fn to_txt(d: &Data, lb: &Labels, mode: ContentMode) -> String {
                     "{}[{}] {}: {}{}\n",
                     if mark.is_some() { "[*] " } else { "" },
                     hms(l.offset_ms),
-                    speaker(l, lb),
+                    speaker_label(d, l, lb),
                     main,
                     mark.map(mark_suffix).unwrap_or_default()
                 ));
@@ -291,7 +362,7 @@ fn to_md(d: &Data, lb: &Labels, mode: ContentMode) -> String {
                     (None, Some(t)) => (t, None),
                     (None, None) => (String::new(), None),
                 };
-                out.push_str(&format!("{}`{}` **{}**: {}\n", star, hms(l.offset_ms), speaker(l, lb), md_escape(&main)));
+                out.push_str(&format!("{}`{}` **{}**: {}\n", star, hms(l.offset_ms), md_escape(&speaker_label(d, l, lb)), md_escape(&main)));
                 if let Some(t) = second.filter(|t| !t.is_empty()) {
                     out.push_str(&format!("> {}\n", md_escape(&t)));
                 }
@@ -337,6 +408,9 @@ fn to_srt(d: &Data, lb: &Labels, mode: ContentMode) -> String {
             // Cue khong con chu sau khi loc theo che do noi dung (nguon rong, hoac chua dich) thi bo.
             if body.is_empty() {
                 continue;
+            }
+            if let Some(n) = speaker_name(d, l, lb) {
+                body[0] = format!("{n}: {}", body[0]);
             }
             if d.marks.contains_key(&l.caption_line_id) {
                 body[0] = format!("[*] {}", body[0]);

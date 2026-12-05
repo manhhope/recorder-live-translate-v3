@@ -2,17 +2,18 @@
 // `setApiKey` chi gui khoa di, khong lay lai. Moi DTO chi co `has_key`.
 import { Channel, invoke } from "@tauri-apps/api/core";
 
-export type Provider = "gemini" | "openai" | "ollama";
+export type Provider = "gemini" | "openai" | "ollama" | "compat" | "claude_cli" | "codex_cli" | "antigravity_cli";
 export type ChipKind = "summary" | "explain" | "action_items";
 
-export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean }
+// `doc_consented`: dong y gui TAI LIEU toi nha cung cap nay (rieng voi `consented` cho ban ghi). Ollama o may nay khong can.
+export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean }
 export interface ChipPrompt { chip: ChipKind; prompt: string | null }
 export interface AiSettings {
-  default_provider: Provider | null; context_max_chars: number; context_max_turns: number;
+  default_provider: Provider | null; context_max_chars: number; doc_context_max_chars: number; context_max_turns: number;
   providers: ProviderSettings[]; chip_prompts: ChipPrompt[];
 }
 export interface AiSettingsInput {
-  default_provider: Provider | null; context_max_chars: number; context_max_turns: number;
+  default_provider: Provider | null; context_max_chars: number; doc_context_max_chars?: number | null; context_max_turns: number;
   providers: { provider: Provider; model_name: string | null; base_url: string | null }[];
   chip_prompts: ChipPrompt[];
 }
@@ -21,12 +22,37 @@ export interface Message {
   message_id: number; conversation_id: number; role: "user" | "assistant"; reply_to_message_id: number | null;
   chip_kind: ChipKind | null; content: string; status: "streaming" | "completed" | "failed";
   model_name: string | null; error_code: string | null; context_truncated: boolean | null;
+  // Tai lieu (ADR-21): chi co o tin tra loi sau khi hoi kem tai lieu.
+  context_doc_truncated?: boolean | null; docs_used?: MessageDocument[]; doc_refs?: string[];
 }
+export interface MessageDocument { label: string; document_id: number | null; document_name: string; chars_sent: number; chunks_used: number; chunks_total: number }
 export interface StreamUpdate { assistant_message_id: number; text: string }
-export interface AskOutcome { conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string }
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string }
+export interface AskOutcome {
+  conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string;
+  doc_refs?: string[]; context_doc_truncated?: boolean;
+}
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[] }
 
-export const PROVIDERS: Provider[] = ["gemini", "openai", "ollama"];
+// Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
+// `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
+export const PROVIDERS: Provider[] = ["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"];
+export const CLI_PROVIDERS: Provider[] = ["claude_cli", "codex_cli", "antigravity_cli"];
+// Nha cung cap chay qua CLI da dang nhap: khong co khoa, gui ban ghi ra dich vu cua nha cung cap CLI (US-58..US-62).
+export const isCli = (p: Provider | null | undefined): boolean => p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli";
+// Chi giu nha cung cap ma backend tra ve trong cai dat (nguon su that duy nhat cho viec bat/tat).
+export const enabledProviders = (list: Provider[], s: { providers: { provider: Provider }[] } | null | undefined): Provider[] =>
+  s ? list.filter(p => s.providers.some(x => x.provider === p)) : list;
+export const COMPAT_DEFAULT_URL = "http://localhost:1234/v1";
+
+// Kiem URL nhu phia Rust (`rlt_ai::compat::validate_base_url`, AC-57.1): http/https, khong user:pw, query, fragment, khoang trang.
+export function validCompatUrl(raw: string): boolean {
+  const t = raw.trim();
+  if (!t || t.length > 500 || /\s/.test(t) || !/^https?:\/\//i.test(t)) return false;
+  try {
+    const u = new URL(t);
+    return !!u.hostname && !u.username && !u.password && !u.search && !u.hash && !t.includes("?") && !t.includes("#");
+  } catch { return false; }
+}
 
 export const getSettings = () => invoke<AiSettings>("ai_get_settings");
 export const saveSettings = (input: AiSettingsInput) => invoke<void>("ai_save_settings", { input });
@@ -34,6 +60,8 @@ export const setApiKey = (provider: Provider, value: string) => invoke<void>("ai
 export const clearApiKey = (provider: Provider) => invoke<void>("ai_clear_api_key", { provider });
 export const acceptConsent = (provider: Provider) => invoke<void>("ai_accept_consent", { provider });
 export const testConnection = (provider: Provider) => invoke<void>("ai_test_connection", { provider });
+// Danh sach model cua endpoint tuong thich (AC-57.4). Chi tra ten model.
+export const listModels = (provider: Provider) => invoke<string[]>("ai_list_models", { provider });
 export const listConversations = (sessionId: string) => invoke<Conversation[]>("ai_list_conversations", { sessionId });
 export const listMessages = (conversationId: number) => invoke<Message[]>("ai_list_messages", { conversationId });
 export const clearHistory = (conversationId: number) => invoke<number>("ai_clear_history", { conversationId });
@@ -68,6 +96,131 @@ const ERR_KEY: Record<string, string> = {
   provider_cancelled: "ai.err.cancelled",
   invalid_input: "ai.err.input",
   store_error: "ai.err.store",
+  cli_not_installed: "ai.err.cli.notinstalled",
+  cli_not_logged_in: "ai.err.cli.notloggedin",
+  cli_login_expired: "ai.err.cli.expired",
+  cli_quota_exhausted: "ai.err.cli.quota",
+  cli_timeout: "ai.err.cli.timeout",
+  cli_unknown: "ai.err.cli.unknown",
+  doc_unsupported: "ai.err.doc.unsupported",
+  doc_too_large: "ai.err.doc.toolarge",
+  doc_empty_text: "ai.err.doc.empty",
+  doc_encrypted: "ai.err.doc.encrypted",
+  doc_corrupt: "ai.err.doc.corrupt",
+  doc_timeout: "ai.err.doc.timeout",
+  doc_limit_reached: "ai.err.doc.limit",
+  doc_missing: "ai.err.doc.missing",
+  doc_consent_required: "ai.err.doc.consent",
 };
-export const errKey = (code: string | null | undefined): string => (code && ERR_KEY[code]) || "ai.err.generic";
-export const providerLabelKey = (p: Provider) => `ai.provider.${p}`;
+// Loi cua CLI: ban Codex co chuoi rieng (".codex"), de thong bao goi dung ten chuong trinh.
+export const errKey = (code: string | null | undefined, provider?: Provider | null): string => {
+  if (code === "provider_unreachable" && provider === "compat") return "ai.err.unreachable.compat";
+  const k = (code && ERR_KEY[code]) || "ai.err.generic";
+  return k.startsWith("ai.err.cli.") ? k + cliSuffix(provider) : k;
+};
+export const providerLabelKey = (p: Provider) => `ai.provider.${p.replace("_", "")}`;
+// Chuoi giao dien cua CLI theo nha cung cap: "claude_cli" -> "...cli", "codex_cli" -> "...cli.codex".
+export const cliKey = (base: string, p: Provider | null | undefined) => base + cliSuffix(p);
+function cliSuffix(p: Provider | null | undefined): string {
+  return p === "codex_cli" ? ".codex" : p === "antigravity_cli" ? ".agy" : "";
+}
+
+// Dang nhap CLI trong app (3.0.6). Chi Claude (va Codex khi bat tinh nang) co nut dang nhap; agy khong co.
+// Backend giu link va ma; giao dien chi hien link (de mo/chep), nhap ma dan, va khong bao gio ghi nhat ky.
+export type LoginPhase = "starting" | "waiting_user" | "code_sent" | "verifying" | "done" | "failed" | "cancelled";
+export interface LoginSnapshot {
+  phase: LoginPhase; url: string | null; device_code: string | null; error: string | null; needs_code: boolean; remaining_secs: number;
+}
+export const loginStart = (provider: Provider) => invoke<void>("ai_login_start", { provider });
+export const loginCode = (value: string) => invoke<void>("ai_login_code", { value });
+export const loginPoll = () => invoke<LoginSnapshot | null>("ai_login_poll");
+export const loginCancel = () => invoke<void>("ai_login_cancel");
+export const loginOpen = () => invoke<void>("ai_login_open");
+export const canLogin = (p: Provider): boolean => p === "claude_cli" || p === "codex_cli";
+
+// Tu do CLI khi mo tab AI (3.0.6, luong giong Javis): duong dan tim thay, dong phien ban, trang thai dang nhap.
+// Khong co token: trang thai chi tu MA THOAT cua lenh kiem (`claude auth status`, `codex login status`, `agy models`).
+export type CliStatus = "ready" | "not_installed" | "not_logged_in" | "unknown";
+export interface CliInfo { path: string | null; version: string | null; status: CliStatus }
+export const cliStatus = (provider: Provider) => invoke<CliInfo>("ai_cli_status", { provider });
+// Khoa i18n cua dong trang thai: "set.cli.st.ready", "set.cli.st.notloggedin"... (khoa khong dung dau gach duoi).
+export const cliStatusKey = (st: CliStatus | "checking") => `set.cli.st.${st.replace(/_/g, "")}`;
+// Nut Sign in la hanh dong CHINH khi CLI da cai ma chua dang nhap (hoac chua ro); da dang nhap thi chi la nut phu.
+export const signInPrimary = (p: Provider, info: CliInfo | null | undefined): boolean =>
+  canLogin(p) && !!info && info.status !== "ready" && info.status !== "not_installed";
+export const loginActive = (s: LoginSnapshot | null): boolean =>
+  !!s && ["starting", "waiting_user", "code_sent", "verifying"].includes(s.phase);
+// Ma loi cua dang nhap -> khoa i18n.
+const LOGIN_ERR: Record<string, string> = {
+  cli_not_installed: "ai.err.cli.notinstalled", login_no_link: "set.login.err.nolink", login_expired: "set.login.err.expired",
+  login_timeout: "set.login.err.timeout", login_not_saved: "set.login.err.notsaved", login_already_running: "set.login.err.busy",
+  login_invalid_code: "set.login.err.code", login_unsupported: "set.login.err.unsupported", login_spawn_failed: "set.login.err.spawn",
+};
+export const loginErrKey = (code: string | null | undefined, provider?: Provider | null): string => {
+  const k = (code && LOGIN_ERR[code]) || "set.login.err.unknown";
+  return k.startsWith("ai.err.cli.") ? k + cliSuffix(provider) : k;
+};
+
+// Cai CLI trong app (3.0.6). Giao dien chi gui TEN nha cung cap; lenh cai, trang cai la hang so o backend
+// (`rlt_ai::install`). Claude khong co nut cai giup (`can_run` luon false): chi chep lenh va mo trang cai.
+export interface InstallInfo { command: string; page: string; can_run: boolean; npm_missing: boolean }
+export type InstallPhase = "running" | "done" | "failed" | "cancelled";
+export interface InstallSnapshot { phase: InstallPhase; error: string | null; tail: string[]; remaining_secs: number }
+export const installInfo = (provider: Provider) => invoke<InstallInfo>("ai_install_info", { provider });
+export const installStart = (provider: Provider) => invoke<void>("ai_install_start", { provider });
+export const installPoll = () => invoke<InstallSnapshot | null>("ai_install_poll");
+export const installCancel = () => invoke<void>("ai_install_cancel");
+export const installOpenPage = (provider: Provider) => invoke<void>("ai_install_open_page", { provider });
+export const canInstallHere = (p: Provider): boolean => p === "codex_cli" || p === "antigravity_cli";
+export const installActive = (s: InstallSnapshot | null): boolean => s?.phase === "running";
+const INSTALL_ERR: Record<string, string> = {
+  install_failed: "set.install.err.failed", install_timeout: "set.install.err.timeout", install_npm_missing: "set.install.nonpm",
+  install_spawn_failed: "set.install.err.spawn", install_already_running: "set.install.err.busy",
+};
+export const installErrKey = (code: string | null | undefined): string => (code && INSTALL_ERR[code]) || "set.install.err.unknown";
+
+// ---------- Tai lieu trong Hoi AI (ADR-21) ----------
+// Tai lieu la DU LIEU KHONG TIN CAY. Tep duoc chuyen sang .md NGAY TREN MAY; app khong giu tep goc va khong gui di dau de chuyen doi.
+// Giao dien khong bao gio nhan duong dan hay ma bam: chi `document_id` va so lieu hien thi. Loi chi la ma `doc_*`.
+export type DocFormat = "pdf" | "docx" | "pptx";
+export interface DocumentDto {
+  document_id: number; display_name: string; format: DocFormat; page_count: number | null; md_chars: number; est_tokens: number;
+  original_bytes: number; warnings: string[]; created_at: string; last_used_at: string | null;
+  /** Chi co sau khi nhap: true = tep da co trong thu vien nen khong chuyen doi lai. */
+  reused?: boolean;
+}
+export interface DocPreview { text: string; total_chars: number; offset: number; anchor_offset: number | null }
+export interface DocStats { count: number; total_md_chars: number; total_original_bytes: number }
+export interface DocDeleteOutcome { deleted: boolean; detached_from: number }
+
+/** So tai lieu toi da moi cuoc chat, tep toi da (byte) va dinh dang nhan: khop `rlt-docs` / bang `ai_conversation_documents`. */
+export const DOC_MAX_PER_CHAT = 5;
+export const DOC_MAX_FILE_BYTES = 25 * 1024 * 1024;
+export const DOC_ACCEPT = ".pdf,.docx,.pptx";
+export const DOC_PREVIEW_PAGE = 20_000;
+
+/** Dinh dang theo duoi tep (chi de bao loi som, khong phai quyet dinh: backend doc byte dau that). */
+export const docFormatOfName = (name: string): DocFormat | null => {
+  const m = /\.(pdf|docx|pptx)$/i.exec(name.trim());
+  return m ? (m[1].toLowerCase() as DocFormat) : null;
+};
+
+/** Nhap mot tep: gui THAN NHI PHAN tho (khong JSON, khong base64). Ten tep di bang header (percent-encoded). */
+export async function docImport(file: File, conversationId: number | null): Promise<DocumentDto> {
+  const headers: Record<string, string> = { "x-file-name": encodeURIComponent(file.name) };
+  if (conversationId !== null) headers["x-conversation-id"] = String(conversationId);
+  return invoke<DocumentDto>("ai_doc_import", new Uint8Array(await file.arrayBuffer()), { headers });
+}
+export const docList = () => invoke<DocumentDto[]>("ai_doc_list");
+export const docListAttached = (conversationId: number) => invoke<DocumentDto[]>("ai_doc_list_attached", { conversationId });
+export const docAttach = (conversationId: number, documentId: number) => invoke<void>("ai_doc_attach", { conversationId, documentId });
+export const docDetach = (conversationId: number, documentId: number) => invoke<void>("ai_doc_detach", { conversationId, documentId });
+export const docDelete = (documentId: number) => invoke<DocDeleteOutcome>("ai_doc_delete", { documentId });
+export const docPreview = (documentId: number, anchor: string | null, offset = 0, limit = DOC_PREVIEW_PAGE) =>
+  invoke<DocPreview>("ai_doc_preview", { documentId, anchor, offset, limit });
+export const docAcceptConsent = (provider: Provider) => invoke<void>("ai_doc_accept_consent", { provider });
+export const docRevokeConsent = (provider: Provider) => invoke<void>("ai_doc_revoke_consent", { provider });
+export const docStats = () => invoke<DocStats>("ai_doc_stats");
+
+/** Uoc tinh token theo cung cong thuc voi phia Rust (ky tu / 3), dung cho thanh ngan sach. */
+export const docBudgetTokens = (chars: number): number => Math.round(chars / 3);

@@ -42,6 +42,7 @@ fn session_from(r: &Row) -> rusqlite::Result<Session> {
         audio_source_mode: r.get("audio_source_mode")?,
         target_lang: r.get("target_lang")?,
         listen_langs: r.get("listen_langs")?,
+        speaker_labels: r.get::<_, i64>("speaker_labels")? != 0,
     })
 }
 
@@ -59,6 +60,20 @@ fn line_from(r: &Row) -> rusqlite::Result<CaptionLine> {
         translated_text: r.get("translated_text")?,
         target_lang: r.get("target_lang")?,
         translation_status: r.get("translation_status")?,
+        speaker_key: r.get("speaker_key")?,
+        speaker_spans_json: r.get("speaker_spans_json")?,
+    })
+}
+
+fn speaker_from(r: &Row) -> rusqlite::Result<SessionSpeaker> {
+    Ok(SessionSpeaker {
+        session_id: r.get("session_id")?,
+        speaker_key: r.get("speaker_key")?,
+        stream_tag: r.get("stream_tag")?,
+        stream_epoch: r.get("stream_epoch")?,
+        soniox_label: r.get("soniox_label")?,
+        ordinal: r.get("ordinal")?,
+        display_name: r.get("display_name")?,
     })
 }
 
@@ -112,16 +127,44 @@ impl Store {
         Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
+    // ---------------- cai dat ----------------
+
+    /// `settings.auto_update_enabled` (US-33, AC-33.1; mac dinh 1 theo schema).
+    pub fn auto_update_enabled(&self) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT auto_update_enabled FROM settings WHERE settings_id = 1", [], |r| r.get::<_, i64>(0))? != 0)
+    }
+
+    pub fn set_auto_update_enabled(&self, on: bool) -> Result<()> {
+        self.conn.execute(
+            &format!("UPDATE settings SET auto_update_enabled = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            params![on as i64],
+        )?;
+        Ok(())
+    }
+
+    /// `settings.speaker_labels_default` (ADR-20): cong tat "Speaker labels (experimental)", mac dinh TAT.
+    pub fn speaker_labels_default(&self) -> Result<bool> {
+        Ok(self.conn.query_row("SELECT speaker_labels_default FROM settings WHERE settings_id = 1", [], |r| r.get::<_, i64>(0))? != 0)
+    }
+
+    pub fn set_speaker_labels_default(&self, on: bool) -> Result<()> {
+        self.conn.execute(
+            &format!("UPDATE settings SET speaker_labels_default = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            params![on as i64],
+        )?;
+        Ok(())
+    }
+
     // ---------------- phien ----------------
 
     pub fn create_session(&self, s: &NewSession) -> Result<()> {
         self.conn.execute(
             &format!(
                 "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs,
-                    audio_source_mode, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW}, {NOW})"
+                    audio_source_mode, speaker_labels, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, {NOW})"
             ),
-            params![s.session_id, s.title, s.started_at, s.target_lang, s.listen_langs, s.audio_source_mode],
+            params![s.session_id, s.title, s.started_at, s.target_lang, s.listen_langs, s.audio_source_mode, s.speaker_labels as i64],
         )?;
         Ok(())
     }
@@ -180,12 +223,14 @@ impl Store {
         self.conn.execute(
             &format!(
                 "INSERT INTO caption_lines (session_id, seq, line_type, source, offset_ms, end_offset_ms,
-                    source_lang, source_text, translated_text, target_lang, line_group_seq, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {NOW})"
+                    source_lang, source_text, translated_text, target_lang, line_group_seq,
+                    speaker_key, speaker_spans_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, {NOW})"
             ),
             params![
                 l.session_id, l.seq, l.line_type, l.source, l.offset_ms, l.end_offset_ms,
-                l.source_lang, l.source_text, l.translated_text, l.target_lang, l.line_group_seq
+                l.source_lang, l.source_text, l.translated_text, l.target_lang, l.line_group_seq,
+                l.speaker_key, l.speaker_spans_json
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -224,6 +269,43 @@ impl Store {
             [session_id],
             |r| r.get(0),
         )?)
+    }
+
+    // ---------------- nguoi noi (ADR-20) ----------------
+
+    /// Them nguoi noi cua phien. Phai goi TRUOC khi ghi dong dung khoa nay. Khoa da co thi bao loi (khong ghi de).
+    pub fn insert_session_speaker(&self, sp: &NewSessionSpeaker) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "INSERT INTO session_speakers (session_id, speaker_key, stream_tag, stream_epoch, soniox_label, ordinal, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW})"
+            ),
+            params![sp.session_id, sp.speaker_key, sp.stream_tag, sp.stream_epoch, sp.soniox_label, sp.ordinal],
+        )?;
+        Ok(())
+    }
+
+    /// Theo thu tu xuat hien (`ordinal`).
+    pub fn list_session_speakers(&self, session_id: &str) -> Result<Vec<SessionSpeaker>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM session_speakers WHERE session_id = ?1 ORDER BY ordinal")?;
+        let rows = st.query_map([session_id], speaker_from)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Doi ten hien thi; `None` hoac chuoi rong (sau khi cat khoang trang) xoa ten ve "Speaker N".
+    /// Ten da duoc chuan hoa khoang trang o day; do dai > 60 bi CHECK o schema tu choi.
+    pub fn rename_session_speaker(&self, session_id: &str, speaker_key: &str, display_name: Option<&str>) -> Result<()> {
+        let name = display_name.map(str::trim).filter(|n| !n.is_empty());
+        let n = self.conn.execute(
+            "UPDATE session_speakers SET display_name = ?3 WHERE session_id = ?1 AND speaker_key = ?2",
+            params![session_id, speaker_key, name],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound("nguoi noi"));
+        }
+        Ok(())
     }
 
     // ---------------- anh chup va ghi chu ----------------

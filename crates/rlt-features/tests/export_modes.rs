@@ -341,7 +341,7 @@ fn export_labels_match_flat_locale_keys() {
         let pairs = [
             ("system", lb.system), ("mic", lb.mic), ("gap", lb.gap), ("capture", lb.capture), ("started", lb.started),
             ("duration", lb.duration), ("targetlang", lb.target_lang), ("nottranslated", lb.not_translated),
-            ("lines", lb.lines), ("screenshots", lb.screenshots), ("screenshotsmissing", lb.screenshots_missing), ("nocontent", lb.no_content),
+            ("lines", lb.lines), ("screenshots", lb.screenshots), ("screenshotsmissing", lb.screenshots_missing), ("nocontent", lb.no_content), ("speakers", lb.speakers), ("speaker", lb.speaker),
         ];
         for (k, rust) in pairs {
             assert_eq!(get(k), rust, "{file}: exp.lbl.{k}");

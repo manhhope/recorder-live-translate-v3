@@ -3,6 +3,7 @@
 //! QUY TAC KHOA (ADR-10): khong lenh nao tra khoa Soniox. `soniox_save_api_key` chi nhan vao; `soniox_has_api_key`
 //! tra bool. Loi gui ra giao dien chi la ma chuoi on dinh.
 
+pub mod display_merge;
 pub mod records;
 pub mod service;
 pub mod usage_soniox;
@@ -26,16 +27,20 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "session_stop",
     "session_new",
     "session_state",
+    "session_lines",
     "consent_get",
     "consent_accept",
     "soniox_save_api_key",
     "soniox_has_api_key",
     "soniox_clear_api_key",
     "soniox_test_connection",
+    "soniox_diag_realtime",
     "permissions_status",
     "screen_permission_check",
     "record_prefs_get",
     "record_prefs_set",
+    "speaker_rename",
+    "speakers_list",
     "sessions_list",
     "session_get",
     "session_rename",
@@ -130,6 +135,12 @@ pub fn session_state(s: State<'_, SessionState>) -> (String, Option<String>) {
     (service::state_name(s.svc.state()).to_string(), s.svc.active_session_id())
 }
 
+/// Cac dong da chot cua phien dang chay (xem `SessionService::active_lines`).
+#[tauri::command]
+pub fn session_lines(s: State<'_, SessionState>) -> Vec<service::LineDto> {
+    s.svc.active_lines()
+}
+
 // ---------------------------------------------------------------- dong y, khoa, quyen
 
 #[tauri::command]
@@ -163,6 +174,13 @@ pub async fn soniox_test_connection(s: State<'_, SessionState>) -> Res<()> {
     svc.test_connection().await
 }
 
+/// "Test realtime connection": thu rieng WebSocket Soniox, khong can ghi am. Tra ma + ly do ky thuat (khong chua khoa).
+#[tauri::command]
+pub async fn soniox_diag_realtime(s: State<'_, SessionState>) -> Res<service::RealtimeDiag> {
+    let svc = s.svc.clone();
+    Ok(svc.diag_realtime().await)
+}
+
 #[derive(serde::Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PermissionsOut {
@@ -170,6 +188,8 @@ pub struct PermissionsOut {
     pub mic: &'static str,
     /// `granted` | `denied` | `unknown` (ngoai macOS).
     pub screen: &'static str,
+    /// `macos` | `windows` | `other`. Windows khong co quyen Ghi man hinh / Accessibility: giao dien chi hien micro.
+    pub platform: &'static str,
 }
 
 #[tauri::command]
@@ -178,7 +198,14 @@ pub fn permissions_status() -> PermissionsOut {
     let screen = if crate::capture::sck::has_permission() { "granted" } else { "denied" };
     #[cfg(not(target_os = "macos"))]
     let screen = "unknown";
-    PermissionsOut { mic: rlt_platform::mic_permission().as_str(), screen }
+    let platform = if cfg!(target_os = "macos") {
+        "macos"
+    } else if cfg!(windows) {
+        "windows"
+    } else {
+        "other"
+    };
+    PermissionsOut { mic: rlt_platform::mic_permission().as_str(), screen, platform }
 }
 
 /// Kiem quyen Ghi man hinh bang CGPreflight + do that SCShareableContent (chi khi nguoi dung bam Check again).
@@ -224,7 +251,31 @@ pub fn record_prefs_get(s: State<'_, SessionState>) -> Res<RecordPrefs> {
 
 #[tauri::command]
 pub fn record_prefs_set(s: State<'_, SessionState>, prefs: RecordPrefs) -> Res<()> {
-    s.with_store(|st| set_prefs(st, &prefs))
+    let recording = s.svc.active_session_id().is_some();
+    s.with_store(|st| set_prefs_checked(st, recording, &prefs))
+}
+
+/// Cai dat gop dong hien thi. Doi luc dang ghi van duoc: pump doc lai o cau chot ke tiep.
+#[tauri::command]
+pub fn segment_prefs_get(s: State<'_, SessionState>) -> Res<SegmentPrefs> {
+    s.with_store(get_segment_prefs)
+}
+
+#[tauri::command]
+pub fn segment_prefs_set(s: State<'_, SessionState>, prefs: SegmentPrefs) -> Res<()> {
+    s.with_store(|st| set_segment_prefs(st, &prefs))
+}
+
+/// Nguoi noi cua mot phien (ADR-20), theo thu tu xuat hien.
+#[tauri::command]
+pub fn speakers_list(s: State<'_, SessionState>, session_id: String) -> Res<Vec<SpeakerRow>> {
+    s.with_store(|st| list_speakers(st, &session_id))
+}
+
+/// Doi ten nguoi noi; ten rong = ve `Speaker N`. Ap cho moi dong cung khoa, khong sua dong da luu.
+#[tauri::command]
+pub fn speaker_rename(s: State<'_, SessionState>, session_id: String, speaker_key: String, display_name: String) -> Res<()> {
+    s.with_store(|st| rename_speaker(st, &session_id, &speaker_key, &display_name))
 }
 
 // ---------------------------------------------------------------- bien ban
@@ -311,6 +362,7 @@ pub fn start_dir(remembered: Option<&str>, documents: Option<std::path::PathBuf>
 /// Xuat phien: mo hop thoai luu cua macOS (ten goi y theo phien + duoi dung dinh dang, thu muc khoi dau = `dir` da nho hoac
 /// Documents). `Ok(None)` neu nguoi dung huy (khong ghi gi, khong loi). Dinh dang md/txt/srt/docx, noi dung both/translation/source.
 #[tauri::command]
+#[allow(clippy::too_many_arguments)]
 pub async fn session_export(
     app: tauri::AppHandle,
     s: State<'_, SessionState>,
@@ -319,10 +371,11 @@ pub async fn session_export(
     content: String,
     ui_lang: String,
     dir: Option<String>,
+    with_speakers: Option<bool>,
 ) -> Res<Option<ExportOut>> {
     use tauri::Manager;
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
-    let (name, bytes, missing) = s.with_store(|st| export_bytes(st, &session_id, &format, &content, &ui_lang, &data_dir))?;
+    let (name, bytes, missing) = s.with_store(|st| export_bytes(st, &session_id, &format, &content, &ui_lang, with_speakers.unwrap_or(true), &data_dir))?;
     let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
     let mut dlg = app.dialog().file().set_file_name(&name).add_filter(ext.to_uppercase(), &[ext.as_str()]);
     if let Some(d) = start_dir(dir.as_deref(), app.path().document_dir().ok()) {
@@ -458,11 +511,15 @@ pub fn drive_status(s: State<'_, SessionState>, session_id: String) -> Res<(Stri
 }
 
 /// Gui that, co the mat vai phut khi phai thu lai (cho 5/15/30/60/120 giay) nen chay tren luong nen.
+///
+/// `share_speaker_names`: cong tac "Gui ten nguoi noi len Drive" (mac dinh TAT). Thieu tham so = tat, nen mot loi goi cu
+/// khong bao gio dua ten len Drive (S-1).
 #[tauri::command]
-pub async fn drive_sync(s: State<'_, SessionState>, session_id: String) -> Res<DriveOut> {
+pub async fn drive_sync(s: State<'_, SessionState>, session_id: String, share_speaker_names: Option<bool>) -> Res<DriveOut> {
     let store = s.svc.store.clone();
     let g = google_drive();
-    tauri::async_runtime::spawn_blocking(move || records::drive_sync_blocking(&store, &session_id, g.as_ref()))
+    let opts = rlt_features::drive::SyncOptions { include_speaker_names: share_speaker_names.unwrap_or(false) };
+    tauri::async_runtime::spawn_blocking(move || records::drive_sync_blocking(&store, &session_id, g.as_ref(), opts))
         .await
         .map_err(|_| "drive_sync_failed".to_string())?
 }
@@ -505,10 +562,11 @@ pub fn drive_connect_cancel() {
 
 /// "Sync ngay": gui cac phien da dung ma chua dong bo.
 #[tauri::command]
-pub async fn drive_sync_now(s: State<'_, SessionState>) -> Res<records::DriveSyncAllOut> {
+pub async fn drive_sync_now(s: State<'_, SessionState>, share_speaker_names: Option<bool>) -> Res<records::DriveSyncAllOut> {
     let store = s.svc.store.clone();
     let g = google_drive();
-    tauri::async_runtime::spawn_blocking(move || records::drive_sync_all_blocking(&store, g.as_ref()))
+    let opts = rlt_features::drive::SyncOptions { include_speaker_names: share_speaker_names.unwrap_or(false) };
+    tauri::async_runtime::spawn_blocking(move || records::drive_sync_all_blocking(&store, g.as_ref(), opts))
         .await
         .map_err(|_| "drive_sync_failed".to_string())?
 }

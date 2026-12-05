@@ -2,6 +2,7 @@
 //! và phát [`CoreEvent`] cho lớp Tauri qua kênh. Mỗi đoạn hoàn chỉnh là MỘT hàng `caption_lines`
 //! (AC-55.1); việc gộp thành dòng hiển thị làm lúc đọc bằng `TranscriptLineMerger`.
 
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -9,7 +10,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rlt_segment::CompletedSegment;
 use rlt_soniox::{run_session, Auth, Event, SessionSettings, SonioxError};
-use rlt_store::{NewCaptionLine, NewSession, Store, StoreError};
+use rlt_store::{NewCaptionLine, NewSession, NewSessionSpeaker, Store, StoreError};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout_at, Instant};
@@ -65,11 +66,28 @@ impl From<InvalidTransition> for CoreError {
 pub struct StoredLine {
     pub caption_line_id: i64,
     pub seq: i64,
+    /// `mic` hoặc `system`: nguồn của dòng (bước gộp dòng hiển thị chỉ nối các dòng cùng nguồn).
+    pub source: &'static str,
     pub offset_ms: i64,
     pub end_offset_ms: Option<i64>,
     pub source_lang: String,
     pub source_text: String,
     pub translated_text: Option<String>,
+    /// Khoá người nói (ADR-20), `None` khi phiên không bật nhãn hoặc câu không có nhãn.
+    pub speaker_key: Option<String>,
+}
+
+/// Người nói mới xuất hiện trong phiên (ADR-20). Phát TRƯỚC `Line` đầu tiên mang khoá này.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SpeakerInfo {
+    /// `{stream_tag}:{stream_epoch}:{soniox_label}`, vd `mix:0:1`. KHÔNG dùng `source` của dòng.
+    pub speaker_key: String,
+    /// `mic`, `system` hoặc `mix` (chế độ trộn).
+    pub stream_tag: String,
+    pub stream_epoch: i64,
+    pub soniox_label: String,
+    /// Thứ tự xuất hiện đầu tiên trong phiên, từ 1.
+    pub ordinal: i64,
 }
 
 /// Chữ đang nói dở (token non-final), chưa ghi vào store. Mỗi lần là bản thay thế đầy đủ của chữ tạm trước.
@@ -88,6 +106,8 @@ pub struct PartialLine {
 pub enum CoreEvent {
     StateChanged(SessionState),
     Line(StoredLine),
+    /// Người nói mới (chỉ khi phiên bật nhãn); đến trước `Line` đầu tiên của người đó.
+    SpeakerSeen(SpeakerInfo),
     /// Chữ tạm; `None` = xoá chữ tạm (câu đã chốt hoặc hết phiên). Đến sau `Line` của cùng lô token.
     Partial(Option<PartialLine>),
     /// Lỗi tạm (vd 408, mất mạng): Soniox sẽ nối lại sau `delay`; phiên vẫn ghi.
@@ -131,6 +151,9 @@ pub struct SessionConfig {
     pub drain_timeout: Duration,
     /// Thư mục ghi âm cục bộ khi hết quota (`<dir>/audio-local.wav`). `None` = hết quota thì cắt phiên như lỗi khác.
     pub local_audio_dir: Option<std::path::PathBuf>,
+    /// Ảnh chụp cài đặt "nhãn người nói" lúc mở phiên (ADR-20). Mặc định tắt. Bật thì phiên ghi `speaker_key`;
+    /// bên gọi phải bật thêm `soniox.speaker_diarization` thì Soniox mới gửi nhãn.
+    pub speaker_labels: bool,
 }
 
 impl SessionConfig {
@@ -153,6 +176,7 @@ impl SessionConfig {
             activity: None,
             drain_timeout: Duration::from_secs(3),
             local_audio_dir: None,
+            speaker_labels: false,
         }
     }
 }
@@ -291,6 +315,7 @@ pub async fn start_session(
                 .join(",")
         );
         ns.audio_source_mode = cfg.audio_mode.unwrap_or(audio_mode(cfg.source_kind)).into();
+        ns.speaker_labels = cfg.speaker_labels;
         store.lock().map_err(|_| CoreError::Store("khoa bi hong".into()))?.create_session(&ns)?;
     }
 
@@ -332,6 +357,7 @@ pub async fn start_session(
         seq: 0,
         lines: 0,
         last_offset: 0,
+        speakers: HashMap::new(),
         local: None,
         translation_lost: false,
     };
@@ -359,6 +385,8 @@ struct Actor {
     seq: i64,
     lines: i64,
     last_offset: i64,
+    /// Khoá người nói đã ghi vào `session_speakers` -> ordinal. Số thứ tự kế tiếp = `len() + 1`.
+    speakers: HashMap<String, i64>,
     /// Ghi âm cục bộ sau khi hết quota; `translation_lost` = Soniox đã đóng, không còn dịch.
     local: Option<crate::wav::WavWriter>,
     translation_lost: bool,
@@ -537,7 +565,7 @@ impl Actor {
 
     async fn on_soniox_event(&mut self, ev: Event) {
         match ev {
-            Event::Segment { segment, offset_ms } => self.persist(segment, offset_ms).await,
+            Event::Segment { segment, offset_ms, stream_epoch } => self.persist(segment, offset_ms, stream_epoch).await,
             Event::Partial { live, offset_ms } => self.partial(live, offset_ms).await,
             Event::Reconnecting { error, failures, delay } => {
                 self.emit(CoreEvent::Reconnecting { error, failures, delay }).await;
@@ -563,7 +591,7 @@ impl Actor {
         self.emit(CoreEvent::Partial(ev)).await;
     }
 
-    async fn persist(&mut self, seg: CompletedSegment, offset_ms: Option<i64>) {
+    async fn persist(&mut self, seg: CompletedSegment, offset_ms: Option<i64>, stream_epoch: u32) {
         let text = seg.source_text.trim().to_string();
         if text.is_empty() {
             return; // đoạn chỉ có chữ dịch: schema bắt speech phải có chữ gốc
@@ -588,6 +616,10 @@ impl Actor {
             &self.cfg.target_lang,
         );
         row.end_offset_ms = end;
+        let speaker_key = self.speaker_for(&seg, stream_epoch).await;
+        if speaker_key.is_some() {
+            row = row.with_speaker(speaker_key.clone(), speaker_spans_json(&seg));
+        }
         let res = self
             .store
             .lock()
@@ -601,16 +633,61 @@ impl Actor {
                 self.emit(CoreEvent::Line(StoredLine {
                     caption_line_id: id,
                     seq,
+                    source,
                     offset_ms: start,
                     end_offset_ms: end,
                     source_lang: lang,
                     source_text: text,
                     translated_text: translated,
+                    speaker_key,
                 }))
                 .await;
             }
             Err(e) => self.emit(CoreEvent::StoreError(e.to_string())).await,
         }
+    }
+
+    /// Khoá người nói của câu (ADR-20): `{stream_tag}:{epoch}:{label}`. Khoá mới thì GHI `session_speakers` trước
+    /// (trigger của schema đòi hàng này có trước dòng) rồi phát `SpeakerSeen`. Lỗi ghi: báo `StoreError` và dòng
+    /// vẫn được lưu, chỉ không có người nói.
+    async fn speaker_for(&mut self, seg: &CompletedSegment, stream_epoch: u32) -> Option<String> {
+        if !self.cfg.speaker_labels {
+            return None;
+        }
+        let label = seg.speaker_label.as_deref()?;
+        let tag = if self.cfg.activity.is_some() { "mix" } else { line_source(self.cfg.source_kind) };
+        let key = format!("{tag}:{stream_epoch}:{label}");
+        if self.speakers.contains_key(&key) {
+            return Some(key);
+        }
+        let ordinal = self.speakers.len() as i64 + 1;
+        let new = NewSessionSpeaker {
+            session_id: self.cfg.session_id.clone(),
+            speaker_key: key.clone(),
+            stream_tag: tag.into(),
+            stream_epoch: i64::from(stream_epoch),
+            soniox_label: label.into(),
+            ordinal,
+        };
+        let res = self
+            .store
+            .lock()
+            .map_err(|_| CoreError::Store("khoa bi hong".into()))
+            .and_then(|s| s.insert_session_speaker(&new).map_err(CoreError::from));
+        if let Err(e) = res {
+            self.emit(CoreEvent::StoreError(e.to_string())).await;
+            return None;
+        }
+        self.speakers.insert(key.clone(), ordinal);
+        self.emit(CoreEvent::SpeakerSeen(SpeakerInfo {
+            speaker_key: key.clone(),
+            stream_tag: tag.into(),
+            stream_epoch: i64::from(stream_epoch),
+            soniox_label: label.into(),
+            ordinal,
+        }))
+        .await;
+        Some(key)
     }
 
     async fn finish(&mut self, ending: Ending) {
@@ -635,6 +712,21 @@ impl Actor {
             }
         }
     }
+}
+
+/// Nhãn thô theo đoạn `[{"l":"1","s":0,"e":900,"c":14}]`, tối đa 2048 ký tự (CHECK của schema); dài hơn thì
+/// không lưu thô (ADR-20 mục 2.4).
+fn speaker_spans_json(seg: &CompletedSegment) -> Option<String> {
+    if seg.speaker_spans.is_empty() {
+        return None;
+    }
+    let v: Vec<serde_json::Value> = seg
+        .speaker_spans
+        .iter()
+        .map(|s| serde_json::json!({ "l": s.label, "s": s.start_ms, "e": s.end_ms, "c": s.chars }))
+        .collect();
+    let json = serde_json::Value::Array(v).to_string();
+    (json.chars().count() <= 2048).then_some(json)
 }
 
 fn bytes_to_samples(b: &[u8]) -> Vec<i16> {

@@ -3,19 +3,17 @@
   // Chi ap cho man Ghi (xem transcript-prefs.ts); cua so phu de co cai dat rieng.
   import { _ } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
+  import { dismiss } from "./dismiss.ts";
+  import { pushLayer } from "./layers.svelte.ts";
   import { COLOR_IDS, DEFAULTS, SIZES, resolveColor, showsSource, stepSize, withShowSource, type ColorId, type TranscriptPrefs, type View } from "./transcript-prefs.ts";
 
   let { prefs = $bindable(), view = $bindable(), dark }: { prefs: TranscriptPrefs; view: View; dark: boolean } = $props();
   let open = $state(false);
-  let root: HTMLElement | undefined = $state();
 
+  // Esc dong qua so lop Esc (ADR-19) va tra tieu diem ve nut "Aa"; click ngoai do `dismiss` lo.
   $effect(() => {
     if (!open) return;
-    const away = (e: Event) => { if (root && !root.contains(e.target as Node)) open = false; };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { open = false; (root?.querySelector(".tp-aa") as HTMLElement | null)?.focus(); } };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+    return pushLayer("transcript-prefs", () => { open = false; (document.querySelector(".tp-aa") as HTMLElement | null)?.focus(); });
   });
 
   const colorRows = [["srcColor", "tp.color.src", "tp.short.src"], ["dstColor", "tp.color.dst", "tp.short.dst"]] as const;
@@ -27,7 +25,7 @@
   const swatch = (id: ColorId, k: "srcColor" | "dstColor") => resolveColor(id, dark) ?? (k === "srcColor" ? "var(--rlt-text2)" : "var(--rlt-text)");
 </script>
 
-<div class="tp" bind:this={root} role="group" aria-label={$_("tp.group")}>
+<div class="tp" use:dismiss={{ open, onClose: () => (open = false), restoreFocus: ".tp-aa" }} role="group" aria-label={$_("tp.group")}>
   <button type="button" class="btn sm icon tp-aa" aria-haspopup="true" aria-expanded={open} aria-controls="tp-panel" aria-label={$_("tp.open")} title={$_("tp.open")} onclick={() => (open = !open)}>{"Aa"}</button>
   <div class="tp-panel {open ? 'open' : ''}" id="tp-panel">
     <div class="tp-row" role="group" aria-label={$_("tp.size")}>

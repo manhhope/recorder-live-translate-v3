@@ -1,7 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "ask-ai-window",
-  "description": "Cua so ask-ai (ADR-10): chat Hoi AI. Khong co lenh dat hay doc khoa API; khoa chi dat duoc tu cua so main.",
+  "platforms": ["macOS", "windows"],
+  "description": "Cua so ask-ai (ADR-10, ADR-21): chat va thao tac tai lieu gan vao cuoc tro chuyen. Chi cap 7 lenh tai lieu can cho tai, xem, gan va go tai lieu cung dong y gui rieng. Lenh thong ke, xoa kho va thu hoi dong y chi o cua so main. Khong co lenh dat hay doc khoa API.",
   "windows": [
     "ask-ai"
   ],
@@ -15,7 +16,16 @@
     "allow-ai-ask",
     "allow-ai-retry",
     "allow-ai-cancel",
+    "allow-ai-summary-plan",
+    "allow-ai-summarize",
     "allow-ai-clear-history",
-    "allow-ai-delete-conversation"
+    "allow-ai-delete-conversation",
+    "allow-ai-doc-import",
+    "allow-ai-doc-list",
+    "allow-ai-doc-list-attached",
+    "allow-ai-doc-attach",
+    "allow-ai-doc-detach",
+    "allow-ai-doc-preview",
+    "allow-ai-doc-accept-consent"
   ]
 }
