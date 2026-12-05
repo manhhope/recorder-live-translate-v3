@@ -357,6 +357,12 @@ impl AiService {
         })
     }
 
+    /// Xoa mot phien ngay trong kho cua dich vu. Chi de test: ung dung xoa phien qua duong rieng.
+    #[doc(hidden)]
+    pub fn delete_session_for_tests(&self, id: &str) -> Result<bool> {
+        Ok(self.db().delete_session(id)?)
+    }
+
     pub fn accept_ses_consent(&self, kind: ProviderKind) -> Result<()> {
         settings::accept_ses_consent(&self.db(), kind)
     }
