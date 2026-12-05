@@ -13,8 +13,7 @@ const popup = (rlt: Rlt) => rlt.page.getByTestId("ask-popup");
 const fileInput = (rlt: Rlt) => rlt.page.getByTestId("doc-file-input");
 
 async function openGemini(rlt: Rlt, locale: "en" | "pt-PT", seed: Record<string, unknown> = {}) {
-  await rlt.open({ locale, aiKeys: { gemini: true, openai: true }, aiDocConsent: { gemini: true, openai: true }, ...seed });
-  await rlt.page.getByTestId("ask-fab").click();
+  await rlt.openAsk({ locale, aiKeys: { gemini: true, openai: true }, aiDocConsent: { gemini: true, openai: true }, ...seed });
   await expect(popup(rlt)).toBeVisible();
   await rlt.btn("ask.consent.ok").click();
   await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
@@ -24,8 +23,7 @@ for (const locale of ["en", "pt-PT"] as const) {
   test.describe(`Popup Hoi AI gon (${locale})`, () => {
     test("tieu de MOT hang: sao, chip nha cung cap co cham trang thai, +, danh sach chat, thu nho, dong; do chieu cao dau", async ({ page, rlt }) => {
       await page.setViewportSize({ width: 720, height: 560 });
-      await rlt.open({ locale, aiKeys: { gemini: true, openai: false } });
-      await page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ locale, aiKeys: { gemini: true, openai: false } });
       await page.getByLabel(rlt.t("ask.model.pick")).selectOption("codex_cli");
       const record = page.getByRole("alertdialog").first();
       await record.getByLabel(rlt.t("ai.consent.cli.check")).check();
@@ -33,7 +31,7 @@ for (const locale of ["en", "pt-PT"] as const) {
       await expect(rlt.btn("ask.chip.summary")).toBeEnabled();
       const pop = popup(rlt);
       // Cac nut dau: cung MOT hang (cung toa do y), khong xuong dong.
-      const names = [rlt.t("ask.chat.new"), new RegExp("^" + rlt.t("ask.list.title")), rlt.t("ask.pop.minimize"), rlt.t("ask.pop.close")];
+      const names = [rlt.t("ask.chat.new"), new RegExp("^" + rlt.t("ask.list.title")), rlt.t("ask.pop.close")]; // ADR-22: cua so noi khong con nut thu nho
       const ys: number[] = [];
       for (const n of names) {
         const b = await pop.getByRole("button", { name: n }).first().boundingBox();
@@ -92,8 +90,7 @@ for (const locale of ["en", "pt-PT"] as const) {
     });
 
     test("nut (i): giu canh bao CLI va cau 'tai lieu duoc gui toi ...'; mo bang nut, Esc dong va tra tieu diem", async ({ page, rlt }) => {
-      await rlt.open({ locale, aiKeys: { gemini: true, openai: false } });
-      await page.getByTestId("ask-fab").click();
+      await rlt.openAsk({ locale, aiKeys: { gemini: true, openai: false } });
       await page.getByLabel(rlt.t("ask.model.pick")).selectOption("claude_cli");
       const record = page.getByRole("alertdialog").first();
       await record.getByLabel(rlt.t("ai.consent.cli.check")).check();

@@ -7,7 +7,6 @@ import { test, expect, type Rlt } from "./fixtures.ts";
 
 const FIX = resolve(import.meta.dirname, "../../crates/rlt-docs/tests/fixtures");
 const PDF = resolve(FIX, "en_text.pdf");
-const askBtn = (rlt: Rlt) => rlt.page.getByTestId("ask-fab"); // chi con nut noi o goc duoi phai
 const popup = (rlt: Rlt) => rlt.page.getByRole("region", { name: rlt.t("ask.input") });
 const fileInput = (rlt: Rlt) => rlt.page.getByTestId("doc-file-input");
 const imports = (rlt: Rlt) => rlt.page.evaluate(() => (window as any).__rlt.docImports ?? []);
@@ -15,8 +14,7 @@ const box = (rlt: Rlt) => rlt.page.getByTestId("doc-consent");
 
 /** Mo popup, chon nha cung cap, dong y gui ban ghi (CLI: tick ro rui truoc), gui "Hello" de co cuoc chat that (conversation_id = 1). */
 async function openChat(rlt: Rlt, provider: string, seed: Record<string, unknown> = {}) {
-  await rlt.open({ aiKeys: { gemini: true, openai: true, compat: true }, ...seed });
-  await askBtn(rlt).click();
+  await rlt.openAsk({ aiKeys: { gemini: true, openai: true, compat: true }, ...seed });
   await expect(popup(rlt)).toBeVisible();
   if (provider !== "gemini") await rlt.page.getByLabel(rlt.t("ask.model.pick")).selectOption(provider);
   const record = rlt.page.getByRole("alertdialog").first();
@@ -112,8 +110,7 @@ test("Cancel o hop dong y: bo viec dinh kem dang cho, khong gui gi, khong dong y
 });
 
 test("cuoc chat chua co (chat moi): cung hoi dong y truoc khi nhap tai lieu", async ({ page, rlt }) => {
-  await rlt.open({ aiKeys: { gemini: true, openai: true } });
-  await askBtn(rlt).click();
+  await rlt.openAsk({ aiKeys: { gemini: true, openai: true } });
   await rlt.btn("ask.consent.ok").click();
   await fileInput(rlt).setInputFiles([PDF]);
   await expect(box(rlt)).toBeVisible();

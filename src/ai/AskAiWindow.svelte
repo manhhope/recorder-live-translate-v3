@@ -42,9 +42,8 @@
 
 <div class="win" data-testid="ask-window">
   {#if sessionId}
-    {#key sessionId}
-      <AskAiPopup floating {sessionId} bind:summary bind:busy {focusSeq} onOpenSettings={() => void askAiOpenSettings().catch(() => {})} onClose={hide} />
-    {/key}
+    <!-- Khong dung {#key}: doi phien do chinh popup lo (giu ban nhap, cho cau tra loi dang chay xong roi moi doi). -->
+    <AskAiPopup floating {sessionId} bind:summary bind:busy {focusSeq} onOpenSettings={() => void askAiOpenSettings().catch(() => {})} onClose={hide} />
   {:else if loaded}
     <div class="empty">
       <div class="ttl" data-tauri-drag-region>

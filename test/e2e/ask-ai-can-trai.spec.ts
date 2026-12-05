@@ -10,8 +10,7 @@ const align = (l: Locator) => l.evaluate(el => getComputedStyle(el).textAlign);
 const isLeft = (v: string) => v === "left" || v === "start";
 
 async function open(rlt: Rlt, locale: "en" | "pt-PT") {
-  await rlt.open({ locale, aiKeys: { gemini: true, openai: false }, aiDocConsent: { gemini: true } });
-  await rlt.page.getByTestId("ask-fab").click();
+  await rlt.openAsk({ locale, aiKeys: { gemini: true, openai: false }, aiDocConsent: { gemini: true } });
   await expect(popup(rlt)).toBeVisible();
   await rlt.btn("ask.consent.ok").click();
   await expect(rlt.btn("ask.chip.summary")).toBeEnabled();

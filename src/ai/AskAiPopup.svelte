@@ -390,7 +390,7 @@
 {/snippet}
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<section class="ask" class:flt={floating} class:dragging aria-label={$_("ask.input")} bind:this={rootEl}
+<section class="ask" class:flt={floating} class:dragging aria-label={$_("ask.input")} data-testid="ask-popup" bind:this={rootEl}
   ondragover={onDragOver} ondragleave={onDragLeave} ondrop={onDrop} onpointerdown={onRootDown}>
   {#if dragging}
     <div class="drop" aria-hidden="true"><Icon name="upload" /><b>{$_("ask.doc.drop.title")}</b><span>{$_("ask.doc.drop.hint")}</span></div>
