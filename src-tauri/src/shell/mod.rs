@@ -862,6 +862,12 @@ mod tests {
                 "ask-ai mat quyen tai lieu {d}"
             );
         }
+        // Hai lệnh hẹp có tên gần giống: so khớp NGUYÊN TÊN để `allow-ask-ai-open-settings` (được cấp, QĐ-10 bổ sung) không bị nhầm với `allow-ask-ai-open`.
+        assert!(
+            !p.contains(&"allow-ask-ai-open".to_string()),
+            "ask-ai khong duoc tu mo cua so voi dich tuy y"
+        );
+        assert!(p.contains(&"allow-ask-ai-open-settings".to_string()));
         for banned in [
             "core:window:allow-hide",
             "core:window:allow-close",
@@ -879,7 +885,6 @@ mod tests {
             "set-api-key",
             "ask-target-set",
             "ask-ai-toggle",
-            "ask-ai-open",
             "ask-ai-prefs",
             "ask-ai-reset",
         ] {

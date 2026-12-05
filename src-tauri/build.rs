@@ -76,6 +76,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "ask_ai_toggle",
     "ask_ai_open",
     "ask_ai_hide",
+    "ask_ai_open_settings",
     "ask_target",
     "ask_target_set",
     "ask_ai_prefs_get",

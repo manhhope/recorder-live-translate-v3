@@ -451,6 +451,18 @@ pub fn ask_target(state: State<'_, AskAiState>) -> AskTarget {
     out
 }
 
+/// Thẻ "Chưa cấu hình" (AC-69.6) có nút mở Cài đặt: đưa cửa sổ chính lên và bảo nó nhảy tới mục "Dịch và AI".
+/// Cửa sổ nổi không có quyền gọi `show`/`set_focus` hay tự phát sự kiện, nên đi qua đúng một lệnh hẹp này.
+#[tauri::command]
+pub fn ask_ai_open_settings(app: AppHandle) {
+    crate::shell::show_main(&app);
+    let _ = app.emit_to(
+        "main",
+        crate::shell::EV_DEEPLINK,
+        serde_json::json!({ "action": "settings", "tab": "translate" }),
+    );
+}
+
 /// Cửa sổ chính báo phiên nên hỏi (đang ghi, đang xem, mới nhất...). KHÔNG mở cửa sổ.
 #[tauri::command]
 pub fn ask_target_set(app: AppHandle, session_id: Option<String>) {

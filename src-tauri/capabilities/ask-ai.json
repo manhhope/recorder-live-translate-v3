@@ -32,6 +32,7 @@
     "allow-ai-doc-accept-consent",
     "allow-ask-target",
     "allow-ask-ai-hide",
+    "allow-ask-ai-open-settings",
     "allow-diag-js",
     "core:window:allow-start-dragging"
   ]

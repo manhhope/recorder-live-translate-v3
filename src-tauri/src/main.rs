@@ -173,6 +173,7 @@ fn main() {
             ask_ai::ask_ai_toggle,
             ask_ai::ask_ai_open,
             ask_ai::ask_ai_hide,
+            ask_ai::ask_ai_open_settings,
             ask_ai::ask_target,
             ask_ai::ask_target_set,
             ask_ai::ask_ai_prefs_get,
