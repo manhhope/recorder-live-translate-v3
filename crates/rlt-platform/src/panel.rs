@@ -18,6 +18,8 @@ pub enum PanelKind {
     Subtitle,
     /// Lớp chọn vùng: nhận chuột và Esc (key window) nhưng vẫn không kích hoạt app; cũng ẩn khỏi chụp.
     CaptureOverlay,
+    /// Cửa sổ Hỏi AI nổi (ADR-22 QĐ-1): nhận phím, luôn trên cùng (mức 26), ẩn khỏi chụp theo CÔNG TẮC của người dùng.
+    AskAi,
 }
 
 // Giá trị hằng của AppKit, nhắc lại ở đây để test được trên mọi nền tảng và để khỏi phụ thuộc vào bản binding.
@@ -33,6 +35,8 @@ pub const CB_FULL_SCREEN_AUXILIARY: u64 = 1 << 8;
 pub const STYLE_NONACTIVATING_PANEL: u64 = 1 << 7;
 /// `NSStatusWindowLevel`.
 pub const LEVEL_STATUS: i64 = 25;
+/// Mức của cửa sổ Hỏi AI: trên phụ đề (25), dưới lớp chọn vùng (101) (ADR-22 QĐ-1, AC-72.5).
+pub const LEVEL_ASK_AI: i64 = 26;
 /// `NSPopUpMenuWindowLevel`: trên cả thanh menu, dùng cho lớp chọn vùng.
 pub const LEVEL_POPUP_MENU: i64 = 101;
 
@@ -66,6 +70,15 @@ pub fn plan(kind: PanelKind) -> PanelPlan {
         PanelKind::CaptureOverlay => PanelPlan {
             collection_behavior: common,
             level: LEVEL_POPUP_MENU,
+            style_mask_add: STYLE_NONACTIVATING_PANEL,
+            can_become_key: true,
+            hidden_from_capture: true,
+            hides_on_deactivate: false,
+            make_key_on_show: true,
+        },
+        PanelKind::AskAi => PanelPlan {
+            collection_behavior: common,
+            level: LEVEL_ASK_AI,
             style_mask_add: STYLE_NONACTIVATING_PANEL,
             can_become_key: true,
             hidden_from_capture: true,
@@ -113,13 +126,24 @@ pub struct WinPlan {
 }
 
 pub fn win_plan(kind: PanelKind) -> WinPlan {
-    let _ = plan(kind); // giữ hai nền tảng cùng phân loại; mọi loại hiện dùng chung bộ cờ.
-    WinPlan {
-        ex_add: WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
-        ex_remove: WS_EX_APPWINDOW,
-        topmost: true,
-        affinity_hidden: WDA_EXCLUDEFROMCAPTURE,
-        activate_on_show: false,
+    let _ = plan(kind); // giữ hai nền tảng cùng phân loại.
+    match kind {
+        // ADR-22 QĐ-1: cửa sổ có WS_EX_NOACTIVATE không nhận bàn phím khi bấm vào, ô nhập sẽ vô dụng. Hỏi AI
+        // KHÔNG mang cờ đó và được kích hoạt khi hiện; foreground cũ được nhớ và trả lại ở lớp gọi.
+        PanelKind::AskAi => WinPlan {
+            ex_add: WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            ex_remove: WS_EX_APPWINDOW | WS_EX_NOACTIVATE,
+            topmost: true,
+            affinity_hidden: WDA_EXCLUDEFROMCAPTURE,
+            activate_on_show: true,
+        },
+        PanelKind::Subtitle | PanelKind::CaptureOverlay => WinPlan {
+            ex_add: WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW | WS_EX_TOPMOST,
+            ex_remove: WS_EX_APPWINDOW,
+            topmost: true,
+            affinity_hidden: WDA_EXCLUDEFROMCAPTURE,
+            activate_on_show: false,
+        },
     }
 }
 
@@ -161,16 +185,34 @@ impl fmt::Display for PanelError {
 impl std::error::Error for PanelError {}
 
 #[cfg(target_os = "macos")]
-pub use macos::{apply, reassert, restore_class, set_hidden_from_capture, show_key, window_number};
+pub use macos::{
+    apply, apply_hidden, reassert, reassert_hidden, restore_class, set_hidden_from_capture, show_key, show_key_hidden,
+    window_number,
+};
 #[cfg(windows)]
-pub use win::{apply, reassert, restore_class, set_hidden_from_capture, show_key, window_number};
+pub use win::{
+    activate_hwnd, apply, apply_hidden, foreground_hwnd, reassert, reassert_hidden, restore_class, set_hidden_from_capture,
+    show_key, show_key_hidden, window_number,
+};
 
 #[cfg(not(any(target_os = "macos", windows)))]
 pub unsafe fn apply(_ns_window: *mut std::ffi::c_void, _kind: PanelKind) -> Result<(), PanelError> {
     Err(PanelError::Unsupported)
 }
 #[cfg(not(any(target_os = "macos", windows)))]
+pub unsafe fn apply_hidden(_ns_window: *mut std::ffi::c_void, _kind: PanelKind, _hidden: bool) -> Result<(), PanelError> {
+    Err(PanelError::Unsupported)
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+pub unsafe fn reassert_hidden(_ns_window: *mut std::ffi::c_void, _kind: PanelKind, _hidden: bool) -> Result<(), PanelError> {
+    Err(PanelError::Unsupported)
+}
+#[cfg(not(any(target_os = "macos", windows)))]
 pub unsafe fn show_key(_ns_window: *mut std::ffi::c_void, _kind: PanelKind) -> Result<(), PanelError> {
+    Err(PanelError::Unsupported)
+}
+#[cfg(not(any(target_os = "macos", windows)))]
+pub unsafe fn show_key_hidden(_ns_window: *mut std::ffi::c_void, _kind: PanelKind, _hidden: bool) -> Result<(), PanelError> {
     Err(PanelError::Unsupported)
 }
 #[cfg(not(any(target_os = "macos", windows)))]
@@ -241,6 +283,26 @@ mod macos {
         }
     );
 
+    define_class!(
+        #[unsafe(super(NSPanel))]
+        #[thread_kind = MainThreadOnly]
+        #[name = "RltAskAiPanel"]
+        #[ivars = AtomicBool]
+        struct AskAiPanel;
+
+        impl AskAiPanel {
+            // Key window để gõ chữ, nhưng cờ NonactivatingPanel giữ app họp đang chạy ở phía trước.
+            #[unsafe(method(canBecomeKeyWindow))]
+            fn can_become_key(&self) -> bool {
+                true
+            }
+            #[unsafe(method(canBecomeMainWindow))]
+            fn can_become_main(&self) -> bool {
+                false
+            }
+        }
+    );
+
     // Lớp gốc (có thể là lớp con KVO `NSKVONotifying_...`) của từng cửa sổ trước khi đổi sang panel.
     // Đổi lớp tại chỗ làm lệch trạng thái KVO của AppKit: khi cửa sổ bị giải phóng, `-[NSWindow dealloc]` gỡ
     // observer `_windowLayerContext` và ném NSException ("not registered as an observer"). tao không bắt được
@@ -280,6 +342,7 @@ mod macos {
         match kind {
             PanelKind::Subtitle => SubtitlePanel::class(),
             PanelKind::CaptureOverlay => CapturePanel::class(),
+            PanelKind::AskAi => AskAiPanel::class(),
         }
     }
 
@@ -300,6 +363,14 @@ mod macos {
     /// # Safety
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn apply(ns_window: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
+        apply_hidden(ns_window, kind, super::plan(kind).hidden_from_capture)
+    }
+
+    /// Như `apply` nhưng cờ ẩn khỏi chụp là THAM SỐ (Hỏi AI: công tắc của người dùng, ADR-22 QĐ-1).
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn apply_hidden(ns_window: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
         let win = window_ref(ns_window)?;
         let cls = target_class(kind);
         let obj = &*(ns_window as *const AnyObject);
@@ -312,7 +383,7 @@ mod macos {
             remember_original(ns_window, current);
             AnyObject::set_class(obj, cls);
         }
-        configure(win, kind);
+        configure(win, kind, hidden);
         Ok(())
     }
 
@@ -325,11 +396,19 @@ mod macos {
     /// # Safety
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn reassert(ns_window: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
-        configure(window_ref(ns_window)?, kind);
+        reassert_hidden(ns_window, kind, plan(kind).hidden_from_capture)
+    }
+
+    /// Như `reassert` nhưng giữ cờ ẩn khỏi chụp do người gọi chỉ định (không tự đặt lại về mặc định của kế hoạch).
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn reassert_hidden(ns_window: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
+        configure(window_ref(ns_window)?, kind, hidden);
         Ok(())
     }
 
-    fn configure(win: &NSWindow, kind: PanelKind) {
+    fn configure(win: &NSWindow, kind: PanelKind, hidden: bool) {
         let p = plan(kind);
         {
             let mask = win.styleMask().0 | STYLE_NONACTIVATING_PANEL as usize;
@@ -337,7 +416,7 @@ mod macos {
             win.setCollectionBehavior(NSWindowCollectionBehavior(p.collection_behavior as usize));
             win.setLevel(p.level as isize);
             win.setHidesOnDeactivate(p.hides_on_deactivate);
-            win.setSharingType(if p.hidden_from_capture { NSWindowSharingType::None } else { NSWindowSharingType::ReadOnly });
+            win.setSharingType(if hidden { NSWindowSharingType::None } else { NSWindowSharingType::ReadOnly });
         }
     }
 
@@ -350,8 +429,16 @@ mod macos {
     /// # Safety
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn show_key(ns_window: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
+        show_key_hidden(ns_window, kind, plan(kind).hidden_from_capture)
+    }
+
+    /// Như `show_key` với cờ ẩn khỏi chụp do người gọi chỉ định.
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn show_key_hidden(ns_window: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
         let win = window_ref(ns_window)?;
-        configure(win, kind);
+        configure(win, kind, hidden);
         if plan(kind).make_key_on_show {
             win.makeKeyAndOrderFront(None);
         }
@@ -408,6 +495,8 @@ mod win {
         fn SetWindowLongPtrW(hwnd: Hwnd, index: i32, value: isize) -> isize;
         fn SetWindowPos(hwnd: Hwnd, after: isize, x: i32, y: i32, cx: i32, cy: i32, flags: u32) -> i32;
         fn SetWindowDisplayAffinity(hwnd: Hwnd, affinity: u32) -> i32;
+        fn GetForegroundWindow() -> Hwnd;
+        fn SetForegroundWindow(hwnd: Hwnd) -> i32;
     }
     #[link(name = "kernel32")]
     extern "system" {
@@ -447,6 +536,14 @@ mod win {
     /// # Safety
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn apply(hwnd: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
+        apply_hidden(hwnd, kind, super::plan(kind).hidden_from_capture)
+    }
+
+    /// Như `apply` với cờ ẩn khỏi chụp do người gọi chỉ định (Hỏi AI: công tắc của người dùng).
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn apply_hidden(hwnd: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
         check(hwnd)?;
         let p = win_plan(kind);
         let cur = GetWindowLongPtrW(hwnd, GWL_EXSTYLE) as u32;
@@ -456,7 +553,7 @@ mod win {
             SetWindowLongPtrW(hwnd, GWL_EXSTYLE, next as isize);
         }
         set_topmost(hwnd, p.topmost, false)?;
-        set_hidden_from_capture(hwnd, super::plan(kind).hidden_from_capture)
+        set_hidden_from_capture(hwnd, hidden)
     }
 
     #[allow(non_snake_case)]
@@ -473,8 +570,37 @@ mod win {
     /// # Safety
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn show_key(hwnd: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
-        apply(hwnd, kind)?;
-        set_topmost(hwnd, true, true)
+        show_key_hidden(hwnd, kind, super::plan(kind).hidden_from_capture)
+    }
+
+    /// Như `show_key` với cờ ẩn khỏi chụp do người gọi chỉ định. Loại có `activate_on_show` (Hỏi AI) còn được
+    /// kích hoạt: Windows có thể từ chối (quy tắc khoá foreground), khi đó cửa sổ vẫn hiện nhưng chưa nhận phím (PS-1).
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn show_key_hidden(hwnd: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
+        apply_hidden(hwnd, kind, hidden)?;
+        set_topmost(hwnd, true, true)?;
+        if win_plan(kind).activate_on_show {
+            SetForegroundWindow(hwnd);
+        }
+        Ok(())
+    }
+
+    /// Cửa sổ đang giữ foreground (0 nếu không có), dạng số để lưu qua luồng.
+    pub fn foreground_hwnd() -> usize {
+        // SAFETY: GetForegroundWindow không có tiền điều kiện.
+        unsafe { GetForegroundWindow() as usize }
+    }
+
+    /// Trả foreground cho cửa sổ đã nhớ (AC-72.1). Bỏ qua nếu cửa sổ đã biến mất. Trả `true` nếu hệ điều hành chấp nhận.
+    pub fn activate_hwnd(hwnd: usize) -> bool {
+        let h = hwnd as Hwnd;
+        if check(h).is_err() {
+            return false;
+        }
+        // SAFETY: đã kiểm `IsWindow`.
+        unsafe { SetForegroundWindow(h) != 0 }
     }
 
     /// Gọi lại sau `show()` hoặc khi đổi màn hình: Windows có thể tước TOPMOST khi cửa sổ khác chiếm toàn màn hình.
@@ -483,6 +609,14 @@ mod win {
     /// `hwnd` phai la HWND hop le (hoac null: tra loi) cua mot cua so con ton tai khi goi.
     pub unsafe fn reassert(hwnd: *mut c_void, kind: PanelKind) -> Result<(), PanelError> {
         apply(hwnd, kind)
+    }
+
+    /// Như `reassert` với cờ ẩn khỏi chụp do người gọi chỉ định.
+    ///
+    /// # Safety
+    /// Như `apply`.
+    pub unsafe fn reassert_hidden(hwnd: *mut c_void, kind: PanelKind, hidden: bool) -> Result<(), PanelError> {
+        apply_hidden(hwnd, kind, hidden)
     }
 
     /// Không có lớp gốc để trả lại như macOS.
@@ -552,6 +686,7 @@ mod tests {
         assert_eq!(STYLE_NONACTIVATING_PANEL, 128);
         assert_eq!(LEVEL_STATUS, 25);
         assert_eq!(LEVEL_POPUP_MENU, 101);
+        assert_eq!(LEVEL_ASK_AI, 26);
     }
 
     #[test]
@@ -562,7 +697,7 @@ mod tests {
 
 
     #[test]
-    fn win_plan_sets_noactivate_toolwindow_topmost_for_every_kind() {
+    fn win_plan_sets_noactivate_toolwindow_topmost_for_every_kind_but_ask_ai() {
         for k in [PanelKind::Subtitle, PanelKind::CaptureOverlay] {
             let p = win_plan(k);
             assert_ne!(p.ex_add & WS_EX_NOACTIVATE, 0);
@@ -573,6 +708,32 @@ mod tests {
             assert!(!p.activate_on_show);
             assert_eq!(p.ex_add & WS_EX_TRANSPARENT, 0, "khong click xuyen toan cua so (se mat nut keo)");
         }
+    }
+
+    #[test]
+    fn ask_ai_window_takes_keyboard_on_windows_and_is_still_a_floating_tool_window() {
+        let p = win_plan(PanelKind::AskAi);
+        assert_eq!(p.ex_add & WS_EX_NOACTIVATE, 0, "NOACTIVATE khong cho go chu vao o nhap (QD-1)");
+        assert_ne!(p.ex_remove & WS_EX_NOACTIVATE, 0, "gap cua so da co co nay thi go bo");
+        assert_ne!(p.ex_add & WS_EX_TOOLWINDOW, 0);
+        assert_ne!(p.ex_add & WS_EX_TOPMOST, 0);
+        assert_ne!(p.ex_remove & WS_EX_APPWINDOW, 0);
+        assert!(p.topmost && p.activate_on_show);
+        let styled = apply_ex_style(WS_EX_NOACTIVATE | WS_EX_APPWINDOW, &p);
+        assert_eq!(styled & WS_EX_NOACTIVATE, 0);
+        assert_eq!(styled & WS_EX_APPWINDOW, 0);
+    }
+
+    #[test]
+    fn ask_ai_panel_is_key_window_between_subtitle_and_capture_overlay() {
+        let p = plan(PanelKind::AskAi);
+        assert!(p.can_become_key && p.make_key_on_show);
+        assert_eq!(p.style_mask_add, STYLE_NONACTIVATING_PANEL, "khong kich hoat app hop dang chay");
+        assert_eq!(p.level, LEVEL_ASK_AI);
+        assert!(p.level > plan(PanelKind::Subtitle).level, "AC-72.5: tren phu de");
+        assert!(p.level < plan(PanelKind::CaptureOverlay).level, "lop chon vung van nam tren");
+        assert!(!p.hides_on_deactivate);
+        assert_ne!(p.collection_behavior & CB_FULL_SCREEN_AUXILIARY, 0);
     }
 
     #[test]
@@ -615,6 +776,16 @@ mod tests {
             assert_eq!(apply(std::ptr::null_mut(), PanelKind::Subtitle), Err(PanelError::NullWindow));
             let fake = 0x10 as *mut std::ffi::c_void;
             assert_eq!(apply(fake, PanelKind::Subtitle), Err(PanelError::NotMainThread));
+        }
+    }
+
+    #[test]
+    fn capture_flag_of_ask_ai_is_a_parameter_not_a_constant_of_the_plan() {
+        // Bay `reassert` (ADR-22 QD-1): ham `reassert`/`apply` mac dinh doc co tu ke hoach, nhung Hoi AI phai goi ban `_hidden`.
+        let full = include_str!("panel.rs");
+        let src = &full[..full.find("#[cfg(test)]").unwrap()];
+        for name in ["pub unsafe fn apply_hidden", "pub unsafe fn reassert_hidden", "pub unsafe fn show_key_hidden"] {
+            assert!(src.matches(name).count() >= 2, "{name} phai co o ca macOS va Windows");
         }
     }
 

@@ -24,6 +24,15 @@ fn win_plan_is_identical_for_every_panel_kind_and_never_activates() {
 }
 
 #[test]
+fn ask_ai_is_the_one_kind_that_activates_and_takes_the_keyboard() {
+    let p = win_plan(PanelKind::AskAi);
+    assert!(p.topmost && p.activate_on_show);
+    assert_eq!(p.ex_add & WS_EX_NOACTIVATE, 0);
+    assert_eq!(p.ex_remove & WS_EX_NOACTIVATE, WS_EX_NOACTIVATE);
+    assert_eq!(p.ex_add & WS_EX_TOOLWINDOW, WS_EX_TOOLWINDOW);
+}
+
+#[test]
 fn ex_style_keeps_unrelated_bits_removes_appwindow_and_is_idempotent() {
     let p = win_plan(PanelKind::Subtitle);
     let cur = WS_EX_APPWINDOW | WS_EX_LAYERED | 0x0000_0100;
