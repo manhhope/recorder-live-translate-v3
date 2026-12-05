@@ -147,6 +147,7 @@ fn params(text: &str, imgs: Vec<u64>, kind: ProviderKind, conv: Option<i64>) -> 
         ui_lang: Some("en".into()),
         attach_document_ids: vec![],
         attach_image_ids: imgs,
+        attach_session_ids: vec![],
     }
 }
 

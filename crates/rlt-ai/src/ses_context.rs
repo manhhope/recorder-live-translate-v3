@@ -476,6 +476,76 @@ pub fn refs_in_answer(text: &str, valid: &[String]) -> Vec<String> {
     out
 }
 
+/// Nhan nguoi noi cua phien CHINH khi bat cong tac ten that: ten da lam sach, hoac `Speaker N`.
+pub fn main_speaker_label(ordinal: i64, name: Option<&str>) -> String {
+    name.map(|s| sanitize_for_tags(&clean_text(s, SPEAKER_NAME_MAX_CHARS)))
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| format!("Speaker {ordinal}"))
+}
+
+/// Nhan trich dan dang `[S2 hh:mm:ss]` voi nhan nam trong `labels` (dung khi doc lai lich su, khong con cac doan da gui).
+pub fn refs_by_label(text: &str, labels: &[String]) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(i) = rest.find('[') {
+        let after = &rest[i + 1..];
+        let Some(j) = after.find(']') else { break };
+        let inner = &after[..j];
+        if let Some((lb, t)) = inner.split_once(' ') {
+            let tb = t.as_bytes();
+            let ok = tb.len() == 8
+                && tb[2] == b':'
+                && tb[5] == b':'
+                && tb.iter().enumerate().all(|(k, c)| k == 2 || k == 5 || c.is_ascii_digit());
+            if ok && labels.iter().any(|l| l == lb) && !out.iter().any(|x| x == inner) {
+                out.push(inner.to_string());
+            }
+        }
+        rest = &after[j + 1..];
+    }
+    out
+}
+
+/// Gioi han ky tu ngu canh Ollama: `num_ctx` toi da 32.768 token tru 1.024 cho cau tra loi, 3 ky tu moi token.
+pub const OLLAMA_LIMIT_CHARS: usize = (32_768 - 1_024) * 3;
+const OLLAMA_DOCS_FLOOR: usize = 1_000;
+const OLLAMA_SES_FLOOR_EACH: usize = 1_500;
+
+/// Ngan sach moi can dung lai khi tong ngu canh Ollama vuot gioi han: cat tai lieu truoc, roi session phu, KHONG
+/// bao gio cat phien chinh. `Err(())` = con vuot du da cat het muc cho phep (`context_too_long`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Trim {
+    pub docs_budget: Option<usize>,
+    pub ses_budget: Option<usize>,
+}
+
+#[allow(clippy::result_unit_err)]
+pub fn ollama_trim(total: usize, docs_sent: usize, ses_sent: usize, n_ses: usize) -> std::result::Result<Trim, ()> {
+    if total <= OLLAMA_LIMIT_CHARS {
+        return Ok(Trim::default());
+    }
+    let mut excess = total - OLLAMA_LIMIT_CHARS;
+    let mut t = Trim::default();
+    if docs_sent > OLLAMA_DOCS_FLOOR {
+        let new = OLLAMA_DOCS_FLOOR.max(docs_sent.saturating_sub(excess));
+        excess = excess.saturating_sub(docs_sent - new);
+        t.docs_budget = Some(new);
+    }
+    if excess > 0 {
+        let floor = OLLAMA_SES_FLOOR_EACH * n_ses.max(1);
+        if ses_sent > floor {
+            let new = floor.max(ses_sent.saturating_sub(excess));
+            excess = excess.saturating_sub(ses_sent - new);
+            t.ses_budget = Some(new);
+        }
+    }
+    if excess > 0 {
+        Err(())
+    } else {
+        Ok(t)
+    }
+}
+
 /// Ngan sach hieu luc cua phien phu: Ollama chi tinh min(cau hinh, 8.000), nha cung cap khac dung nguyen cau hinh.
 pub fn ses_budget(is_ollama: bool, configured: i64) -> usize {
     let b = configured.max(0) as usize;
@@ -642,6 +712,35 @@ mod tests {
             &b.valid_refs,
         );
         assert_eq!(got, vec!["S2 00:00:05".to_string()]);
+    }
+
+    #[test]
+    fn ollama_trim_cuts_docs_then_sessions_and_never_main() {
+        let lim = OLLAMA_LIMIT_CHARS;
+        assert_eq!(ollama_trim(lim, 8000, 8000, 2), Ok(Trim::default()));
+        let t = ollama_trim(lim + 3000, 8000, 8000, 2).unwrap();
+        assert_eq!(t.docs_budget, Some(5000));
+        assert_eq!(t.ses_budget, None);
+        let t = ollama_trim(lim + 9000, 8000, 8000, 2).unwrap();
+        assert_eq!(t.docs_budget, Some(1000));
+        assert_eq!(t.ses_budget, Some(6000));
+        // vuot ca khi da cat het: tu choi
+        assert!(ollama_trim(lim + 20_000, 8000, 8000, 2).is_err());
+        assert!(ollama_trim(lim + 1, 0, 0, 1).is_err());
+    }
+
+    #[test]
+    fn refs_by_label_parses_history() {
+        let l = vec!["S2".to_string(), "S3".to_string()];
+        let got = refs_by_label("a [S2 00:01:05] b [S4 00:00:01] c [S3 0:1:5] [S3 01:02:03] [S2 00:01:05]", &l);
+        assert_eq!(got, vec!["S2 00:01:05".to_string(), "S3 01:02:03".to_string()]);
+    }
+
+    #[test]
+    fn main_label_uses_name_or_fallback() {
+        assert_eq!(main_speaker_label(2, Some("  Lan\u{202E} ")), "Lan");
+        assert_eq!(main_speaker_label(2, None), "Speaker 2");
+        assert_eq!(main_speaker_label(3, Some("   ")), "Speaker 3");
     }
 
     #[test]
