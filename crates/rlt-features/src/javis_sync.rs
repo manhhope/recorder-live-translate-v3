@@ -3421,4 +3421,15 @@ mod tests {
         assert!(!all_db_text(&st).contains("CANARY"));
         let _ = std::fs::remove_file(&path);
     }
+
+    #[test]
+    fn save_config_default_input_is_a_noop_and_keeps_toggle_off() {
+        let st = new_store();
+        let before = load_settings(&st).unwrap();
+        assert!(!before.enabled, "cong tac mac dinh phai TAT");
+        let out = save_config(&st, &ConfigInput::default()).unwrap();
+        assert!(!out.turned_on && !out.consent_cleared);
+        assert_eq!(out.settings, before);
+        assert_eq!(load_settings(&st).unwrap(), before);
+    }
 }
