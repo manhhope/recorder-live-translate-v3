@@ -167,7 +167,7 @@ fn mask_user_dirs(s: &str) -> String {
     let mut cur = s.to_string();
     for (marker, spaces) in [("/users/", false), ("\\users\\", true), ("/home/", false)] {
         cur = replace_after(&cur, marker, |rest| {
-            let by_sep = rest.find(|c: char| matches!(c, '/' | '\\' | '"' | '\''));
+            let by_sep = rest.find(['/', '\\', '"', '\'']);
             let n = match (spaces, by_sep) {
                 (true, Some(n)) => n,
                 _ => rest

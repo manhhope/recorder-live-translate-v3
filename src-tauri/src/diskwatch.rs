@@ -70,7 +70,7 @@ pub fn phase_of(s: SessionState) -> Phase {
 
 impl DiskState {
     pub fn new(dir: PathBuf) -> Self {
-        Self::with_free(dir, Box::new(|p| disk::free_bytes(p)))
+        Self::with_free(dir, Box::new(disk::free_bytes))
     }
 
     /// Diem tiem cho test: ham do cho trong gia.
