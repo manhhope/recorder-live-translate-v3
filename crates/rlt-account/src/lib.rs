@@ -45,8 +45,6 @@ pub enum AccountError {
     Cancelled,
     /// Nguoi dung tu choi o Google.
     Denied,
-    /// Google doi `client_secret` khi doi code (client Desktop). Ta khong co bi mat: dung va bao chu du an.
-    ClientSecretRequired,
     BrowserFailed,
     /// Google bao email chua xac minh (AC-B18.x, `auth.google.emailUnverified`).
     EmailUnverified,
@@ -73,7 +71,6 @@ impl AccountError {
             AccountError::Timeout => "timeout".into(),
             AccountError::Cancelled => "cancelled".into(),
             AccountError::Denied => "denied".into(),
-            AccountError::ClientSecretRequired => "client_secret_required".into(),
             AccountError::BrowserFailed => "browser_failed".into(),
             AccountError::EmailUnverified => "email_unverified".into(),
             AccountError::ServiceDown => "service_down".into(),

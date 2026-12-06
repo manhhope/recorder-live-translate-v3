@@ -295,7 +295,9 @@ fn unreachable_jwks_never_lets_a_token_through() {
 #[test]
 fn full_login_through_service_with_rs256_token() {
     let (_, cache) = setup();
-    let svc = Service::in_memory(cfg(), Clock::system()).with_jwks(cache);
+    let mut c = cfg();
+    c.google_client_secret = rlt_account_server::config::Secret::new("bi-mat-thu-khong-co-that");
+    let svc = Service::in_memory(c, Clock::system()).with_jwks(cache);
     let n = svc.new_nonce().expect("nonce");
     assert_eq!(n["client_id"], GOOGLE_DESKTOP_CLIENT_ID);
     assert!(n.get("fake_idp").is_none());

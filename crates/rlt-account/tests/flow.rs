@@ -440,7 +440,7 @@ fn flaky_proxy(target: std::net::SocketAddr, fail: usize) -> (std::net::SocketAd
                         }
                     }
                 }
-                if buf.starts_with(b"POST /v1/auth/google") {
+                if buf.starts_with(b"POST /v1/auth/google ") {
                     let n = h.fetch_add(1, Ordering::SeqCst);
                     if n < fail {
                         let _ = s.write_all(b"HTTP/1.1 503 Service Unavailable\r\nContent-Type: application/json\r\nContent-Length: 28\r\nConnection: close\r\n\r\n{\"error\":\"idp_unavailable\"}  ");

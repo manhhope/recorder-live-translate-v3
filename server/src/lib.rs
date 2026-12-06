@@ -7,6 +7,7 @@
 pub mod config;
 pub mod db;
 pub mod fake_google;
+pub mod google_exchange;
 pub mod http;
 pub mod idtoken;
 pub mod jwks;

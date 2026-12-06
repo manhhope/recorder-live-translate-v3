@@ -119,6 +119,8 @@ fn alg_none_and_garbage_tokens_are_rejected() {
 fn without_fake_idp_nothing_is_accepted() {
     let mut c = cfg();
     c.fake_provider = false;
+    // duong that can bi mat o may chu de cap nonce (gia tri thu, khong phai bi mat that)
+    c.google_client_secret = rlt_account_server::config::Secret::new("bi-mat-thu-khong-co-that");
     let (s, _) = svc_with(c);
     let n = nonce(&s);
     let tok = mint_fake(&fake_claims(&s.cfg, "sub-1", "a@example.test", true, &n, s.clock.now()), &s.cfg.fake_secret);
