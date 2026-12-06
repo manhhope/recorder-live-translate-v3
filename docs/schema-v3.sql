@@ -1654,3 +1654,178 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (19, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-24: thêm session khác vào Hỏi AI (ai_conversation_sessions, ai_message_sessions, ses_consent_*, ai_ses_context_max_chars, ai_send_speaker_names)');
 PRAGMA user_version = 19;
 -- @@MIGRATION 19 END
+
+-- @@MIGRATION 20 BEGIN
+-- ADR-25 (docs/adr-hoi-ai-javis.md mục 2, 4, 5, 6, 14; D1, D3, D4, D5): Hỏi AI gọi Javis bằng token chat qua /chat/stream (US-100..US-112).
+-- Khối CHỈ THÊM: 4 bảng, 6 trigger, 2 chỉ mục. Không dựng lại bảng nào, KHÔNG đụng ai_provider_settings (D1).
+-- KHÔNG có cột token, reply_secret hay nội dung hỏi đáp: token chỉ ở Keychain (SecretKind::JavisAskToken, D6); DB chỉ giữ cờ token_saved.
+-- Nội dung câu hỏi và trả lời của chat Javis nằm ở ai_messages như các nhà cung cấp khác, không lặp lại ở đây.
+-- Không có cờ agent_required: chủ chọn phương án (a) ở D9, ô Agent tùy chọn.
+-- Bốn bảng mới KHÔNG nằm trong danh sách đồng bộ Drive.
+
+-- 1) Danh sách brain (D3). Người dùng dán đường dẫn đầy đủ trên máy Javis, tối đa 10, một brain mặc định (nằm ở javis_ask_settings).
+CREATE TABLE javis_ask_brains (
+    brain_id            INTEGER NOT NULL PRIMARY KEY,
+    label               TEXT    NOT NULL
+                        CHECK (length(label) BETWEEN 1 AND 80),
+    path                TEXT    NOT NULL                         -- [NHẠY CẢM vừa] đường dẫn người dùng dán, gửi đi đúng chuỗi này (AC-102.3)
+                        CHECK (length(path) BETWEEN 1 AND 500),
+    path_norm           TEXT    NOT NULL                         -- đường đã chuẩn hóa để so sánh và chống trùng (hàm thuần trong mã, D3)
+                        CHECK (length(path_norm) BETWEEN 1 AND 500),
+    server_path         TEXT                                     -- [NHẠY CẢM vừa] đường máy chủ báo sau xác nhận đầu tiên; NULL ban đầu
+                        CHECK (server_path IS NULL OR length(server_path) BETWEEN 1 AND 500),
+    verify_state        TEXT    NOT NULL DEFAULT 'unverified'
+                        CHECK (verify_state IN ('unverified', 'verified', 'mismatch', 'unconfirmed')),
+    verified_at         TEXT,
+    created_at          TEXT    NOT NULL,
+    CHECK (verify_state <> 'unverified' OR (verified_at IS NULL AND server_path IS NULL))   -- chưa xác minh thì không còn dấu vết xác minh cũ
+);
+CREATE UNIQUE INDEX uq_javis_ask_brains_path_norm ON javis_ask_brains (path_norm);
+
+-- Trần 10 brain (D3). Lỗi riêng javis_brain_limit_reached, cùng mẫu trần 3 của V19.
+CREATE TRIGGER trg_javis_ask_brains_limit_bi
+BEFORE INSERT ON javis_ask_brains
+BEGIN
+    SELECT RAISE(ABORT, 'javis_brain_limit_reached')
+    WHERE (SELECT count(*) FROM javis_ask_brains) >= 10;
+END;
+
+-- Đổi đường brain (path_norm đổi) thì về chưa xác minh (D4, AC-108.3). Việc đặt lại ba cờ đồng ý ở trigger bên dưới.
+CREATE TRIGGER trg_javis_ask_brains_path_au
+AFTER UPDATE OF path_norm ON javis_ask_brains
+WHEN new.path_norm IS NOT old.path_norm
+BEGIN
+    UPDATE javis_ask_brains SET verify_state = 'unverified', server_path = NULL, verified_at = NULL
+    WHERE brain_id = new.brain_id;
+    UPDATE javis_ask_settings
+    SET consent_version = NULL, consent_at = NULL,
+        doc_consent_version = NULL, doc_consent_at = NULL,
+        image_consent_version = NULL, image_consent_at = NULL,
+        verify_consent_version = NULL, verify_consent_at = NULL,
+        consent_dest_hash = NULL
+    WHERE id = 1;
+END;
+
+-- 2) Cấu hình Ask Javis, một dòng cố định (D1). Token KHÔNG ở đây.
+CREATE TABLE javis_ask_settings (
+    id                      INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
+    base_url                TEXT                                 -- NULL = chưa cấu hình; không chứa thông tin đăng nhập (D10 kiểm ở mã, đây là chốt phụ)
+                            CHECK (base_url IS NULL OR (length(base_url) BETWEEN 1 AND 500 AND base_url NOT LIKE '%://%@%')),
+    lan_confirmed_url_hash  TEXT                                 -- sha256 hex của địa chỉ LAN đã xác nhận "không mã hóa" (D10); NULL = chưa
+                            CHECK (lan_confirmed_url_hash IS NULL OR (length(lan_confirmed_url_hash) = 64 AND lan_confirmed_url_hash NOT GLOB '*[^0-9a-f]*')),
+    agent                   TEXT                                 -- NULL = không dùng agent (D9 phương án a: tùy chọn, KHÔNG bắt buộc)
+                            CHECK (agent IS NULL OR length(agent) BETWEEN 1 AND 200),
+    project                 TEXT
+                            CHECK (project IS NULL OR length(project) BETWEEN 1 AND 200),
+    default_brain_id        INTEGER
+                            REFERENCES javis_ask_brains (brain_id) ON DELETE SET NULL,
+    token_saved             INTEGER NOT NULL DEFAULT 0 CHECK (token_saved IN (0, 1)),   -- chỉ cờ; giá trị token ở Keychain (D6)
+    token_saved_at          TEXT,
+    consent_version         TEXT,
+    consent_at              TEXT,
+    doc_consent_version     TEXT,
+    doc_consent_at          TEXT,
+    image_consent_version   TEXT,                                -- giữ chỗ: v1 chỉ chữ (D8)
+    image_consent_at        TEXT,
+    consent_dest_hash       TEXT                                 -- sha256 hex của (địa chỉ, đường brain) lúc đồng ý (AC-108.3)
+                            CHECK (consent_dest_hash IS NULL OR (length(consent_dest_hash) = 64 AND consent_dest_hash NOT GLOB '*[^0-9a-f]*')),
+    verify_consent_version  TEXT,
+    verify_consent_at       TEXT,
+    last_check_at           TEXT,
+    last_server_version     TEXT
+                            CHECK (last_server_version IS NULL OR length(last_server_version) <= 100),
+    updated_at              TEXT    NOT NULL,
+    CHECK ((token_saved = 1) = (token_saved_at IS NOT NULL)),
+    CHECK ((consent_version IS NULL) = (consent_at IS NULL)),
+    CHECK ((doc_consent_version IS NULL) = (doc_consent_at IS NULL)),
+    CHECK ((image_consent_version IS NULL) = (image_consent_at IS NULL)),
+    CHECK ((verify_consent_version IS NULL) = (verify_consent_at IS NULL)),
+    CHECK (consent_dest_hash IS NULL OR consent_version IS NOT NULL)
+);
+INSERT INTO javis_ask_settings (id, updated_at) VALUES (1, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
+
+-- Đổi địa chỉ thì: ba cờ đồng ý (và cờ Verify) về NULL, mọi brain về chưa xác minh (D3, D4, AC-108.3, AC-113.20).
+-- Chỉ chạy khi câu lệnh đổi địa chỉ KHÔNG tự đặt lại cột đồng ý, để "đổi địa chỉ rồi đồng ý lại" trong một UPDATE vẫn được.
+CREATE TRIGGER trg_javis_ask_settings_url_au
+AFTER UPDATE OF base_url ON javis_ask_settings
+WHEN new.base_url IS NOT old.base_url
+ AND new.consent_version IS old.consent_version AND new.consent_at IS old.consent_at
+ AND new.doc_consent_version IS old.doc_consent_version AND new.doc_consent_at IS old.doc_consent_at
+ AND new.image_consent_version IS old.image_consent_version AND new.image_consent_at IS old.image_consent_at
+ AND new.verify_consent_version IS old.verify_consent_version AND new.verify_consent_at IS old.verify_consent_at
+ AND new.consent_dest_hash IS old.consent_dest_hash
+BEGIN
+    UPDATE javis_ask_settings
+    SET consent_version = NULL, consent_at = NULL,
+        doc_consent_version = NULL, doc_consent_at = NULL,
+        image_consent_version = NULL, image_consent_at = NULL,
+        verify_consent_version = NULL, verify_consent_at = NULL,
+        consent_dest_hash = NULL
+    WHERE id = new.id;
+    UPDATE javis_ask_brains SET verify_state = 'unverified', server_path = NULL, verified_at = NULL;
+END;
+
+-- 3) Bám cuộc chat Javis (D5). Có dòng ở đây = cuộc chat đi bằng token chat (provider = 'javis' còn dùng cho chat webhook ADR-12 và chat nhập từ v2).
+-- Xóa chat ở app xóa dòng này (cascade) nhưng KHÔNG xóa phiên ở Javis.
+CREATE TABLE ai_javis_chats (
+    ai_conversation_id  INTEGER NOT NULL PRIMARY KEY
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    session_key         TEXT    NOT NULL UNIQUE                  -- [NHẠY CẢM] 8 ký tự a-z0-9, phần sau "cli:rlt-" (D5); không bí mật nhưng dùng để ghép phiên
+                        CHECK (length(session_key) = 8 AND session_key NOT GLOB '*[^a-z0-9]*'),
+    session_id_hex      TEXT                                     -- id phiên Javis sau khi ghép được; NULL = chưa ghép
+                        CHECK (session_id_hex IS NULL OR (length(session_id_hex) = 32 AND session_id_hex NOT GLOB '*[^0-9a-f]*')),
+    brain_id            INTEGER
+                        REFERENCES javis_ask_brains (brain_id) ON DELETE SET NULL,
+    brain_path_snapshot TEXT    NOT NULL                         -- [NHẠY CẢM vừa] đường brain đã dùng lúc tạo chat, để chat cũ còn nghĩa khi brain bị xóa
+                        CHECK (length(brain_path_snapshot) BETWEEN 1 AND 500),
+    agent_snapshot      TEXT
+                        CHECK (agent_snapshot IS NULL OR length(agent_snapshot) BETWEEN 1 AND 200),
+    project_snapshot    TEXT
+                        CHECK (project_snapshot IS NULL OR length(project_snapshot) BETWEEN 1 AND 200)
+);
+CREATE INDEX idx_ai_javis_chats_brain ON ai_javis_chats (brain_id) WHERE brain_id IS NOT NULL;
+
+-- Chỉ cuộc chat có provider = 'javis' mới có dòng bám (D1, mục 14). Chặn cả INSERT lẫn UPDATE đổi cuộc chat.
+CREATE TRIGGER trg_ai_javis_chats_provider_bi
+BEFORE INSERT ON ai_javis_chats
+BEGIN
+    SELECT RAISE(ABORT, 'ai_javis_chat_provider')
+    WHERE (SELECT provider FROM ai_conversations WHERE ai_conversation_id = new.ai_conversation_id) IS NOT 'javis';
+END;
+CREATE TRIGGER trg_ai_javis_chats_provider_bu
+BEFORE UPDATE OF ai_conversation_id ON ai_javis_chats
+BEGIN
+    SELECT RAISE(ABORT, 'ai_javis_chat_provider')
+    WHERE (SELECT provider FROM ai_conversations WHERE ai_conversation_id = new.ai_conversation_id) IS NOT 'javis';
+END;
+-- Chiều ngược: chat đã có dòng bám thì không đổi provider được (provider cố định lúc tạo chat, AC-47.2).
+CREATE TRIGGER trg_ai_conversations_javis_provider_bu
+BEFORE UPDATE OF provider ON ai_conversations
+WHEN new.provider <> 'javis' AND EXISTS (SELECT 1 FROM ai_javis_chats WHERE ai_conversation_id = old.ai_conversation_id)
+BEGIN
+    SELECT RAISE(ABORT, 'ai_javis_chat_provider');
+END;
+
+-- 4) Bám từng lượt (D4, mục 12). Chỉ trạng thái và số đếm, KHÔNG nội dung (nội dung ở ai_messages).
+CREATE TABLE ai_javis_turns (
+    ai_message_id       INTEGER NOT NULL PRIMARY KEY
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    turn_state          TEXT    NOT NULL
+                        CHECK (turn_state IN ('queued', 'connecting', 'waiting', 'still_working', 'answered',
+                                              'brain_ok', 'brain_wrong', 'brain_unconfirmed',
+                                              'failed_server', 'failed_http', 'cancelled', 'timed_out', 'lost')),
+    brain_check         TEXT    NOT NULL DEFAULT 'pending'
+                        CHECK (brain_check IN ('pending', 'match', 'mismatch', 'unconfirmed', 'not_checked')),
+    server_brain_seen   TEXT                                     -- [NHẠY CẢM vừa] đường brain máy chủ báo; NULL nếu không đọc được
+                        CHECK (server_brain_seen IS NULL OR length(server_brain_seen) BETWEEN 1 AND 500),
+    elapsed_ms          INTEGER
+                        CHECK (elapsed_ms IS NULL OR (typeof(elapsed_ms) = 'integer' AND elapsed_ms >= 0)),
+    chars_sent          INTEGER NOT NULL DEFAULT 0               -- số ký tự của message gửi đi, không phải nội dung
+                        CHECK (typeof(chars_sent) = 'integer' AND chars_sent >= 0),
+    is_verify           INTEGER NOT NULL DEFAULT 0 CHECK (is_verify IN (0, 1))
+);
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (20, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-25: Hỏi AI gọi Javis bằng token chat (javis_ask_settings, javis_ask_brains, ai_javis_chats, ai_javis_turns)');
+PRAGMA user_version = 20;
+-- @@MIGRATION 20 END
