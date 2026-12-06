@@ -6,6 +6,7 @@ members = ["crates/rlt-core", "crates/rlt-platform", "crates/rlt-store", "crates
 version = "3.0.5"
 edition = "2021"
 license = "MIT"
+authors = ["ManhHope"]
 
 [workspace.dependencies]
 rlt-core = { path = "crates/rlt-core" }
