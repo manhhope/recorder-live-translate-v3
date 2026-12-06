@@ -172,3 +172,29 @@ test.describe("UX-2 thap: lang va tieu de trang theo ngon ngu", () => {
     }
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// UX-2 phu de: khoa vi tri va che do click xuyen qua trong Cai dat > Phu de (cua so phu de van focusable(false), Rust test kiem).
+test.describe("UX-2 phu de: khoa vi tri va click xuyen qua", () => {
+  for (const loc of ["en", "pt-PT"] as const) {
+    test(`hai cong tac o tab Phu de goi dung lenh va luu trang thai ${loc}`, async ({ page, rlt }) => {
+      await page.addInitScript(() => localStorage.setItem("rlt.ui.permWelcomeOff", "1"));
+      await rlt.open({ locale: loc });
+      await goTab(page, rlt, "set.tab.subtitle");
+      const lock = page.getByRole("switch", { name: rlt.t("sub.lock") });
+      const thru = page.getByRole("switch", { name: rlt.t("sub.clickthrough") });
+      await expect(lock).not.toBeChecked();
+      await expect(thru).not.toBeChecked();
+      await expect(page.getByText(rlt.t("sub.clickthrough.note"))).toBeVisible();
+      await lock.check();
+      await thru.check();
+      await expect(lock).toBeChecked();
+      await expect(thru).toBeChecked();
+      const args = async (c: string) => (await rlt.calls(c)).map((x: any) => x.args);
+      expect(await args("subtitle_set_locked")).toEqual([{ locked: true }]);
+      expect(await args("subtitle_set_click_through")).toEqual([{ enabled: true }]);
+      await thru.uncheck();
+      expect(await args("subtitle_set_click_through")).toEqual([{ enabled: true }, { enabled: false }]);
+    });
+  }
+});
