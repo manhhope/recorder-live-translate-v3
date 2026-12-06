@@ -32,9 +32,9 @@ for (const loc of ["en", "pt-PT"] as const) {
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
       await expect(page.getByTestId("cli-card-claude_cli")).toBeVisible();
       await expect(page.getByTestId("cli-card-codex_cli")).toBeVisible();
-      const sel = page.getByRole("combobox", { name: rlt.t("ask.model.pick") }).first();
-      await expect(sel.locator("option", { hasText: rlt.t("ai.provider.claudecli") })).toHaveCount(1);
-      await expect(sel.locator("option", { hasText: rlt.t("ai.provider.codexcli") })).toHaveCount(1);
+      const sel = page.getByRole("radiogroup", { name: rlt.t("ask.model.pick") });
+      await expect(sel.locator("label", { hasText: rlt.t("ai.provider.claudecli") })).toHaveCount(1);
+      await expect(sel.locator("label", { hasText: rlt.t("ai.provider.codexcli") })).toHaveCount(1);
     });
 
     test("tu do CLI khi mo tab: hien duong dan, phien ban, trang thai; o duong dan nam trong muc Nang cao dang dong", async ({ page, rlt }) => {

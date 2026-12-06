@@ -92,3 +92,15 @@ const mainPerms = mainCap.permissions.map(permName);
 const lacking = JAVIS_ASK.filter(c => !mainPerms.includes(kebabPerm(c)));
 if (lacking.length) { console.error("main.json thieu quyen:", lacking.map(kebabPerm).join(", ")); process.exit(1); }
 console.log(`OK: 13 lenh javis_ask_* co trong manifest, du quyen o main.json; ask-ai co dung 4 (${ASK_AI_JAVIS.map(c => c.replace("javis_ask_", "")).join(", ")}); khong quyen thua o cua so phu (giao dien goi ${javisCalled.length} lenh)`);
+
+// Huong dan model ("?" o Default model): lenh mo trang chinh thuc chi o cua so main, chi nhan TEN chu de (enum), khong nhan URL.
+const helpPerm = "allow-ai-help-open-link";
+const helpCaps = fs.readdirSync("src-tauri/capabilities").filter(f => f.endsWith(".json"))
+  .filter(f => JSON.parse(fs.readFileSync("src-tauri/capabilities/" + f, "utf8")).permissions.map(permName).includes(helpPerm));
+if (JSON.stringify(helpCaps) !== JSON.stringify(["main.json"])) { console.error("allow-ai-help-open-link phai chi o main.json, dang o:", helpCaps.join(", ") || "(khong dau)"); process.exit(1); }
+if (!manifest.has("ai_help_open_link")) { console.error("APP_COMMANDS thieu ai_help_open_link"); process.exit(1); }
+const helpFn = fs.readFileSync("src-tauri/src/ai/mod.rs", "utf8").match(/pub async fn ai_help_open_link\(([^)]*)\)/);
+if (!helpFn || !/topic:\s*rlt_ai::help::HelpTopic/.test(helpFn[1]) || /url|String|&str/i.test(helpFn[1].replace("rlt_ai::help::HelpTopic", ""))) { console.error("ai_help_open_link chi duoc nhan HelpTopic, khong nhan URL/chuoi"); process.exit(1); }
+const helpUi = fs.readFileSync("src/ai/api.ts", "utf8");
+if (!/invoke<void>\("ai_help_open_link", \{ topic \}\)/.test(helpUi)) { console.error("giao dien phai goi ai_help_open_link chi voi { topic }"); process.exit(1); }
+console.log("OK: ai_help_open_link chi o main.json, tham so la HelpTopic (khong URL), giao dien chi gui ten chu de");

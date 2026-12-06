@@ -85,6 +85,7 @@
     "allow-ai-install-poll",
     "allow-ai-install-cancel",
     "allow-ai-install-open-page",
+    "allow-ai-help-open-link",
     "allow-ai-doc-import",
     "allow-ai-doc-list",
     "allow-ai-doc-list-attached",

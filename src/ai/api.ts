@@ -186,6 +186,8 @@ export const canLogin = (p: Provider): boolean => p === "claude_cli" || p === "c
 // Khong co token: trang thai chi tu MA THOAT cua lenh kiem (`claude auth status`, `codex login status`, `agy models`).
 export type CliStatus = "ready" | "not_installed" | "not_logged_in" | "unknown";
 export interface CliInfo { path: string | null; version: string | null; status: CliStatus }
+// Mo trang chinh thuc cua mot chu de huong dan (hop thoai "?"). Chi gui TEN chu de; Rust giu URL co dinh (rlt_ai::help::HelpTopic).
+export const helpOpenLink = (topic: string) => invoke<void>("ai_help_open_link", { topic });
 export const cliStatus = (provider: Provider) => invoke<CliInfo>("ai_cli_status", { provider });
 // Khoa i18n cua dong trang thai: "set.cli.st.ready", "set.cli.st.notloggedin"... (khoa khong dung dau gach duoi).
 export const cliStatusKey = (st: CliStatus | "checking") => `set.cli.st.${st.replace(/_/g, "")}`;

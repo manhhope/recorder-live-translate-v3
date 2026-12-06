@@ -47,6 +47,7 @@ pub const AI_COMMANDS: &[&str] = &[
     "ai_install_poll",
     "ai_install_cancel",
     "ai_install_open_page",
+    "ai_help_open_link",
     "ai_doc_import",
     "ai_doc_list",
     "ai_doc_list_attached",
@@ -397,6 +398,17 @@ pub async fn ai_login_open(s: State<'_, AiState>) -> Result<(), String> {
         .url()
         .ok_or_else(|| rlt_ai::login::LoginError::NotRunning.code().to_string())?;
     if rlt_platform::opener::open_uri(&url) {
+        Ok(())
+    } else {
+        Err("open_failed".into())
+    }
+}
+
+/// Mo trang chinh thuc cua mot chu de huong dan model. Giao dien chi gui `HelpTopic` (enum co dinh, serde tu choi moi
+/// chuoi khac); URL la hang so o `rlt_ai::help`, khong bao gio den tu giao dien.
+#[tauri::command]
+pub async fn ai_help_open_link(topic: rlt_ai::help::HelpTopic) -> Result<(), String> {
+    if rlt_platform::opener::open_uri(topic.url()) {
         Ok(())
     } else {
         Err("open_failed".into())
