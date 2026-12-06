@@ -41,11 +41,20 @@ pub async fn ai_minutes_draft(
     let mut sink = move |p: SummaryProgress| {
         let _ = on_progress.send(p);
     };
-    let (out, kind) = code(svc.draft_minutes(&session_id, provider, &lang, &cancel, &mut sink).await)?;
+    let (out, kind) = code(
+        svc.draft_minutes(&session_id, provider, &lang, &cancel, &mut sink)
+            .await,
+    )?;
     let minutes = match (&out.status[..], &out.draft) {
         ("completed", Some(d)) => {
             let g = sess.svc.store.lock().unwrap_or_else(|e| e.into_inner());
-            Some(minutes_api::store_draft(&g, &session_id, &lang, d, kind.as_str())?)
+            Some(minutes_api::store_draft(
+                &g,
+                &session_id,
+                &lang,
+                d,
+                kind.as_str(),
+            )?)
         }
         _ => None,
     };
@@ -74,7 +83,9 @@ pub async fn ai_minutes_translate(
     };
     let doc = {
         let g = sess.svc.store.lock().unwrap_or_else(|e| e.into_inner());
-        minutes_api::get(&g, &session_id, &from_lang)?.ok_or("not_found")?.doc
+        minutes_api::get(&g, &session_id, &from_lang)?
+            .ok_or("not_found")?
+            .doc
     };
     let texts = minutes_api::texts_to_translate(&doc);
     if texts.is_empty() {
@@ -82,7 +93,10 @@ pub async fn ai_minutes_translate(
     }
     let svc = ai.svc.clone();
     let cancel = ai.begin();
-    let (out, kind) = code(svc.translate_minutes(provider, to_lang, &texts, &cancel).await)?;
+    let (out, kind) = code(
+        svc.translate_minutes(provider, to_lang, &texts, &cancel)
+            .await,
+    )?;
     let translated = minutes_api::apply_translation(&doc, &out)?;
     let g = sess.svc.store.lock().unwrap_or_else(|e| e.into_inner());
     minutes_api::store_translation(&g, &session_id, to_lang, &translated, kind.as_str())

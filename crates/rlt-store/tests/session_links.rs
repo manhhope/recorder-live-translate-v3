@@ -11,14 +11,24 @@ fn sid(n: u8) -> String {
 fn store() -> Store {
     let s = Store::open_in_memory().unwrap();
     // Chi duoc co mot phien `recording` (chi muc duy nhat): phien 5 dang ghi, con lai da dung.
-    s.create_session(&NewSession::new(MAIN, "Chinh", "2026-11-14T10:00:00.000Z", "pt-PT"))
-        .unwrap();
+    s.create_session(&NewSession::new(
+        MAIN,
+        "Chinh",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
     s.finish_session(MAIN, "stopped", "2026-11-14T11:00:00.000Z", 3_600_000)
         .unwrap();
     for n in 1..=5u8 {
         let at = format!("2026-11-{:02}T09:00:00.000Z", n);
-        s.create_session(&NewSession::new(&sid(n), &format!("Phien {n}"), &at, "pt-PT"))
-            .unwrap();
+        s.create_session(&NewSession::new(
+            &sid(n),
+            &format!("Phien {n}"),
+            &at,
+            "pt-PT",
+        ))
+        .unwrap();
         if n != 5 {
             s.finish_session(&sid(n), "stopped", &at, 1000).unwrap();
         }
@@ -74,7 +84,8 @@ fn cannot_attach_own_main_session_or_missing() {
         StoreError::Ses("ses_self")
     ));
     assert!(matches!(
-        s.attach_session(c, "99999999-9999-4999-8999-999999999999").unwrap_err(),
+        s.attach_session(c, "99999999-9999-4999-8999-999999999999")
+            .unwrap_err(),
         StoreError::Ses("ses_missing")
     ));
     assert_eq!(s.count_attached_sessions(c).unwrap(), 0);
@@ -84,7 +95,8 @@ fn cannot_attach_own_main_session_or_missing() {
 fn apply_is_atomic_and_labels_follow_order() {
     let s = store();
     let c = conv(&s);
-    s.apply_conversation_sessions(c, &[sid(1), sid(2)], &[]).unwrap();
+    s.apply_conversation_sessions(c, &[sid(1), sid(2)], &[])
+        .unwrap();
     // Co 2, go 1 them 3 = 4 > tran: KHONG ap gi (ke ca viec go).
     let e = s
         .apply_conversation_sessions(c, &[sid(3), sid(4), sid(5)], &[sid(1)])
@@ -95,7 +107,8 @@ fn apply_is_atomic_and_labels_follow_order() {
     assert_eq!(att[0].label, "S2");
     assert_eq!(att[1].label, "S3");
     // Go 1 them 2 cung luc thi duoc.
-    s.apply_conversation_sessions(c, &[sid(3), sid(4)], &[sid(1)]).unwrap();
+    s.apply_conversation_sessions(c, &[sid(3), sid(4)], &[sid(1)])
+        .unwrap();
     let att = s.list_attached_sessions(c).unwrap();
     assert_eq!(att.len(), 3);
     assert_eq!(
@@ -137,7 +150,12 @@ fn deleting_session_unlinks_but_conversation_survives_and_message_use_keeps_name
     assert_eq!(s.list_message_sessions(m).unwrap().len(), 1);
     // Xoa chat: xoa dong ghi dung nhung KHONG xoa session khac.
     s.attach_session(c, &sid(2)).unwrap();
-    s.conn().execute("DELETE FROM ai_conversations WHERE ai_conversation_id = ?1", [c]).unwrap();
+    s.conn()
+        .execute(
+            "DELETE FROM ai_conversations WHERE ai_conversation_id = ?1",
+            [c],
+        )
+        .unwrap();
     assert!(s.session_brief(&sid(2)).unwrap().is_some());
 }
 
@@ -159,7 +177,10 @@ fn brief_has_text_flag_and_recording() {
 
 fn set_started(s: &Store, id: &str, at: &str) {
     s.conn()
-        .execute("UPDATE sessions SET started_at = ?2 WHERE session_id = ?1", [id, at])
+        .execute(
+            "UPDATE sessions SET started_at = ?2 WHERE session_id = ?1",
+            [id, at],
+        )
         .unwrap();
 }
 
@@ -191,7 +212,11 @@ fn child_assertions() {
             set_started(&s, &c, "2026-03-09T03:59:59.999Z"); // 08/03 23:59:59.999 local: TRONG
             set_started(&s, &d, "2026-03-09T04:00:00.000Z"); // 09/03 00:00:00.000 local: NGOAI
             let got = ids_in(&s, Some("2026-03-08"), Some("2026-03-08"));
-            assert_eq!(got, vec![c.clone(), b.clone()], "ngay 23 gio, ca hai dau thuoc khoang");
+            assert_eq!(
+                got,
+                vec![c.clone(), b.clone()],
+                "ngay 23 gio, ca hai dau thuoc khoang"
+            );
         }
         // UTC+1 -> UTC (BST->WET) 2026-10-25: ngay do 25 gio.
         "Europe/Lisbon" => {
@@ -230,7 +255,11 @@ fn date_filter_is_half_open_by_local_calendar() {
     let exe = std::env::current_exe().unwrap();
     for tz in ["America/New_York", "Europe/Lisbon", "Asia/Ho_Chi_Minh"] {
         let out = Command::new(&exe)
-            .args(["--exact", "date_filter_is_half_open_by_local_calendar", "--nocapture"])
+            .args([
+                "--exact",
+                "date_filter_is_half_open_by_local_calendar",
+                "--nocapture",
+            ])
             .env("TZ", tz)
             .env("RLT_TZ_CHILD", "1")
             .output()

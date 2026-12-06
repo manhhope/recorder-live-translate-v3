@@ -48,7 +48,10 @@ impl TurnState {
 
     /// `answered` chua la cuoi: con buoc kiem brain sau luot (D4).
     pub fn is_terminal(self) -> bool {
-        !matches!(self, Self::Queued | Self::Connecting | Self::Waiting | Self::StillWorking | Self::Answered)
+        !matches!(
+            self,
+            Self::Queued | Self::Connecting | Self::Waiting | Self::StillWorking | Self::Answered
+        )
     }
 
     /// Cac chuyen hop le. Moi trang thai cuoi khong chuyen di dau nua.
@@ -60,7 +63,10 @@ impl TurnState {
         match self {
             Queued => matches!(to, Connecting | Cancelled),
             Connecting => matches!(to, Waiting | FailedHttp | Lost | Cancelled | TimedOut),
-            Waiting => matches!(to, StillWorking | Answered | FailedServer | Lost | Cancelled | TimedOut),
+            Waiting => matches!(
+                to,
+                StillWorking | Answered | FailedServer | Lost | Cancelled | TimedOut
+            ),
             StillWorking => matches!(to, Answered | FailedServer | Lost | Cancelled | TimedOut),
             Answered => matches!(to, BrainOk | BrainWrong | BrainUnconfirmed),
             _ => false,
@@ -101,19 +107,30 @@ impl Limits {
     }
 
     /// Dang ky bat dau mot luot; neu duoc, phai goi `finish(chat)` khi luot ket thuc (kieu RAII do ben goi lo).
-    pub fn try_start(&mut self, chat: i64, turns_so_far: u32, now_ms: u64) -> Result<(), LimitError> {
+    pub fn try_start(
+        &mut self,
+        chat: i64,
+        turns_so_far: u32,
+        now_ms: u64,
+    ) -> Result<(), LimitError> {
         if turns_so_far >= TURN_LIMIT_PER_CHAT {
             return Err(LimitError::ChatFull);
         }
         if self.active.contains(&chat) {
             return Err(LimitError::Busy);
         }
-        while self.starts.front().is_some_and(|t| now_ms.saturating_sub(*t) >= RATE_WINDOW_MS) {
+        while self
+            .starts
+            .front()
+            .is_some_and(|t| now_ms.saturating_sub(*t) >= RATE_WINDOW_MS)
+        {
             self.starts.pop_front();
         }
         if self.starts.len() >= MAX_TURNS_PER_MINUTE {
             let oldest = *self.starts.front().expect("non-empty");
-            return Err(LimitError::RateLimited { retry_after_ms: RATE_WINDOW_MS - now_ms.saturating_sub(oldest) });
+            return Err(LimitError::RateLimited {
+                retry_after_ms: RATE_WINDOW_MS - now_ms.saturating_sub(oldest),
+            });
         }
         self.starts.push_back(now_ms);
         self.active.insert(chat);
@@ -134,14 +151,38 @@ mod tests {
     use super::*;
     use TurnState::*;
 
-    const ALL: [TurnState; 13] =
-        [Queued, Connecting, Waiting, StillWorking, Answered, BrainOk, BrainWrong, BrainUnconfirmed, FailedServer, FailedHttp, Cancelled, TimedOut, Lost];
+    const ALL: [TurnState; 13] = [
+        Queued,
+        Connecting,
+        Waiting,
+        StillWorking,
+        Answered,
+        BrainOk,
+        BrainWrong,
+        BrainUnconfirmed,
+        FailedServer,
+        FailedHttp,
+        Cancelled,
+        TimedOut,
+        Lost,
+    ];
 
     #[test]
     fn db_strings_are_unique_and_match_the_v20_check_list() {
         let allowed = [
-            "queued", "connecting", "waiting", "still_working", "answered", "brain_ok", "brain_wrong", "brain_unconfirmed",
-            "failed_server", "failed_http", "cancelled", "timed_out", "lost",
+            "queued",
+            "connecting",
+            "waiting",
+            "still_working",
+            "answered",
+            "brain_ok",
+            "brain_wrong",
+            "brain_unconfirmed",
+            "failed_server",
+            "failed_http",
+            "cancelled",
+            "timed_out",
+            "lost",
         ];
         let got: HashSet<&str> = ALL.iter().map(|s| s.as_db()).collect();
         assert_eq!(got.len(), 13);
@@ -206,7 +247,12 @@ mod tests {
             assert!(l.try_start(i, 0, i as u64 * 1000).is_ok());
             l.finish(i);
         }
-        assert_eq!(l.try_start(99, 0, 6_000), Err(LimitError::RateLimited { retry_after_ms: 54_000 }));
+        assert_eq!(
+            l.try_start(99, 0, 6_000),
+            Err(LimitError::RateLimited {
+                retry_after_ms: 54_000
+            })
+        );
         assert!(l.try_start(99, 0, 60_000).is_ok());
     }
 

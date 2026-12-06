@@ -46,7 +46,9 @@ fn out_of(row: rlt_store::MinutesRow) -> Res<MinutesOut> {
 }
 
 fn need_session(store: &Store, sid: &str) -> Res<()> {
-    st(store.get_session(sid))?.map(|_| ()).ok_or_else(|| "not_found".to_string())
+    st(store.get_session(sid))?
+        .map(|_| ())
+        .ok_or_else(|| "not_found".to_string())
 }
 
 pub fn get(store: &Store, sid: &str, lang: &str) -> Res<Option<MinutesOut>> {
@@ -118,7 +120,10 @@ pub fn store_draft(
         points: draft
             .points
             .iter()
-            .map(|p| minutes::DraftPoint { text: p.text.clone(), refs: p.refs.clone() })
+            .map(|p| minutes::DraftPoint {
+                text: p.text.clone(),
+                refs: p.refs.clone(),
+            })
             .collect(),
         actions: draft
             .actions
@@ -170,14 +175,24 @@ pub fn apply_translation(doc: &MinutesDoc, texts: &[String]) -> Res<MinutesDoc> 
     };
     put(&mut d.summary.text, &mut d.summary.origin);
     put(&mut d.notes.text, &mut d.notes.origin);
-    d.points.iter_mut().for_each(|p| put(&mut p.text, &mut p.origin));
-    d.actions.iter_mut().for_each(|a| put(&mut a.task, &mut a.origin));
+    d.points
+        .iter_mut()
+        .for_each(|p| put(&mut p.text, &mut p.origin));
+    d.actions
+        .iter_mut()
+        .for_each(|a| put(&mut a.task, &mut a.origin));
     d.translated = true;
     Ok(d)
 }
 
 /// Luu ban dich thanh bien ban ngon ngu thu hai; ban dich la "ban AI goc" cua ngon ngu do.
-pub fn store_translation(store: &Store, sid: &str, to_lang: &str, doc: &MinutesDoc, provider: &str) -> Res<MinutesOut> {
+pub fn store_translation(
+    store: &Store,
+    sid: &str,
+    to_lang: &str,
+    doc: &MinutesDoc,
+    provider: &str,
+) -> Res<MinutesOut> {
     lang_of(to_lang)?;
     doc.validate().map_err(err)?;
     let json = doc.to_json();
@@ -200,7 +215,11 @@ pub fn sources(store: &Store, sid: &str, refs: &[String]) -> Res<Vec<SourceOut>>
     let lines: Vec<SrcLine> = minutes::load_source_lines(store, sid).map_err(err)?;
     Ok(minutes::lines_for_refs(refs, &lines)
         .into_iter()
-        .map(|l| SourceOut { clock: l.clock.clone(), source: l.source.clone(), translation: l.translation.clone() })
+        .map(|l| SourceOut {
+            clock: l.clock.clone(),
+            source: l.source.clone(),
+            translation: l.translation.clone(),
+        })
         .collect())
 }
 
@@ -226,9 +245,15 @@ fn label_lang(a: &ExportArgs, l: MinLang) -> Res<MinLang> {
     a.label_lang.as_deref().map_or(Ok(l), lang_of)
 }
 
-fn min_opts(row: &rlt_store::MinutesRow, doc: &MinutesDoc, a: &ExportArgs, lang: MinLang) -> Res<MinOpts> {
+fn min_opts(
+    row: &rlt_store::MinutesRow,
+    doc: &MinutesDoc,
+    a: &ExportArgs,
+    lang: MinLang,
+) -> Res<MinOpts> {
     Ok(MinOpts {
-        template: Template::parse(&a.template).ok_or_else(|| "minutes_template_invalid".to_string())?,
+        template: Template::parse(&a.template)
+            .ok_or_else(|| "minutes_template_invalid".to_string())?,
         lang,
         footer: a.footer,
         provider: row.provider.clone(),
@@ -248,7 +273,13 @@ fn load(store: &Store, sid: &str, lang: &str) -> Res<(rlt_store::MinutesRow, Min
 /// Xem truoc chu thuan cua mau da chon (AC-124.5). Khong ghi gi.
 pub fn preview(store: &Store, sid: &str, lang: &str, a: &ExportArgs) -> Res<String> {
     let (row, doc, l) = load(store, sid, lang)?;
-    mx::preview(store, sid, &doc, &min_opts(&row, &doc, a, label_lang(a, l)?)?).map_err(err)
+    mx::preview(
+        store,
+        sid,
+        &doc,
+        &min_opts(&row, &doc, a, label_lang(a, l)?)?,
+    )
+    .map_err(err)
 }
 
 /// Ten file goi y: ten phien, nhan, ngay. Tra (ten, byte, so anh docx bi mat).
@@ -269,14 +300,20 @@ pub fn export_bytes(
     });
     let s = st(store.get_session(sid))?.ok_or_else(|| "not_found".to_string())?;
     let date: String = s.started_at.chars().take(10).collect();
-    let stem = format!("{}-{}-{}", safe_name(&s.title), if l == MinLang::En { "minutes" } else { "ata" }, date);
+    let stem = format!(
+        "{}-{}-{}",
+        safe_name(&s.title),
+        if l == MinLang::En { "minutes" } else { "ata" },
+        date
+    );
     match a.format.as_str() {
         "md" => {
             let t = mx::export_markdown(store, sid, &doc, &o, attach.as_ref()).map_err(err)?;
             Ok((format!("{stem}.md"), t.into_bytes(), 0))
         }
         "docx" => {
-            let (b, missing) = mx::export_docx(store, sid, &doc, &o, attach.as_ref()).map_err(err)?;
+            let (b, missing) =
+                mx::export_docx(store, sid, &doc, &o, attach.as_ref()).map_err(err)?;
             Ok((format!("{stem}.docx"), b, missing))
         }
         _ => Err("format_invalid".into()),
@@ -293,9 +330,26 @@ mod tests {
 
     fn store() -> Store {
         let s = Store::open_in_memory().unwrap();
-        s.create_session(&NewSession::new(SID, "Weekly", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
-        s.insert_caption_line(&NewCaptionLine::speech(SID, 1, "mic", 65_000, "en", "Ana will send the report on Friday", Some("A Ana envia o relatório na sexta"), "pt-PT")).unwrap();
-        s.finish_session(SID, "stopped", "2026-11-14T11:00:00.000Z", 3_600_000).unwrap();
+        s.create_session(&NewSession::new(
+            SID,
+            "Weekly",
+            "2026-11-14T10:00:00.000Z",
+            "pt-PT",
+        ))
+        .unwrap();
+        s.insert_caption_line(&NewCaptionLine::speech(
+            SID,
+            1,
+            "mic",
+            65_000,
+            "en",
+            "Ana will send the report on Friday",
+            Some("A Ana envia o relatório na sexta"),
+            "pt-PT",
+        ))
+        .unwrap();
+        s.finish_session(SID, "stopped", "2026-11-14T11:00:00.000Z", 3_600_000)
+            .unwrap();
         s
     }
 
@@ -303,14 +357,37 @@ mod tests {
         use rlt_ai::minutes::*;
         MinutesDraft {
             summary: "Sum".into(),
-            points: vec![DraftPoint { text: "P".into(), refs: vec!["00:01:05".into(), "09:09:09".into()] }],
-            actions: vec![DraftAction { task: "Report".into(), owner: Some("Ana".into()), due: Some("Friday".into()), refs: vec!["00:01:05".into()] },
-                          DraftAction { task: "Fake".into(), owner: Some("Zed".into()), due: None, refs: vec!["00:01:05".into()] }],
+            points: vec![DraftPoint {
+                text: "P".into(),
+                refs: vec!["00:01:05".into(), "09:09:09".into()],
+            }],
+            actions: vec![
+                DraftAction {
+                    task: "Report".into(),
+                    owner: Some("Ana".into()),
+                    due: Some("Friday".into()),
+                    refs: vec!["00:01:05".into()],
+                },
+                DraftAction {
+                    task: "Fake".into(),
+                    owner: Some("Zed".into()),
+                    due: None,
+                    refs: vec!["00:01:05".into()],
+                },
+            ],
         }
     }
 
     fn args(t: &str, f: &str) -> ExportArgs {
-        ExportArgs { template: t.into(), format: f.into(), footer: true, content: "both".into(), attach_transcript: false, with_speakers: false, label_lang: None }
+        ExportArgs {
+            template: t.into(),
+            format: f.into(),
+            footer: true,
+            content: "both".into(),
+            attach_transcript: false,
+            with_speakers: false,
+            label_lang: None,
+        }
     }
 
     #[test]
@@ -331,7 +408,11 @@ mod tests {
         let s = store();
         store_draft(&s, SID, "en", &draft(), "claude").unwrap();
         let mut d = get(&s, SID, "en").unwrap().unwrap().doc;
-        d.summary = Block { text: "Edited".into(), origin: Origin::Edited, excluded: false };
+        d.summary = Block {
+            text: "Edited".into(),
+            origin: Origin::Edited,
+            excluded: false,
+        };
         save(&s, SID, "en", &d).unwrap();
         let again = store_draft(&s, SID, "en", &draft(), "claude").unwrap();
         assert!(again.has_prev);
@@ -348,10 +429,21 @@ mod tests {
         let s = store();
         blank(&s, SID, "en").unwrap();
         let mut d = MinutesDoc::blank();
-        d.points = (0..201).map(|i| Point { id: i, ..Default::default() }).collect();
+        d.points = (0..201)
+            .map(|i| Point {
+                id: i,
+                ..Default::default()
+            })
+            .collect();
         assert_eq!(save(&s, SID, "en", &d), Err("minutes_too_many".into()));
-        assert_eq!(save(&s, SID, "fr", &MinutesDoc::blank()), Err("minutes_lang_invalid".into()));
-        assert_eq!(save(&s, SID, "pt-PT", &MinutesDoc::blank()), Err("not_found".into()));
+        assert_eq!(
+            save(&s, SID, "fr", &MinutesDoc::blank()),
+            Err("minutes_lang_invalid".into())
+        );
+        assert_eq!(
+            save(&s, SID, "pt-PT", &MinutesDoc::blank()),
+            Err("not_found".into())
+        );
         assert_eq!(blank(&s, "nope", "en").unwrap_err(), "not_found");
     }
 
@@ -367,11 +459,30 @@ mod tests {
         assert!(after.translated);
         assert_eq!(after.summary.text, "PT:Sum");
         for (b, a) in before.actions.iter().zip(&after.actions) {
-            assert_eq!((&b.owner, &b.due, &b.refs, b.id, b.excluded), (&a.owner, &a.due, &a.refs, a.id, a.excluded));
-            assert_eq!((&b.removed_owner, &b.removed_due, b.owner_origin, b.due_origin), (&a.removed_owner, &a.removed_due, a.owner_origin, a.due_origin));
+            assert_eq!(
+                (&b.owner, &b.due, &b.refs, b.id, b.excluded),
+                (&a.owner, &a.due, &a.refs, a.id, a.excluded)
+            );
+            assert_eq!(
+                (
+                    &b.removed_owner,
+                    &b.removed_due,
+                    b.owner_origin,
+                    b.due_origin
+                ),
+                (
+                    &a.removed_owner,
+                    &a.removed_due,
+                    a.owner_origin,
+                    a.due_origin
+                )
+            );
         }
         assert_eq!(before.points[0].refs, after.points[0].refs);
-        assert_eq!(apply_translation(&before, &tr[..3]), Err("minutes_parse".into()));
+        assert_eq!(
+            apply_translation(&before, &tr[..3]),
+            Err("minutes_parse".into())
+        );
         // Luu thanh bien ban thu hai, khong de ban goc.
         store_translation(&s, SID, "pt-PT", &after, "claude").unwrap();
         assert_eq!(langs(&s, SID).unwrap(), vec!["en", "pt-PT"]);
@@ -393,19 +504,32 @@ mod tests {
         let before = get(&s, SID, "en").unwrap().unwrap().updated_at;
         let p = preview(&s, SID, "en", &args("full", "md")).unwrap();
         assert!(p.contains("Ana") && !p.contains("Zed"));
-        assert_eq!(get(&s, SID, "en").unwrap().unwrap().updated_at, before, "xem truoc khong ghi");
+        assert_eq!(
+            get(&s, SID, "en").unwrap().unwrap().updated_at,
+            before,
+            "xem truoc khong ghi"
+        );
         let dir = std::env::temp_dir();
         for t in ["full", "brief", "actions", "cited"] {
             for f in ["md", "docx"] {
                 let (name, bytes, _) = export_bytes(&s, SID, "en", &args(t, f), &dir).unwrap();
-                assert!(name.starts_with("Weekly-minutes-2026-11-14.") && name.ends_with(f), "{name}");
+                assert!(
+                    name.starts_with("Weekly-minutes-2026-11-14.") && name.ends_with(f),
+                    "{name}"
+                );
                 assert!(!bytes.is_empty());
             }
         }
         let (name, _, _) = export_bytes(&s, SID, "en", &args("full", "md"), &dir).unwrap();
         assert_eq!(name, "Weekly-minutes-2026-11-14.md");
-        assert_eq!(export_bytes(&s, SID, "en", &args("nope", "md"), &dir), Err("minutes_template_invalid".into()));
-        assert_eq!(export_bytes(&s, SID, "en", &args("full", "pdf"), &dir), Err("format_invalid".into()));
+        assert_eq!(
+            export_bytes(&s, SID, "en", &args("nope", "md"), &dir),
+            Err("minutes_template_invalid".into())
+        );
+        assert_eq!(
+            export_bytes(&s, SID, "en", &args("full", "pdf"), &dir),
+            Err("format_invalid".into())
+        );
     }
 
     #[test]
@@ -416,13 +540,25 @@ mod tests {
         let en = preview(&s, SID, "en", &a).unwrap();
         a.label_lang = Some("pt-PT".into());
         let pt = preview(&s, SID, "en", &a).unwrap();
-        assert!(en.contains("KEY POINTS") && !en.contains("PONTOS PRINCIPAIS"), "{en}");
-        assert!(pt.contains("PONTOS PRINCIPAIS") && !pt.contains("KEY POINTS"), "{pt}");
-        assert!(pt.contains("Sum") && pt.contains("Ana"), "noi dung khong doi");
+        assert!(
+            en.contains("KEY POINTS") && !en.contains("PONTOS PRINCIPAIS"),
+            "{en}"
+        );
+        assert!(
+            pt.contains("PONTOS PRINCIPAIS") && !pt.contains("KEY POINTS"),
+            "{pt}"
+        );
+        assert!(
+            pt.contains("Sum") && pt.contains("Ana"),
+            "noi dung khong doi"
+        );
         let (name, _, _) = export_bytes(&s, SID, "en", &a, &std::env::temp_dir()).unwrap();
         assert_eq!(name, "Weekly-ata-2026-11-14.md");
         a.label_lang = Some("xx".into());
-        assert_eq!(preview(&s, SID, "en", &a), Err("minutes_lang_invalid".into()));
+        assert_eq!(
+            preview(&s, SID, "en", &a),
+            Err("minutes_lang_invalid".into())
+        );
     }
 
     #[test]

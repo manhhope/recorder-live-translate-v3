@@ -9,7 +9,9 @@ pub const MAX_CONSECUTIVE_BAD: u32 = 3;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Packet {
-    Status { content: String },
+    Status {
+        content: String,
+    },
     /// `files` va `ctx_path` bi bo qua o day (AC-104.6): khong doc, khong tra ra.
     Response {
         ok: bool,
@@ -17,7 +19,9 @@ pub enum Packet {
         session: Option<String>,
         error: Option<String>,
     },
-    Error { content: String },
+    Error {
+        content: String,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,7 +48,8 @@ impl SseParser {
     /// Nhan them byte, tra cac goi da du. Loi la cuoi cung: bo parser sau loi.
     pub fn feed(&mut self, bytes: &[u8]) -> Result<Vec<Packet>, SseError> {
         // CRLF coi nhu LF. CR tho khong the nam trong JSON hop le (da bi escape), nen bo CR la an toan.
-        self.buf.extend(bytes.iter().copied().filter(|b| *b != b'\r'));
+        self.buf
+            .extend(bytes.iter().copied().filter(|b| *b != b'\r'));
         let mut out = Vec::new();
         while let Some(end) = find_blank_line(&self.buf) {
             let block: Vec<u8> = self.buf.drain(..end + 2).collect();
@@ -119,14 +124,18 @@ fn s(v: &Value, k: &str) -> Option<String> {
 
 fn to_packet(v: &Value) -> Option<Packet> {
     match v.get("type")?.as_str()? {
-        "status" => Some(Packet::Status { content: s(v, "content").unwrap_or_default() }),
+        "status" => Some(Packet::Status {
+            content: s(v, "content").unwrap_or_default(),
+        }),
         "response" => Some(Packet::Response {
             ok: v.get("ok").and_then(Value::as_bool).unwrap_or(false),
             text: s(v, "text").unwrap_or_default(),
             session: s(v, "session"),
             error: s(v, "error"),
         }),
-        "error" => Some(Packet::Error { content: s(v, "content").unwrap_or_default() }),
+        "error" => Some(Packet::Error {
+            content: s(v, "content").unwrap_or_default(),
+        }),
         _ => None,
     }
 }
@@ -153,10 +162,20 @@ mod tests {
         let all = format!("{STATUS}{STATUS}{STATUS}{RESP}");
         let got = feed_all(&[all.as_bytes()]).unwrap();
         assert_eq!(got.len(), 4);
-        assert_eq!(got[0], Packet::Status { content: "working".into() });
+        assert_eq!(
+            got[0],
+            Packet::Status {
+                content: "working".into()
+            }
+        );
         assert_eq!(
             got[3],
-            Packet::Response { ok: true, text: "OK".into(), session: Some("cli:rlt-abcd1234".into()), error: None }
+            Packet::Response {
+                ok: true,
+                text: "OK".into(),
+                session: Some("cli:rlt-abcd1234".into()),
+                error: None
+            }
         );
     }
 
@@ -176,7 +195,12 @@ mod tests {
     fn crlf_and_comments_and_other_fields() {
         let s = ": keep-alive\r\nevent: message\r\nid: 7\r\ndata: {\"type\":\"status\",\"content\":\"a\"}\r\n\r\n";
         let got = feed_all(&[s.as_bytes()]).unwrap();
-        assert_eq!(got, vec![Packet::Status { content: "a".into() }]);
+        assert_eq!(
+            got,
+            vec![Packet::Status {
+                content: "a".into()
+            }]
+        );
     }
 
     #[test]
@@ -186,7 +210,12 @@ mod tests {
         let all = format!("{bad}{bad}{unknown}{bad}{bad}{STATUS}");
         let mut p = SseParser::new();
         let got = p.feed(all.as_bytes()).unwrap();
-        assert_eq!(got, vec![Packet::Status { content: "working".into() }]);
+        assert_eq!(
+            got,
+            vec![Packet::Status {
+                content: "working".into()
+            }]
+        );
         assert_eq!(p.skipped, 5);
     }
 
@@ -194,7 +223,10 @@ mod tests {
     fn one_bad_packet_is_skipped_three_in_a_row_is_a_stream_error() {
         let bad = "data: {oops\n\n";
         assert!(feed_all(&[format!("{bad}{STATUS}").as_bytes()]).is_ok());
-        assert_eq!(feed_all(&[format!("{bad}{bad}{bad}").as_bytes()]), Err(SseError::TooManyBad));
+        assert_eq!(
+            feed_all(&[format!("{bad}{bad}{bad}").as_bytes()]),
+            Err(SseError::TooManyBad)
+        );
         // hai hong, mot tot, hai hong: khong du 3 lien tiep
         assert!(feed_all(&[format!("{bad}{bad}{STATUS}{bad}{bad}").as_bytes()]).is_ok());
     }
@@ -202,20 +234,38 @@ mod tests {
     #[test]
     fn multiple_data_lines_join_with_newline() {
         let s = "data: {\"type\":\"status\",\ndata: \"content\":\"x\"}\n\n";
-        assert_eq!(feed_all(&[s.as_bytes()]).unwrap(), vec![Packet::Status { content: "x".into() }]);
+        assert_eq!(
+            feed_all(&[s.as_bytes()]).unwrap(),
+            vec![Packet::Status {
+                content: "x".into()
+            }]
+        );
     }
 
     #[test]
     fn last_block_without_blank_line_is_flushed_on_finish() {
         let s = "data: {\"type\":\"error\",\"content\":\"boom\"}";
-        assert_eq!(feed_all(&[s.as_bytes()]).unwrap(), vec![Packet::Error { content: "boom".into() }]);
+        assert_eq!(
+            feed_all(&[s.as_bytes()]).unwrap(),
+            vec![Packet::Error {
+                content: "boom".into()
+            }]
+        );
     }
 
     #[test]
     fn ok_false_response_keeps_error_text() {
         let s = "data: {\"type\":\"response\",\"ok\":false,\"error\":\"nope\"}\n\n";
         let got = feed_all(&[s.as_bytes()]).unwrap();
-        assert_eq!(got, vec![Packet::Response { ok: false, text: String::new(), session: None, error: Some("nope".into()) }]);
+        assert_eq!(
+            got,
+            vec![Packet::Response {
+                ok: false,
+                text: String::new(),
+                session: None,
+                error: Some("nope".into())
+            }]
+        );
     }
 
     #[test]
@@ -240,11 +290,18 @@ mod tests {
 
     #[test]
     fn utf8_split_inside_a_character() {
-        let s = "data: {\"type\":\"status\",\"content\":\"Đang gọi: Bash \u{2699}\"}\n\n".to_string();
+        let s =
+            "data: {\"type\":\"status\",\"content\":\"Đang gọi: Bash \u{2699}\"}\n\n".to_string();
         let b = s.as_bytes();
         for cut in 1..b.len() {
             let got = feed_all(&[&b[..cut], &b[cut..]]).unwrap();
-            assert_eq!(got, vec![Packet::Status { content: "Đang gọi: Bash \u{2699}".into() }], "cut {cut}");
+            assert_eq!(
+                got,
+                vec![Packet::Status {
+                    content: "Đang gọi: Bash \u{2699}".into()
+                }],
+                "cut {cut}"
+            );
         }
     }
 }

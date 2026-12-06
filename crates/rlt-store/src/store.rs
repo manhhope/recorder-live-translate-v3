@@ -179,31 +179,32 @@ impl Store {
     // ---------------- phien ----------------
 
     pub fn create_session(&self, s: &NewSession) -> Result<()> {
-        self.conn.execute(
-            &format!(
+        self.conn
+            .execute(
+                &format!(
                 "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs,
                     audio_source_mode, speaker_labels, created_at, updated_at)
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, {NOW})"
             ),
-            params![
-                s.session_id,
-                s.title,
-                s.started_at,
-                s.target_lang,
-                s.listen_langs,
-                s.audio_source_mode,
-                s.speaker_labels as i64
-            ],
-        )
-        .map_err(|e| {
-            // Chi muc `uq_sessions_one_recording` bao `UNIQUE constraint failed: sessions.status`:
-            // doi thanh loi co ten de giao dien noi ro nguyen nhan (khong lo chuoi sqlite tho).
-            if is_unique_on(&e, "sessions.status") {
-                StoreError::RecordingExists
-            } else {
-                StoreError::Sqlite(e)
-            }
-        })?;
+                params![
+                    s.session_id,
+                    s.title,
+                    s.started_at,
+                    s.target_lang,
+                    s.listen_langs,
+                    s.audio_source_mode,
+                    s.speaker_labels as i64
+                ],
+            )
+            .map_err(|e| {
+                // Chi muc `uq_sessions_one_recording` bao `UNIQUE constraint failed: sessions.status`:
+                // doi thanh loi co ten de giao dien noi ro nguyen nhan (khong lo chuoi sqlite tho).
+                if is_unique_on(&e, "sessions.status") {
+                    StoreError::RecordingExists
+                } else {
+                    StoreError::Sqlite(e)
+                }
+            })?;
         Ok(())
     }
 

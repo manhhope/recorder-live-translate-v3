@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-dismiss-invite"
+description = "Enables the meeting_dismiss_invite command without any pre-configured scope."
+commands.allow = ["meeting_dismiss_invite"]
+
+[[permission]]
+identifier = "deny-meeting-dismiss-invite"
+description = "Denies the meeting_dismiss_invite command without any pre-configured scope."
+commands.deny = ["meeting_dismiss_invite"]

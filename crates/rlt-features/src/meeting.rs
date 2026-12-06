@@ -281,6 +281,11 @@ impl Detector {
         }
     }
 
+    /// Thoi diem (epoch ms) het im lang sau "De sau" hoac dong the; `None` neu khong dang im (hien o Cai dat).
+    pub fn snoozed_until(&self, now_ms: i64) -> Option<i64> {
+        (self.snooze_until > now_ms).then_some(self.snooze_until)
+    }
+
     /// Xoa moi bo nho trang thai (khi tat tinh nang, AC-N5-01.4).
     pub fn reset(&mut self) {
         *self = Detector::new(self.params.clone());

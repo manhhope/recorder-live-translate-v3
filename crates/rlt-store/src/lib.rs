@@ -22,7 +22,5 @@ pub use migrate::{migrations, run_with as migrate_with_schema, SCHEMA_SQL};
 pub use minutes::MinutesRow;
 pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
-pub use session_links::{
-    AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS,
-};
+pub use session_links::{AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS};
 pub use store::{fts_query, Store};

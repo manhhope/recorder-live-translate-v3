@@ -601,7 +601,9 @@ pub fn endpoint_url(
     match classify_base_url(base_url, &UrlRules::SYNC) {
         Ok(UrlClass::Https | UrlClass::Loopback) => {}
         Ok(UrlClass::LanNeedsConfirm) if lan_confirmed => {}
-        Ok(UrlClass::LanNeedsConfirm) | Err(UrlError::Insecure) => return Err(EndpointError::Insecure),
+        Ok(UrlClass::LanNeedsConfirm) | Err(UrlError::Insecure) => {
+            return Err(EndpointError::Insecure)
+        }
         Err(UrlError::Invalid) => return Err(EndpointError::Url),
     }
     if hook_id.is_empty()
@@ -2513,7 +2515,12 @@ mod tests {
             );
             assert!(endpoint_url(lan, "wh_abc", true).is_ok(), "{lan}");
         }
-        for not_lan in ["http://172.32.0.1", "http://172.15.0.1", "http://192.169.1.1", "http://11.0.0.1"] {
+        for not_lan in [
+            "http://172.32.0.1",
+            "http://172.15.0.1",
+            "http://192.169.1.1",
+            "http://11.0.0.1",
+        ] {
             assert_eq!(
                 endpoint_url(not_lan, "wh_abc", true),
                 Err(EndpointError::Insecure),
@@ -3146,7 +3153,10 @@ mod tests {
         assert!(!list_rows(&st, None).unwrap().is_empty());
         disconnect(&st).unwrap();
         assert!(list_rows(&st, None).unwrap().is_empty());
-        let sd: i64 = st.conn().query_row("PRAGMA secure_delete", [], |r| r.get(0)).unwrap();
+        let sd: i64 = st
+            .conn()
+            .query_row("PRAGMA secure_delete", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(sd, 1, "F-06: trang da xoa phai bi ghi de");
         let s = load_settings(&st).unwrap();
         assert_eq!(

@@ -64,7 +64,10 @@ pub const SERVER_TEXT_MAX_CHARS: usize = 200;
 
 /// Chuoi tu may chu truoc khi hien: bo ky tu dieu khien, che chuoi giong token, cat 200 ky tu.
 pub fn scrub_server_text(text: &str, known_token: Option<&str>) -> String {
-    let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let flat: String = text
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let masked = scrub(flat.trim(), known_token);
     let mut out: String = masked.chars().take(SERVER_TEXT_MAX_CHARS).collect();
     if masked.chars().count() > SERVER_TEXT_MAX_CHARS {
@@ -100,10 +103,21 @@ mod tests {
     #[test]
     fn codes_are_unique_except_the_documented_pairs() {
         let all = [
-            AskErrorCode::Unauthorized, AskErrorCode::Forbidden, AskErrorCode::RateLimited, AskErrorCode::AgentNotFound,
-            AskErrorCode::Unreachable, AskErrorCode::ServerError, AskErrorCode::Timeout, AskErrorCode::ConnectionLost,
-            AskErrorCode::WrongBrain, AskErrorCode::Cancelled, AskErrorCode::BadResponse, AskErrorCode::NotConfigured,
-            AskErrorCode::ConsentRequired, AskErrorCode::Busy, AskErrorCode::TurnLimit,
+            AskErrorCode::Unauthorized,
+            AskErrorCode::Forbidden,
+            AskErrorCode::RateLimited,
+            AskErrorCode::AgentNotFound,
+            AskErrorCode::Unreachable,
+            AskErrorCode::ServerError,
+            AskErrorCode::Timeout,
+            AskErrorCode::ConnectionLost,
+            AskErrorCode::WrongBrain,
+            AskErrorCode::Cancelled,
+            AskErrorCode::BadResponse,
+            AskErrorCode::NotConfigured,
+            AskErrorCode::ConsentRequired,
+            AskErrorCode::Busy,
+            AskErrorCode::TurnLimit,
         ];
         let set: std::collections::HashSet<_> = all.iter().map(|c| c.as_code()).collect();
         assert_eq!(set.len(), all.len());
@@ -117,11 +131,16 @@ mod tests {
         let long = scrub_server_text(&"x".repeat(500), None);
         assert_eq!(long.chars().count(), SERVER_TEXT_MAX_CHARS + 1);
         assert!(long.ends_with('\u{2026}'));
-        assert_eq!(scrub_server_text(&"y".repeat(200), None).chars().count(), 200);
+        assert_eq!(
+            scrub_server_text(&"y".repeat(200), None).chars().count(),
+            200
+        );
     }
 
     #[test]
     fn scrub_masks_known_token_value() {
-        assert!(!scrub_server_text("echo TOKENVALUE99", Some("TOKENVALUE99")).contains("TOKENVALUE99"));
+        assert!(
+            !scrub_server_text("echo TOKENVALUE99", Some("TOKENVALUE99")).contains("TOKENVALUE99")
+        );
     }
 }
