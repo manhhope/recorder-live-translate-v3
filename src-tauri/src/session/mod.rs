@@ -773,13 +773,22 @@ mod tests {
         }
     }
 
-    /// ADR-23 muc 10: cac lenh Javis KHONG mo cho cua so `ask-ai` (hoac bat ky cua so nao khac ngoai `main`).
+    /// ADR-23 muc 10: cac lenh Javis (dong bo) KHONG mo cho cua so nao ngoai `main`. ADR-25 D-4: rieng `ask-ai` co dung 4 quyen `javis-ask-*`
+    /// (status, accept-consent, verify-brain, use-brain-anyway), khong quyen javis nao khac; cac cua so phu con lai khong co quyen javis nao.
     #[test]
     fn javis_commands_are_main_window_only() {
-        for f in ["ask-ai", "overlay", "quick-toolbar", "quick-translate", "capture-overlay", "region-capture"] {
+        for f in ["overlay", "quick-toolbar", "quick-translate", "capture-overlay", "region-capture"] {
             let raw = std::fs::read_to_string(format!("{}/capabilities/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
             assert!(!raw.contains("javis"), "{f}.json khong duoc co quyen javis");
         }
+        let ask: serde_json::Value = serde_json::from_str(include_str!("../../capabilities/ask-ai.json")).unwrap();
+        let mut got: Vec<&str> = ask["permissions"].as_array().unwrap().iter().filter_map(|v| v.as_str()).filter(|p| p.contains("javis")).collect();
+        got.sort_unstable();
+        assert_eq!(
+            got,
+            ["allow-javis-ask-accept-consent", "allow-javis-ask-status", "allow-javis-ask-use-brain-anyway", "allow-javis-ask-verify-brain"],
+            "ask-ai.json: dung 4 quyen javis-ask-*, khong them khong bot"
+        );
         let main = include_str!("../../capabilities/main.json");
         for c in ["allow-javis-get-config", "allow-javis-save-config", "allow-javis-action"] {
             assert!(main.contains(c), "main.json thieu {c}");

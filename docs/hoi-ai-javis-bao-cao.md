@@ -41,7 +41,7 @@ Không dùng Javis thật, không dùng token thật, không đọc file `.javis
 
 ## Lệch so với ADR và xung đột cần chủ quyết
 
-- ADR có đoạn liệt kê 4 lệnh `javis_ask_*` cho `ask-ai.json`; đề bài giao việc nói CHỈ main.json. Đã làm theo đề bài. Hệ quả: cửa sổ Hỏi AI nổi (`ask-ai`) chưa gọi được `javis_ask_status`, `accept_consent`, `verify_brain`, `use_brain_anyway`. Khi làm giao diện, cần quyết định có cấp 4 lệnh đó cho ask-ai hay không; check:caps hiện sẽ báo lỗi nếu ai cấp.
+- ADR có đoạn liệt kê 4 lệnh `javis_ask_*` cho `ask-ai.json`; đề bài giao việc nói CHỈ main.json. Đã làm theo đề bài. Hệ quả: cửa sổ Hỏi AI nổi (`ask-ai`) chưa gọi được `javis_ask_status`, `accept_consent`, `verify_brain`, `use_brain_anyway`. **Đã quyết (D-4, chủ 2026-12-06) và đã làm ở nhánh `feat/hoi-ai-javis-ui`:** cấp đúng 4 lệnh đó cho ask-ai; check:caps báo THỪA với mọi lệnh `javis_ask_*` khác ở ask-ai và cửa sổ phụ. Xem `docs/hoi-ai-javis-ui-bao-cao.md`.
 - Lớp I/O (reqwest và truy cập DB) nằm ở `rlt-ai/src/javis_ask.rs` thay vì lớp mỏng trong src-tauri, để test được với máy chủ giả cục bộ. src-tauri chỉ giữ 13 lệnh.
 - Verify brain không có dòng tin nhắn nên không có dòng `ai_javis_turns`; kết quả ghi vào dòng brain (`verify_state`).
 - Test im lặng và hạn chót dùng thời gian ngắn cấu hình được (`set_javis_timings`), không dùng đồng hồ giả; đường 900 s thật chưa chạy.

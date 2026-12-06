@@ -144,13 +144,22 @@ mod tests {
         format!("allow-{}", c.replace('_', "-"))
     }
 
+    /// D-4 (Dev Lead): cua so Hoi AI noi co DUNG 4 lenh `javis_ask_*`; moi lenh con lai chi o main.json.
+    /// Khong lenh nao trong 4 lenh do tra token hay cau hinh (`status` chi tra nhan hien thi cua brain mac dinh va ten agent).
+    const ASK_AI_ALLOWED: [&str; 4] = [
+        "javis_ask_status",
+        "javis_ask_accept_consent",
+        "javis_ask_verify_brain",
+        "javis_ask_use_brain_anyway",
+    ];
+
     #[test]
-    fn thirteen_commands_in_manifest_and_main_json_only() {
+    fn thirteen_commands_in_manifest_and_main_json_only_four_in_ask_ai() {
         assert_eq!(JAVIS_ASK_COMMANDS.len(), 13);
         let build = include_str!("../../build.rs");
         let main = include_str!("../../capabilities/main.json");
+        let ask_ai = include_str!("../../capabilities/ask-ai.json");
         let others = [
-            include_str!("../../capabilities/ask-ai.json"),
             include_str!("../../capabilities/overlay.json"),
             include_str!("../../capabilities/quick-translate.json"),
             include_str!("../../capabilities/quick-toolbar.json"),
@@ -163,7 +172,14 @@ mod tests {
             for o in others {
                 assert!(!o.contains(&kebab(c)), "{c} khong duoc cap o cua so phu");
             }
+            let quoted = format!("\"{}\"", kebab(c));
+            if ASK_AI_ALLOWED.contains(c) {
+                assert!(ask_ai.contains(&quoted), "{c} phai duoc cap o ask-ai (D-4)");
+            } else {
+                assert!(!ask_ai.contains(&quoted), "{c} khong duoc cap o ask-ai (D-4)");
+            }
         }
+        assert_eq!(ask_ai.matches("allow-javis-ask-").count(), 4, "ask-ai.json co dung 4 quyen javis_ask_*");
     }
 
     #[test]

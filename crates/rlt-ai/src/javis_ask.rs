@@ -168,6 +168,10 @@ pub struct AskStatusDto {
     pub doc_consent_current: bool,
     pub default_brain_id: Option<i64>,
     pub default_brain_state: Option<String>,
+    /// Chi de HIEN THI trong cua so Hoi AI (chip brain, hop dong y, nhan Agent). Khong co token, dia chi hay cai dat khac (D-4).
+    pub default_brain_label: Option<String>,
+    pub default_brain_path: Option<String>,
+    pub agent: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -508,7 +512,10 @@ impl AiService {
             doc_consent_current: cc
                 && raw.doc_consent_version.as_deref() == Some(CONSENT_VERSION),
             default_brain_id: raw.default_brain_id,
+            default_brain_label: brain.as_ref().map(|b| b.label.clone()),
+            default_brain_path: brain.as_ref().map(|b| b.path.clone()),
             default_brain_state: brain.map(|b| b.verify_state),
+            agent: raw.agent.clone(),
         })
     }
 
@@ -1496,7 +1503,7 @@ impl AiService {
                 let _ = set_state_only(&self.db(), assistant_id, TurnState::Waiting);
             }
             Ev::Status(s) => {
-                sink(StreamUpdate { assistant_message_id: assistant_id, text: s, kind: StreamKind::Status });
+                sink(StreamUpdate { assistant_message_id: assistant_id, text: s, kind: StreamKind::Status, detail: None });
             }
             Ev::StillWorking => {
                 let _ = set_state_only(&self.db(), assistant_id, TurnState::StillWorking);
@@ -1504,6 +1511,7 @@ impl AiService {
                     assistant_message_id: assistant_id,
                     text: String::new(),
                     kind: StreamKind::StillWorking,
+                    detail: None,
                 });
             }
         };
@@ -1588,6 +1596,7 @@ impl AiService {
                         assistant_message_id: assistant_id,
                         text: bc.to_string(),
                         kind: StreamKind::BrainCheck,
+                        detail: seen.map(|r| r.chars().take(500).collect()),
                     });
                     return Ok(finish("failed", Some(AskErrorCode::WrongBrain.as_code()), String::new()));
                 }
@@ -1597,11 +1606,13 @@ impl AiService {
                     assistant_message_id: assistant_id,
                     text: clean.clone(),
                     kind: StreamKind::Text,
+                    detail: None,
                 });
                 sink(StreamUpdate {
                     assistant_message_id: assistant_id,
                     text: bc.to_string(),
                     kind: StreamKind::BrainCheck,
+                    detail: None,
                 });
                 Ok(finish("completed", None, clean))
             }
