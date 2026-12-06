@@ -298,12 +298,13 @@ impl Detector {
     }
 
     /// Dang ghi: moi dot hop dang co (hoac sap thay) duoc coi la da xu ly. Khong doc tin hieu nen khong biet khi nao hop ket thuc;
-    /// dot nay chi mo lai sau khi thay im lang du `t_gap` (F8: ghi roi dung giua cuoc hop, khong nhac them cho cuoc hop do).
-    pub fn note_recording(&mut self) {
+    /// dot nay chi mo lai sau khi thay im lang du `t_gap` ke tu lan goi cuoi (F8: ghi roi dung giua cuoc hop, khong nhac them cho cuoc hop do;
+    /// ghi khi khong co cuoc hop thi cuoc hop SAU do van duoc nhac).
+    pub fn note_recording(&mut self, now_ms: i64) {
         for t in &mut self.tracks {
             t.done = true;
             t.hold_since = None;
-            t.last_active = None;
+            t.last_active = Some(now_ms);
         }
     }
 
@@ -365,6 +366,12 @@ impl Detector {
                     }
                 }
                 continue;
+            }
+            // Khong doc tin hieu qua `t_gap` (dang ghi hoac tam nghi sau loi) nghia la khong biet cuoc hop cu con khong: coi la dot moi.
+            if let Some(last) = self.tracks[i].last_active {
+                if now_ms - last >= self.params.t_gap_ms {
+                    self.tracks[i] = Track::default();
+                }
             }
             let hold = {
                 let t = &mut self.tracks[i];
@@ -891,14 +898,30 @@ mod tests {
     fn f8_recording_then_stop_mid_meeting_gives_no_more_alert() {
         let mut d = Detector::new(Params::default());
         let mut p = on();
-        // Nguoi dung bam ghi truoc khi phat hien: moi dot hop dang co duoc coi la da xu ly.
-        d.note_recording();
-        // Dung ghi sau 30 phut; cuoc hop van dien ra.
+        // Nguoi dung bam ghi: trong luc ghi, vong lap goi `note_recording` moi 2 giay, den phut 30 thi dung ghi.
+        for k in 0..900 {
+            d.note_recording(k * 2 * S);
+        }
+        // Cuoc hop van dien ra ngay sau khi dung ghi: khong nhac them.
         assert!(feed(&mut d, &mut p, MeetingApp::Zoom, 30 * M, 60 * M).is_empty());
         // Cuoc hop ket thuc roi cuoc hop moi: nhac lai.
         quiet(&mut d, &mut p, 60 * M, 70 * M);
         assert_eq!(
             feed(&mut d, &mut p, MeetingApp::Zoom, 70 * M, 71 * M).len(),
+            1
+        );
+    }
+
+    #[test]
+    fn recording_without_a_meeting_does_not_silence_the_next_meeting() {
+        let mut d = Detector::new(Params::default());
+        let mut p = on();
+        // Ghi 30 phut ma khong co cuoc hop nao (bo phat hien khong doc tin hieu, chi bao "dang ghi").
+        for k in 0..=900 {
+            d.note_recording(k * 2 * S);
+        }
+        assert_eq!(
+            feed(&mut d, &mut p, MeetingApp::Zoom, 34 * M, 35 * M).len(),
             1
         );
     }
