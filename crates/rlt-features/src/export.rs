@@ -172,12 +172,12 @@ pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Resu
         started_at: s.started_at,
         duration_ms: s.duration_ms,
         target_lang: s.target_lang,
-        lines: store.list_caption_lines(session_id)?,
+        lines: store.list_caption_lines_effective(session_id)?,
         marks,
         capture_marks,
         captures,
         speakers: store
-            .list_session_speakers(session_id)?
+            .list_session_speakers_effective(session_id)?
             .into_iter()
             .map(|x| (x.speaker_key, x.ordinal, x.display_name))
             .collect(),

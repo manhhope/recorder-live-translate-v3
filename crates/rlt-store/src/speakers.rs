@@ -142,6 +142,26 @@ impl Store {
         Ok(SpeakerResolver::new(&self.list_session_speakers(session_id)?))
     }
 
+    /// Cac dong cua phien voi `speaker_key` DA THAY bang khoa hieu luc (tay > goc, theo chuoi gop). Moi noi doc nhan
+    /// (xuat file, dong bo, Hoi AI, bien ban) dung ham nay de cung ra mot ten (AC-N3-05.5).
+    pub fn list_caption_lines_effective(&self, session_id: &str) -> Result<Vec<CaptionLine>> {
+        let r = self.speaker_resolver(session_id)?;
+        let mut lines = self.list_caption_lines(session_id)?;
+        for l in &mut lines {
+            l.speaker_key = r.effective_line(l);
+        }
+        Ok(lines)
+    }
+
+    /// Nguoi noi cua phien KHONG tinh nguoi da gop vao nguoi khac (dung cho danh sach nguoi tham gia).
+    pub fn list_session_speakers_effective(&self, session_id: &str) -> Result<Vec<SessionSpeaker>> {
+        Ok(self
+            .list_session_speakers(session_id)?
+            .into_iter()
+            .filter(|x| x.merged_into_key.is_none())
+            .collect())
+    }
+
     // ---------------- sua nhan tay ----------------
 
     /// Id cua dong nay va cac dong speech LIEN SAU co cung khoa GOC, dung o dong speech dau tien co khoa goc khac

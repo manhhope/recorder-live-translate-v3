@@ -194,7 +194,7 @@ fn clock(ms: i64) -> String {
 pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, names: bool) -> Result<Context> {
     // Ten nguoi noi CHI vao ngu canh khi cong tac bat; tat thi van ban giu nguyen tung byte (AC-68.20).
     let speakers: std::collections::HashMap<String, (i64, Option<String>)> = if names {
-        st.list_session_speakers(session_id)?
+        st.list_session_speakers_effective(session_id)?
             .into_iter()
             .map(|s| (s.speaker_key, (s.ordinal, s.display_name)))
             .collect()
@@ -202,7 +202,7 @@ pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, name
         Default::default()
     };
     let lines: Vec<_> = st
-        .list_caption_lines(session_id)?
+        .list_caption_lines_effective(session_id)?
         .into_iter()
         .filter(|l| l.line_type == "speech")
         .collect();
