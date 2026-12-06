@@ -34,6 +34,8 @@ enum Script {
     CloseWith(u16, &'static str),
     /// Từ chối ngay ở bước bắt tay HTTP.
     Http(u16),
+    /// Lỗi 400 "Context is too long" qua tin WebSocket rồi đóng.
+    ContextTooLong,
     /// Đợi khung audio đầu, gửi lần lượt các tin ở `LIVE_MSGS` (non-final rồi final), đợi khung TEXT rỗng rồi `finished`.
     Live,
 }
@@ -185,6 +187,11 @@ async fn spawn_server(scripts: Vec<Script>) -> Server {
                         }))
                         .await
                         .ok();
+                    }
+                    Script::ContextTooLong => {
+                        let m = r#"{"error_code":400,"error_message":"Context is too long."}"#;
+                        ws.send(Message::Text(m.into())).await.ok();
+                        ws.close(None).await.ok();
                     }
                     Script::Http(_) => {}
                 }
@@ -615,4 +622,150 @@ async fn scenario_close_frame_without_json_keeps_code_and_reason_in_network_deta
     assert!(m.starts_with("stream/closed:"), "{m}");
     assert!(m.contains("code=1008") && m.contains("bad config"), "{m}");
     assert!(!m.contains(FAKE_KEY));
+}
+
+fn ctx_of(start_message: &str) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(start_message).unwrap();
+    v.get("context").cloned()
+}
+
+fn ctx_with(n: usize) -> serde_json::Value {
+    let terms: Vec<_> = (0..n).map(|i| format!("t{i}")).collect();
+    let pairs: Vec<_> = (0..n)
+        .map(|i| serde_json::json!({"source": format!("t{i}"), "target": format!("T{i}")}))
+        .collect();
+    serde_json::json!({"terms": terms, "translation_terms": pairs})
+}
+
+fn start_ctx(url: &str, n: usize) -> Run {
+    let mut s = settings_diar(url, false);
+    s.config.context = Some(ctx_with(n));
+    let (audio, arx) = mpsc::channel(16);
+    let (etx, events) = mpsc::channel(64);
+    let task = tokio::spawn(run_session(s, Auth::new(FAKE_KEY), arx, etx));
+    Run {
+        audio,
+        events,
+        task,
+    }
+}
+
+/// AC-N7.9.4: Soniox bao "Context is too long" thi tu thu lai voi 50%, roi phien van chay.
+#[tokio::test]
+async fn scenario_context_too_long_retries_with_half_and_session_continues() {
+    let server = spawn_server(vec![Script::ContextTooLong, Script::Tokens]).await;
+    let mut run = start_ctx(&server.url, 8);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert_eq!(
+        next(&mut run).await,
+        Event::ContextReduced {
+            percent_kept: 50,
+            terms_kept: 4
+        }
+    );
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    let seen = server.seen.lock().unwrap();
+    assert_eq!(seen.start_messages.len(), 2);
+    assert_eq!(ctx_of(&seen.start_messages[0]).unwrap(), ctx_with(8));
+    let second = ctx_of(&seen.start_messages[1]).unwrap();
+    assert_eq!(second["terms"].as_array().unwrap().len(), 4);
+    assert_eq!(second["translation_terms"].as_array().unwrap().len(), 4);
+    assert_eq!(second["terms"][0], "t0", "giu dau danh sach uu tien");
+    drop(seen);
+    end_audio(&mut run);
+    assert!(matches!(next(&mut run).await, Event::Finished));
+}
+
+/// Ba lan lui 50%, 25%, 0%: cau hinh cuoi khong con khoa `context`, phien van bat dau.
+#[tokio::test]
+async fn scenario_context_too_long_steps_50_25_0_then_no_context() {
+    let server = spawn_server(vec![
+        Script::ContextTooLong,
+        Script::ContextTooLong,
+        Script::ContextTooLong,
+        Script::Tokens,
+    ])
+    .await;
+    let mut run = start_ctx(&server.url, 8);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    let mut percents = Vec::new();
+    loop {
+        match next(&mut run).await {
+            Event::ContextReduced { percent_kept, .. } => percents.push(percent_kept),
+            Event::Connected { .. } if percents.len() == 3 => break,
+            Event::Connected { .. } => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(percents, vec![50, 25, 0]);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    let sizes: Vec<usize>;
+    {
+        let seen = server.seen.lock().unwrap();
+        sizes = seen
+            .start_messages
+            .iter()
+            .map(|m| {
+                ctx_of(m)
+                    .map(|c| c["terms"].as_array().unwrap().len())
+                    .unwrap_or(0)
+            })
+            .collect();
+        assert!(ctx_of(seen.start_messages.last().unwrap()).is_none());
+    }
+    assert_eq!(sizes, vec![8, 4, 2, 0]);
+}
+
+/// Het cac buoc lui van bi tu choi 400: that bai ro rang, khong thu mai.
+#[tokio::test]
+async fn scenario_context_too_long_gives_up_after_three_steps() {
+    let server = spawn_server(vec![Script::ContextTooLong; 6]).await;
+    let mut run = start_ctx(&server.url, 8);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    loop {
+        match next(&mut run).await {
+            Event::Failed(SonioxError::Rejected { code: 400, .. }) => break,
+            Event::Connected { .. } | Event::ContextReduced { .. } => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(
+        server.seen.lock().unwrap().start_messages.len(),
+        4,
+        "1 lan dau + 3 lan lui"
+    );
+}
+
+/// Khong co `context` thi 400 la loi cau hinh thuong: khong lui, khong thu lai.
+#[tokio::test]
+async fn scenario_400_without_context_is_not_retried() {
+    let server = spawn_server(vec![Script::ContextTooLong, Script::Tokens]).await;
+    let mut run = start(&server.url);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Failed(SonioxError::Rejected { code: 400, .. })
+    ));
+}
+
+/// 400 ngay o buoc bat tay (khong co thong diep) khi co `context` cung duoc lui.
+#[tokio::test]
+async fn scenario_handshake_400_with_context_also_backs_off() {
+    let server = spawn_server(vec![Script::Http(400), Script::Tokens]).await;
+    let mut run = start_ctx(&server.url, 4);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert_eq!(
+        next(&mut run).await,
+        Event::ContextReduced {
+            percent_kept: 50,
+            terms_kept: 2
+        }
+    );
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
 }

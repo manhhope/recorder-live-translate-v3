@@ -9,7 +9,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::http::HeaderValue;
 use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 
-use crate::config::{SonioxConfig, SAMPLE_RATE};
+use crate::config::{trim_context, SonioxConfig, CONTEXT_BACKOFF_STEPS, SAMPLE_RATE};
 use crate::error::{classify, SonioxError};
 use crate::parser::parse_response;
 
@@ -118,8 +118,23 @@ pub enum Event {
     },
     /// Lỗi không thể thử lại (xác thực, hết quota, cấu hình bị từ chối) hoặc hết số lần thử. Phiên dừng.
     Failed(SonioxError),
+    /// Soniox từ chối `context` vì quá dài (AC-N7.9.4): luồng mới mở lại với `percent_kept`% số mục đầu
+    /// (`terms_kept` mục còn lại). Phiên vẫn chạy; giao diện báo "đã gửi ít thuật ngữ hơn dự định".
+    ContextReduced { percent_kept: u8, terms_kept: usize },
     /// Soniox xác nhận `finished` sau khi hết audio.
     Finished,
+}
+
+/// Soniox từ chối cấu hình vì `context` quá dài. Lỗi 400 nói đến `context`, hoặc 400 ở bước bắt tay (không có
+/// thông điệp để phân biệt). [CẦN XÁC MINH với Soniox thật: lỗi đến qua tin WebSocket hay lúc bắt tay.]
+fn is_context_too_long(e: &SonioxError) -> bool {
+    match e {
+        SonioxError::Rejected { code: 400, message } => {
+            let m = message.to_lowercase();
+            m.contains("context") || m == "handshake"
+        }
+        _ => false,
+    }
 }
 
 enum Outcome {
@@ -133,7 +148,7 @@ enum Outcome {
 /// `audio` đóng = hết âm thanh: gửi khung TEXT rỗng, chờ `finished`. Lỗi có thể thử lại thì tự nối lại;
 /// trong lúc chờ nối lại, khung audio bị bỏ và được bù mốc thời gian (DropCompensator).
 pub async fn run_session(
-    settings: SessionSettings,
+    mut settings: SessionSettings,
     auth: Auth,
     mut audio: mpsc::Receiver<Vec<u8>>,
     events: mpsc::Sender<Event>,
@@ -145,6 +160,9 @@ pub async fn run_session(
     let mut failures: u32 = 0;
     // Đếm luồng Soniox: tăng mỗi lần `next_stream()`. Luồng mới đánh nhãn người nói lại từ đầu, không liên hệ luồng cũ.
     let mut stream_epoch: u32 = 0;
+    // Lùi `context` khi Soniox từ chối vì quá dài: 50%, 25%, 0% rồi thôi (AC-N7.9.4).
+    let full_context = settings.config.context.clone();
+    let mut backoff_step = 0usize;
 
     loop {
         let outcome = stream_once(
@@ -171,7 +189,10 @@ pub async fn run_session(
             Outcome::Cancelled => return Ok(()),
             Outcome::Error(e) => e,
         };
-        if !err.is_retryable() {
+        let shrink_context = is_context_too_long(&err)
+            && full_context.is_some()
+            && backoff_step < CONTEXT_BACKOFF_STEPS.len();
+        if !err.is_retryable() && !shrink_context {
             let _ = events.send(Event::Failed(err.clone())).await;
             return Err(err);
         }
@@ -181,6 +202,24 @@ pub async fn run_session(
             // Hết audio mà luồng đứt trước finished: không còn gì để gửi lại.
             let _ = events.send(Event::Finished).await;
             return Ok(());
+        }
+        if shrink_context {
+            let percent_kept = CONTEXT_BACKOFF_STEPS[backoff_step];
+            backoff_step += 1;
+            let (ctx, terms_kept) =
+                trim_context(full_context.as_ref().expect("da kiem tra"), percent_kept);
+            settings.config.context = ctx;
+            if events
+                .send(Event::ContextReduced {
+                    percent_kept,
+                    terms_kept,
+                })
+                .await
+                .is_err()
+            {
+                return Ok(());
+            }
+            continue; // mo luong moi ngay, khong tinh la loi va khong cho
         }
         if err == SonioxError::MaxDuration {
             continue; // luồng mới ngay, không tính là lỗi

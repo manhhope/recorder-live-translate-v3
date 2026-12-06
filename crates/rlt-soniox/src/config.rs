@@ -15,6 +15,43 @@ pub fn soniox_code(code: &str) -> String {
     primary.to_ascii_lowercase()
 }
 
+/// Các bước lùi khi Soniox từ chối `context` vì quá dài (AC-N7.9.4): giữ 50%, 25%, rồi 0% số mục.
+pub const CONTEXT_BACKOFF_STEPS: [u8; 3] = [50, 25, 0];
+
+/// Giữ `percent`% số mục ĐẦU của `terms` và `translation_terms` (danh sách ưu tiên, cùng số mục). Các khoá khác
+/// (`general`, `text`) giữ nguyên. `None` khi không còn gì để gửi. Tra so muc `translation_terms` con lai.
+pub fn trim_context(ctx: &Value, percent: u8) -> (Option<Value>, usize) {
+    let Some(obj) = ctx.as_object() else {
+        return (
+            if percent == 0 {
+                None
+            } else {
+                Some(ctx.clone())
+            },
+            0,
+        );
+    };
+    let mut out = Map::new();
+    let mut kept = 0;
+    for (k, v) in obj {
+        match (k.as_str(), v.as_array()) {
+            ("terms" | "translation_terms", Some(arr)) => {
+                let n = arr.len() * usize::from(percent.min(100)) / 100;
+                if k == "translation_terms" {
+                    kept = n;
+                }
+                if n > 0 {
+                    out.insert(k.clone(), Value::Array(arr[..n].to_vec()));
+                }
+            }
+            _ => {
+                out.insert(k.clone(), v.clone());
+            }
+        }
+    }
+    ((!out.is_empty()).then(|| Value::Object(out)), kept)
+}
+
 /// Cấu hình luồng (không chứa khoá API).
 #[derive(Clone, Debug)]
 pub struct SonioxConfig {
@@ -157,6 +194,34 @@ mod tests {
         ] {
             assert_eq!(soniox_code(i), o);
         }
+    }
+
+    #[test]
+    fn trim_context_keeps_the_head_of_both_lists_and_other_keys() {
+        let ctx = json!({
+            "terms": ["a", "b", "c", "d"],
+            "translation_terms": [{"source":"a","target":"A"},{"source":"b","target":"B"},{"source":"c","target":"C"},{"source":"d","target":"D"}],
+            "general": [{"key":"domain","value":"x"}]
+        });
+        let (half, kept) = trim_context(&ctx, 50);
+        let half = half.unwrap();
+        assert_eq!(kept, 2);
+        assert_eq!(half["terms"], json!(["a", "b"]));
+        assert_eq!(half["translation_terms"].as_array().unwrap().len(), 2);
+        assert_eq!(half["general"], ctx["general"]);
+        let (quarter, kept) = trim_context(&ctx, 25);
+        assert_eq!((quarter.unwrap()["terms"].clone(), kept), (json!(["a"]), 1));
+        let (zero, kept) = trim_context(&ctx, 0);
+        assert_eq!(
+            zero,
+            Some(json!({"general": [{"key":"domain","value":"x"}]}))
+        );
+        assert_eq!(kept, 0);
+        let only_terms =
+            json!({"terms": ["a"], "translation_terms": [{"source":"a","target":"A"}]});
+        assert_eq!(trim_context(&only_terms, 0).0, None);
+        // 1 muc, 50% -> 0 muc (khong giu muc le)
+        assert_eq!(trim_context(&only_terms, 50).0, None);
     }
 
     #[test]
