@@ -49,7 +49,7 @@ pub fn trim_context(ctx: &Value, percent: u8) -> (Option<Value>, usize) {
             }
         }
     }
-    ((!out.is_empty()).then(|| Value::Object(out)), kept)
+    ((!out.is_empty()).then_some(Value::Object(out)), kept)
 }
 
 /// Cấu hình luồng (không chứa khoá API).

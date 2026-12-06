@@ -667,14 +667,15 @@ async fn scenario_context_too_long_retries_with_half_and_session_continues() {
     assert!(matches!(next(&mut run).await, Event::Connected { .. }));
     run.audio.send(vec![0u8; FRAME]).await.unwrap();
     assert!(matches!(next(&mut run).await, Event::Segment { .. }));
-    let seen = server.seen.lock().unwrap();
-    assert_eq!(seen.start_messages.len(), 2);
-    assert_eq!(ctx_of(&seen.start_messages[0]).unwrap(), ctx_with(8));
-    let second = ctx_of(&seen.start_messages[1]).unwrap();
-    assert_eq!(second["terms"].as_array().unwrap().len(), 4);
-    assert_eq!(second["translation_terms"].as_array().unwrap().len(), 4);
-    assert_eq!(second["terms"][0], "t0", "giu dau danh sach uu tien");
-    drop(seen);
+    {
+        let seen = server.seen.lock().unwrap();
+        assert_eq!(seen.start_messages.len(), 2);
+        assert_eq!(ctx_of(&seen.start_messages[0]).unwrap(), ctx_with(8));
+        let second = ctx_of(&seen.start_messages[1]).unwrap();
+        assert_eq!(second["terms"].as_array().unwrap().len(), 4);
+        assert_eq!(second["translation_terms"].as_array().unwrap().len(), 4);
+        assert_eq!(second["terms"][0], "t0", "giu dau danh sach uu tien");
+    }
     end_audio(&mut run);
     assert!(matches!(next(&mut run).await, Event::Finished));
 }
