@@ -18,6 +18,7 @@ pub mod images;
 pub mod javis_ask;
 pub mod install;
 pub mod login;
+pub mod minutes;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
