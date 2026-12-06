@@ -1237,3 +1237,56 @@ impl AiService {
         }
     }
 }
+
+#[cfg(test)]
+mod n3_tests {
+    //! N-3 (AC-N3-05.5, AC-N3-07.2): ngu canh Hoi AI dung nhan hieu luc (sua tay, gop) va khong lo ten khi cong tat.
+    use super::*;
+    use rlt_store::{NewCaptionLine, NewSession, NewSessionSpeaker};
+
+    const SID: &str = "11111111-1111-4111-8111-111111111111";
+
+    fn store() -> Store {
+        let s = Store::open_in_memory().unwrap();
+        let mut ns = NewSession::new(SID, "Reuniao", "2026-12-06T10:00:00.000Z", "pt-PT");
+        ns.speaker_labels = true;
+        s.create_session(&ns).unwrap();
+        for (i, l) in ["1", "2", "3"].iter().enumerate() {
+            s.insert_session_speaker(&NewSessionSpeaker {
+                session_id: SID.into(),
+                speaker_key: format!("mix:0:{l}"),
+                stream_tag: "mix".into(),
+                stream_epoch: 0,
+                soniox_label: (*l).into(),
+                ordinal: i as i64 + 1,
+            })
+            .unwrap();
+        }
+        s.rename_session_speaker(SID, "mix:0:1", Some("Ana Ferreira")).unwrap();
+        for (seq, k) in [(1, "mix:0:1"), (2, "mix:0:2"), (3, "mix:0:3")] {
+            let l = NewCaptionLine::speech(SID, seq, "system", seq * 1000, "en", "hello", None, "pt-PT")
+                .with_speaker(Some(k.to_string()), None);
+            s.insert_caption_line(&l).unwrap();
+        }
+        let ids: Vec<i64> = s.list_caption_lines(SID).unwrap().iter().map(|l| l.caption_line_id).collect();
+        s.apply_manual_speakers(SID, &[(ids[1], Some("mix:0:1".into()))]).unwrap();
+        s.merge_speaker(SID, "mix:0:3", "mix:0:2").unwrap();
+        s
+    }
+
+    #[test]
+    fn named_context_uses_effective_labels() {
+        let s = store();
+        let c = build_context(&s, SID, 10_000, true).unwrap().text;
+        assert_eq!(c.matches("Ana Ferreira:").count(), 2, "{c}");
+        assert_eq!(c.matches("Speaker 2:").count(), 1, "{c}");
+        assert!(!c.contains("Speaker 3"), "{c}");
+    }
+
+    #[test]
+    fn switch_off_context_has_no_name_at_all() {
+        let s = store();
+        let c = build_context(&s, SID, 10_000, false).unwrap().text;
+        assert_eq!(c.matches("Ana").count() + c.matches("Ferreira").count(), 0, "{c}");
+    }
+}
