@@ -7,10 +7,11 @@ use std::net::TcpStream;
 use std::sync::Arc;
 
 pub fn cfg() -> Config {
-    let mut c = Config::default();
-    c.google_client_id = "test-client.apps.invalid".into();
-    c.fake_provider = true;
-    c
+    Config {
+        google_client_id: "test-client.apps.invalid".into(),
+        fake_provider: true,
+        ..Config::default()
+    }
 }
 
 pub fn svc_with(c: Config) -> (Arc<Service>, Clock) {

@@ -35,7 +35,7 @@
     // Thu tu: Welcome cap quyen truoc (chi khi con quyen bat buoc chua cap), What's New sau; Welcome dong xong thi tu goi What's New.
     requestAnimationFrame(() => { void evaluatePermWelcome().then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew()); });
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about"];
+    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "account", "about"];
     const unsub = [
       // Phim tat Hoi AI mo cua so rieng o Rust; man chinh chi con nhan lenh "mo Cai dat" tu cua so do (the Chua cau hinh).
       listen<{ action?: string; tab?: string }>("shell://deeplink", e => {

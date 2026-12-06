@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-account-open-google-permissions"
+description = "Enables the account_open_google_permissions command without any pre-configured scope."
+commands.allow = ["account_open_google_permissions"]
+
+[[permission]]
+identifier = "deny-account-open-google-permissions"
+description = "Denies the account_open_google_permissions command without any pre-configured scope."
+commands.deny = ["account_open_google_permissions"]

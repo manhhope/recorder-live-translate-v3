@@ -73,11 +73,13 @@ fn flag(name: &str, default: bool) -> bool {
 impl Config {
     /// Doc tu bien moi truong. Ban release bat buoc co `RLT_ACCOUNT_PEPPER`.
     pub fn from_env() -> Result<Config, String> {
-        let mut c = Config::default();
-        c.blocked_v1 = flag("RLT_ACCOUNT_BLOCKED_V1", true);
-        c.lease_backend = match env::var("RLT_ACCOUNT_LEASE_BACKEND").as_deref() {
-            Ok("real") => LeaseBackend::Real,
-            _ => LeaseBackend::Simulated,
+        let mut c = Config {
+            blocked_v1: flag("RLT_ACCOUNT_BLOCKED_V1", true),
+            lease_backend: match env::var("RLT_ACCOUNT_LEASE_BACKEND").as_deref() {
+                Ok("real") => LeaseBackend::Real,
+                _ => LeaseBackend::Simulated,
+            },
+            ..Config::default()
         };
         match env::var("RLT_ACCOUNT_PEPPER") {
             Ok(p) if p.len() >= 16 => c.pepper = p.into_bytes(),

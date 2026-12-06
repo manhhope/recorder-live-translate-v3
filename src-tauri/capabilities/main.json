@@ -165,6 +165,7 @@
     "allow-account-sign-in",
     "allow-account-sign-in-cancel",
     "allow-account-sign-in-reopen",
+    "allow-account-open-google-permissions",
     "allow-account-resume-login",
     "allow-account-sign-out",
     "allow-account-delete",

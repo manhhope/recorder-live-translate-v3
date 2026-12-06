@@ -22,6 +22,7 @@ pub const ACCOUNT_COMMANDS: &[&str] = &[
     "account_sign_in",
     "account_sign_in_cancel",
     "account_sign_in_reopen",
+    "account_open_google_permissions",
     "account_resume_login",
     "account_sign_out",
     "account_delete",
@@ -273,6 +274,14 @@ pub fn account_sign_in_reopen(s: State<'_, AccountApp>) -> bool {
     }
 }
 
+/// Mo trang Google noi nguoi dung tu rut quyen cua ung dung. URL CO DINH (khong nhan tham so), Javis khong goi API revoke.
+pub const GOOGLE_PERMISSIONS_URL: &str = "https://myaccount.google.com/connections";
+
+#[tauri::command]
+pub fn account_open_google_permissions() -> bool {
+    rlt_platform::opener::open_uri(GOOGLE_PERMISSIONS_URL)
+}
+
 /// Tiep tuc sau `needs_terms` hoac `device_limit`. `replace_device_id`: may se bi go de nhuong cho may nay.
 #[tauri::command]
 pub async fn account_resume_login(
@@ -354,7 +363,7 @@ mod tests {
 
     #[test]
     fn command_list_is_exactly_the_account_surface() {
-        assert_eq!(ACCOUNT_COMMANDS.len(), 8);
+        assert_eq!(ACCOUNT_COMMANDS.len(), 9);
         assert!(ACCOUNT_COMMANDS.iter().all(|c| c.starts_with("account_")));
         assert!(!ACCOUNT_COMMANDS.iter().any(|c| c.contains("token") || c.contains("lease") || c.contains("revoke")));
     }

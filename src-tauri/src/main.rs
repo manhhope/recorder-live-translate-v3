@@ -290,6 +290,7 @@ fn main() {
             account::account_sign_in,
             account::account_sign_in_cancel,
             account::account_sign_in_reopen,
+            account::account_open_google_permissions,
             account::account_resume_login,
             account::account_sign_out,
             account::account_delete,

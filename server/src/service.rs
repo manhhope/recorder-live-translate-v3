@@ -8,6 +8,11 @@ use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 use std::sync::Mutex;
 
+/// (used_at, account_id, session_id) cua mot nonce con han.
+/// (expires_at, used_at, account_id, session_id) tho tu bang auth_nonce.
+type NonceRow = (i64, Option<i64>, Option<String>, Option<String>);
+type NonceInfo = (Option<i64>, Option<String>, Option<String>);
+
 #[derive(Debug, Clone)]
 pub struct ApiError {
     pub status: u16,
@@ -136,8 +141,8 @@ impl Service {
 
     // ---------- dang nhap ----------
 
-    fn load_nonce(tx: &Transaction, nonce: &str, now: i64) -> ApiResult<(Option<i64>, Option<String>, Option<String>)> {
-        let row: Option<(i64, Option<i64>, Option<String>, Option<String>)> = tx
+    fn load_nonce(tx: &Transaction, nonce: &str, now: i64) -> ApiResult<NonceInfo> {
+        let row: Option<NonceRow> = tx
             .query_row(
                 "SELECT expires_at, used_at, account_id, session_id FROM auth_nonce WHERE nonce = ?1",
                 params![nonce],
@@ -463,7 +468,7 @@ impl Service {
         let mut g = self.db.lock().unwrap();
         let tx = g.transaction()?;
         let until: Option<i64> = tx.query_row("SELECT delete_reauth_until FROM account WHERE id = ?1", params![ctx.account_id], |r| r.get(0))?;
-        if until.map_or(true, |u| u < now) {
+        if until.is_none_or(|u| u < now) {
             return Err(ApiError::new(403, "reauth_required", "can dang nhap Google lai de xoa"));
         }
         // dong so cac lease dang chay roi go lien ket voi nguoi (so cai con lai an danh, AC-B15.3)

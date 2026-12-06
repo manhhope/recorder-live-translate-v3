@@ -8,6 +8,7 @@
   import SubtitleTab from "./SubtitleTab.svelte";
   import UsageLogsTab from "./UsageLogsTab.svelte";
   import DriveTab from "./DriveTab.svelte";
+  import AccountTab from "./AccountTab.svelte";
   import JavisTab from "./JavisTab.svelte";
   import AboutTab from "./AboutTab.svelte";
   import type { SettingsTabId } from "../lib/app.svelte.ts";
@@ -23,6 +24,7 @@
     { id: "usage", key: "set.tab.sonioxusage", icon: "list", group: "set.tab.advanced" },
     { id: "drive", key: "set.tab.drive", icon: "link", group: "set.tab.advanced" },
     { id: "javis", key: "set.tab.javis", icon: "refresh", group: "set.tab.advanced" },
+    { id: "account", key: "set.tab.account", icon: "lock", group: "set.tab.advanced" },
     { id: "about", key: "set.tab.permissions", icon: "info", group: "set.tab.more" },
   ];
 </script>
@@ -44,6 +46,7 @@
     {:else if tab === "subtitle"}<SubtitleTab />
     {:else if tab === "usage"}<UsageLogsTab />
     {:else if tab === "drive"}<DriveTab />
+    {:else if tab === "account"}<AccountTab />
     {:else if tab === "javis"}<JavisTab />
     {:else}<AboutTab />{/if}
   </div>

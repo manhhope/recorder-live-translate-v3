@@ -183,6 +183,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "account_sign_in",
     "account_sign_in_cancel",
     "account_sign_in_reopen",
+    "account_open_google_permissions",
     "account_resume_login",
     "account_sign_out",
     "account_delete",
