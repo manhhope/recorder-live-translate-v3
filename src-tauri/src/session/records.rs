@@ -503,12 +503,13 @@ pub fn export_bytes(
     content: &str,
     ui_lang: &str,
     with_speakers: bool,
+    speaker_note: bool,
     data_dir: &std::path::Path,
 ) -> Res<(String, Vec<u8>, usize)> {
     let fmt = parse_format(format)?;
     let mode = parse_content(content)?;
     let s = store.get_session(id).map_err(se)?.ok_or("not_found")?;
-    let lb = labels(ui_lang);
+    let lb = labels(ui_lang).with_speaker_note(speaker_note);
     let (bytes, missing) = if fmt == ExportFormat::Docx {
         rlt_features::docx::export_docx_opts(store, id, &lb, mode, data_dir, with_speakers)
             .map_err(err)?

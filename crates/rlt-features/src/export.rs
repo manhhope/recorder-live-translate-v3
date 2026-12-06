@@ -79,6 +79,10 @@ pub struct Labels {
     pub speakers: &'static str,
     /// Tien to ten mac dinh khi chu chua dat ten ("Speaker" -> "Speaker 3").
     pub speaker: &'static str,
+    /// Chu thich dau file: nhan nguoi noi do may doan, co the sai (AC-N3-06.3, `spk.export.note`).
+    pub speaker_note: &'static str,
+    /// Co ghi chu thich do hay khong (tuy chon cua o xuat, mac dinh BAT o giao dien; mac dinh TAT o thu vien de file cu y het).
+    pub speaker_note_on: bool,
 }
 
 impl Labels {
@@ -98,6 +102,8 @@ impl Labels {
             no_content: "No content",
             speakers: "Speakers",
             speaker: "Speaker",
+            speaker_note: "Speaker labels were detected automatically and may contain errors.",
+            speaker_note_on: false,
         }
     }
     pub fn pt_pt() -> Self {
@@ -116,7 +122,15 @@ impl Labels {
             no_content: "Sem conteúdo",
             speakers: "Participantes",
             speaker: "Participante",
+            speaker_note: "As etiquetas de participantes foram detetadas automaticamente e podem conter erros.",
+            speaker_note_on: false,
         }
+    }
+
+    /// Bat/tat dong chu thich "nhan do may doan" o dau file co ten nguoi noi.
+    pub fn with_speaker_note(mut self, on: bool) -> Self {
+        self.speaker_note_on = on;
+        self
     }
 }
 
@@ -147,6 +161,8 @@ pub(crate) struct Data {
     pub(crate) speakers: Vec<(String, i64, Option<String>)>,
     /// Ghi ten nguoi noi vao file (tuy chon `exp.speakers`); tat thi file xuat y het phien cu.
     pub(crate) with_speakers: bool,
+    /// Phien co dong co nhan chua do nguoi dung sua (AC-N3-06.3): chi khi do moi can chu thich.
+    pub(crate) has_unreviewed_labels: bool,
 }
 
 pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Result<Data> {
@@ -182,6 +198,10 @@ pub(crate) fn load(store: &Store, session_id: &str, with_speakers: bool) -> Resu
             .map(|x| (x.speaker_key, x.ordinal, x.display_name))
             .collect(),
         with_speakers,
+        has_unreviewed_labels: {
+            let c = store.speaker_counters(session_id)?;
+            c.labeled_lines > c.edited_lines
+        },
     })
 }
 
@@ -243,6 +263,12 @@ pub(crate) fn speakers_header(d: &Data, lb: &Labels) -> Option<String> {
         .map(|(_, o, n)| speaker_display(*o, n, lb))
         .collect();
     Some(format!("{}: {}", lb.speakers, names.join(", ")))
+}
+
+/// Dong chu thich "nhan do may doan" o dau file (AC-N3-06.3); None khi tat, phien khong co nhan hoac moi dong da duoc sua.
+pub(crate) fn speaker_note(d: &Data, lb: &Labels) -> Option<String> {
+    (d.with_speakers && lb.speaker_note_on && !d.speakers.is_empty() && d.has_unreviewed_labels)
+        .then(|| lb.speaker_note.to_string())
 }
 
 /// Nhan o dau dong TXT/MD: "System · Ana" khi co nguoi noi, con lai chi nhan nguon (giu hanh vi cu).
@@ -365,6 +391,9 @@ fn header_meta(d: &Data, lb: &Labels) -> Vec<String> {
     v.push(format!("{}: {}", lb.target_lang, d.target_lang));
     if let Some(h) = speakers_header(d, lb) {
         v.push(h);
+    }
+    if let Some(n) = speaker_note(d, lb) {
+        v.push(n);
     }
     v
 }

@@ -3,7 +3,7 @@
 //! Anh chua dinh kem khong vao file. Doc tung anh tu dia roi giai phong ngay (khong nap ca 200 anh cung luc).
 
 use crate::export::{
-    hms, line_texts, load, speaker, speaker_name, speakers_header, timeline, ContentMode, Item,
+    hms, line_texts, load, speaker, speaker_name, speaker_note, speakers_header, timeline, ContentMode, Item,
     Labels, Missing,
 };
 use crate::zipmini::ZipWriter;
@@ -215,6 +215,9 @@ pub(crate) fn transcript_parts(
     head.push(format!("{}: {}", labels.lines, d.lines.len()));
     if let Some(h) = speakers_header(&d, labels) {
         head.push(h);
+    }
+    if let Some(n) = speaker_note(&d, labels) {
+        head.push(n);
     }
 
     let mut content = String::new();

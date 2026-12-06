@@ -575,6 +575,7 @@ pub async fn session_export(
     ui_lang: String,
     dir: Option<String>,
     with_speakers: Option<bool>,
+    speaker_note: Option<bool>,
 ) -> Res<Option<ExportOut>> {
     use tauri::Manager;
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
@@ -586,6 +587,7 @@ pub async fn session_export(
             &content,
             &ui_lang,
             with_speakers.unwrap_or(true),
+            speaker_note.unwrap_or(true),
             &data_dir,
         )
     })?;

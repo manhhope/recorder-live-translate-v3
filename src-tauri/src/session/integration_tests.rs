@@ -224,21 +224,21 @@ async fn full_flow_start_lines_stop_read_search_export() {
     let tmp = std::env::temp_dir();
     for f in ["md", "txt", "srt"] {
         let (name, bytes, _) =
-            records::export_bytes(&store, &id, f, "both", "en", true, &tmp).unwrap();
+            records::export_bytes(&store, &id, f, "both", "en", true, false, &tmp).unwrap();
         let body = String::from_utf8(bytes).unwrap();
         assert!(name.ends_with(f));
         assert!(body.contains("Good morning everyone."), "{f}: {body}");
         assert!(body.contains("Bom dia a todos."), "{f}");
     }
     let (name, docx, _) =
-        records::export_bytes(&store, &id, "docx", "both", "en", true, &tmp).unwrap();
+        records::export_bytes(&store, &id, "docx", "both", "en", true, false, &tmp).unwrap();
     assert!(name.ends_with(".docx") && docx.starts_with(b"PK"));
     assert_eq!(
-        records::export_bytes(&store, &id, "pdf", "both", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "pdf", "both", "en", true, false, &tmp).unwrap_err(),
         "format_invalid"
     );
     assert_eq!(
-        records::export_bytes(&store, &id, "md", "x", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "md", "x", "en", true, false, &tmp).unwrap_err(),
         "content_invalid"
     );
     // highlight

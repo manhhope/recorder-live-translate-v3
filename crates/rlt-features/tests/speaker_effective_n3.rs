@@ -110,3 +110,27 @@ fn neutral_paths_never_carry_the_real_name() {
         assert!(!body.contains("Speaker 3"), "{what}: {body}");
     }
 }
+
+#[test]
+fn export_note_only_when_asked_labelled_and_some_line_is_not_edited() {
+    let s = fixed();
+    let note = Labels::en().speaker_note;
+    // mac dinh (thu vien): khong them dong nao, file y het truoc
+    let off = export_session_opts(&s, SID, ExportFormat::Txt, &Labels::en(), ContentMode::Both, true).unwrap();
+    assert!(!off.contains(note));
+    for f in [ExportFormat::Txt, ExportFormat::Markdown] {
+        let on = export_session_opts(&s, SID, f, &Labels::en().with_speaker_note(true), ContentMode::Both, true).unwrap();
+        assert_eq!(on.matches(note).count(), 1, "{on}");
+        // tat ten nguoi noi => khong co chu thich
+        let nonames = export_session_opts(&s, SID, f, &Labels::en().with_speaker_note(true), ContentMode::Both, false).unwrap();
+        assert!(!nonames.contains(note));
+    }
+    // pt-PT
+    let pt = export_session_opts(&s, SID, ExportFormat::Txt, &Labels::pt_pt().with_speaker_note(true), ContentMode::Both, true).unwrap();
+    assert!(pt.contains("detetadas automaticamente"), "{pt}");
+    // moi dong co nhan deu da duoc nguoi dung sua => khong can chu thich
+    let ids: Vec<i64> = s.list_caption_lines(SID).unwrap().iter().map(|l| l.caption_line_id).collect();
+    s.apply_manual_speakers(SID, &[(ids[0], Some("mix:0:1".into())), (ids[2], Some("mix:0:2".into()))]).unwrap();
+    let all = export_session_opts(&s, SID, ExportFormat::Txt, &Labels::en().with_speaker_note(true), ContentMode::Both, true).unwrap();
+    assert!(!all.contains(note), "{all}");
+}
