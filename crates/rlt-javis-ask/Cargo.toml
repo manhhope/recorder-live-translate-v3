@@ -1,0 +1,13 @@
+[package]
+name = "rlt-javis-ask"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Hoi AI goi Javis bang token chat (ADR-25): logic thuan co test. Phan loai dia chi (dung chung voi dong bo), dung form, parser SSE, chuan hoa va so duong brain, khoa phien, dung message co khung du lieu, may trang thai luot, anh xa loi. Khong I/O, khong biet token that"
+
+[dependencies]
+url = "2"
+sha2 = "0.10"
+getrandom = "0.3"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"

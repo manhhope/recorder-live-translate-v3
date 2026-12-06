@@ -33,10 +33,13 @@ pub enum SecretKind {
     CompatAi,
     /// Token Bearer cua hook dong bo Javis (US-80, ADR-23). Chi nam trong Keychain, KHONG bao gio ve giao dien hay DB.
     JavisToken,
+    /// Token chat Javis cho Hoi AI (ADR-25, `jvs_...`). KHAC token dong bo: hai khoa khong bao gio dung chung.
+    /// Chi nam trong Keychain; KHONG bao gio ve giao dien, DB, log hay thong bao loi.
+    JavisAskToken,
 }
 
 impl SecretKind {
-    pub const ALL: [SecretKind; 10] = [
+    pub const ALL: [SecretKind; 11] = [
         SecretKind::Soniox,
         SecretKind::Gemini,
         SecretKind::OpenAi,
@@ -47,6 +50,7 @@ impl SecretKind {
         SecretKind::DriveAccountEmail,
         SecretKind::CompatAi,
         SecretKind::JavisToken,
+        SecretKind::JavisAskToken,
     ];
 
     /// Ten account trong Keychain.
@@ -62,6 +66,7 @@ impl SecretKind {
             SecretKind::DriveAccountEmail => "drive-account-email",
             SecretKind::CompatAi => "compat-ai-key",
             SecretKind::JavisToken => "javis-sync-token",
+            SecretKind::JavisAskToken => "javis-ask-token",
         }
     }
 }
@@ -348,6 +353,25 @@ mod tests {
             assert_eq!(store.get(kind).unwrap(), None, "xoa xong doc lai phai rong");
             store.delete(kind).unwrap(); // xoa lan hai van Ok
         }
+    }
+
+    #[test]
+    fn accounts_are_unique_and_ask_token_has_its_own_account() {
+        let set: std::collections::HashSet<_> = SecretKind::ALL.iter().map(|k| k.account()).collect();
+        assert_eq!(set.len(), SecretKind::ALL.len());
+        assert_eq!(SecretKind::ALL.len(), 11);
+        assert_eq!(SecretKind::JavisAskToken.account(), "javis-ask-token");
+        assert_ne!(SecretKind::JavisAskToken.account(), SecretKind::JavisToken.account());
+    }
+
+    #[test]
+    fn ask_token_and_sync_token_are_stored_independently() {
+        let st = InMemorySecretStore::new();
+        st.set(SecretKind::JavisToken, &SecretValue::new("sync-value")).unwrap();
+        assert_eq!(st.get(SecretKind::JavisAskToken).unwrap(), None);
+        st.set(SecretKind::JavisAskToken, &SecretValue::new("ask-value")).unwrap();
+        st.delete(SecretKind::JavisAskToken).unwrap();
+        assert_eq!(st.get(SecretKind::JavisToken).unwrap().unwrap().expose(), "sync-value");
     }
 
     #[test]

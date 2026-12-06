@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-test-connection"
+description = "Enables the javis_ask_test_connection command without any pre-configured scope."
+commands.allow = ["javis_ask_test_connection"]
+
+[[permission]]
+identifier = "deny-javis-ask-test-connection"
+description = "Denies the javis_ask_test_connection command without any pre-configured scope."
+commands.deny = ["javis_ask_test_connection"]

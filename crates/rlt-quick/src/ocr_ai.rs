@@ -70,6 +70,8 @@ pub fn consent_text(kind: ProviderKind, model: &str) -> (String, String) {
         ProviderKind::ClaudeCli => "the Claude CLI on this computer",
         ProviderKind::CodexCli => "the Codex CLI on this computer",
         ProviderKind::AntigravityCli => "the Antigravity CLI on this computer",
+        // Hoi AI qua Javis chi gui chu (ADR-25), khong bao gio la nha cung cap doc anh.
+        ProviderKind::Javis => "Javis",
     };
     let title =
         "Send the captured image to an AI model? / Enviar a imagem capturada a um modelo de IA?"

@@ -27,6 +27,9 @@ pub enum ProviderKind {
     /// Dang nhap san co cua Antigravity CLI (`agy`, 3.0.6). Phien nam trong keyring cua he dieu hanh; app khong doc.
     #[serde(rename = "antigravity_cli")]
     AntigravityCli,
+    /// Javis bang token chat (ADR-25). KHONG nam trong `ALL` (khong co dong `ai_provider_settings`, khong co khoa API
+    /// hay model): cau hinh o `javis_ask_*`, gui di qua `javis_ask.rs`, khong qua trait `LlmProvider`.
+    Javis,
 }
 
 impl ProviderKind {
@@ -64,6 +67,7 @@ impl ProviderKind {
             ProviderKind::ClaudeCli => "claude_cli",
             ProviderKind::CodexCli => "codex_cli",
             ProviderKind::AntigravityCli => "antigravity_cli",
+            ProviderKind::Javis => "javis",
         }
     }
 
@@ -76,6 +80,7 @@ impl ProviderKind {
             "claude_cli" => Some(ProviderKind::ClaudeCli),
             "codex_cli" => Some(ProviderKind::CodexCli),
             "antigravity_cli" => Some(ProviderKind::AntigravityCli),
+            "javis" => Some(ProviderKind::Javis),
             _ => None,
         }
     }
@@ -89,6 +94,8 @@ impl ProviderKind {
             ProviderKind::Compat => "",
             // Ten model do CLI tu chon theo goi cua nguoi dung; app khong ep tham so model (GD-4).
             ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => "",
+            // Javis khong co model: may chu tu chon theo agent (ADR-25).
+            ProviderKind::Javis => "",
         }
     }
 
@@ -100,6 +107,8 @@ impl ProviderKind {
             ProviderKind::Compat => "http://localhost:1234/v1",
             // Khong co URL: `base_url` cua CLI la duong dan tuy chon toi binary.
             ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => "",
+            // Dia chi Javis do nguoi dung nhap o `javis_ask_settings`, khong co mac dinh.
+            ProviderKind::Javis => "",
         }
     }
 
@@ -112,6 +121,7 @@ impl ProviderKind {
                 | ProviderKind::ClaudeCli
                 | ProviderKind::CodexCli
                 | ProviderKind::AntigravityCli
+                | ProviderKind::Javis
         )
     }
 
@@ -303,6 +313,7 @@ pub fn make_provider(kind: ProviderKind, cfg: ProviderConfig) -> Result<Box<dyn 
         ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => {
             unreachable!("CLI duoc xu ly o tren")
         }
+        ProviderKind::Javis => return Err(AiError::NotConfigured),
     })
 }
 

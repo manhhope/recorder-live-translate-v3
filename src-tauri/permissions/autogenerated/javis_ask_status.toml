@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-status"
+description = "Enables the javis_ask_status command without any pre-configured scope."
+commands.allow = ["javis_ask_status"]
+
+[[permission]]
+identifier = "deny-javis-ask-status"
+description = "Denies the javis_ask_status command without any pre-configured scope."
+commands.deny = ["javis_ask_status"]

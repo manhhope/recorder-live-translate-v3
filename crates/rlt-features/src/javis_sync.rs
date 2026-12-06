@@ -12,6 +12,8 @@
 use crate::drive::{MAX_ATTEMPTS, RETRY_DELAYS_SECS};
 use crate::export::{hms, Labels};
 use crate::{FeatureError, Result};
+use rlt_javis_ask::url_class::normalized_base;
+use rlt_javis_ask::{classify_base_url, UrlClass, UrlError, UrlRules};
 use rlt_secrets::{SecretKind, SecretStore, SecretValue};
 use rlt_store::Store;
 use rusqlite::{params, OptionalExtension};
@@ -576,30 +578,6 @@ impl EndpointError {
     }
 }
 
-/// Phan loai may chu bang IP/ten that (khong so tien to chuoi): (loopback, mang noi bo).
-/// Loopback chi gom 127.0.0.0/8, `::1` va ten `localhost`; `127.evil.com` la ten mien thuong.
-/// IPv4 viet khong chuan (`0x7f.1`, `127.1`, so thap phan don) bi tu choi o `endpoint_url`.
-fn host_class(host: &url::Host<&str>) -> (bool, bool) {
-    match host {
-        url::Host::Ipv4(a) => (a.is_loopback(), a.is_private() || a.is_link_local()),
-        url::Host::Ipv6(a) => (a.is_loopback(), false),
-        url::Host::Domain(d) => {
-            let d = d.to_ascii_lowercase();
-            (d == "localhost", d.ends_with(".local"))
-        }
-    }
-}
-
-/// Phan may chu nhu nguoi dung go (truoc khi crate `url` chuan hoa). Dung de bat IPv4 viet khong chuan.
-/// Thong tin dang nhap da bi `endpoint_url` loai truoc do, nen phan quyen chi con `host[:port]`.
-fn raw_host(input: &str) -> Option<&str> {
-    let rest = &input[input.find("://")? + 3..];
-    let auth = rest
-        .split(['/', '\\', '?', '#'])
-        .next()?;
-    Some(auth.rsplit_once(':').map_or(auth, |(h, _)| h))
-}
-
 /// Tach `https://host/hooks/wh_xxx` thanh (goc, ma hook); chap nhan ca dia chi goc.
 pub fn split_hook_url(input: &str) -> (String, Option<String>) {
     let t = input.trim().trim_end_matches('/');
@@ -619,30 +597,12 @@ pub fn endpoint_url(
     hook_id: &str,
     lan_confirmed: bool,
 ) -> std::result::Result<String, EndpointError> {
-    let u = url::Url::parse(base_url.trim()).map_err(|_| EndpointError::Url)?;
-    let host = u.host().ok_or(EndpointError::Url)?;
-    if !u.username().is_empty()
-        || u.password().is_some()
-        || u.query().is_some()
-        || u.fragment().is_some()
-    {
-        return Err(EndpointError::Url);
-    }
-    match u.scheme() {
-        "https" => {}
-        "http" => {
-            if let url::Host::Ipv4(a) = &host {
-                // `http://0x7f.1` duoc crate url doi thanh 127.0.0.1; khong chap nhan dang viet khuat.
-                if raw_host(base_url.trim()) != Some(a.to_string().as_str()) {
-                    return Err(EndpointError::Insecure);
-                }
-            }
-            let (loop_, lan) = host_class(&host);
-            if !(loop_ || (lan && lan_confirmed)) {
-                return Err(EndpointError::Insecure);
-            }
-        }
-        _ => return Err(EndpointError::Url),
+    // Mot dinh nghia dung chung voi Hoi AI Javis (ADR-25 D10): `rlt-javis-ask::classify_base_url`.
+    match classify_base_url(base_url, &UrlRules::SYNC) {
+        Ok(UrlClass::Https | UrlClass::Loopback) => {}
+        Ok(UrlClass::LanNeedsConfirm) if lan_confirmed => {}
+        Ok(UrlClass::LanNeedsConfirm) | Err(UrlError::Insecure) => return Err(EndpointError::Insecure),
+        Err(UrlError::Invalid) => return Err(EndpointError::Url),
     }
     if hook_id.is_empty()
         || hook_id.len() > 200
@@ -652,7 +612,7 @@ pub fn endpoint_url(
     {
         return Err(EndpointError::Hook);
     }
-    let base = u.as_str().trim_end_matches('/');
+    let base = normalized_base(base_url).map_err(|_| EndpointError::Url)?;
     Ok(format!("{base}/hooks/{hook_id}"))
 }
 

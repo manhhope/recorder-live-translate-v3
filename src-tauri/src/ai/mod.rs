@@ -5,6 +5,7 @@
 
 pub mod docs;
 pub mod images;
+pub mod javis;
 pub mod sessions;
 
 use rlt_ai::history::{Conversation, Message};
