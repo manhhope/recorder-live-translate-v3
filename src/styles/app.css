@@ -18,6 +18,7 @@ button{font:inherit;color:inherit;cursor:default}
 /* nut */
 .btn{display:inline-flex;align-items:center;gap:6px;height:var(--rlt-hc);padding:0 12px;border-radius:var(--rlt-rb);border:1px solid var(--rlt-line);background:var(--rlt-ctl);color:var(--rlt-text);font-weight:500;white-space:nowrap}
 .btn kbd{font:11px var(--rlt-mono);opacity:.75;margin-left:4px}
+.btn.primary kbd,.btn.stop kbd{opacity:1}
 .btn.primary{background:var(--rlt-fill);color:var(--rlt-onfill);border-color:transparent}
 .btn.stop{background:var(--rlt-stopbg);color:var(--rlt-stopfg);border-color:transparent}
 .btn.danger{background:transparent;color:var(--rlt-rec);border-color:var(--rlt-rec)}

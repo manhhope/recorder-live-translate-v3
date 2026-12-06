@@ -16,6 +16,7 @@
     "test:release": "node --test scripts/bump-version.test.mjs scripts/check-sig-version.test.mjs"
   },
   "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
     "@playwright/test": "^1.65.1",
     "@sveltejs/vite-plugin-svelte": "^7.3.1",
     "@tauri-apps/api": "^2.12.4",
