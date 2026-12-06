@@ -1949,6 +1949,20 @@ CREATE TABLE speaker_merge_declined (
 ALTER TABLE settings ADD COLUMN speaker_notice_seen INTEGER NOT NULL DEFAULT 0
     CHECK (speaker_notice_seen IN (0, 1));
 
+-- 6) Mốc lần cuối nhãn người nói của phiên đổi (đổi tên, sửa nhãn, gộp). Biên bản (session_minutes) có updated_at cũ hơn mốc này
+--    thì được đánh dấu "cũ" (AC-N3-08.5); KHÔNG tự tạo lại. NULL = chưa đổi bao giờ.
+ALTER TABLE sessions ADD COLUMN speakers_changed_at TEXT;
+CREATE TRIGGER trg_session_speakers_changed_name
+AFTER UPDATE OF display_name, merged_into_key ON session_speakers
+BEGIN
+    UPDATE sessions SET speakers_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = new.session_id;
+END;
+CREATE TRIGGER trg_caption_lines_speaker_manual_changed
+AFTER UPDATE OF speaker_key_manual ON caption_lines
+BEGIN
+    UPDATE sessions SET speakers_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = new.session_id;
+END;
+
 -- Toàn vẹn: khoá do người dùng chọn và khoá gộp phải là người nói CÓ THẬT của cùng phiên (cùng cách ADR-20 dòng 7).
 CREATE TRIGGER trg_caption_lines_speaker_manual_bu
 BEFORE UPDATE OF speaker_key_manual ON caption_lines

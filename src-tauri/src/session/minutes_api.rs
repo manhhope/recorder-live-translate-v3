@@ -30,6 +30,8 @@ pub struct MinutesOut {
     pub updated_at: String,
     /// So muc AI chua duoc nguoi dung dong toi (AC-125.7).
     pub unreviewed: usize,
+    /// Nhan nguoi noi da doi sau khi bien ban nay duoc luu (AC-N3-08.5); khong tu tao lai.
+    pub speakers_stale: bool,
 }
 
 fn out_of(row: rlt_store::MinutesRow) -> Res<MinutesOut> {
@@ -42,6 +44,7 @@ fn out_of(row: rlt_store::MinutesRow) -> Res<MinutesOut> {
         has_prev: row.prev_json.is_some(),
         provider: row.provider,
         updated_at: row.updated_at,
+        speakers_stale: false,
     })
 }
 
@@ -51,7 +54,11 @@ fn need_session(store: &Store, sid: &str) -> Res<()> {
 
 pub fn get(store: &Store, sid: &str, lang: &str) -> Res<Option<MinutesOut>> {
     lang_of(lang)?;
-    st(store.get_minutes(sid, lang))?.map(out_of).transpose()
+    let mut out = st(store.get_minutes(sid, lang))?.map(out_of).transpose()?;
+    if let Some(o) = out.as_mut() {
+        o.speakers_stale = st(store.minutes_speaker_stale(sid, lang))?;
+    }
+    Ok(out)
 }
 
 pub fn langs(store: &Store, sid: &str) -> Res<Vec<String>> {

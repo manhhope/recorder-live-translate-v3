@@ -1243,8 +1243,9 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
             assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 20 AND note LIKE 'ADR-25%'"), 1);
             assert_eq!(n("SELECT count(*) FROM schema_migrations"), 14);
         } else if t == "sessions" {
-            // V21 (N-7) them dung mot cot cuoi, glossary_project_id, NULL voi phien cu: bo no roi so tung dong.
-            let stripped = after.lines().map(|l| l.strip_suffix("Null|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            // V21 (N-7) them glossary_project_id va V23 (N-3) them speakers_changed_at, ca hai NULL voi phien cu:
+            // bo hai cot cuoi roi so tung dong.
+            let stripped = after.lines().map(|l| l.strip_suffix("Null|Null|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
             assert_eq!(&stripped, d, "bang sessions bi doi boi V20");
         } else if t == "caption_lines" {
             // V23 (N-3) them dung hai cot cuoi: speaker_key_manual (NULL) va speaker_guess (0) cho dong cu.

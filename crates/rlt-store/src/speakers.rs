@@ -162,6 +162,18 @@ impl Store {
             .collect())
     }
 
+    /// Bien ban `lang` cua phien la "cu" khi nhan nguoi noi da doi SAU lan sua cuoi cua no (AC-N3-08.5). Khong co
+    /// bien ban hoac nhan chua doi bao gio thi `false`.
+    pub fn minutes_speaker_stale(&self, session_id: &str, lang: &str) -> Result<bool> {
+        Ok(self.conn().query_row(
+            "SELECT COALESCE((SELECT s.speakers_changed_at > m.updated_at
+                                FROM sessions s, session_minutes m
+                               WHERE s.session_id = ?1 AND m.session_id = s.session_id AND m.lang = ?2), 0)",
+            params![session_id, lang],
+            |r| r.get::<_, i64>(0),
+        )? != 0)
+    }
+
     // ---------------- sua nhan tay ----------------
 
     /// Id cua dong nay va cac dong speech LIEN SAU co cung khoa GOC, dung o dong speech dau tien co khoa goc khac

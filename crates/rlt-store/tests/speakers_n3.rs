@@ -305,3 +305,29 @@ fn schema_khong_co_cot_mau_giong() {
         }
     }
 }
+
+#[test]
+fn bien_ban_thanh_cu_khi_doi_ten_sua_nhan_hoac_gop_va_khong_cu_khi_chua_doi() {
+    let s = with_two();
+    let l = add_line(&s, 1, Some("mix:0:1"), 0);
+    let pause = || std::thread::sleep(std::time::Duration::from_millis(15));
+    // chua co bien ban: khong cu
+    assert!(!s.minutes_speaker_stale(SID, "en").unwrap());
+    s.put_minutes_draft(SID, "en", "{}", None, None).unwrap();
+    assert!(!s.minutes_speaker_stale(SID, "en").unwrap(), "chua doi nhan nao");
+    pause();
+    s.rename_session_speaker(SID, "mix:0:1", Some("Ana")).unwrap();
+    assert!(s.minutes_speaker_stale(SID, "en").unwrap(), "doi ten");
+    // luu lai bien ban => het cu
+    pause();
+    s.save_minutes(SID, "en", "{}").unwrap();
+    assert!(!s.minutes_speaker_stale(SID, "en").unwrap());
+    pause();
+    s.apply_manual_speakers(SID, &[(l, Some("mix:0:2".into()))]).unwrap();
+    assert!(s.minutes_speaker_stale(SID, "en").unwrap(), "sua nhan");
+    pause();
+    s.save_minutes(SID, "en", "{}").unwrap();
+    pause();
+    s.merge_speaker(SID, "mix:0:1", "mix:0:2").unwrap();
+    assert!(s.minutes_speaker_stale(SID, "en").unwrap(), "gop");
+}
