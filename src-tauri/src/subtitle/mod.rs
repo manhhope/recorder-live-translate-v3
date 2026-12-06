@@ -180,13 +180,16 @@ pub fn open(app: &AppHandle) -> Result<(), String> {
     .skip_taskbar(true)
     .focusable(false)
     .focused(false)
-    .resizable(true)
+    .resizable(!cfg.position_locked)
     .content_protected(cfg.hidden_from_capture);
     let w = crate::diag::timed_build(LABEL, "subtitle.html", || builder.build())
         .map_err(|e| e.to_string())?;
     crate::diag::log("window", "subtitle apply_panel begin");
     apply_panel(&w, cfg.hidden_from_capture);
     crate::diag::log("window", "subtitle apply_panel end");
+    if cfg.click_through {
+        let _ = w.set_ignore_cursor_events(true);
+    }
     track_hover(app.clone());
     let handle = app.clone();
     w.on_window_event(move |ev| {
@@ -371,6 +374,27 @@ pub fn subtitle_set_hidden(app: AppHandle, hidden: bool) -> SubtitleSettings {
     out
 }
 
+/// Khoá vị trí (UX-2): giao diện ngừng cho kéo, cửa sổ ngừng cho đổi cỡ. Cửa sổ vẫn `focusable(false)`.
+#[tauri::command]
+pub fn subtitle_set_locked(app: AppHandle, locked: bool) -> SubtitleSettings {
+    let out = mutate(&app, |s| s.position_locked = locked);
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.set_resizable(!locked);
+    }
+    out
+}
+
+/// Chế độ click xuyên qua (UX-2): chuột đi xuống cửa sổ bên dưới. Không đổi `focusable(false)`; thanh nút của cửa sổ
+/// này không bấm được trong lúc bật, nên lối tắt lại là tab Cài đặt > Phụ đề.
+#[tauri::command]
+pub fn subtitle_set_click_through(app: AppHandle, enabled: bool) -> SubtitleSettings {
+    let out = mutate(&app, |s| s.click_through = enabled);
+    if let Some(w) = app.get_webview_window(LABEL) {
+        let _ = w.set_ignore_cursor_events(enabled);
+    }
+    out
+}
+
 /// Đưa cửa sổ về vị trí mặc định (phòng khi kéo ra ngoài).
 #[tauri::command]
 pub fn subtitle_reset_position(app: AppHandle) {
@@ -382,5 +406,23 @@ pub fn subtitle_reset_position(app: AppHandle) {
             #[cfg(windows)]
             reassert_panel(&w);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Cửa sổ phụ đề là bảng nổi không nhận tiêu điểm bàn phím (ADR-10): khoá vị trí và click xuyên qua không được
+    /// làm nó thành cửa sổ nhận focus. Kiểm trên mã nguồn vì dựng cửa sổ thật cần trình điều khiển đồ hoạ.
+    #[test]
+    fn subtitle_window_stays_focusable_false_with_lock_and_click_through() {
+        let src = include_str!("mod.rs");
+        let body = src.split("#[cfg(test)]").next().unwrap();
+        assert!(body.contains(".focusable(false)"), "thieu focusable(false)");
+        assert!(body.contains(".focused(false)"), "thieu focused(false)");
+        for banned in [".focusable(true)", "set_focusable(true", ".set_focus("] {
+            assert!(!body.contains(banned), "cua so phu de khong duoc dung {banned}");
+        }
+        assert!(body.contains("set_ignore_cursor_events"), "click xuyen qua phai dung set_ignore_cursor_events");
+        assert!(body.contains(".resizable(!cfg.position_locked)"));
     }
 }

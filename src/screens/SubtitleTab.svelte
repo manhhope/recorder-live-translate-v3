@@ -85,6 +85,14 @@
     <div><b>{$_("sub.hideshare")}</b><small>{$_("sub.hideshare.note")}</small></div>
     <div class="rr"><input type="checkbox" class="chk" role="switch" aria-label={$_("sub.hideshare")} checked={s.hidden_from_capture} onchange={(e) => run(() => api.subtitleSetHidden(e.currentTarget.checked))} /></div>
   </div>
+  <div class="rw">
+    <div><b>{$_("sub.lock")}</b><small>{$_("sub.lock.note")}</small></div>
+    <div class="rr"><input type="checkbox" class="chk" role="switch" aria-label={$_("sub.lock")} checked={s.position_locked} onchange={(e) => run(() => api.subtitleSetLocked(e.currentTarget.checked))} /></div>
+  </div>
+  <div class="rw">
+    <div><b>{$_("sub.clickthrough")}</b><small>{$_("sub.clickthrough.note")}</small></div>
+    <div class="rr"><input type="checkbox" class="chk" role="switch" aria-label={$_("sub.clickthrough")} checked={s.click_through} onchange={(e) => run(() => api.subtitleSetClickThrough(e.currentTarget.checked))} /></div>
+  </div>
   <div class="tl2" style="margin-top:8px">
     <button type="button" class="btn sm" onclick={() => run(api.subtitleResetColors)}><Icon name="refresh" />{$_("set.sub.resetall")}</button>
     <button type="button" class="btn sm" onclick={() => api.subtitleResetPosition().catch(e => (err = api.errCode(e)))}><Icon name="refresh" />{$_("sub.resetposition")}</button>

@@ -137,6 +137,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "subtitle_set_color",
     "subtitle_set_hidden",
     "subtitle_reset_position",
+    "subtitle_set_locked",
+    "subtitle_set_click_through",
     "capture_begin",
     "capture_cancel",
     "capture_commit",

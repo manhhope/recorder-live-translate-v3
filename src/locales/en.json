@@ -1682,5 +1682,9 @@
   "doc.title.quick": "Quick Translate",
   "doc.title.ask": "Ask AI",
   "doc.title.capture": "Capture",
-  "doc.title.subtitle": "Subtitles"
+  "doc.title.subtitle": "Subtitles",
+  "sub.lock": "Lock position",
+  "sub.lock.note": "Stops the subtitle window from being dragged or resized.",
+  "sub.clickthrough": "Click-through mode",
+  "sub.clickthrough.note": "Mouse clicks go through the subtitles to the window below. The subtitle toolbar cannot be clicked while this is on, so turn it off here."
 }

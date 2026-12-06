@@ -1682,5 +1682,9 @@
   "doc.title.quick": "Tradução rápida",
   "doc.title.ask": "Perguntar à IA",
   "doc.title.capture": "Captura",
-  "doc.title.subtitle": "Legendas"
+  "doc.title.subtitle": "Legendas",
+  "sub.lock": "Bloquear posição",
+  "sub.lock.note": "Impede que a janela das legendas seja arrastada ou redimensionada.",
+  "sub.clickthrough": "Modo de clique através",
+  "sub.clickthrough.note": "Os cliques do rato passam pelas legendas para a janela por baixo. A barra de botões das legendas não pode ser clicada enquanto esta opção estiver ativa, por isso desative-a aqui."
 }

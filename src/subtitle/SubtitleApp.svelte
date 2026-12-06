@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { backgroundCss, colorError, liveRows, mergeSnapshot, MODES, OPACITY_MAX, OPACITY_STEP, rowsForLines, toolbarVisible, upsertLine, type DisplayMode, type SubtitleSettings } from "./model.ts";
+  import { backgroundCss, colorError, INTRO_MS, liveRows, mergeSnapshot, MODES, OPACITY_MAX, OPACITY_STEP, rowsForLines, toolbarVisible, upsertLine, type DisplayMode, type SubtitleSettings } from "./model.ts";
   import type { LineDto } from "../lib/api.ts";
   import { dismiss } from "../lib/dismiss.ts";
   import { afterLine, type LiveText } from "../lib/live.ts";
@@ -14,7 +14,7 @@
 
   let s = $state<SubtitleSettings>({
     display_mode: "bilingual", font_size_pt: 18, source_color: "#D0D6DC", translation_color: "#FFFFFF",
-    opacity_percent: 0, hidden_from_capture: true,
+    opacity_percent: 0, hidden_from_capture: true, position_locked: false, click_through: false,
   });
   let lines = $state<LineDto[]>([]);
   let live = $state<LiveText | null>(null);   // chu tam: moi ban thay ban truoc, dong chot den thi bo phan da chot
@@ -22,13 +22,15 @@
   let rustHover = $state(false);   // Rust theo doi con tro (NSPanel khong nhan focus co the khong nhan hover cua trang)
   let focusIn = $state(false);     // Tab vao mot nut trong thanh
   let menuOpen = $state(false);
+  let intro = $state(true);        // thanh hien 3 giay dau de nguoi dung biet no o dau (UX-2)
   let err = $state("");
   const follow = new Follow();
 
   const rows = $derived([...rowsForLines(s.display_mode, lines), ...liveRows(s.display_mode, live)]);
-  const barOn = $derived(toolbarVisible(hover, rustHover, focusIn, menuOpen));
+  const barOn = $derived(toolbarVisible(hover, rustHover, focusIn, menuOpen, intro));
 
   onMount(() => {
+    const introTimer = setTimeout(() => (intro = false), INTRO_MS);
     invoke<SubtitleSettings>("subtitle_get").then(v => (s = v));
     // Nghe truoc, lay ban chup sau: dong den trong luc cho ban chup khong bi mat (mergeSnapshot uu tien dong tu su kien).
     const offs = [
@@ -44,7 +46,7 @@
       listen<boolean>("subtitle://hover", e => { rustHover = e.payload; if (!e.payload) menuOpen = false; }),
     ];
     Promise.all(offs).then(() => invoke<LineDto[]>("subtitle_lines")).then(snap => (lines = mergeSnapshot(lines, snap))).catch(() => {});
-    return () => offs.forEach(p => p.then(f => f()));
+    return () => { clearTimeout(introTimer); offs.forEach(p => p.then(f => f())); };
   });
 
   // Chi tieu diem ban phim that (:focus-visible) moi giu thanh hien. Bam chuot vao nut/mau/co chu van focus nut do
@@ -54,6 +56,8 @@
   const step = (delta: number) => invoke("subtitle_font_step", { delta });
   const setMode = (mode: DisplayMode) => invoke("subtitle_set_mode", { mode });
   const setOpacity = (e: Event) => invoke("subtitle_set_opacity", { percent: Number((e.target as HTMLInputElement).value) });
+  const setLocked = (e: Event) => invoke("subtitle_set_locked", { locked: (e.target as HTMLInputElement).checked });
+  const setClickThrough = (e: Event) => invoke("subtitle_set_click_through", { enabled: (e.target as HTMLInputElement).checked });
   const setHidden = (e: Event) => invoke("subtitle_set_hidden", { hidden: (e.target as HTMLInputElement).checked });
 
   async function setColor(which: "source" | "translation", e: Event) {
@@ -63,7 +67,7 @@
   }
   // Keo thanh cuon cua vung chu (phan ben phai .text vuot clientWidth) la cuon, khong phai keo cua so.
   const onScrollbar = (e: MouseEvent) => { const t = e.target as HTMLElement; return t.classList.contains("text") && e.offsetX >= t.clientWidth; };
-  const startDrag = (e: MouseEvent) => { if (e.button === 0 && !onScrollbar(e) && !(e.target as HTMLElement).closest("button, select, input, label, .menu")) getCurrentWindow().startDragging(); };
+  const startDrag = (e: MouseEvent) => { if (e.button === 0 && !s.position_locked && !onScrollbar(e) && !(e.target as HTMLElement).closest("button, select, input, label, .menu")) getCurrentWindow().startDragging(); };
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -88,6 +92,8 @@
         <div class="menu" role="menu">
           <button role="menuitem" onclick={() => { invoke("subtitle_reset_colors"); menuOpen = false; }}>{$_("sub.color.reset")}</button>
           <button role="menuitem" onclick={() => { invoke("subtitle_reset_position"); menuOpen = false; }}>{$_("sub.resetposition")}</button>
+          <label title={$_("sub.lock.note")}><input type="checkbox" checked={s.position_locked} onchange={setLocked} /> {$_("sub.lock")}</label>
+          <label title={$_("sub.clickthrough.note")}><input type="checkbox" checked={s.click_through} onchange={setClickThrough} /> {$_("sub.clickthrough")}</label>
           <label title={$_("sub.hideshare.note")}><input type="checkbox" checked={s.hidden_from_capture} onchange={setHidden} /> {$_("sub.hideshare")}</label>
         </div>
       {/if}

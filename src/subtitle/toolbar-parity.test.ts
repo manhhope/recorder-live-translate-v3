@@ -31,3 +31,20 @@ test("tab Cai dat > Phu de co ghi chu loi ban phim, khoa i18n co o ca en va pt-P
     assert.ok(!j["set.sub.keyboard"].includes("—"), "khong em dash");
   }
 });
+
+test("khoa vi tri va click xuyen qua: co o thanh cong cu, tab Cai dat, api, ca hai ngon ngu; khoa chan keo cua so", () => {
+  for (const [cmd, fn] of [["subtitle_set_locked", "subtitleSetLocked"], ["subtitle_set_click_through", "subtitleSetClickThrough"]]) {
+    assert.ok(toolbar.includes(`"${cmd}"`), `thanh cong cu thieu ${cmd}`);
+    assert.ok(tab.includes(`api.${fn}`), `tab Cai dat thieu api.${fn}`);
+    assert.ok(api.includes(`export const ${fn} =`), fn);
+  }
+  // Khoa: kéo cua so (startDragging) phai bi chan khi position_locked.
+  assert.match(toolbar, /e\.button === 0 && !s\.position_locked/);
+  for (const l of ["en", "pt-PT"]) {
+    const j = JSON.parse(rd(`../locales/${l}.json`)) as Record<string, string>;
+    for (const k of ["sub.lock", "sub.lock.note", "sub.clickthrough", "sub.clickthrough.note"]) {
+      assert.ok(j[k]?.length > 5, `${l}:${k}`);
+      assert.ok(!j[k].includes("\u2014"), "khong em dash");
+    }
+  }
+});

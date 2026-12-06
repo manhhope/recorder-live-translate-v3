@@ -64,6 +64,8 @@
     "allow-subtitle-set-color",
     "allow-subtitle-set-hidden",
     "allow-subtitle-reset-position",
+    "allow-subtitle-set-locked",
+    "allow-subtitle-set-click-through",
     "allow-capture-begin",
     "allow-capture-cancel",
     "allow-capture-commit",

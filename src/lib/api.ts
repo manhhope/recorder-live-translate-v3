@@ -212,7 +212,7 @@ export const driveKeyOf = (status: string) => "ses.drive." + status.replace(/_/g
 export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture" | "subtitle_toggle" | "record_toggle" | "main_toggle" | "screenshot_translate";
 export interface ShortcutStatus { action: ShortcutAction; accelerator: string; enabled: boolean; registered: boolean; error_key: string | null; error_detail: string | null }
 export type DisplayMode = "bilingual" | "translation_only" | "source_only";
-export interface SubtitleSettings { display_mode: DisplayMode; font_size_pt: number; source_color: string; translation_color: string; opacity_percent: number; hidden_from_capture: boolean }
+export interface SubtitleSettings { display_mode: DisplayMode; font_size_pt: number; source_color: string; translation_color: string; opacity_percent: number; hidden_from_capture: boolean; position_locked: boolean; click_through: boolean }
 export interface TermInput { termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
 export interface DeeplUsage { character_count: number; character_limit: number }
 
@@ -265,6 +265,8 @@ export const subtitleSetOpacity = (percent: number) => invoke<SubtitleSettings>(
 export const subtitleSetColor = (which: "source" | "translation", hex: string) => invoke<SubtitleSettings>("subtitle_set_color", { which, hex });
 export const subtitleResetColors = () => invoke<SubtitleSettings>("subtitle_reset_colors");
 export const subtitleSetHidden = (hidden: boolean) => invoke<SubtitleSettings>("subtitle_set_hidden", { hidden });
+export const subtitleSetLocked = (locked: boolean) => invoke<SubtitleSettings>("subtitle_set_locked", { locked });
+export const subtitleSetClickThrough = (enabled: boolean) => invoke<SubtitleSettings>("subtitle_set_click_through", { enabled });
 export const subtitleResetPosition = () => invoke<void>("subtitle_reset_position");
 
 export interface CaptureRow {

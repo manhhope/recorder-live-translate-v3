@@ -56,6 +56,13 @@ pub struct SubtitleSettings {
     pub opacity_percent: u8,
     /// Ẩn khỏi chia sẻ màn hình (`sharingType = none`); mặc định bật.
     pub hidden_from_capture: bool,
+    /// Khoá vị trí: cửa sổ không kéo và không đổi cỡ được (UX-2). Mặc định tắt.
+    #[serde(default)]
+    pub position_locked: bool,
+    /// Chế độ click xuyên qua: chuột đi thẳng xuống cửa sổ bên dưới, nên thanh nút của chính cửa sổ này không bấm được;
+    /// tắt lại ở tab Cài đặt > Phụ đề (UX-2). Mặc định tắt.
+    #[serde(default)]
+    pub click_through: bool,
 }
 
 impl Default for SubtitleSettings {
@@ -67,6 +74,8 @@ impl Default for SubtitleSettings {
             translation_color: TRANSLATION_COLOR_DEFAULT.into(),
             opacity_percent: 0,
             hidden_from_capture: true,
+            position_locked: false,
+            click_through: false,
         }
     }
 }
@@ -192,6 +201,12 @@ impl SubtitleSettings {
             translation_color: color("translation_color", TRANSLATION_COLOR_DEFAULT),
             opacity_percent: opacity,
             hidden_from_capture: hidden,
+            position_locked: get("position_locked")
+                .and_then(Value::as_bool)
+                .unwrap_or(d.position_locked),
+            click_through: get("click_through")
+                .and_then(Value::as_bool)
+                .unwrap_or(d.click_through),
         }
     }
 
@@ -360,6 +375,34 @@ mod tests {
         assert_eq!(s.opacity_percent, 28);
         assert_eq!(s.font_size_pt, 18, "gia tri hop le khac giu nguyen");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lock_and_click_through_default_off_and_survive_roundtrip() {
+        let d = SubtitleSettings::default();
+        assert!(!d.position_locked && !d.click_through);
+        let dir = tmp("lock");
+        let path = dir.join("subtitle-settings.json");
+        let mut s = SubtitleSettings::default();
+        s.position_locked = true;
+        s.click_through = true;
+        s.save(&path).unwrap();
+        let back = SubtitleSettings::load(&path);
+        assert!(back.position_locked && back.click_through);
+        assert_eq!(back, s);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn old_file_without_lock_fields_loads_with_both_off_and_bad_values_fall_back() {
+        let old = json!({"font_size_pt": 20, "hidden_from_capture": true});
+        let s = SubtitleSettings::sanitize(&old);
+        assert_eq!(s.font_size_pt, 20, "gia tri cu van giu");
+        assert!(!s.position_locked && !s.click_through);
+        let bad = SubtitleSettings::sanitize(&json!({"position_locked": "yes", "click_through": 1}));
+        assert!(!bad.position_locked && !bad.click_through);
+        let on = SubtitleSettings::sanitize(&json!({"position_locked": true, "click_through": true}));
+        assert!(on.position_locked && on.click_through);
     }
 
     #[test]
