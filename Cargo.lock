@@ -3924,6 +3924,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "png 0.17.16",
+ "rfd",
  "rlt-ai",
  "rlt-core",
  "rlt-docs",

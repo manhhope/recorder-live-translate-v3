@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-upgrade-report"
+description = "Enables the upgrade_report command without any pre-configured scope."
+commands.allow = ["upgrade_report"]
+
+[[permission]]
+identifier = "deny-upgrade-report"
+description = "Denies the upgrade_report command without any pre-configured scope."
+commands.deny = ["upgrade_report"]
