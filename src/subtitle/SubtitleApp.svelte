@@ -5,7 +5,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { getCurrentWindow } from "@tauri-apps/api/window";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { backgroundCss, colorError, liveRows, mergeSnapshot, MODES, rowsForLines, toolbarVisible, upsertLine, type DisplayMode, type SubtitleSettings } from "./model.ts";
+  import { backgroundCss, colorError, liveRows, mergeSnapshot, MODES, OPACITY_MAX, OPACITY_STEP, rowsForLines, toolbarVisible, upsertLine, type DisplayMode, type SubtitleSettings } from "./model.ts";
   import type { LineDto } from "../lib/api.ts";
   import { dismiss } from "../lib/dismiss.ts";
   import { afterLine, type LiveText } from "../lib/live.ts";
@@ -78,7 +78,7 @@
     </select>
     <input class="sw" type="color" aria-label={$_("sub.color.source")} title={$_("sub.color.source")} value={s.source_color} onchange={e => setColor("source", e)} />
     <input class="sw" type="color" aria-label={$_("sub.color.translation")} title={$_("sub.color.translation")} value={s.translation_color} onchange={e => setColor("translation", e)} />
-    <input class="rg" type="range" min="0" max="80" step="5" aria-label={$_("sub.opacity")} title={$_("sub.opacity")} value={s.opacity_percent} onchange={setOpacity} />
+    <input class="rg" type="range" min="0" max={OPACITY_MAX} step={OPACITY_STEP} aria-label={$_("sub.opacity")} title={$_("sub.opacity")} value={s.opacity_percent} onchange={setOpacity} />
     <span class="grow"></span>
     <div class="more" use:dismiss={{ open: menuOpen, onClose: () => (menuOpen = false), restoreFocus: ".mini" }}>
       <button class="mini" onclick={() => (menuOpen = !menuOpen)} title={$_("sub.more")} aria-label={$_("sub.more")} aria-expanded={menuOpen}>

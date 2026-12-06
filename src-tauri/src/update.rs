@@ -126,15 +126,17 @@ pub async fn update_check(
     if is_placeholder_key(&configured_pubkey(&app)) {
         return Err("update_notconfigured".into());
     }
-    let mut builder = app.updater_builder();
+    let builder = app.updater_builder();
     // Chỉ bản debug (cargo tauri dev) được đổi endpoint để thử với máy chủ giả; bản phát hành không có đường này.
     #[cfg(debug_assertions)]
-    if let Ok(raw) = std::env::var("RLT_UPDATE_ENDPOINT") {
+    let builder = if let Ok(raw) = std::env::var("RLT_UPDATE_ENDPOINT") {
         let url = raw.parse().map_err(|_| "update_manifest".to_string())?;
-        builder = builder
+        builder
             .endpoints(vec![url])
-            .map_err(|e| classify(&e).to_string())?;
-    }
+            .map_err(|e| classify(&e).to_string())?
+    } else {
+        builder
+    };
     let updater = builder.build().map_err(|e| classify(&e).to_string())?;
     let found = updater
         .check()

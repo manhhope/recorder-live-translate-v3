@@ -623,6 +623,53 @@ async fn only_one_turn_per_chat_at_a_time() {
     assert_eq!(second.unwrap_err().code(), "javis_busy");
 }
 
+/// Review 🟡-4 (AC-110.1): `sync_overlap` bao dong bo Javis dang BAT va cung may chu voi Hoi AI.
+#[tokio::test]
+async fn status_flags_overlap_only_when_sync_is_on_and_same_server() {
+    let mk = |sync_on: i64, sync_url: Option<&str>| {
+        let st = Store::open_in_memory().unwrap();
+        st.conn()
+            .execute(
+                "UPDATE settings SET javis_enabled = ?1, javis_base_url = ?2, javis_hook_id = ?3 WHERE settings_id = 1",
+                rusqlite::params![sync_on, sync_url, sync_url.map(|_| "hook")],
+            )
+            .unwrap();
+        let secrets = Arc::new(Counting { inner: InMemorySecretStore::new(), gets: AtomicUsize::new(0) });
+        let svc = AiService::with_endpoints(st, secrets, Endpoints::default());
+        svc.set_javis_timings(fast());
+        ready(&svc, "https://javis.example.com");
+        svc
+    };
+    assert!(mk(1, Some("https://JAVIS.example.com/")).javis_status().unwrap().sync_overlap);
+    assert!(!mk(0, Some("https://javis.example.com")).javis_status().unwrap().sync_overlap, "dong bo tat");
+    assert!(!mk(1, Some("https://other.example.com")).javis_status().unwrap().sync_overlap, "khac may chu");
+    assert!(!mk(0, None).javis_status().unwrap().sync_overlap, "chua cau hinh dong bo");
+}
+
+/// Review 🟡-1: loi ghi DB SAU khi da chiem cho (`javis_start`) khong duoc de cuoc chat ket o `javis_busy`.
+#[tokio::test]
+async fn db_error_after_taking_the_slot_does_not_leave_the_chat_busy() {
+    let f = fake().await;
+    let st = Store::open_in_memory().unwrap();
+    st.create_session(&NewSession::new(SID, "Hop", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
+    // Lam hong dung buoc `upsert_turn` (nam sau `javis_start`, truoc luc chay luot) bang bay chan INSERT;
+    // doc bang van chay, nen luot sau toi duoc `javis_start` va lo ra cho bi ro ri.
+    st.conn()
+        .execute_batch("CREATE TRIGGER boom BEFORE INSERT ON ai_javis_turns BEGIN SELECT RAISE(ABORT, 'boom'); END;")
+        .unwrap();
+    let secrets = Arc::new(Counting { inner: InMemorySecretStore::new(), gets: AtomicUsize::new(0) });
+    let svc = AiService::with_endpoints(st, secrets, Endpoints::default());
+    svc.set_javis_timings(fast());
+    ready(&svc, &f.url);
+    let first = ask(&svc, "One", None).await.0;
+    assert!(first.is_err(), "loi DB phai tra ra ngoai, khong gui di: {first:?}");
+    let conv = svc.list_conversations(SID).unwrap()[0].conversation_id;
+    let second = ask(&svc, "Two", Some(conv)).await.0;
+    let code = second.unwrap_err().code();
+    assert_ne!(code, "javis_busy", "cho dang chay bi ro ri sau loi DB");
+    assert_eq!(f.all().len(), 0, "khong co yeu cau nao duoc gui");
+}
+
 #[tokio::test]
 async fn at_most_six_turns_a_minute() {
     let f = fake().await;

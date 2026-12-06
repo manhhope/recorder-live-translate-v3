@@ -334,6 +334,8 @@ export interface JavisStatus {
   ready: boolean; reason: string | null; token_saved: boolean; consent_current: boolean; doc_consent_current: boolean;
   default_brain_id: number | null; default_brain_state: BrainState | null;
   default_brain_label: string | null; default_brain_path: string | null; agent: string | null;
+  /** Dong bo Javis dang bat va cung may chu: hop dong y hien canh bao trung noi dung (AC-110.1). */
+  sync_overlap: boolean;
 }
 export interface JavisTest { ok: boolean; server_version: string | null }
 export interface JavisVerify { state: "verified" | "mismatch" | "unconfirmed"; selected: string; reported: string | null }

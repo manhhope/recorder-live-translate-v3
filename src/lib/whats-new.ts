@@ -50,9 +50,8 @@ export type Decision = { show: boolean; remember: string | null; notes: Notes };
 export function decide(entries: ChangelogEntry[], seen: string | null, current: string, lang: Lang): Decision {
   const none: Decision = { show: false, remember: null, notes: [] };
   if (!parseVersion(current)) return none;
-  if (seen === null || !parseVersion(seen)) { // lan mo dau tien (chua co ban da xem): hien ghi chu cua ban hien tai; Got it moi ghi nho
-    const notes = manualNotes(entries, current, lang);
-    return notes.length ? { show: true, remember: null, notes } : { ...none, remember: current };
+  if (seen === null || !parseVersion(seen)) { // lan mo dau tien (chua co ban da xem): nguoi moi khong can lich su phien ban; chi ghi nho ban hien tai de lan nang cap sau co moc so
+    return { ...none, remember: current };
   }
   const c = compareVersions(current, seen);
   if (c === null || c <= 0) return none; // bang (da xem) hoac ha cap: giu nguyen, khong hien

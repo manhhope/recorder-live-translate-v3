@@ -7,6 +7,7 @@
   import { withTimeout } from "../lib/ipc.ts";
   import * as api from "../lib/api.ts";
   import type { DisplayMode, SubtitleSettings } from "../lib/api.ts";
+  import { OPACITY_MAX, OPACITY_STEP } from "../subtitle/model.ts";
 
   let s = $state<SubtitleSettings | null>(null);
   let err = $state<string | null>(null);
@@ -43,6 +44,8 @@
 </script>
 
 <h3>{$_("set.tab.subtitle")}</h3>
+<!-- Thanh nut cua cua so phu de noi KHONG nhan focus ban phim (cua so focusable(false) de khong cuop focus cua cuoc hop), nen day la loi ban phim chinh thuc. -->
+<p class="hint" data-testid="sub-kbd-hint">{$_("set.sub.keyboard")}</p>
 
 {#if s}
 <div class="card">
@@ -67,7 +70,7 @@
   </div>
   <div class="rw">
     <b>{opacityLbl}</b>
-    <div class="rr"><input type="range" min="0" max="80" step="5" aria-label={$_("sub.opacity")} value={s.opacity_percent} onchange={(e) => run(() => api.subtitleSetOpacity(Number(e.currentTarget.value)))} /></div>
+    <div class="rr"><input type="range" min="0" max={OPACITY_MAX} step={OPACITY_STEP} aria-label={$_("sub.opacity")} value={s.opacity_percent} onchange={(e) => run(() => api.subtitleSetOpacity(Number(e.currentTarget.value)))} /></div>
   </div>
   {#each colors as [w, k] (w)}
     <div class="rw">
