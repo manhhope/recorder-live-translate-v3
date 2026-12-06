@@ -5,10 +5,11 @@
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
   import SourceButton from "../lib/SourceButton.svelte";
+  import SpeakerChip from "../lib/SpeakerChip.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import TranscriptPrefs from "../lib/TranscriptPrefs.svelte";
   import { cssVars, loadPrefs, savePrefs } from "../lib/transcript-prefs.ts";
-  import { app, fmtClock, openAsk, type Level } from "../lib/app.svelte.ts";
+  import { app, fmtClock, type Level } from "../lib/app.svelte.ts";
   import { AUTO } from "../lib/langs.ts";
   import * as api from "../lib/api.ts";
   import { openPermWelcome, remindMissingOnStart, openPane, permWelcome, refreshPerms } from "../lib/perm-welcome.svelte.ts";
@@ -16,7 +17,7 @@
   import { isWindows } from "../lib/platform.ts";
   import type { LineDto, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { rec, resetForNewSession, openChannel, sync } from "../lib/rec.svelte.ts";
+  import { rec, resetForNewSession, openChannel, sync, renameSpeaker } from "../lib/rec.svelte.ts";
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
@@ -26,6 +27,7 @@
   let askKey = $state(false);
   let keyInput = $state("");
   let busy = $state(false);
+  let spkOn = $state(false); // "Speaker labels (experimental)": doc tu prefs, chi giu de gui lai nguyen gia tri khi luu
   let loaded = $state(false);
   const follow = new Follow();
 
@@ -49,6 +51,7 @@
   const lastStop = $derived(rec.lastStop);
   const notices = $derived(rec.notices);
   const live = $derived(rec.live);
+  const speakers = $derived(Object.values(rec.speakers).sort((a, b) => a.ordinal - b.ordinal));
   const active = $derived(state !== "idle");
   const mode = $derived<api.RecordMode | null>(app.sysOn && app.micOn ? "mixed" : app.sysOn ? "system" : app.micOn ? "mic" : null);
   const lvl = $derived<Level>(!active || state === "paused" ? "idle" : level > 0.9 ? "clip" : level > 0.03 ? "talk" : "quiet");
@@ -75,6 +78,7 @@
         app.src = p.listenLangs.length === 1 ? p.listenLangs[0] : AUTO;
         app.sysOn = p.mode !== "mic";
         app.micOn = p.mode !== "system";
+        spkOn = p.speakerLabels === true;
         hasKey = k; consent = c;
         if (!permWelcome.loaded) void refreshPerms();
         await sync(); // phien dang chay (chuyen man roi ve): nap lai trang thai that + dong chot tu backend
@@ -88,7 +92,7 @@
     busy = true; errCode = null; errTech = null; resetForNewSession();
     try {
       const listenLangs = app.src === AUTO ? [] : [app.src];
-      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: document.documentElement.lang === "en" ? "en" : "pt-PT" });
+      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: document.documentElement.lang === "en" ? "en" : "pt-PT", speakerLabels: spkOn });
       await api.sessionStart({ targetLang: app.dst, listenLangs, mode }, openChannel());
     } catch (e) {
       const c = api.errCode(e);
@@ -103,6 +107,19 @@
     if (!consent) { askConsent = true; return; }
     await begin();
   }
+
+  // Phim tat record_toggle (ADR-22 QD-4): bat dau ghi voi cai dat hien tai. Thieu khoa/dong y/quyen/nguon thi hien cua so chinh de nguoi dung xu ly.
+  async function startFromShortcut() {
+    if (active || busy) return;
+    if (!mode) { void api.shellShowMain().catch(() => {}); return; }
+    await start();
+    if (askKey || askConsent || errCode) void api.shellShowMain().catch(() => {});
+  }
+  $effect(() => {
+    if (!loaded || app.recStartReq === app.recStartHandled) return;
+    app.recStartHandled = app.recStartReq;
+    void startFromShortcut();
+  });
 
   async function acceptConsent() {
     try { await api.consentAccept(); consent = true; askConsent = false; await start(); }
@@ -140,9 +157,6 @@
     localStorage.setItem("rlt.capture.offset_ms", String(app.seconds * 1000));
     await act(api.captureBegin);
   }
-  // Hoi AI: dang ghi thi hoi ve phien dang chay, ghi xong thi ve phien vua ghi (hoac phien moi nhat neu chua co).
-  $effect(() => { if (sessionId) app.lastSession = sessionId; });
-  const askAi = () => openAsk(sessionId);
   const openSubtitle = () => act(api.subtitleOpen);
   function toggle() { if (active) void stop(); else void start(); }
   const stoppedLbl = (n: number) => $_("rec.stopped", { values: { n } });
@@ -163,7 +177,6 @@
     {/if}
   </div>
   <div class="tr2">
-    <button type="button" class="btn" onclick={askAi}><Icon name="sparkle" />{$_("nav.askai")}</button>
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
@@ -255,7 +268,9 @@
       <div class="ln {text(l) ? '' : 'prov'}" data-lang={l.sourceLang}>
         <span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span>
         <div class="tx">
-          <div class="meta"><b>{$_(mode === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang}</span>{#if !text(l)}<span class="pv">{$_("ln.provisional")}</span>{/if}</div>
+          <div class="meta"><b>{$_(mode === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang}</span>
+            {#if l.speakerKey && rec.speakers[l.speakerKey]}<SpeakerChip speaker={rec.speakers[l.speakerKey]} all={speakers} onSave={renameSpeaker} />{/if}
+            {#if !text(l)}<span class="pv">{$_("ln.provisional")}</span>{/if}</div>
           {#if app.view !== "dst"}<div class="src">{l.sourceText}</div>{/if}
           {#if app.view !== "src" && text(l)}<div class="dst">{text(l)}</div>{/if}
         </div>

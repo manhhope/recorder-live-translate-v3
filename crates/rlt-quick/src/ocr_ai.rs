@@ -10,7 +10,10 @@
 
 use crate::image_prep;
 use crate::ocr::{OcrEngine, OcrError, OcrImage};
-use rlt_ai::{complete_text, make_provider, AiError, CancelFlag, ChatMessage, ChatRequest, ImagePart, LlmProvider, ProviderConfig, ProviderKind};
+use rlt_ai::{
+    complete_text, make_provider, AiError, CancelFlag, ChatMessage, ChatRequest, ImagePart,
+    LlmProvider, ProviderConfig, ProviderKind,
+};
 use rlt_secrets::SecretValue;
 use std::time::Duration;
 
@@ -68,7 +71,9 @@ pub fn consent_text(kind: ProviderKind, model: &str) -> (String, String) {
         ProviderKind::CodexCli => "the Codex CLI on this computer",
         ProviderKind::AntigravityCli => "the Antigravity CLI on this computer",
     };
-    let title = "Send the captured image to an AI model? / Enviar a imagem capturada a um modelo de IA?".to_string();
+    let title =
+        "Send the captured image to an AI model? / Enviar a imagem capturada a um modelo de IA?"
+            .to_string();
     let body = format!(
         "To read the text, the captured image will LEAVE this computer and be sent to {place} (model: {model}). \
 Only the recognised text is then translated. The image is not saved.\n\n\
@@ -87,10 +92,17 @@ impl AiVisionOcr {
     pub fn new(cfg: OcrAiConfig) -> Result<Self, OcrError> {
         let has_key = cfg.api_key.as_ref().is_some_and(|k| !k.expose().is_empty());
         check_gate(cfg.kind, has_key, cfg.image_consent)?;
-        let base = cfg.base_url.filter(|u| !u.is_empty()).unwrap_or_else(|| cfg.kind.default_base_url().to_string());
+        let base = cfg
+            .base_url
+            .filter(|u| !u.is_empty())
+            .unwrap_or_else(|| cfg.kind.default_base_url().to_string());
         let pc = ProviderConfig::new(base, cfg.api_key).with_timeout(cfg.timeout);
         let provider = make_provider(cfg.kind, pc).map_err(map_err)?;
-        let model = if cfg.model.trim().is_empty() { cfg.kind.default_model().to_string() } else { cfg.model };
+        let model = if cfg.model.trim().is_empty() {
+            cfg.kind.default_model().to_string()
+        } else {
+            cfg.model
+        };
         Ok(Self { provider, model })
     }
 
@@ -102,8 +114,12 @@ impl AiVisionOcr {
         ChatRequest {
             model: self.model.clone(),
             system: None,
-            messages: vec![ChatMessage::user_with_images(text, vec![ImagePart::new(img.mime, img.bytes)])],
+            messages: vec![ChatMessage::user_with_images(
+                text,
+                vec![ImagePart::new(img.mime, img.bytes)],
+            )],
             max_output_tokens: None,
+            num_ctx: None,
         }
     }
 }
@@ -127,7 +143,11 @@ impl OcrEngine for AiVisionOcr {
             .build()
             .map_err(|_| OcrError::Engine("runtime".into()))?;
         let raw = rt
-            .block_on(complete_text(self.provider.as_ref(), &req, &CancelFlag::new()))
+            .block_on(complete_text(
+                self.provider.as_ref(),
+                &req,
+                &CancelFlag::new(),
+            ))
             .map_err(map_err)?;
         let t = raw.trim();
         Ok(if t == NO_TEXT { String::new() } else { raw })

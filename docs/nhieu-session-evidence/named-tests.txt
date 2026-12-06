@@ -1,0 +1,36 @@
+test date_filter_is_half_open_by_local_calendar ... ok
+test apply_is_atomic_and_labels_follow_order ... ok
+test cannot_attach_own_main_session_or_missing ... ok
+test brief_has_text_flag_and_recording ... ok
+test deleting_session_unlinks_but_conversation_survives_and_message_use_keeps_name ... ok
+test max_aux_sessions_matches_trigger ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.83s
+test chua_dong_y_session_thi_tu_choi_khong_de_lai_cuoc_chat_rong_va_khong_gui_byte ... ok
+test ollama_noi_bo_khong_can_dong_y_va_dat_num_ctx ... ok
+test hoi_voi_session_phu_gui_khoi_sessions_giua_documents_va_transcript_ghi_lich_su_va_nhan_hop_le ... ok
+test apply_bao_loi_tung_id_self_missing_empty_va_van_gan_id_hop_le ... ok
+test khong_co_session_phu_thi_prompt_giu_nguyen_tung_byte_va_khong_co_s1 ... ok
+test xem_truoc_chi_voi_session_dang_gan_hoac_da_dung ... ok
+test thu_hoi_dong_y_chan_hoi_tiep_va_thu_lai_va_khong_gui_byte ... ok
+test bat_cong_tac_ten_nguoi_noi_thi_gui_ten_that_o_ca_hai_phia ... ok
+test danh_sach_loc_theo_ngay_va_ten_va_bao_loi_ngay ... ok
+test toi_da_3_session_phu_va_tu_choi_ca_lot_khi_vuot ... ok
+test xoa_session_phu_thi_go_khoi_cuoc_chat_va_lich_su_giu_ten ... ok
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.23s
+test ses_context::tests::ollama_trim_cuts_docs_then_sessions_and_never_main ... ok
+test ses_context::tests::ollama_budget_is_min_of_config_and_8000 ... ok
+test ses_context::tests::refs_by_label_parses_history ... ok
+test ses_context::tests::main_label_uses_name_or_fallback ... ok
+test ses_context::tests::water_filling_gives_leftover_to_long_sessions ... ok
+test ses_context::tests::long_line_is_cut_at_punctuation ... ok
+test ses_context::tests::whole_when_fits_and_labels_start_at_s2 ... ok
+test ses_context::tests::refs_are_validated_against_sent_lines ... ok
+test ses_context::tests::speaker_names_off_never_leaks_names_and_on_uses_them ... ok
+test ses_context::tests::tags_in_text_and_name_are_neutralised ... ok
+test ses_service::tests::dates_are_validated_strictly ... ok
+test ses_service::tests::range_order_and_blank_handling ... ok
+test ses_context::tests::query_picks_matching_chunk_and_keeps_chronological_order ... ok
+test ses_context::tests::zero_score_and_chip_fall_back_to_even_sampling ... ok
+test ses_context::tests::minimum_share_with_budget_5000_and_three_sessions ... ok
+test ses_context::tests::six_of_six_budgets_never_exceeded ... ok
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 121 filtered out; finished in 0.70s

@@ -6,7 +6,10 @@ export type RecordMode = "system" | "mic" | "mixed";
 export type SessionStateName = "idle" | "recording" | "paused" | "stopping";
 export type StatusCode = "permission" | "audio_device" | "auth" | "rejected" | "quota" | "network" | "timeout" | "storage" | "internal";
 
-export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null }
+/** `speakerKey`: khoa nguoi noi (ADR-20) khi phien bat "nhan nguoi noi", nguoc lai `null`/vang. Ten doc qua `speakersList`. */
+export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null; speakerKey?: string | null;
+  /** Chu cua CHINH cau vua chot: dong hien thi co the gom nhieu cau (cai dat gop dong), nen cat chu tam theo phan nay. */
+  fragmentSource?: string; fragmentTranslation?: string }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
 export type UiEvent =
@@ -14,6 +17,8 @@ export type UiEvent =
   | { kind: "line"; line: LineDto }
   | { kind: "partial"; partial: PartialDto | null }
   | { kind: "level"; level: number }
+  /** Nguoi noi moi cua phien (ADR-20), den TRUOC dong dau tien cua nguoi do. */
+  | { kind: "speaker"; speakerKey: string; ordinal: number; streamTag: string }
   /** `detail`: ly do ky thuat, chi khi `code` = `rejected` (Soniox gui kem) hoac `network` (giai doan/loai/nguyen nhan). */
   | { kind: "status"; code: StatusCode | null; detail?: string }
   | { kind: "stopped"; sessionId: string; lines: number; durationMs: number; drained: boolean }
@@ -21,7 +26,8 @@ export type UiEvent =
   | { kind: "notice"; code: "mixed_no_mic" | "translation_quota" };
 
 export interface StartParams { targetLang: string; listenLangs: string[]; mode: RecordMode; title?: string | null }
-export interface RecordPrefs { targetLang: string; listenLangs: string[]; mode: RecordMode; uiLanguage: string }
+/** `speakerLabels`: cong tac "Speaker labels (experimental)", mac dinh tat; bi khoa khi dang ghi (Rust tra `recording_locked`). */
+export interface RecordPrefs { targetLang: string; listenLangs: string[]; mode: RecordMode; uiLanguage: string; speakerLabels: boolean }
 /** `mic`: notDetermined | denied | restricted | authorized. */
 export interface PermissionsOut { mic: string; screen: string; platform?: string }
 export type DriveConnState = "not_configured" | "disconnected" | "connected";
@@ -32,12 +38,17 @@ export interface DriveDisconnectOut { revoked: boolean }
 export interface SessionRow {
   sessionId: string; title: string; startedAt: string; durationMs: number | null; status: string;
   audioSourceMode: string; targetLang: string; lines: number; attachedImages: number; syncStatus: string;
+  /** Phien nay da bat nhan nguoi noi luc mo (ban chup cai dat). */
+  speakerLabels?: boolean;
 }
 export interface LineRow {
   captionLineId: number; seq: number; lineType: string; source: string; offsetMs: number;
   sourceLang: string | null; sourceText: string | null; translatedText: string | null; highlighted: boolean; note: string | null;
+  speakerKey?: string | null;
 }
-export interface SessionDetail { session: SessionRow; lines: LineRow[]; syncLastAt: string | null }
+/** `displayName` = ten do chu dat (du lieu ca nhan, chi nam trong phien); `null` = hien `Speaker N`. */
+export interface SpeakerRow { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null }
+export interface SessionDetail { session: SessionRow; lines: LineRow[]; syncLastAt: string | null; speakers?: SpeakerRow[] }
 export interface HitRow { captionLineId: number; sessionId: string; offsetMs: number; snippet: string }
 export interface NoteRow { sessionId: string; captionLineId: number | null; note: string | null }
 export interface TermRow { id: number; termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
@@ -91,6 +102,16 @@ export const updateAutoGet = () => invoke<boolean>("update_auto_get");
 export const updateAutoSet = (on: boolean) => invoke<void>("update_auto_set", { on });
 export const prefsGet = () => invoke<RecordPrefs>("record_prefs_get");
 export const prefsSet = (prefs: RecordPrefs) => invoke<void>("record_prefs_set", { prefs });
+/** Gop dong hien thi (cua so ghi va phu de). Doi duoc ca luc dang ghi: ap dung tu cau chot ke tiep. */
+export interface SegmentPrefs { mergeEnabled: boolean; pauseSeconds: number; maxWords: number; maxDurationSeconds: number }
+export const segmentPrefsGet = () => invoke<SegmentPrefs>("segment_prefs_get");
+export const segmentPrefsSet = (prefs: SegmentPrefs) => invoke<void>("segment_prefs_set", { prefs });
+
+/** Nguoi noi cua mot phien theo thu tu xuat hien. */
+export const speakersList = (sessionId: string) => invoke<SpeakerRow[]>("speakers_list", { sessionId });
+/** Doi ten nguoi noi; ten rong = ve ten mac dinh. Loi: `speaker_name_invalid`, `speaker_name_duplicate`, `not_found`. */
+export const speakerRename = (sessionId: string, speakerKey: string, displayName: string) =>
+  invoke<void>("speaker_rename", { sessionId, speakerKey, displayName });
 
 export const sessionsList = (limit = 100, offset = 0) => invoke<SessionRow[]>("sessions_list", { limit, offset });
 export const sessionGet = (sessionId: string) => invoke<SessionDetail>("session_get", { sessionId });
@@ -101,8 +122,8 @@ export type ExportFormat = "md" | "txt" | "srt" | "docx";
 export type ExportContent = "both" | "translation" | "source";
 export interface ExportOut { path: string; missingImages: number; warning: string | null }
 /** Mo hop thoai luu cua macOS (ten goi y theo phien, thu muc khoi dau = `dir` da nho hoac Documents) roi ghi file. `null` = nguoi dung huy (khong ghi, khong loi). `warning` = `export_image_missing`. */
-export const sessionExport = (sessionId: string, format: ExportFormat, content: ExportContent, uiLang: string, dir: string | null) =>
-  invoke<ExportOut | null>("session_export", { sessionId, format, content, uiLang, dir });
+export const sessionExport = (sessionId: string, format: ExportFormat, content: ExportContent, uiLang: string, dir: string | null, withSpeakers = true) =>
+  invoke<ExportOut | null>("session_export", { sessionId, format, content, uiLang, dir, withSpeakers });
 export const highlightToggle = (sessionId: string, captionLineId: number, note: string | null = null) =>
   invoke<boolean>("highlight_toggle", { sessionId, captionLineId, note });
 export const glossaryList = () => invoke<TermRow[]>("glossary_list");
@@ -122,7 +143,8 @@ export const usageExportWeekCsv = (weeksAgo: number) => invoke<string>("usage_ex
 export const usageWeekCached = (weeksAgo: number) => invoke<UsageSourceOut>("usage_week_cached", { weeksAgo });
 export const usageClear = () => invoke<number>("usage_clear");
 export const driveStatus = (sessionId: string) => invoke<[string, string | null]>("drive_status", { sessionId });
-export const driveSync = (sessionId: string) => invoke<DriveOut>("drive_sync", { sessionId });
+/** `shareSpeakerNames` (mac dinh tat) = co gui ten nguoi noi len Drive; thieu = tat (S-1). */
+export const driveSync = (sessionId: string, shareSpeakerNames = false) => invoke<DriveOut>("drive_sync", { sessionId, shareSpeakerNames });
 export type SettingsPane = "accessibility" | "microphone" | "screen_recording";
 export const openSystemSettings = (pane: SettingsPane) => invoke<void>("open_system_settings", { pane });
 export const micPermissionRequest = () => invoke<string>("mic_permission_request");
@@ -133,7 +155,31 @@ export const driveConnect = () => invoke<DriveConnOut>("drive_connect");
 export const driveDisconnect = () => invoke<DriveDisconnectOut>("drive_disconnect");
 export const importDotnetPick = () => invoke<ImportOut | null>("import_dotnet_pick");
 export const driveConnectCancel = () => invoke<void>("drive_connect_cancel");
-export const driveSyncNow = () => invoke<DriveSyncAllOut>("drive_sync_now");
+export const driveSyncNow = (shareSpeakerNames = false) => invoke<DriveSyncAllOut>("drive_sync_now", { shareSpeakerNames });
+
+// ---- Dong bo truc tiep len Javis (ADR-23). Giao dien KHONG bao gio nhan lai token, chi `hasToken`. ----
+export type JavisState = "off" | "idle" | "pushing" | "backfill" | "ok" | "waiting_network" | "error";
+export interface JavisStatus {
+  state: JavisState; pending: number; failed: number; waitingNetwork: number; delivered: number;
+  lastDeliveredAt: string | null; lastErrorCode: string | null; backfillDone: number; backfillTotal: number;
+}
+export interface JavisBlock {
+  blockStart: string; part: string; state: string; lines: number; final: boolean; attempts: number;
+  lastErrorCode: string | null; lastHttpStatus: number | null; deliveredAt: string | null;
+}
+export interface JavisConfig {
+  enabled: boolean; baseUrl: string | null; hookId: string | null; brainLabel: string | null; intervalSec: number; blockMinutes: number;
+  sendTitle: boolean; consentValid: boolean; consentVersion: string; hasToken: boolean; status: JavisStatus; blocks: JavisBlock[];
+}
+export interface JavisConfigIn {
+  baseUrl?: string; hookId?: string; intervalSec?: number; blockMinutes?: number; sendTitle?: boolean; enabled?: boolean;
+  /** Chi gui di, khong bao gio nhan ve. Chuoi rong = giu token cu. */
+  token?: string; clearToken?: boolean; acceptConsent?: boolean; sendSpeakerNames?: boolean;
+}
+export interface JavisActionOut { ok: boolean; code: string; config: JavisConfig | null }
+export const javisGetConfig = () => invoke<JavisConfig>("javis_get_config");
+export const javisSaveConfig = (input: JavisConfigIn) => invoke<JavisConfig>("javis_save_config", { input });
+export const javisAction = (op: "test_connection" | "retry_now" | "disconnect") => invoke<JavisActionOut>("javis_action", { op });
 
 /** Ma loi tra ve la chuoi ngan (vd `key_missing`); dua ve mot khoa i18n `err.*`, khong ro thi `err.generic`. */
 export function errCode(e: unknown): string {
@@ -163,18 +209,20 @@ export function errKeyOf(code: string, known: (key: string) => boolean): string 
 export const driveKeyOf = (status: string) => "ses.drive." + status.replace(/_/g, "");
 
 // ---- Cai dat: vo ung dung, phim tat, phu de, thuat ngu, DeepL, quyen (M3 loi goi giao dien) ----
-export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture";
+export type ShortcutAction = "quick_translate" | "inline_translate" | "ask_ai" | "region_capture" | "subtitle_toggle" | "record_toggle" | "main_toggle" | "screenshot_translate";
 export interface ShortcutStatus { action: ShortcutAction; accelerator: string; enabled: boolean; registered: boolean; error_key: string | null; error_detail: string | null }
 export type DisplayMode = "bilingual" | "translation_only" | "source_only";
 export interface SubtitleSettings { display_mode: DisplayMode; font_size_pt: number; source_color: string; translation_color: string; opacity_percent: number; hidden_from_capture: boolean }
 export interface TermInput { termSource: string; termTarget: string | null; keepOriginal: boolean; sourceLang: string; targetLang: string }
 export interface DeeplUsage { character_count: number; character_limit: number }
 
-export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture"];
+export const SHORTCUT_ACTIONS: ShortcutAction[] = ["quick_translate", "inline_translate", "ask_ai", "region_capture", "subtitle_toggle", "record_toggle", "main_toggle", "screenshot_translate"];
 /** Mac dinh cua Rust (`ShortcutAction::default_accelerator`); dung de nut "Dat lai". */
 export const SHORTCUT_DEFAULTS: Record<ShortcutAction, string> = {
   quick_translate: "CommandOrControl+Shift+T", inline_translate: "CommandOrControl+Shift+I",
   ask_ai: "CommandOrControl+Shift+A", region_capture: "CommandOrControl+Shift+S",
+  subtitle_toggle: "CommandOrControl+Alt+L", record_toggle: "CommandOrControl+Alt+R",
+  main_toggle: "CommandOrControl+Alt+O", screenshot_translate: "CommandOrControl+Alt+T",
 };
 /** Khoa i18n `set.sc.a.*` cua mot hanh dong (khoa i18n khong chua dau gach duoi). */
 export const shortcutKeyOf = (a: ShortcutAction) => "set.sc.a." + a.replace(/_/g, "");
@@ -188,6 +236,24 @@ export const autostartSet = (enabled: boolean) => invoke<boolean>("autostart_set
 export const shortcutsStatus = () => invoke<ShortcutStatus[]>("shortcuts_status");
 export const shortcutRebind = (action: ShortcutAction, accelerator: string) => invoke<ShortcutStatus[]>("shortcut_rebind", { action, accelerator });
 export const shortcutSetEnabled = (action: ShortcutAction, enabled: boolean) => invoke<ShortcutStatus[]>("shortcut_set_enabled", { action, enabled });
+/** "Xoa phim": hanh dong ve "Chua gan", phim tra lai cho he dieu hanh (AC-70.6). */
+export const shortcutClear = (action: ShortcutAction) => invoke<ShortcutStatus[]>("shortcut_clear", { action });
+export const shortcutResetAll = () => invoke<ShortcutStatus[]>("shortcut_reset_all");
+/** Tam ngung moi phim toan cuc trong luc ghi phim moi (AC-70.1); luon goi `shortcutResume` khi xong. */
+export const shortcutSuspend = () => invoke<void>("shortcut_suspend");
+export const shortcutResume = () => invoke<ShortcutStatus[]>("shortcut_resume");
+/** Hien cua so chinh khi `record_toggle` can nguoi dung (thieu khoa, dong y, quyen) ma cua so dang an. */
+export const shellShowMain = () => invoke<void>("shell_show_main");
+
+// ---- Hoi AI noi (ADR-22): cua so rieng; man chinh chi bat/tat, dat doi tuong va tuy chon ----
+export interface AskAiPrefs { shareScreen: boolean }
+export const askAiToggle = () => invoke<void>("ask_ai_toggle");
+export const askAiOpen = (sessionId: string | null = null, summary = false) => invoke<void>("ask_ai_open", { sessionId, summary });
+/** Bao Rust phien dang xem/moi nhat de phim tat mo dung phien (ADR-22 QD-2). */
+export const askTargetSet = (sessionId: string | null) => invoke<void>("ask_target_set", { sessionId });
+export const askAiPrefsGet = () => invoke<AskAiPrefs>("ask_ai_prefs_get");
+export const askAiPrefsSet = (shareScreen: boolean) => invoke<AskAiPrefs>("ask_ai_prefs_set", { shareScreen });
+export const askAiResetPosition = () => invoke<void>("ask_ai_reset_position");
 
 export const subtitleOpen = () => invoke<void>("subtitle_open");
 export const subtitleClose = () => invoke<void>("subtitle_close");

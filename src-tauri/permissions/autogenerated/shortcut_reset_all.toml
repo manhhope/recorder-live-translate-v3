@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shortcut-reset-all"
+description = "Enables the shortcut_reset_all command without any pre-configured scope."
+commands.allow = ["shortcut_reset_all"]
+
+[[permission]]
+identifier = "deny-shortcut-reset-all"
+description = "Denies the shortcut_reset_all command without any pre-configured scope."
+commands.deny = ["shortcut_reset_all"]

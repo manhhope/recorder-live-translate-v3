@@ -4,6 +4,7 @@
 use rlt_platform as _;
 
 mod ai;
+mod ask_ai;
 mod capture;
 mod crashlog;
 mod diag;
@@ -29,7 +30,17 @@ where
     }
 }
 
+/// Bo cap phat toan cuc co the dat tran heap. Binh thuong (khong co co `--rlt-docs-helper`) no chi chuyen tiep ve
+/// bo cap phat he thong. Che do helper dat tran cung truoc khi doc tep (xem `rlt_docs::helper`).
+#[global_allocator]
+static ALLOC: rlt_docs::helper::CapAlloc = rlt_docs::helper::CapAlloc;
+
 fn main() {
+    // Che do helper chuyen doi tai lieu (ADR-21 R-D2): chay lai chinh app trong tien trinh rieng, TRUOC moi khoi tao khac
+    // (khong cua so, khong plugin, khong CSDL). Doc dung mot yeu cau tu stdin roi thoat.
+    if std::env::args().nth(1).as_deref() == Some(rlt_docs::helper::HELPER_FLAG) {
+        rlt_docs::helper::run_helper_main();
+    }
     crashlog::install();
     shell::plugins(tauri::Builder::default())
         .setup(|app| {
@@ -40,17 +51,45 @@ fn main() {
             diag::mark("setup_begin");
             let dir_for_shell = dir.clone();
             app.manage(update::UpdateState::default());
-            app.manage(update::UpdateSettings(std::sync::Mutex::new(rlt_store::Store::open(dir.join("rlt.db"))?)));
+            app.manage(update::UpdateSettings(std::sync::Mutex::new(
+                rlt_store::Store::open(dir.join("rlt.db"))?,
+            )));
             app.manage(subtitle::SubtitleState::load(dir.clone()));
+            app.manage(ask_ai::AskAiState::load(dir.clone()));
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
-            app.manage(capture::CaptureState { store: std::sync::Mutex::new(store), data_dir: dir });
+            app.manage(capture::CaptureState {
+                store: std::sync::Mutex::new(store),
+                data_dir: dir,
+            });
             let ai_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
-            app.manage(ai::AiState::new(rlt_ai::AiService::new(ai_store, ai::secret_store())));
+            let ai_svc = rlt_ai::AiService::new(ai_store, ai::secret_store())
+                .with_docs_dir(dir_for_shell.clone())
+                .with_doc_helper(rlt_docs::helper::HelperCommand::current_exe()?);
+            // tep tam do ghi do dang va .md khong co dong CSDL (ADR-21): don luc khoi dong, loi chi ghi ma
+            diag::mark(if ai_svc.sweep_doc_orphans().is_ok() {
+                "doc_sweep_ok"
+            } else {
+                "doc_sweep_failed"
+            });
+            app.manage(ai::AiState::new(ai_svc));
             let quick_store = rlt_store::Store::open(dir_for_shell.join("rlt.db"))?;
             app.manage(quick::QuickState::new(dir_for_shell.clone(), quick_store));
-            let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(dir_for_shell.join("rlt.db"))?));
-            app.manage(session::SessionState::new(sess_store, dir_for_shell.clone()));
+            let sess_store = std::sync::Arc::new(std::sync::Mutex::new(rlt_store::Store::open(
+                dir_for_shell.join("rlt.db"),
+            )?));
+            // Phien con `recording` o lan mo truoc (app chet giua phien) chan chi muc `uq_sessions_one_recording`:
+            // doi thanh `interrupted` TRUOC khi cho ghi phien moi. Khong xoa du lieu; loi chi ghi log, khong chan mo app.
+            session::service::recover_stuck_sessions(&sess_store);
+            let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
+            let javis_svc = sess_state.svc.clone();
+            app.manage(sess_state);
+            // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
+            app.manage(session::javis::start(
+                app.handle().clone(),
+                dir_for_shell.join("rlt.db"),
+                javis_svc,
+            )?);
             diag::mark("stores_open");
             shell::setup(app.handle(), dir_for_shell)?;
             diag::mark("shell_setup_done");
@@ -63,6 +102,7 @@ fn main() {
                 let qb = qa.clone();
                 let _ = qa.run_on_main_thread(move || {
                     quick::setup(&qb);
+                    ask_ai::prewarm(&qb);
                     diag::mark("quick_setup_done");
                 });
             });
@@ -101,6 +141,26 @@ fn main() {
             ai::ai_install_poll,
             ai::ai_install_cancel,
             ai::ai_install_open_page,
+            ai::docs::ai_doc_import,
+            ai::docs::ai_doc_list,
+            ai::docs::ai_doc_list_attached,
+            ai::docs::ai_doc_attach,
+            ai::docs::ai_doc_detach,
+            ai::docs::ai_doc_delete,
+            ai::docs::ai_doc_preview,
+            ai::docs::ai_doc_accept_consent,
+            ai::docs::ai_doc_revoke_consent,
+            ai::docs::ai_doc_stats,
+            ai::images::ai_image_add,
+            ai::images::ai_image_remove,
+            ai::images::ai_image_accept_consent,
+            ai::images::ai_image_revoke_consent,
+            ai::sessions::ai_ses_list,
+            ai::sessions::ai_ses_list_attached,
+            ai::sessions::ai_ses_apply,
+            ai::sessions::ai_ses_preview,
+            ai::sessions::ai_ses_accept_consent,
+            ai::sessions::ai_ses_revoke_consent,
             shell::settings_pane::open_system_settings,
             quick::quick_translate,
             quick::quick_cancel,
@@ -124,6 +184,20 @@ fn main() {
             shell::shortcut_reset,
             shell::shortcut_rebind,
             shell::shortcut_set_enabled,
+            shell::shell_show_main,
+            shell::shortcut_clear,
+            shell::shortcut_reset_all,
+            shell::shortcut_suspend,
+            shell::shortcut_resume,
+            ask_ai::ask_ai_toggle,
+            ask_ai::ask_ai_open,
+            ask_ai::ask_ai_hide,
+            ask_ai::ask_ai_open_settings,
+            ask_ai::ask_target,
+            ask_ai::ask_target_set,
+            ask_ai::ask_ai_prefs_get,
+            ask_ai::ask_ai_prefs_set,
+            ask_ai::ask_ai_reset_position,
             shell::autostart_get,
             shell::autostart_set,
             shell::quit_app,
@@ -165,7 +239,11 @@ fn main() {
             session::permissions_status,
             session::screen_permission_check,
             session::record_prefs_get,
+            session::segment_prefs_get,
+            session::segment_prefs_set,
             session::record_prefs_set,
+            session::speaker_rename,
+            session::speakers_list,
             session::sessions_list,
             session::session_get,
             session::session_rename,
@@ -192,6 +270,9 @@ fn main() {
             session::drive_disconnect,
             session::drive_connect_cancel,
             session::drive_sync_now,
+            session::javis::javis_get_config,
+            session::javis::javis_save_config,
+            session::javis::javis_action,
             session::mic_permission_request,
             session::import_dotnet_pick
         ]))

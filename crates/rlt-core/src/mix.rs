@@ -95,8 +95,16 @@ impl ActivityLog {
     /// khoảng rỗng, để bên gọi dùng nguồn mặc định.
     pub fn dominant(&self, start_ms: i64, end_ms: i64) -> Option<LineSource> {
         let end = end_ms.max(start_ms + 1);
-        let m = self.mic.lock().unwrap_or_else(|e| e.into_inner()).energy(start_ms, end);
-        let s = self.system.lock().unwrap_or_else(|e| e.into_inner()).energy(start_ms, end);
+        let m = self
+            .mic
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .energy(start_ms, end);
+        let s = self
+            .system
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .energy(start_ms, end);
         if m <= 0.0 && s <= 0.0 {
             None
         } else if m > s {
@@ -125,7 +133,12 @@ pub struct ActivitySource {
 
 impl ActivitySource {
     pub fn new(inner: Box<dyn AudioSource>, which: LineSource, log: Arc<ActivityLog>) -> Self {
-        Self { inner, which, log, pump: None }
+        Self {
+            inner,
+            which,
+            log,
+            pump: None,
+        }
     }
 }
 
@@ -178,7 +191,9 @@ mod tests {
     use super::*;
 
     fn frame(v: i16) -> PcmFrame {
-        PcmFrame { samples: vec![v; 1600] } // 100 ms
+        PcmFrame {
+            samples: vec![v; 1600],
+        } // 100 ms
     }
 
     #[test]
@@ -204,6 +219,10 @@ mod tests {
         log.set_paused(true);
         log.record(LineSource::Mic, &frame(9000));
         log.set_paused(false);
-        assert_eq!(log.dominant(0, 100), None, "khung luc tam dung khong duoc ghi");
+        assert_eq!(
+            log.dominant(0, 100),
+            None,
+            "khung luc tam dung khong duoc ghi"
+        );
     }
 }

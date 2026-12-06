@@ -34,12 +34,18 @@ pub struct UpdateSettings(pub Mutex<rlt_store::Store>);
 
 #[tauri::command]
 pub fn update_auto_get(s: State<'_, UpdateSettings>) -> Result<bool, String> {
-    s.0.lock().map_err(|_| "update_install".to_string())?.auto_update_enabled().map_err(|_| "update_install".to_string())
+    s.0.lock()
+        .map_err(|_| "update_install".to_string())?
+        .auto_update_enabled()
+        .map_err(|_| "update_install".to_string())
 }
 
 #[tauri::command]
 pub fn update_auto_set(on: bool, s: State<'_, UpdateSettings>) -> Result<(), String> {
-    s.0.lock().map_err(|_| "update_install".to_string())?.set_auto_update_enabled(on).map_err(|_| "update_install".to_string())
+    s.0.lock()
+        .map_err(|_| "update_install".to_string())?
+        .set_auto_update_enabled(on)
+        .map_err(|_| "update_install".to_string())
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq, Eq)]
@@ -62,11 +68,19 @@ pub enum UpdateEvent {
 pub fn classify(e: &UpdErr) -> &'static str {
     match e {
         UpdErr::EmptyEndpoints => "update_notconfigured",
-        UpdErr::Reqwest(_) | UpdErr::Network(_) | UpdErr::ReleaseNotFound | UpdErr::Io(_) => "update_network",
-        UpdErr::Minisign(_) | UpdErr::Base64(_) | UpdErr::SignatureUtf8(_) | UpdErr::MissingSignedVersion | UpdErr::SignedVersionMismatch { .. } => {
-            "update_signature"
+        UpdErr::Reqwest(_) | UpdErr::Network(_) | UpdErr::ReleaseNotFound | UpdErr::Io(_) => {
+            "update_network"
         }
-        UpdErr::Semver(_) | UpdErr::Serialization(_) | UpdErr::TargetNotFound(_) | UpdErr::TargetsNotFound(_) | UpdErr::UrlParse(_) => "update_manifest",
+        UpdErr::Minisign(_)
+        | UpdErr::Base64(_)
+        | UpdErr::SignatureUtf8(_)
+        | UpdErr::MissingSignedVersion
+        | UpdErr::SignedVersionMismatch { .. } => "update_signature",
+        UpdErr::Semver(_)
+        | UpdErr::Serialization(_)
+        | UpdErr::TargetNotFound(_)
+        | UpdErr::TargetsNotFound(_)
+        | UpdErr::UrlParse(_) => "update_manifest",
         _ => "update_install",
     }
 }
@@ -104,7 +118,10 @@ impl Drop for BusyGuard<'_> {
 }
 
 #[tauri::command]
-pub async fn update_check(app: AppHandle, st: State<'_, UpdateState>) -> Result<Option<UpdateInfo>, String> {
+pub async fn update_check(
+    app: AppHandle,
+    st: State<'_, UpdateState>,
+) -> Result<Option<UpdateInfo>, String> {
     let _g = BusyGuard::take(&st.busy)?;
     if is_placeholder_key(&configured_pubkey(&app)) {
         return Err("update_notconfigured".into());
@@ -114,10 +131,15 @@ pub async fn update_check(app: AppHandle, st: State<'_, UpdateState>) -> Result<
     #[cfg(debug_assertions)]
     if let Ok(raw) = std::env::var("RLT_UPDATE_ENDPOINT") {
         let url = raw.parse().map_err(|_| "update_manifest".to_string())?;
-        builder = builder.endpoints(vec![url]).map_err(|e| classify(&e).to_string())?;
+        builder = builder
+            .endpoints(vec![url])
+            .map_err(|e| classify(&e).to_string())?;
     }
     let updater = builder.build().map_err(|e| classify(&e).to_string())?;
-    let found = updater.check().await.map_err(|e| classify(&e).to_string())?;
+    let found = updater
+        .check()
+        .await
+        .map_err(|e| classify(&e).to_string())?;
     *st.bytes.lock().unwrap() = None;
     match found {
         None => {
@@ -139,9 +161,17 @@ pub async fn update_check(app: AppHandle, st: State<'_, UpdateState>) -> Result<
 
 /// Tải và kiểm chữ ký. Lỗi giữa chừng thì bỏ phần đã tải (chỉ nằm trong RAM), lần sau tải lại từ đầu (AC-33.5).
 #[tauri::command]
-pub async fn update_download(st: State<'_, UpdateState>, on_event: Channel<UpdateEvent>) -> Result<(), String> {
+pub async fn update_download(
+    st: State<'_, UpdateState>,
+    on_event: Channel<UpdateEvent>,
+) -> Result<(), String> {
     let _g = BusyGuard::take(&st.busy)?;
-    let update = st.pending.lock().unwrap().clone().ok_or_else(|| "update_none".to_string())?;
+    let update = st
+        .pending
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "update_none".to_string())?;
     *st.bytes.lock().unwrap() = None;
     let mut downloaded: u64 = 0;
     let progress = on_event.clone();
@@ -168,9 +198,21 @@ pub async fn update_install(app: AppHandle, st: State<'_, UpdateState>) -> Resul
     if crate::shell::is_recording(&app) {
         return Err("update_recording".into());
     }
-    let update = st.pending.lock().unwrap().clone().ok_or_else(|| "update_none".to_string())?;
-    let bytes = st.bytes.lock().unwrap().take().ok_or_else(|| "update_nodownload".to_string())?;
-    update.install(bytes).map_err(|e| classify(&e).to_string())?;
+    let update = st
+        .pending
+        .lock()
+        .unwrap()
+        .clone()
+        .ok_or_else(|| "update_none".to_string())?;
+    let bytes = st
+        .bytes
+        .lock()
+        .unwrap()
+        .take()
+        .ok_or_else(|| "update_nodownload".to_string())?;
+    update
+        .install(bytes)
+        .map_err(|e| classify(&e).to_string())?;
     // Windows: `install` đã thoát app để chạy trình cài đặt. macOS: thay .app xong, mở lại bản mới.
     app.restart()
 }
@@ -183,8 +225,12 @@ mod tests {
     fn khoa_mau_hoac_rong_la_chua_cau_hinh() {
         assert!(is_placeholder_key(""));
         assert!(is_placeholder_key("   "));
-        assert!(is_placeholder_key("REPLACE_WITH_MINISIGN_PUBLIC_KEY_BASE64"));
-        assert!(!is_placeholder_key("dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFCQ0Q="));
+        assert!(is_placeholder_key(
+            "REPLACE_WITH_MINISIGN_PUBLIC_KEY_BASE64"
+        ));
+        assert!(!is_placeholder_key(
+            "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFCQ0Q="
+        ));
     }
 
     #[test]
@@ -192,16 +238,29 @@ mod tests {
         assert_eq!(classify(&UpdErr::EmptyEndpoints), "update_notconfigured");
         assert_eq!(classify(&UpdErr::ReleaseNotFound), "update_network");
         assert_eq!(classify(&UpdErr::Network("x".into())), "update_network");
-        assert_eq!(classify(&UpdErr::SignatureUtf8("x".into())), "update_signature");
+        assert_eq!(
+            classify(&UpdErr::SignatureUtf8("x".into())),
+            "update_signature"
+        );
         assert_eq!(classify(&UpdErr::MissingSignedVersion), "update_signature");
-        assert_eq!(classify(&UpdErr::TargetNotFound("darwin".into())), "update_manifest");
+        assert_eq!(
+            classify(&UpdErr::TargetNotFound("darwin".into())),
+            "update_manifest"
+        );
         assert_eq!(classify(&UpdErr::UnsupportedOs), "update_install");
     }
 
     #[test]
     fn su_kien_tien_do_serialize_dung_dang() {
-        let p = serde_json::to_value(UpdateEvent::Progress { downloaded: 5, total: Some(10) }).unwrap();
-        assert_eq!(p, serde_json::json!({ "kind": "progress", "downloaded": 5, "total": 10 }));
+        let p = serde_json::to_value(UpdateEvent::Progress {
+            downloaded: 5,
+            total: Some(10),
+        })
+        .unwrap();
+        assert_eq!(
+            p,
+            serde_json::json!({ "kind": "progress", "downloaded": 5, "total": 10 })
+        );
         let f = serde_json::to_value(UpdateEvent::Finished).unwrap();
         assert_eq!(f, serde_json::json!({ "kind": "finished" }));
     }

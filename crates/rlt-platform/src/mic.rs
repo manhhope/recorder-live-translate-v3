@@ -52,7 +52,9 @@ impl MicPipeline {
         let mut out = Vec::new();
         while self.pending.len() >= FRAME_SAMPLES {
             let rest = self.pending.split_off(FRAME_SAMPLES);
-            out.push(PcmFrame { samples: std::mem::replace(&mut self.pending, rest) });
+            out.push(PcmFrame {
+                samples: std::mem::replace(&mut self.pending, rest),
+            });
         }
         out
     }
@@ -151,7 +153,9 @@ impl Timing {
 
 /// Chờ trước lần dựng lại thứ `attempt` (0 = ngay sau lỗi): 500 ms, 1 s, 2 s, ... tối đa `backoff_max`.
 pub fn backoff(attempt: u32, t: &Timing) -> Duration {
-    t.backoff_base.saturating_mul(1u32 << attempt.min(16)).min(t.backoff_max)
+    t.backoff_base
+        .saturating_mul(1u32 << attempt.min(16))
+        .min(t.backoff_max)
 }
 
 /// Bộ nhận mẫu thô -> khung 16 kHz mono (chạy ngoài callback).
@@ -163,7 +167,11 @@ pub struct Pump {
 
 impl Pump {
     pub fn new(shared: Arc<MicShared>, pipe: MicPipeline) -> Self {
-        Self { shared, pipe, scratch: Vec::new() }
+        Self {
+            shared,
+            pipe,
+            scratch: Vec::new(),
+        }
     }
 
     /// Lấy hết mẫu đang chờ, trả các khung đã đủ.
@@ -200,14 +208,22 @@ pub fn supervise<S>(
             xr_total += sh.xruns.swap(0, Ordering::Relaxed);
             dropped_total += sh.ring.take_dropped();
             if sh.benign.swap(0, Ordering::Relaxed) > 0 {
-                crate::diag_hook::emit("mic", "stream_notice kind=realtime_denied (am thanh van chay)");
+                crate::diag_hook::emit(
+                    "mic",
+                    "stream_notice kind=realtime_denied (am thanh van chay)",
+                );
             }
             if sh.rerouted.swap(false, Ordering::AcqRel) {
                 crate::diag_hook::emit("mic", "stream_rerouted (HDH tu chuyen sang thiet bi khac)");
                 let _ = sink.send(AudioMessage::Event(DeviceEvent::DeviceChanged));
             }
             if sh.fatal.swap(false, Ordering::AcqRel) {
-                let msg = sh.fatal_msg.lock().unwrap_or_else(|e| e.into_inner()).take().unwrap_or_default();
+                let msg = sh
+                    .fatal_msg
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .take()
+                    .unwrap_or_default();
                 crate::diag_hook::emit("mic", &format!("stream_fatal err={msg} -> dung lai luong"));
                 cur = None; // rơi `S`: dừng stream cũ
                 attempt = 0;
@@ -222,7 +238,10 @@ pub fn supervise<S>(
                 }
                 Err(e) => {
                     if attempt % 10 == 0 {
-                        crate::diag_hook::emit("mic", &format!("rebuild_fail attempt={} err={e}", attempt + 1));
+                        crate::diag_hook::emit(
+                            "mic",
+                            &format!("rebuild_fail attempt={} err={e}", attempt + 1),
+                        );
                     }
                     attempt += 1;
                     next_try = Instant::now() + backoff(attempt, &t);
@@ -260,23 +279,29 @@ fn dev_err(e: impl std::fmt::Display) -> AudioError {
 /// Dựng luồng vào theo định dạng mẫu của thiết bị. Callback chỉ đẩy mẫu vào đệm vòng.
 fn build_stream() -> Result<(cpal::Stream, Pump), AudioError> {
     let host = cpal::default_host();
-    let device = host
-        .default_input_device()
-        .ok_or_else(|| {
-            crate::diag_hook::emit("mic", "start_fail reason=no_default_input_device");
-            AudioError::Device("khong co micro mac dinh".into())
-        })?;
+    let device = host.default_input_device().ok_or_else(|| {
+        crate::diag_hook::emit("mic", "start_fail reason=no_default_input_device");
+        AudioError::Device("khong co micro mac dinh".into())
+    })?;
     // Mac khong co dau vao (vd Mac mini khong gan micro): CoreAudio tra OSStatus 560947818 ("!obj") o buoc nay.
-    let supported = device
-        .default_input_config()
-        .map_err(|e| {
-            crate::diag_hook::emit("mic", &format!("start_fail reason=default_input_config err={e}"));
-            AudioError::Device(format!("khong co micro mac dinh dung duoc: {e}"))
-        })?;
+    let supported = device.default_input_config().map_err(|e| {
+        crate::diag_hook::emit(
+            "mic",
+            &format!("start_fail reason=default_input_config err={e}"),
+        );
+        AudioError::Device(format!("khong co micro mac dinh dung duoc: {e}"))
+    })?;
     let fmt = supported.sample_format();
     let base = supported.config();
-    crate::diag_hook::emit("mic", &format!("open format={fmt:?} rate={} channels={}", base.sample_rate, base.channels));
-    let ring_cap = (base.sample_rate as usize * base.channels.max(1) as usize * RING_SECONDS).max(16_384);
+    crate::diag_hook::emit(
+        "mic",
+        &format!(
+            "open format={fmt:?} rate={} channels={}",
+            base.sample_rate, base.channels
+        ),
+    );
+    let ring_cap =
+        (base.sample_rate as usize * base.channels.max(1) as usize * RING_SECONDS).max(16_384);
     let mut last_err: Option<AudioError> = None;
     for buffer_size in buffer_candidates(base.sample_rate) {
         let mut config = base;
@@ -301,8 +326,13 @@ fn build_stream() -> Result<(cpal::Stream, Pump), AudioError> {
             SampleFormat::U16 => build!(u16),
             SampleFormat::I32 => build!(i32),
             other => {
-                crate::diag_hook::emit("mic", &format!("start_fail reason=unsupported_format fmt={other:?}"));
-                return Err(AudioError::Device(format!("dinh dang mau chua ho tro: {other:?}")));
+                crate::diag_hook::emit(
+                    "mic",
+                    &format!("start_fail reason=unsupported_format fmt={other:?}"),
+                );
+                return Err(AudioError::Device(format!(
+                    "dinh dang mau chua ho tro: {other:?}"
+                )));
             }
         };
         match built {
@@ -312,10 +342,16 @@ fn build_stream() -> Result<(cpal::Stream, Pump), AudioError> {
                     dev_err(e)
                 })?;
                 crate::diag_hook::emit("mic", &format!("buffer={buffer_size:?}"));
-                return Ok((stream, Pump::new(shared, MicPipeline::new(base.sample_rate, base.channels))));
+                return Ok((
+                    stream,
+                    Pump::new(shared, MicPipeline::new(base.sample_rate, base.channels)),
+                ));
             }
             Err(e) => {
-                crate::diag_hook::emit("mic", &format!("start_fail reason=build_input_stream buffer={buffer_size:?} err={e}"));
+                crate::diag_hook::emit(
+                    "mic",
+                    &format!("start_fail reason=build_input_stream buffer={buffer_size:?} err={e}"),
+                );
                 last_err = Some(dev_err(e));
             }
         }
@@ -347,7 +383,9 @@ impl AudioSource for MicSource {
         }
         // macOS: thiếu NSMicrophoneUsageDescription mà mở micro thì TCC abort tiến trình. Báo lỗi quyền thay vì mở.
         if !crate::permission::mic_usage_description_present() {
-            return Err(AudioError::Device("microphone access denied: missing NSMicrophoneUsageDescription".into()));
+            return Err(AudioError::Device(
+                "microphone access denied: missing NSMicrophoneUsageDescription".into(),
+            ));
         }
         let (ready_tx, ready_rx) = std_mpsc::channel::<Result<(), AudioError>>();
         let (stop_tx, stop_rx) = std_mpsc::channel::<()>();
@@ -399,7 +437,9 @@ mod tests {
     fn pipeline_48k_stereo_gives_16k_mono_frames() {
         let mut p = MicPipeline::new(48_000, 2);
         // 1 giây stereo 48 kHz = 96000 mẫu xen kẽ; kênh trái 0.5, phải -0.5 -> mono 0
-        let input: Vec<f32> = (0..96_000).map(|i| if i % 2 == 0 { 0.5 } else { -0.5 }).collect();
+        let input: Vec<f32> = (0..96_000)
+            .map(|i| if i % 2 == 0 { 0.5 } else { -0.5 })
+            .collect();
         let mut frames = Vec::new();
         for chunk in input.chunks(9_600) {
             frames.extend(p.push(chunk));
@@ -425,7 +465,11 @@ mod tests {
         let mut p = MicPipeline::new(44_100, 1);
         let mut n = 0;
         for _ in 0..10 {
-            n += p.push(&vec![0.1; 4_410]).iter().map(|f| f.samples.len()).sum::<usize>();
+            n += p
+                .push(&vec![0.1; 4_410])
+                .iter()
+                .map(|f| f.samples.len())
+                .sum::<usize>();
         }
         assert!((14_400..=16_000).contains(&n), "n {n}");
     }
@@ -453,7 +497,13 @@ mod tests {
 
     fn opened(dropped: &Arc<AtomicBool>) -> (Opened<FakeStream>, Arc<MicShared>) {
         let sh = Arc::new(MicShared::new(RING));
-        ((FakeStream(dropped.clone()), Pump::new(sh.clone(), MicPipeline::new(48_000, 2))), sh)
+        (
+            (
+                FakeStream(dropped.clone()),
+                Pump::new(sh.clone(), MicPipeline::new(48_000, 2)),
+            ),
+            sh,
+        )
     }
 
     /// Mô phỏng callback 10 ms stereo 48 kHz (960 mẫu).
@@ -461,7 +511,10 @@ mod tests {
         sh.ring.push_with(960, |_| level);
     }
 
-    fn collect(rx: &mut UnboundedReceiver<AudioMessage>, until: impl Fn(usize, usize) -> bool) -> (usize, usize) {
+    fn collect(
+        rx: &mut UnboundedReceiver<AudioMessage>,
+        until: impl Fn(usize, usize) -> bool,
+    ) -> (usize, usize) {
         let (mut frames, mut events) = (0, 0);
         let deadline = Instant::now() + Duration::from_secs(5);
         while Instant::now() < deadline && !until(frames, events) {
@@ -479,9 +532,20 @@ mod tests {
     #[test]
     fn classify_separates_xrun_from_real_failures() {
         assert_eq!(classify_error(cpal::ErrorKind::Xrun), ErrClass::Xrun);
-        assert_eq!(classify_error(cpal::ErrorKind::RealtimeDenied), ErrClass::Benign);
-        assert_eq!(classify_error(cpal::ErrorKind::DeviceChanged), ErrClass::Reroute);
-        for k in [cpal::ErrorKind::DeviceNotAvailable, cpal::ErrorKind::StreamInvalidated, cpal::ErrorKind::BackendError, cpal::ErrorKind::Other] {
+        assert_eq!(
+            classify_error(cpal::ErrorKind::RealtimeDenied),
+            ErrClass::Benign
+        );
+        assert_eq!(
+            classify_error(cpal::ErrorKind::DeviceChanged),
+            ErrClass::Reroute
+        );
+        for k in [
+            cpal::ErrorKind::DeviceNotAvailable,
+            cpal::ErrorKind::StreamInvalidated,
+            cpal::ErrorKind::BackendError,
+            cpal::ErrorKind::Other,
+        ] {
             assert_eq!(classify_error(k), ErrClass::Fatal, "{k:?}");
         }
     }
@@ -498,9 +562,16 @@ mod tests {
     fn windows_asks_for_a_200ms_buffer_and_falls_back_to_default() {
         let c = buffer_candidates(48_000);
         #[cfg(windows)]
-        assert_eq!(c, vec![cpal::BufferSize::Fixed(9_600), cpal::BufferSize::Default]);
+        assert_eq!(
+            c,
+            vec![cpal::BufferSize::Fixed(9_600), cpal::BufferSize::Default]
+        );
         #[cfg(not(windows))]
-        assert_eq!(c, vec![cpal::BufferSize::Default], "macOS giu nguyen hanh vi cu");
+        assert_eq!(
+            c,
+            vec![cpal::BufferSize::Default],
+            "macOS giu nguyen hanh vi cu"
+        );
     }
 
     #[test]
@@ -514,7 +585,10 @@ mod tests {
         let frames = pump.pump();
         assert_eq!(sh.ring.take_dropped(), 0);
         let samples: usize = frames.iter().map(|f| f.samples.len()).sum();
-        assert!((12_000..=12_800).contains(&samples), "800 ms @16 kHz ~ 12800 mau, duoc {samples}");
+        assert!(
+            (12_000..=12_800).contains(&samples),
+            "800 ms @16 kHz ~ 12800 mau, duoc {samples}"
+        );
     }
 
     #[test]
@@ -525,7 +599,11 @@ mod tests {
         callback(&sh, 0.1); // vuot dung luong: bo ca cum
         assert_eq!(sh.ring.take_dropped(), 960);
         let mut out = Vec::new();
-        assert_eq!(sh.ring.drain_into(&mut out), 1_920, "khong chep do, kenh xen ke khong lech");
+        assert_eq!(
+            sh.ring.drain_into(&mut out),
+            1_920,
+            "khong chep do, kenh xen ke khong lech"
+        );
     }
 
     #[test]
@@ -537,13 +615,25 @@ mod tests {
         let (stop_tx, stop_rx) = std_mpsc::channel();
         let r2 = reopens.clone();
         let th = std::thread::spawn(move || {
-            supervise(first, move || { r2.fetch_add(1, Ordering::SeqCst); Err(AudioError::Device("khong duoc goi".into())) }, &tx, &stop_rx, FAST);
+            supervise(
+                first,
+                move || {
+                    r2.fetch_add(1, Ordering::SeqCst);
+                    Err(AudioError::Device("khong duoc goi".into()))
+                },
+                &tx,
+                &stop_rx,
+                FAST,
+            );
         });
         // 14 xrun rai rac (nhu diag_1.log) trong khi am thanh van den.
         for i in 0..40 {
             callback(&sh, 0.2);
             if i % 3 == 0 {
-                sh.report(cpal::ErrorKind::Xrun, "A buffer underrun or overrun occurred.");
+                sh.report(
+                    cpal::ErrorKind::Xrun,
+                    "A buffer underrun or overrun occurred.",
+                );
             }
             std::thread::sleep(Duration::from_millis(3));
         }
@@ -553,8 +643,15 @@ mod tests {
         th.join().unwrap();
         assert!(frames >= 3, "am thanh van chay qua xrun");
         assert_eq!(events, 0, "xrun khong duoc phat DeviceChanged");
-        assert_eq!(reopens.load(Ordering::SeqCst), 0, "xrun khong dung lai luong");
-        assert!(!torn_down, "stream khong bi dung truoc khi nguoi dung dung phien");
+        assert_eq!(
+            reopens.load(Ordering::SeqCst),
+            0,
+            "xrun khong dung lai luong"
+        );
+        assert!(
+            !torn_down,
+            "stream khong bi dung truoc khi nguoi dung dung phien"
+        );
     }
 
     #[test]
@@ -563,9 +660,21 @@ mod tests {
         let (first, sh) = opened(&dropped);
         let (tx, mut rx) = unbounded_channel();
         let (stop_tx, stop_rx) = std_mpsc::channel();
-        let th = std::thread::spawn(move || supervise(first, || Err(AudioError::Device("x".into())), &tx, &stop_rx, FAST));
+        let th = std::thread::spawn(move || {
+            supervise(
+                first,
+                || Err(AudioError::Device("x".into())),
+                &tx,
+                &stop_rx,
+                FAST,
+            )
+        });
         std::thread::sleep(Duration::from_millis(60)); // mic im: khong co callback nao
-        assert_eq!(collect(&mut rx, |_, _| true), (0, 0), "mic im: khong co khung, khong co su kien");
+        assert_eq!(
+            collect(&mut rx, |_, _| true),
+            (0, 0),
+            "mic im: khong co khung, khong co su kien"
+        );
         for _ in 0..20 {
             callback(&sh, 0.3);
         }
@@ -599,12 +708,19 @@ mod tests {
             supervise(first, reopen, &tx, &stop_rx, FAST);
         });
         callback(&sh, 0.2);
-        sh.report(cpal::ErrorKind::DeviceNotAvailable, "The requested audio device is not available.");
+        sh.report(
+            cpal::ErrorKind::DeviceNotAvailable,
+            "The requested audio device is not available.",
+        );
         // đợi dựng lại xong (một DeviceChanged), rồi cấp âm thanh từ stream mới
         let (_, events) = collect(&mut rx, |_, e| e >= 1);
         assert_eq!(events, 1, "dung lai xong phat DeviceChanged dung mot lan");
         assert!(dropped.load(Ordering::SeqCst), "stream cu phai bi dung");
-        assert_eq!(attempts.load(Ordering::SeqCst), 3, "2 lan that bai roi thanh cong");
+        assert_eq!(
+            attempts.load(Ordering::SeqCst),
+            3,
+            "2 lan that bai roi thanh cong"
+        );
         for _ in 0..20 {
             callback(&sh2, 0.3);
         }
@@ -613,7 +729,10 @@ mod tests {
         th.join().unwrap();
         assert!(frames >= 1, "khung tu stream moi");
         assert_eq!(more, 0);
-        assert!(new_dropped.load(Ordering::SeqCst), "dung phien thi stream moi cung duoc tha");
+        assert!(
+            new_dropped.load(Ordering::SeqCst),
+            "dung phien thi stream moi cung duoc tha"
+        );
     }
 
     #[test]
@@ -622,7 +741,15 @@ mod tests {
         let (first, sh) = opened(&dropped);
         let (tx, mut rx) = unbounded_channel();
         let (stop_tx, stop_rx) = std_mpsc::channel();
-        let th = std::thread::spawn(move || supervise(first, || Err(AudioError::Device("x".into())), &tx, &stop_rx, FAST));
+        let th = std::thread::spawn(move || {
+            supervise(
+                first,
+                || Err(AudioError::Device("x".into())),
+                &tx,
+                &stop_rx,
+                FAST,
+            )
+        });
         sh.report(cpal::ErrorKind::DeviceChanged, "route changed");
         let (_, events) = collect(&mut rx, |_, e| e >= 1);
         std::thread::sleep(Duration::from_millis(30));
@@ -631,6 +758,9 @@ mod tests {
         let _ = stop_tx.send(());
         th.join().unwrap();
         assert_eq!(events + extra, 1);
-        assert!(!torn_down, "stream khong bi dung truoc khi nguoi dung dung phien");
+        assert!(
+            !torn_down,
+            "stream khong bi dung truoc khi nguoi dung dung phien"
+        );
     }
 }

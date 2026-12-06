@@ -67,7 +67,15 @@ pub fn init(app_data_dir: &Path) {
         return;
     }
     rlt_platform::diag_hook::install(log);
-    log("startup", &format!("diag_init version={} os={} arch={}", env!("CARGO_PKG_VERSION"), std::env::consts::OS, std::env::consts::ARCH));
+    log(
+        "startup",
+        &format!(
+            "diag_init version={} os={} arch={}",
+            env!("CARGO_PKG_VERSION"),
+            std::env::consts::OS,
+            std::env::consts::ARCH
+        ),
+    );
 }
 
 /// Thư mục `logs` (None nếu chưa `init`).
@@ -91,7 +99,10 @@ pub fn session_state(state: &str) {
 
 /// Dòng thuần (không ghi file): `ts=.. src=.. msg` đã che khoá, bỏ xuống dòng, cắt độ dài.
 pub fn format_line(ts: &str, source: &str, msg: &str) -> String {
-    let clean: String = msg.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
+    let clean: String = msg
+        .chars()
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
     let mut m = crate::crashlog::redact(&clean);
     if m.chars().count() > MAX_LINE {
         m = m.chars().take(MAX_LINE).collect::<String>() + "...";
@@ -104,7 +115,10 @@ pub fn log(source: &str, msg: &str) {
     let line = format_line(&rlt_core::session::iso_now(), source, msg);
     let mut last = d.write.lock().unwrap_or_else(|e| e.into_inner());
     // Bỏ dòng trùng nội dung (khác mỗi ts) liên tiếp: tránh spam khi một lỗi lặp mỗi vòng.
-    let body = line.split_once(" src=").map(|x| x.1.to_string()).unwrap_or_default();
+    let body = line
+        .split_once(" src=")
+        .map(|x| x.1.to_string())
+        .unwrap_or_default();
     if last.as_deref() == Some(body.as_str()) {
         return;
     }
@@ -117,12 +131,22 @@ pub fn append_rotating(path: &Path, line: &str) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    if std::fs::metadata(path).map(|m| m.len() > MAX_BYTES).unwrap_or(false) {
-        let old = path.with_file_name(format!("{}.1.log", path.file_stem().and_then(|s| s.to_str()).unwrap_or("diag")));
+    if std::fs::metadata(path)
+        .map(|m| m.len() > MAX_BYTES)
+        .unwrap_or(false)
+    {
+        let old = path.with_file_name(format!(
+            "{}.1.log",
+            path.file_stem().and_then(|s| s.to_str()).unwrap_or("diag")
+        ));
         let _ = std::fs::remove_file(&old);
         let _ = std::fs::rename(path, old);
     }
-    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(path) {
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)
+    {
         let _ = writeln!(f, "{line}");
     }
 }
@@ -140,19 +164,33 @@ pub fn begin_command(name: &str) -> Option<CmdGuard> {
     let id = d.seq.fetch_add(1, Ordering::Relaxed);
     let now = Instant::now();
     let thread = std::thread::current().name().unwrap_or("?").to_string();
-    d.inflight.lock().unwrap_or_else(|e| e.into_inner()).insert(id, Inflight { name: name.to_string(), thread, since: now });
+    d.inflight.lock().unwrap_or_else(|e| e.into_inner()).insert(
+        id,
+        Inflight {
+            name: name.to_string(),
+            thread,
+            since: now,
+        },
+    );
     let mut r = d.recent.lock().unwrap_or_else(|e| e.into_inner());
     if r.len() >= RECENT {
         r.pop_front();
     }
     r.push_back((now, name.to_string()));
-    Some(CmdGuard { id, name: name.to_string(), since: now })
+    Some(CmdGuard {
+        id,
+        name: name.to_string(),
+        since: now,
+    })
 }
 
 impl Drop for CmdGuard {
     fn drop(&mut self) {
         if let Some(d) = DIAG.get() {
-            d.inflight.lock().unwrap_or_else(|e| e.into_inner()).remove(&self.id);
+            d.inflight
+                .lock()
+                .unwrap_or_else(|e| e.into_inner())
+                .remove(&self.id);
         }
         let ms = self.since.elapsed().as_millis();
         if ms > SLOW_CMD_MS {
@@ -180,7 +218,6 @@ pub fn is_stalled(now_ms: u64, last_beat_ms: u64) -> bool {
     now_ms.saturating_sub(last_beat_ms) > STALL_MS
 }
 
-
 /// Một nhịp của watchdog là bình thường hay cả tiến trình vừa bị treo/ngủ.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Tick {
@@ -193,7 +230,8 @@ pub enum Tick {
 /// trình bị hệ điều hành giảm tốc: im của luồng UI lúc đó là giả. UI treo thật thì watchdog vẫn nhịp đều 1 s.
 pub fn classify_tick(wall_gap_ms: u64, mono_gap_ms: u64) -> Tick {
     let beat = BEAT_EVERY.as_millis() as u64;
-    if wall_gap_ms > beat + SUSPEND_SLACK_MS || wall_gap_ms.abs_diff(mono_gap_ms) > SUSPEND_SLACK_MS {
+    if wall_gap_ms > beat + SUSPEND_SLACK_MS || wall_gap_ms.abs_diff(mono_gap_ms) > SUSPEND_SLACK_MS
+    {
         Tick::Suspended
     } else {
         Tick::Normal
@@ -207,7 +245,14 @@ fn dump(d: &Diag, silent_ms: u64) {
         .lock()
         .unwrap_or_else(|e| e.into_inner())
         .values()
-        .map(|i| format!("{}@{}:{}ms", i.name, i.thread, now.duration_since(i.since).as_millis()))
+        .map(|i| {
+            format!(
+                "{}@{}:{}ms",
+                i.name,
+                i.thread,
+                now.duration_since(i.since).as_millis()
+            )
+        })
         .collect();
     let recent: Vec<String> = d
         .recent
@@ -218,7 +263,11 @@ fn dump(d: &Diag, silent_ms: u64) {
         .take(10)
         .map(|(t, n)| format!("{n}(-{}ms)", now.duration_since(*t).as_millis()))
         .collect();
-    let st = d.session_state.lock().unwrap_or_else(|e| e.into_inner()).clone();
+    let st = d
+        .session_state
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .clone();
     log(
         "ui_stall",
         &format!(
@@ -234,13 +283,18 @@ fn dump(d: &Diag, silent_ms: u64) {
 /// Số luồng của tiến trình (Windows: Toolhelp32; nơi khác: không đo).
 #[cfg(windows)]
 fn thread_count() -> Option<usize> {
-    use windows::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32};
+    use windows::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, Thread32First, Thread32Next, TH32CS_SNAPTHREAD, THREADENTRY32,
+    };
     use windows::Win32::System::Threading::GetCurrentProcessId;
     // SAFETY: snapshot tạm, đóng handle ngay sau khi duyệt; THREADENTRY32 khởi tạo dwSize như tài liệu yêu cầu.
     unsafe {
         let snap = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0).ok()?;
         let pid = GetCurrentProcessId();
-        let mut e = THREADENTRY32 { dwSize: std::mem::size_of::<THREADENTRY32>() as u32, ..Default::default() };
+        let mut e = THREADENTRY32 {
+            dwSize: std::mem::size_of::<THREADENTRY32>() as u32,
+            ..Default::default()
+        };
         let mut n = 0usize;
         if Thread32First(snap, &mut e).is_ok() {
             loop {
@@ -324,7 +378,18 @@ fn js_seen() -> &'static Mutex<std::collections::HashSet<String>> {
 }
 
 /// Kieu bao cao tu JS duoc chap nhan (danh sach trang: khong ghi chuoi tuy y cua trang vao nhan).
-const JS_KINDS: &[&str] = &["boot", "dom_ready", "load", "js_error", "js_rejection", "csp", "ipc_rtt", "alive_5s", "alive_20s", "alive_40s"];
+const JS_KINDS: &[&str] = &[
+    "boot",
+    "dom_ready",
+    "load",
+    "js_error",
+    "js_rejection",
+    "csp",
+    "ipc_rtt",
+    "alive_5s",
+    "alive_20s",
+    "alive_40s",
+];
 
 /// Doan JS chen vao MOI cua so phu. Gui `diag_js` qua IPC (lenh khong nam trong manifest ACL nen khong can capability).
 /// Neu IPC hong thi cac dong nay khong toi duoc; khi do `js_silent` (Rust, sau on_page_load) la bang chung.
@@ -350,9 +415,15 @@ pub async fn diag_js(window: tauri::WebviewWindow, kind: String, detail: String)
         return;
     }
     if kind == "dom_ready" || kind == "boot" {
-        js_seen().lock().unwrap_or_else(|e| e.into_inner()).insert(window.label().to_string());
+        js_seen()
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(window.label().to_string());
     }
-    log("webview_js", &format!("window={} kind={kind} {detail}", window.label()));
+    log(
+        "webview_js",
+        &format!("window={} kind={kind} {detail}", window.label()),
+    );
 }
 
 /// Gan moc `on_page_load`, `on_navigation` va doan JS chan doan vao mot builder cua so.
@@ -370,30 +441,59 @@ pub fn instrument<'a, R: tauri::Runtime, M: tauri::Manager<R>>(
                 tauri::webview::PageLoadEvent::Started => "started",
                 tauri::webview::PageLoadEvent::Finished => "finished",
             };
-            log("webview", &format!("page_load window={label} event={ev} url={}", payload.url()));
+            log(
+                "webview",
+                &format!("page_load window={label} event={ev} url={}", payload.url()),
+            );
             if ev == "finished" {
                 // Sau 8 s ma JS chua bao `boot`/`dom_ready` thi trang khong chay duoc JS hoac IPC khong toi Rust.
-                let _ = std::thread::Builder::new().name("rlt-diag-js-watch".into()).spawn(move || {
-                    std::thread::sleep(Duration::from_secs(8));
-                    let seen = js_seen().lock().unwrap_or_else(|e| e.into_inner()).contains(&label);
-                    if !seen {
-                        log("webview", &format!("js_silent window={label} after_page_load_finished_ms=8000"));
-                    }
-                });
+                let _ = std::thread::Builder::new()
+                    .name("rlt-diag-js-watch".into())
+                    .spawn(move || {
+                        std::thread::sleep(Duration::from_secs(8));
+                        let seen = js_seen()
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .contains(&label);
+                        if !seen {
+                            log(
+                                "webview",
+                                &format!(
+                                    "js_silent window={label} after_page_load_finished_ms=8000"
+                                ),
+                            );
+                        }
+                    });
             }
         })
 }
 
 /// Ghi moc truoc/sau `build()` cua mot cua so phu, kem thoi luong va ket qua.
-pub fn timed_build<T, E: std::fmt::Display>(label: &str, url: &str, build: impl FnOnce() -> Result<T, E>) -> Result<T, E> {
+pub fn timed_build<T, E: std::fmt::Display>(
+    label: &str,
+    url: &str,
+    build: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
     let thread = std::thread::current();
-    log("window", &format!("build_begin window={label} url={url} thread={}", thread.name().unwrap_or("?")));
+    log(
+        "window",
+        &format!(
+            "build_begin window={label} url={url} thread={}",
+            thread.name().unwrap_or("?")
+        ),
+    );
     let t = Instant::now();
     let r = build();
     let ms = t.elapsed().as_millis();
     match &r {
-        Ok(_) => log("window", &format!("build_end window={label} ok=true ms={ms}")),
-        Err(e) => log("window", &format!("build_end window={label} ok=false ms={ms} err={e}")),
+        Ok(_) => log(
+            "window",
+            &format!("build_end window={label} ok=true ms={ms}"),
+        ),
+        Err(e) => log(
+            "window",
+            &format!("build_end window={label} ok=false ms={ms} err={e}"),
+        ),
     }
     r
 }
@@ -420,7 +520,11 @@ mod tests {
     #[test]
     fn init_script_is_ascii_and_reports_only_whitelisted_kinds() {
         assert!(INIT_SCRIPT.is_ascii());
-        for k in INIT_SCRIPT.split("s('").skip(1).filter_map(|x| x.split('\'').next()) {
+        for k in INIT_SCRIPT
+            .split("s('")
+            .skip(1)
+            .filter_map(|x| x.split('\'').next())
+        {
             assert!(JS_KINDS.contains(&k), "kind {k} khong nam trong JS_KINDS");
         }
     }
@@ -489,15 +593,30 @@ mod tests {
     fn diag_js_is_in_the_manifest_and_granted_to_every_instrumented_window() {
         // Tauri 2.12.5 (webview/mod.rs ~2080): da co app manifest thi lenh app KHONG nam trong capability nao bi
         // chan ("Command diag_js not allowed by ACL"), nen JS cua cua so phu khong bao gio toi Rust -> js_silent gia.
-        assert!(include_str!("../build.rs").contains("\"diag_js\","), "build.rs APP_COMMANDS thieu diag_js");
+        assert!(
+            include_str!("../build.rs").contains("\"diag_js\","),
+            "build.rs APP_COMMANDS thieu diag_js"
+        );
         let caps = [
             ("subtitle", include_str!("../capabilities/overlay.json")),
-            ("quick-translate", include_str!("../capabilities/quick-translate.json")),
-            ("quick-toolbar", include_str!("../capabilities/quick-toolbar.json")),
-            ("capture-overlay-*", include_str!("../capabilities/capture-overlay.json")),
+            (
+                "quick-translate",
+                include_str!("../capabilities/quick-translate.json"),
+            ),
+            (
+                "quick-toolbar",
+                include_str!("../capabilities/quick-toolbar.json"),
+            ),
+            (
+                "capture-overlay-*",
+                include_str!("../capabilities/capture-overlay.json"),
+            ),
         ];
         for (label, json) in caps {
-            assert!(json.contains("\"allow-diag-js\""), "capability cua so {label} thieu allow-diag-js");
+            assert!(
+                json.contains("\"allow-diag-js\""),
+                "capability cua so {label} thieu allow-diag-js"
+            );
         }
         assert!(include_str!("../permissions/autogenerated/diag_js.toml").contains("allow-diag-js"));
     }

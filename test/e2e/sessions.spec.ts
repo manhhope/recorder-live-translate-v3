@@ -72,7 +72,7 @@ test.describe("Danh sach phien, tim kiem, xuat", () => {
         await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
         await expect(page.getByText(rlt.t("exp.saved", { path: `/Users/test/Documents/s-weekly.${fmt}` }))).toBeVisible();
         const [call] = await rlt.calls("session_export");
-        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null });
+        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null, withSpeakers: true });
       });
     }
   }
@@ -214,13 +214,16 @@ test.describe("Danh sach phien, tim kiem, xuat", () => {
   test("dong phu: phien co anh dinh kem hien \"N images\", phien 0 anh khong hien; cap nhat khi dinh kem/go", async ({ page, rlt }) => {
     const cap = (id: number, isAttached: boolean) => ({ screenCaptureId: id, offsetMs: id * 1000, absPath: `/x${id}.png`, widthPx: 64, heightPx: 60, byteSize: 10, isAttached, thumbDataUrl: "" });
     await rlt.open({ captures: { "s-weekly": [cap(1, true), cap(2, true), cap(3, false)], "s-customer": [cap(4, true)] } });
+    // ADR-22: luc mo app, cua so chinh doc danh sach mot lan de biet bien ban moi nhat cho cua so Hoi AI noi.
+    await expect.poll(async () => (await rlt.calls("ask_target_set")).length).toBeGreaterThan(0);
+    const before = (await rlt.calls("sessions_list")).length;
     await rlt.nav("nav.sessions").click();
     const rows = page.locator(".sesrow");
     await expect(rows.nth(0).locator("small")).toContainText(rlt.t("ses.lines", { n: 3 }) + " · " + rlt.t("ses.images.other", { n: 2 }));
     await expect(rows.nth(1).locator("small")).toContainText(rlt.t("ses.images.one", { n: 1 }));
     await expect(rows.nth(1).locator("small")).not.toContainText(rlt.t("ses.images.other", { n: 1 }));
     await expect(rows.nth(2).locator("small")).not.toContainText(/image/i); // 0 anh: khong hien gi
-    await expect.poll(async () => (await rlt.calls("sessions_list")).length).toBe(1); // mot lan goi, khong goi tung phien
+    await expect.poll(async () => (await rlt.calls("sessions_list")).length).toBe(before + 1); // man Phien goi mot lan, khong goi tung phien
 
     // Go dinh kem 1 anh trong chi tiet: dong phu chi tiet va danh sach cap nhat.
     await rows.nth(0).getByRole("button", { name: "Weekly product meeting" }).click();

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shortcut-clear"
+description = "Enables the shortcut_clear command without any pre-configured scope."
+commands.allow = ["shortcut_clear"]
+
+[[permission]]
+identifier = "deny-shortcut-clear"
+description = "Denies the shortcut_clear command without any pre-configured scope."
+commands.deny = ["shortcut_clear"]

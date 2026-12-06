@@ -11,7 +11,8 @@ use tauri::AppHandle;
 use windows::Win32::Foundation::{LPARAM, LRESULT, WPARAM};
 use windows::Win32::System::Threading::GetCurrentThreadId;
 use windows::Win32::UI::WindowsAndMessaging::{
-    CallNextHookEx, GetMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG, WH_MOUSE_LL, WM_LBUTTONUP, WM_QUIT,
+    CallNextHookEx, GetMessageW, PostThreadMessageW, SetWindowsHookExW, UnhookWindowsHookEx, MSG,
+    WH_MOUSE_LL, WM_LBUTTONUP, WM_QUIT,
 };
 
 struct Running {
@@ -73,7 +74,9 @@ pub fn start(app: AppHandle) {
         }
     });
     match ready_rx.recv_timeout(std::time::Duration::from_secs(2)) {
-        Ok(id) if id != 0 => *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Running { thread_id: id }),
+        Ok(id) if id != 0 => {
+            *RUNNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(Running { thread_id: id })
+        }
         _ => *TX.lock().unwrap_or_else(|e| e.into_inner()) = None,
     }
 }

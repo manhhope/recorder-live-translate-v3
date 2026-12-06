@@ -67,20 +67,27 @@ impl PowerKeeper {
             .name("rlt-power".into())
             .spawn(move || run_keeper(factory(), rx))
             .expect("khong tao duoc luong rlt-power");
-        Self { tx, thread: Some(thread) }
+        Self {
+            tx,
+            thread: Some(thread),
+        }
     }
 
     /// Bắt đầu giữ máy thức (khi phiên chuyển sang Recording).
     pub fn acquire(&self, reason: &str) -> Result<(), PowerError> {
         let (rtx, rrx) = channel();
-        self.tx.send(Cmd::Acquire(reason.to_string(), rtx)).map_err(|_| PowerError::KeeperGone)?;
+        self.tx
+            .send(Cmd::Acquire(reason.to_string(), rtx))
+            .map_err(|_| PowerError::KeeperGone)?;
         rrx.recv().map_err(|_| PowerError::KeeperGone)?
     }
 
     /// Thôi giữ (khi Dừng, hoặc khi người dùng tắt công tắc).
     pub fn release(&self) -> Result<(), PowerError> {
         let (rtx, rrx) = channel();
-        self.tx.send(Cmd::Release(rtx)).map_err(|_| PowerError::KeeperGone)?;
+        self.tx
+            .send(Cmd::Release(rtx))
+            .map_err(|_| PowerError::KeeperGone)?;
         rrx.recv().map_err(|_| PowerError::KeeperGone)?
     }
 
@@ -191,7 +198,11 @@ pub mod iokit {
 
     #[link(name = "CoreFoundation", kind = "framework")]
     extern "C" {
-        fn CFStringCreateWithCString(alloc: *const c_void, c: *const c_char, enc: u32) -> CFStringRef;
+        fn CFStringCreateWithCString(
+            alloc: *const c_void,
+            c: *const c_char,
+            enc: u32,
+        ) -> CFStringRef;
         fn CFRelease(cf: *const c_void);
     }
 
@@ -201,7 +212,9 @@ pub mod iokit {
         fn new(s: &str) -> Option<Self> {
             let c = CString::new(s).ok()?;
             // SAFETY: `c` sống tới hết lời gọi; allocator null = mặc định; hàm sao chép chuỗi.
-            let r = unsafe { CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), K_CF_STRING_ENCODING_UTF8) };
+            let r = unsafe {
+                CFStringCreateWithCString(std::ptr::null(), c.as_ptr(), K_CF_STRING_ENCODING_UTF8)
+            };
             (!r.is_null()).then_some(Self(r))
         }
     }
@@ -223,11 +236,15 @@ pub mod iokit {
         type Handle = AssertionId;
 
         fn create(&mut self, reason: &str) -> Result<AssertionId, PowerError> {
-            let ty = CfString::new(ASSERTION_TYPE).ok_or_else(|| PowerError::Create("CFString".into()))?;
-            let name = CfString::new(reason).ok_or_else(|| PowerError::Create("CFString".into()))?;
+            let ty = CfString::new(ASSERTION_TYPE)
+                .ok_or_else(|| PowerError::Create("CFString".into()))?;
+            let name =
+                CfString::new(reason).ok_or_else(|| PowerError::Create("CFString".into()))?;
             let mut id: IOPMAssertionID = 0;
             // SAFETY: hai CFString hợp lệ trong suốt lời gọi, `id` là con trỏ ghi hợp lệ.
-            let r = unsafe { IOPMAssertionCreateWithName(ty.0, K_IOPM_ASSERTION_LEVEL_ON, name.0, &mut id) };
+            let r = unsafe {
+                IOPMAssertionCreateWithName(ty.0, K_IOPM_ASSERTION_LEVEL_ON, name.0, &mut id)
+            };
             if r == 0 {
                 Ok(AssertionId(id))
             } else {
@@ -281,11 +298,19 @@ mod tests {
                 return Err(PowerError::Create("mock tu choi".into()));
             }
             self.next += 1;
-            self.log.0.lock().unwrap().push(Ev::Create(thread::current().id(), reason.into()));
+            self.log
+                .0
+                .lock()
+                .unwrap()
+                .push(Ev::Create(thread::current().id(), reason.into()));
             Ok(self.next)
         }
         fn release(&mut self, h: u32) -> Result<(), PowerError> {
-            self.log.0.lock().unwrap().push(Ev::Release(thread::current().id(), h));
+            self.log
+                .0
+                .lock()
+                .unwrap()
+                .push(Ev::Release(thread::current().id(), h));
             Ok(())
         }
     }
@@ -293,7 +318,14 @@ mod tests {
     fn keeper(fail_creates: u32) -> (PowerKeeper, Log) {
         let log = Log::default();
         let l = log.clone();
-        (PowerKeeper::spawn(move || Mock { log: l, next: 0, fail_creates }), log)
+        (
+            PowerKeeper::spawn(move || Mock {
+                log: l,
+                next: 0,
+                fail_creates,
+            }),
+            log,
+        )
     }
 
     #[test]
@@ -305,9 +337,15 @@ mod tests {
         assert!(!k.is_held());
         let ev = log.events();
         assert_eq!(ev.len(), 2);
-        let (Ev::Create(t1, _), Ev::Release(t2, h)) = (&ev[0], &ev[1]) else { panic!("{ev:?}") };
+        let (Ev::Create(t1, _), Ev::Release(t2, h)) = (&ev[0], &ev[1]) else {
+            panic!("{ev:?}")
+        };
         assert_eq!(t1, t2, "tao va giai phong phai cung mot luong");
-        assert_ne!(*t1, thread::current().id(), "phai la luong rieng, khong phai luong goi");
+        assert_ne!(
+            *t1,
+            thread::current().id(),
+            "phai la luong rieng, khong phai luong goi"
+        );
         assert_eq!(*h, 1);
     }
 
@@ -316,11 +354,15 @@ mod tests {
         let (k, log) = keeper(0);
         let k = Arc::new(k);
         let k2 = k.clone();
-        thread::spawn(move || k2.acquire("a").unwrap()).join().unwrap();
+        thread::spawn(move || k2.acquire("a").unwrap())
+            .join()
+            .unwrap();
         let k3 = k.clone();
         thread::spawn(move || k3.release().unwrap()).join().unwrap();
         let ev = log.events();
-        let (Ev::Create(t1, _), Ev::Release(t2, _)) = (&ev[0], &ev[1]) else { panic!() };
+        let (Ev::Create(t1, _), Ev::Release(t2, _)) = (&ev[0], &ev[1]) else {
+            panic!()
+        };
         assert_eq!(t1, t2);
     }
 
@@ -361,7 +403,17 @@ mod tests {
             k.acquire("phien").unwrap();
             k.release().unwrap();
         }
-        let ids: Vec<u32> = log.events().iter().filter_map(|e| if let Ev::Release(_, h) = e { Some(*h) } else { None }).collect();
+        let ids: Vec<u32> = log
+            .events()
+            .iter()
+            .filter_map(|e| {
+                if let Ev::Release(_, h) = e {
+                    Some(*h)
+                } else {
+                    None
+                }
+            })
+            .collect();
         assert_eq!(ids, vec![1, 2, 3]);
     }
 
@@ -372,7 +424,9 @@ mod tests {
         drop(k);
         let ev = log.events();
         assert_eq!(ev.len(), 2);
-        let (Ev::Create(t1, _), Ev::Release(t2, _)) = (&ev[0], &ev[1]) else { panic!() };
+        let (Ev::Create(t1, _), Ev::Release(t2, _)) = (&ev[0], &ev[1]) else {
+            panic!()
+        };
         assert_eq!(t1, t2);
     }
 
@@ -429,7 +483,9 @@ pub mod winpower {
         fn create(&mut self, _reason: &str) -> Result<(), PowerError> {
             // SAFETY: ham Win32 khong con tro; tra 0 la loi.
             if unsafe { SetThreadExecutionState(ES_CONTINUOUS | ES_SYSTEM_REQUIRED) } == 0 {
-                return Err(PowerError::Create("SetThreadExecutionState that bai".into()));
+                return Err(PowerError::Create(
+                    "SetThreadExecutionState that bai".into(),
+                ));
             }
             Ok(())
         }
@@ -437,7 +493,9 @@ pub mod winpower {
             // ES_CONTINUOUS rieng le = xoa yeu cau da dat.
             // SAFETY: nhu tren.
             if unsafe { SetThreadExecutionState(ES_CONTINUOUS) } == 0 {
-                return Err(PowerError::Release("SetThreadExecutionState (nha) that bai".into()));
+                return Err(PowerError::Release(
+                    "SetThreadExecutionState (nha) that bai".into(),
+                ));
             }
             Ok(())
         }

@@ -28,6 +28,8 @@ pub const KEYS: &[&str] = &[
     "shell.shortcut.err.conflict.app",
     "shell.shortcut.err.unavailable",
     "shell.shortcut.err.unknown",
+    "shell.shortcut.err.modifiers",
+    "shell.tray.askai",
     "shell.power.err",
     "cap.err.nopermission",
     "cap.err.nomonitor",
@@ -51,8 +53,17 @@ fn tables() -> &'static (Table, Table) {
 /// Tra khóa theo locale; thiếu thì rơi về English, thiếu nữa thì trả chính khóa (không bao giờ panic).
 pub fn t(locale: &str, key: &str) -> String {
     let (en, pt) = tables();
-    let primary = if locale.eq_ignore_ascii_case("en") || locale.to_ascii_lowercase().starts_with("en-") { en } else { pt };
-    primary.get(key).or_else(|| en.get(key)).cloned().unwrap_or_else(|| key.to_string())
+    let primary =
+        if locale.eq_ignore_ascii_case("en") || locale.to_ascii_lowercase().starts_with("en-") {
+            en
+        } else {
+            pt
+        };
+    primary
+        .get(key)
+        .or_else(|| en.get(key))
+        .cloned()
+        .unwrap_or_else(|| key.to_string())
 }
 
 #[cfg(test)]

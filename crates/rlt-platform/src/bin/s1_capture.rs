@@ -42,7 +42,9 @@ mod mac {
             if !matches!(t, SCStreamOutputType::Audio) {
                 return;
             }
-            let Ok(list) = sample.audio_buffer_list() else { return };
+            let Ok(list) = sample.audio_buffer_list() else {
+                return;
+            };
             let mut planes: Vec<Vec<f32>> = Vec::new();
             let mut inter = 1usize;
             for b in list.iter() {
@@ -73,7 +75,11 @@ mod mac {
 
         // Neu chua cap quyen Ghi man hinh, SCShareableContent::get() tra loi o day.
         let content = SCShareableContent::get()?;
-        let display = content.displays().into_iter().next().ok_or("khong co man hinh")?;
+        let display = content
+            .displays()
+            .into_iter()
+            .next()
+            .ok_or("khong co man hinh")?;
         let filter = SCContentFilter::create()
             .with_display(&display)
             .with_excluding_windows(&[])
@@ -104,10 +110,21 @@ mod mac {
         let (rms, db) = rms_i16(&i16s);
         println!("buffers: {}", s.buffers);
         println!("layout: {}", s.layout);
-        println!("mau 48k mono: {} (ky vong ~{})", pcm48.len(), secs * IN_RATE as u64);
-        println!("mau 16k mono: {} (~{:.2} giay)", i16s.len(), i16s.len() as f64 / OUT_RATE as f64);
+        println!(
+            "mau 48k mono: {} (ky vong ~{})",
+            pcm48.len(),
+            secs * IN_RATE as u64
+        );
+        println!(
+            "mau 16k mono: {} (~{:.2} giay)",
+            i16s.len(),
+            i16s.len() as f64 / OUT_RATE as f64
+        );
         if let Some(f) = s.first_at {
-            println!("tu start den buffer dau: {} ms", f.duration_since(t0).as_millis());
+            println!(
+                "tu start den buffer dau: {} ms",
+                f.duration_since(t0).as_millis()
+            );
         }
         println!("RMS: {rms:.6} ({db:.1} dBFS)");
         println!("WAV: {path}");

@@ -13,7 +13,9 @@
 //! lieu chinh thuc nhung chua duoc chay thu.
 
 use crate::error::{AiError, Result};
-use crate::provider::{CancelFlag, ChatRequest, LlmProvider, ProviderKind, Role, Usage};
+use crate::provider::{
+    CancelFlag, ChatRequest, ImagePart, LlmProvider, ProviderKind, Role, Usage,
+};
 use async_trait::async_trait;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -37,7 +39,11 @@ const TOTAL_LIMIT: Duration = Duration::from_secs(180);
 const PROBE_LIMIT: Duration = Duration::from_secs(5);
 
 /// Bien moi truong khoa API khong duoc de lot vao CLI: CLI phai dung dang nhap goi (AC-60.8).
-const SCRUBBED_ENV: [&str; 3] = ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN", "OPENAI_API_KEY"];
+const SCRUBBED_ENV: [&str; 3] = [
+    "ANTHROPIC_API_KEY",
+    "ANTHROPIC_AUTH_TOKEN",
+    "OPENAI_API_KEY",
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CliKind {
@@ -100,12 +106,18 @@ pub struct Env {
 
 impl Env {
     pub fn from_process() -> Env {
-        let var = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty()).map(PathBuf::from);
+        let var = |k: &str| {
+            std::env::var_os(k)
+                .filter(|v| !v.is_empty())
+                .map(PathBuf::from)
+        };
         Env {
             home: var("HOME").or_else(|| var("USERPROFILE")),
             appdata: var("APPDATA"),
             local_appdata: var("LOCALAPPDATA"),
-            path: std::env::var_os("PATH").map(|p| std::env::split_paths(&p).collect()).unwrap_or_default(),
+            path: std::env::var_os("PATH")
+                .map(|p| std::env::split_paths(&p).collect())
+                .unwrap_or_default(),
         }
     }
 }
@@ -120,13 +132,23 @@ pub fn candidate_dirs(os: Os, env: &Env) -> Vec<PathBuf> {
         Os::Mac | Os::Other => {
             v.push(PathBuf::from("/opt/homebrew/bin"));
             v.push(PathBuf::from("/usr/local/bin"));
-            for rel in [".local/bin", ".antigravity/bin", ".claude/local", ".npm-global/bin", ".bun/bin", ".volta/bin", "Library/pnpm", ".yarn/bin"] {
+            for rel in [
+                ".local/bin",
+                ".antigravity/bin",
+                ".claude/local",
+                ".npm-global/bin",
+                ".bun/bin",
+                ".volta/bin",
+                "Library/pnpm",
+                ".yarn/bin",
+            ] {
                 v.extend(under(home, rel));
             }
             // nvm: moi phien ban node mot thu muc bin.
             if let Some(h) = home {
                 if let Ok(rd) = std::fs::read_dir(h.join(".nvm/versions/node")) {
-                    let mut nvm: Vec<PathBuf> = rd.flatten().map(|e| e.path().join("bin")).collect();
+                    let mut nvm: Vec<PathBuf> =
+                        rd.flatten().map(|e| e.path().join("bin")).collect();
                     nvm.sort();
                     nvm.reverse();
                     v.extend(nvm);
@@ -202,7 +224,13 @@ pub fn find_binary(
 
 /// Do binary tren may that.
 pub fn locate(kind: CliKind, override_path: Option<&str>) -> Option<PathBuf> {
-    find_binary(Os::current(), kind, override_path, &Env::from_process(), &|p| p.is_file())
+    find_binary(
+        Os::current(),
+        kind,
+        override_path,
+        &Env::from_process(),
+        &|p| p.is_file(),
+    )
 }
 
 /// Kiem duong dan nguoi dung nhap luc luu cai dat: rong hop le; con lai phai la duong dan tuyet doi, khong co
@@ -252,7 +280,17 @@ pub fn claude_args() -> Vec<String> {
 
 /// Doi so cho `codex exec` (chi doc, trong thu muc tam, doc prompt tu stdin). CHUA kiem chung ten co (Q-1).
 pub fn codex_args() -> Vec<String> {
-    ["exec", "--skip-git-repo-check", "--sandbox", "read-only", "--ephemeral", "-"].iter().map(|s| s.to_string()).collect()
+    [
+        "exec",
+        "--skip-git-repo-check",
+        "--sandbox",
+        "read-only",
+        "--ephemeral",
+        "-",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
 }
 
 /// Doi so cho `agy` (3.0.6). `--print ""` + prompt qua stdin la cach Javis da do cho agy (`server/antigravity_cli.py`).
@@ -261,11 +299,41 @@ pub fn codex_args() -> Vec<String> {
 /// (nen moi cong cu can duyet se khong duoc duyet trong che do khong tuong tac), khong them `--add-dir`.
 /// CHUA kiem chung voi dang nhap that.
 pub fn agy_args() -> Vec<String> {
-    ["--print", "", "--mode", "plan", "--sandbox", "--output-format", "text", "--disable-slash-commands"]
-        .iter()
-        .map(|s| s.to_string())
-        .collect()
+    [
+        "--print",
+        "",
+        "--mode",
+        "plan",
+        "--sandbox",
+        "--output-format",
+        "text",
+        "--disable-slash-commands",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect()
 }
+
+/// `codex exec` kem anh (ADR-22 QD-8): moi tep la mot `-i <tep>` dat TRUOC `-- -`. `-i` nhan nhieu gia tri, nen
+/// neu de `-` (doc prompt tu stdin) dung sau `-i` no se bi nuot thanh ten tep; `--` chan dieu do. CHUA kiem
+/// chung voi codex that 0.166.0 (spike S4 dat, 2026-12-05): xem `CODEX_IMAGES` va `docs/codex-images-bao-cao.md`.
+pub fn codex_args_with_images(files: &[PathBuf]) -> Vec<String> {
+    let mut a: Vec<String> = codex_args();
+    a.pop(); // bo "-" cuoi
+    for f in files {
+        a.push("-i".into());
+        a.push(f.to_string_lossy().to_string());
+    }
+    a.push("--".into());
+    a.push("-".into());
+    a
+}
+
+/// Codex CLI co nhan anh qua `exec -i` hay khong. BAT sau spike S4 (2026-12-05, codex-cli 0.166.0, macOS, dang nhap
+/// that): codex doc duoc anh, `--ephemeral` khong de lai ban sao anh trong `~/.codex`, tep tam bi xoa o moi ket cuc.
+/// Phan Windows (ten nguoi dung co dau, Defender quet tep tam) CHUA KIEM. Van phai co dong y gui anh theo nha cung
+/// cap (`AiService::check_image_gate`).
+pub const CODEX_IMAGES: bool = true;
 
 pub fn run_args(kind: CliKind) -> Vec<String> {
     match kind {
@@ -285,11 +353,16 @@ pub fn auth_args(kind: CliKind) -> Vec<&'static str> {
     }
 }
 
-/// Gop he thong + cac luot thanh MOT khoi van ban cho stdin. Anh khong duoc ho tro qua CLI.
-pub fn compose_prompt(req: &ChatRequest) -> Result<String> {
-    if req.has_images() {
+/// Gop he thong + cac luot thanh MOT khoi van ban cho stdin. Anh: Claude va Antigravity CLI khong nhan, tu choi
+/// ngay (khong goi CLI); Codex nhan anh qua `-i` (tep tam), khong nam trong van ban.
+pub fn compose_prompt(images_ok: bool, req: &ChatRequest) -> Result<String> {
+    if req.has_images() && !images_ok {
         return Err(AiError::VisionUnsupported);
     }
+    compose_text(req)
+}
+
+fn compose_text(req: &ChatRequest) -> Result<String> {
     let mut out = String::new();
     out.push_str(
         "You are answering a question inside a meeting-notes app. You have NO tools: do not read files, run \
@@ -358,7 +431,10 @@ pub fn chunk_transcript(text: &str, max_chars: usize) -> Chunks {
             pieces.push(r);
         } else {
             let cs: Vec<char> = r.chars().collect();
-            pieces.extend(cs.chunks(max_chars / 2).map(|c| c.iter().collect::<String>()));
+            pieces.extend(
+                cs.chunks(max_chars / 2)
+                    .map(|c| c.iter().collect::<String>()),
+            );
         }
     }
     let size = |s: &str| s.chars().count() + 1;
@@ -367,7 +443,12 @@ pub fn chunk_transcript(text: &str, max_chars: usize) -> Chunks {
     let mut cur_size = 0usize;
     for p in &pieces {
         if cur_size + size(p) > max_chars && !cur.is_empty() {
-            chunks.push(cur.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
+            chunks.push(
+                cur.iter()
+                    .map(|s| s.as_str())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
             let keep = *cur.last().unwrap();
             cur = vec![keep];
             cur_size = size(keep);
@@ -376,13 +457,21 @@ pub fn chunk_transcript(text: &str, max_chars: usize) -> Chunks {
         cur_size += size(p);
     }
     if !cur.is_empty() {
-        chunks.push(cur.iter().map(|s| s.as_str()).collect::<Vec<_>>().join("\n"));
+        chunks.push(
+            cur.iter()
+                .map(|s| s.as_str())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
     }
     let dropped_head = chunks.len() > MAX_CHUNKS;
     if dropped_head {
         chunks.drain(..chunks.len() - MAX_CHUNKS);
     }
-    Chunks { chunks, dropped_head }
+    Chunks {
+        chunks,
+        dropped_head,
+    }
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -399,7 +488,10 @@ impl TempWorkDir {
     pub fn create() -> std::io::Result<Self> {
         let base = std::env::temp_dir();
         for _ in 0..8 {
-            let nanos = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or(0);
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
             let n = COUNTER.fetch_add(1, Ordering::SeqCst);
             let p = base.join(format!("{TMP_PREFIX}{}-{nanos}-{n}", std::process::id()));
             match std::fs::create_dir(&p) {
@@ -429,21 +521,115 @@ impl Drop for TempWorkDir {
     }
 }
 
+const IMG_PREFIX: &str = "rlt-ai-img-";
+/// Thu muc anh tam cua luot khac con sot chi bi don khi cu hon ngan nay (anh khong duoc nam tren dia lau).
+const IMG_STALE_SECS: u64 = 60;
+
+/// Tep anh tam cho `codex exec -i` (ADR-22 QD-8): thu muc moi, ten tep do app sinh (`img-1.png`), quyen chi nguoi
+/// dung. Tep bi xoa RIENG bang `purge` ngay khi tien trinh con ket thuc hoac bi kill (co thu lai khi tep dang bi
+/// khoa tren Windows), truoc ca `Drop`; `Drop` chi la lop an toan thu hai.
+pub struct ImageTempDir {
+    dir: PathBuf,
+    files: Vec<PathBuf>,
+}
+
+impl ImageTempDir {
+    pub fn create(images: &[ImagePart]) -> std::io::Result<Self> {
+        let base = std::env::temp_dir();
+        let mut made = None;
+        for _ in 0..8 {
+            let nanos = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_nanos())
+                .unwrap_or(0);
+            let n = COUNTER.fetch_add(1, Ordering::SeqCst);
+            let p = base.join(format!("{IMG_PREFIX}{}-{nanos}-{n}", std::process::id()));
+            match std::fs::create_dir(&p) {
+                Ok(()) => {
+                    made = Some(p);
+                    break;
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e),
+            }
+        }
+        let dir = made.ok_or_else(|| std::io::Error::other("tempdir"))?;
+        let mut me = ImageTempDir {
+            dir,
+            files: Vec::new(),
+        };
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&me.dir, std::fs::Permissions::from_mode(0o700))?;
+        }
+        for (i, im) in images.iter().enumerate() {
+            let ext = if im.mime == "image/jpeg" { "jpg" } else { "png" };
+            let f = me.dir.join(format!("img-{}.{ext}", i + 1));
+            // `me` giu danh sach de `Drop` don du neu ghi that bai giua chung.
+            std::fs::write(&f, &im.data)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600))?;
+            }
+            me.files.push(f);
+        }
+        Ok(me)
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    pub fn files(&self) -> &[PathBuf] {
+        &self.files
+    }
+
+    /// Xoa tung tep roi thu muc. Tra `true` neu khong con tep nao. Thu lai vai lan (Windows giu khoa tep ngan hang).
+    pub async fn purge(&mut self) -> bool {
+        for attempt in 0..6 {
+            self.files.retain(|f| std::fs::remove_file(f).is_err() && f.exists());
+            if self.files.is_empty() {
+                let _ = std::fs::remove_dir_all(&self.dir);
+                return true;
+            }
+            if attempt < 5 {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+        false
+    }
+}
+
+impl Drop for ImageTempDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.dir);
+    }
+}
+
 /// Don thu muc tam con sot cua lan chay truoc (AC-62.5): ten `rlt-ai-cli-<pid khac>-...` cu hon 1 gio.
 pub fn sweep_stale_workdirs() {
-    let me = format!("{TMP_PREFIX}{}-", std::process::id());
-    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else { return };
+    let pid = std::process::id();
+    let me = format!("{TMP_PREFIX}{pid}-");
+    let me_img = format!("{IMG_PREFIX}{pid}-");
+    let Ok(rd) = std::fs::read_dir(std::env::temp_dir()) else {
+        return;
+    };
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
-        if !name.starts_with(TMP_PREFIX) || name.starts_with(&me) {
+        let is_img = name.starts_with(IMG_PREFIX);
+        if !(is_img || name.starts_with(TMP_PREFIX)) || name.starts_with(&me) || name.starts_with(&me_img)
+        {
             continue;
         }
+        let limit = if is_img { IMG_STALE_SECS } else { 3600 };
         let old = e
             .metadata()
             .and_then(|m| m.modified())
             .ok()
             .and_then(|t| t.elapsed().ok())
-            .is_some_and(|d| d > Duration::from_secs(3600));
+            .is_some_and(|d| d > Duration::from_secs(limit));
         if old {
             let _ = std::fs::remove_dir_all(e.path());
         }
@@ -458,7 +644,15 @@ pub fn sweep_stale_workdirs() {
 pub fn classify_failure(code: i32, output: &str) -> AiError {
     let o = output.to_ascii_lowercase();
     let has = |pats: &[&str]| pats.iter().any(|p| o.contains(p));
-    if has(&["usage limit", "rate limit", "quota", "limit reached", "too many requests", "out of credits", "credit balance"]) {
+    if has(&[
+        "usage limit",
+        "rate limit",
+        "quota",
+        "limit reached",
+        "too many requests",
+        "out of credits",
+        "credit balance",
+    ]) {
         AiError::CliQuotaExhausted
     } else if has(&[
         "not logged in",
@@ -478,7 +672,17 @@ pub fn classify_failure(code: i32, output: &str) -> AiError {
         "401",
     ]) {
         AiError::CliLoginExpired
-    } else if has(&["enotfound", "econnrefused", "econnreset", "etimedout", "could not resolve", "network error", "offline", "unable to connect", "fetch failed"]) {
+    } else if has(&[
+        "enotfound",
+        "econnrefused",
+        "econnreset",
+        "etimedout",
+        "could not resolve",
+        "network error",
+        "offline",
+        "unable to connect",
+        "fetch failed",
+    ]) {
         AiError::Unreachable("network".into())
     } else {
         AiError::CliUnknown(code)
@@ -547,7 +751,10 @@ pub(crate) fn base_command(bin: &Path, cwd: &Path) -> Command {
 /// Chay mot lenh kiem tra, tra ma thoat (None = khong chay duoc hoac qua han). Khong doc dau ra.
 async fn probe(bin: &Path, cwd: &Path, args: &[&str]) -> Option<i32> {
     let mut c = base_command(bin, cwd);
-    c.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    c.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null());
     let mut child = c.spawn().ok()?;
     match tokio::time::timeout(PROBE_LIMIT, child.wait()).await {
         Ok(Ok(st)) => Some(st.code().unwrap_or(-1)),
@@ -562,7 +769,10 @@ async fn probe(bin: &Path, cwd: &Path, args: &[&str]) -> Option<i32> {
 /// nhap co the thoat 0 ma khong in gi, hoac mo menu dang nhap roi cho (het han -> `None`).
 async fn probe_has_output(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32, bool)> {
     let mut c = base_command(bin, cwd);
-    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     let mut child = c.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     let reader = tokio::spawn(async move {
@@ -578,7 +788,11 @@ async fn probe_has_output(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32,
     });
     match tokio::time::timeout(PROBE_LIMIT, child.wait()).await {
         Ok(Ok(st)) => {
-            let seen = tokio::time::timeout(Duration::from_secs(1), reader).await.ok().and_then(|r| r.ok()).unwrap_or(false);
+            let seen = tokio::time::timeout(Duration::from_secs(1), reader)
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .unwrap_or(false);
             Some((st.code().unwrap_or(-1), seen))
         }
         _ => {
@@ -591,12 +805,16 @@ async fn probe_has_output(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32,
 
 /// Dò CLI, chay `--version`, roi kiem dang nhap bang MA THOAT (khong doc token). <= ~10 giay.
 pub async fn check_status(kind: CliKind, override_path: Option<&str>) -> CliStatus {
-    let Some(bin) = locate(kind, override_path) else { return CliStatus::NotInstalled };
+    let Some(bin) = locate(kind, override_path) else {
+        return CliStatus::NotInstalled;
+    };
     check_status_at(kind, &bin).await
 }
 
 pub async fn check_status_at(kind: CliKind, bin: &Path) -> CliStatus {
-    let Ok(work) = TempWorkDir::create() else { return CliStatus::Unknown };
+    let Ok(work) = TempWorkDir::create() else {
+        return CliStatus::Unknown;
+    };
     match probe(bin, work.path(), &["--version"]).await {
         Some(0) => {}
         Some(_) | None => return CliStatus::Unknown,
@@ -617,7 +835,11 @@ pub struct CliInfo {
 pub fn clean_version(out: &str) -> Option<String> {
     let out = crate::login::strip_ansi(out);
     let line = out.lines().map(str::trim).find(|l| !l.is_empty())?;
-    let v: String = line.chars().filter(|c| c.is_ascii_graphic() || *c == ' ').take(64).collect();
+    let v: String = line
+        .chars()
+        .filter(|c| c.is_ascii_graphic() || *c == ' ')
+        .take(64)
+        .collect();
     let v = v.trim().to_string();
     (!v.is_empty()).then_some(v)
 }
@@ -625,7 +847,10 @@ pub fn clean_version(out: &str) -> Option<String> {
 /// Nhu `probe` nhung giu toi da 4 KB dau ra (de lay dong phien ban).
 async fn probe_text(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32, String)> {
     let mut c = base_command(bin, cwd);
-    c.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
+    c.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null());
     let mut child = c.spawn().ok()?;
     let mut stdout = child.stdout.take()?;
     let reader = tokio::spawn(async move {
@@ -643,7 +868,11 @@ async fn probe_text(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32, Strin
     });
     match tokio::time::timeout(PROBE_LIMIT, child.wait()).await {
         Ok(Ok(st)) => {
-            let out = tokio::time::timeout(Duration::from_secs(1), reader).await.ok().and_then(|r| r.ok()).unwrap_or_default();
+            let out = tokio::time::timeout(Duration::from_secs(1), reader)
+                .await
+                .ok()
+                .and_then(|r| r.ok())
+                .unwrap_or_default();
             Some((st.code().unwrap_or(-1), out))
         }
         _ => {
@@ -657,16 +886,36 @@ async fn probe_text(bin: &Path, cwd: &Path, args: &[&str]) -> Option<(i32, Strin
 /// Tu do CLI khi mo tab AI: tim binary (duong dan tuy chinh neu co), doc phien ban, roi kiem dang nhap bang ma thoat.
 pub async fn inspect(kind: CliKind, override_path: Option<&str>) -> CliInfo {
     let Some(bin) = locate(kind, override_path) else {
-        return CliInfo { path: None, version: None, status: CliStatus::NotInstalled };
+        return CliInfo {
+            path: None,
+            version: None,
+            status: CliStatus::NotInstalled,
+        };
     };
     let path = Some(bin.display().to_string());
-    let Ok(work) = TempWorkDir::create() else { return CliInfo { path, version: None, status: CliStatus::Unknown } };
+    let Ok(work) = TempWorkDir::create() else {
+        return CliInfo {
+            path,
+            version: None,
+            status: CliStatus::Unknown,
+        };
+    };
     let version = match probe_text(&bin, work.path(), &["--version"]).await {
         Some((0, out)) => clean_version(&out),
-        _ => return CliInfo { path, version: None, status: CliStatus::Unknown },
+        _ => {
+            return CliInfo {
+                path,
+                version: None,
+                status: CliStatus::Unknown,
+            }
+        }
     };
     let status = auth_status_in(kind, &bin, work.path()).await;
-    CliInfo { path, version, status }
+    CliInfo {
+        path,
+        version,
+        status,
+    }
 }
 
 /// Phan kiem dang nhap (sau khi `--version` da chay duoc), dung chung cho `check_status_at` va `inspect`.
@@ -701,7 +950,11 @@ pub(crate) fn kill_pid_tree(pid: u32) {
     }
     #[cfg(unix)]
     {
-        let _ = std::process::Command::new("/bin/kill").args(["-KILL", &format!("-{pid}")]).stdout(Stdio::null()).stderr(Stdio::null()).status();
+        let _ = std::process::Command::new("/bin/kill")
+            .args(["-KILL", &format!("-{pid}")])
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status();
     }
     #[cfg(not(any(windows, unix)))]
     let _ = pid;
@@ -725,6 +978,8 @@ pub struct CliProvider {
     override_path: Option<String>,
     idle: Duration,
     total: Duration,
+    /// Cho phep dua anh qua `codex exec -i` (mac dinh `CODEX_IMAGES`).
+    codex_images: bool,
 }
 
 impl CliProvider {
@@ -736,7 +991,13 @@ impl CliProvider {
             override_path: Some(override_path).filter(|p| !p.trim().is_empty()),
             idle,
             total: TOTAL_LIMIT,
+            codex_images: CODEX_IMAGES,
         }
+    }
+
+    pub fn with_codex_images(mut self, on: bool) -> Self {
+        self.codex_images = on;
+        self
     }
 
     pub fn with_total_limit(mut self, t: Duration) -> Self {
@@ -744,12 +1005,23 @@ impl CliProvider {
         self
     }
 
-    async fn run(&self, bin: &Path, prompt: String, cancel: &CancelFlag) -> Result<String> {
+    async fn run(
+        &self,
+        bin: &Path,
+        prompt: String,
+        args: Vec<String>,
+        cancel: &CancelFlag,
+    ) -> Result<String> {
         let work = TempWorkDir::create().map_err(|_| AiError::Store("tempdir".into()))?;
         let mut c = base_command(bin, work.path());
-        c.args(run_args(self.cli)).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        c.args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         let mut child = c.spawn().map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => AiError::CliNotInstalled,
+            std::io::ErrorKind::NotFound | std::io::ErrorKind::PermissionDenied => {
+                AiError::CliNotInstalled
+            }
             _ => AiError::CliUnknown(-1),
         })?;
         // Ghi prompt qua stdin trong task rieng roi dong de CLI thay EOF.
@@ -817,7 +1089,10 @@ impl CliProvider {
             Ok(text)
         } else {
             // Chi dung dau ra de nhan dang mau; khong dua vao loi.
-            Err(classify_failure(status.code().unwrap_or(-1), &format!("{text}\n{stderr_text}")))
+            Err(classify_failure(
+                status.code().unwrap_or(-1),
+                &format!("{text}\n{stderr_text}"),
+            ))
         }
     }
 }
@@ -836,13 +1111,26 @@ impl LlmProvider for CliProvider {
         cancel: &CancelFlag,
         on_delta: &mut (dyn for<'x> FnMut(&'x str) + Send),
     ) -> Result<Usage> {
-        let prompt = compose_prompt(req)?;
+        let images_ok = self.cli == CliKind::Codex && self.codex_images;
+        let prompt = compose_prompt(images_ok, req)?;
         if prompt.chars().count() > TRANSCRIPT_HARD_CAP + 50_000 {
             return Err(AiError::InvalidInput("prompt_too_long".into()));
         }
-        let bin = locate(self.cli, self.override_path.as_deref()).ok_or(AiError::CliNotInstalled)?;
+        let bin =
+            locate(self.cli, self.override_path.as_deref()).ok_or(AiError::CliNotInstalled)?;
         sweep_stale_workdirs();
-        let text = self.run(&bin, prompt, cancel).await?;
+        let imgs: Vec<ImagePart> = req.messages.iter().flat_map(|m| m.images.clone()).collect();
+        let text = if imgs.is_empty() {
+            self.run(&bin, prompt, run_args(self.cli), cancel).await?
+        } else {
+            let mut tmp =
+                ImageTempDir::create(&imgs).map_err(|_| AiError::Image("image_read_failed"))?;
+            let args = codex_args_with_images(tmp.files());
+            let r = self.run(&bin, prompt, args, cancel).await;
+            // Tien trinh con da ket thuc hoac bi kill (ke ca khi loi/het han/huy): xoa tep anh NGAY, truoc Drop.
+            tmp.purge().await;
+            r?
+        };
         if !text.trim().is_empty() {
             on_delta(&text);
         }
@@ -856,14 +1144,24 @@ mod tests {
     use crate::provider::ChatMessage;
 
     fn req(system: Option<&str>, q: &str) -> ChatRequest {
-        ChatRequest { model: String::new(), system: system.map(str::to_string), messages: vec![ChatMessage::user(q)], max_output_tokens: None }
+        ChatRequest {
+            model: String::new(),
+            system: system.map(str::to_string),
+            messages: vec![ChatMessage::user(q)],
+            max_output_tokens: None,
+            num_ctx: None,
+        }
     }
 
     #[test]
     fn co_bat_buoc_luon_co_va_khong_dung_allowed_tools_rong() {
         let a = claude_args();
         let i = a.iter().position(|x| x == "--tools").unwrap();
-        assert_eq!(a[i + 1], "", "--tools phai di kem chuoi rong de tat moi cong cu");
+        assert_eq!(
+            a[i + 1],
+            "",
+            "--tools phai di kem chuoi rong de tat moi cong cu"
+        );
         let j = a.iter().position(|x| x == "--max-turns").unwrap();
         assert_eq!(a[j + 1], "1");
         assert!(a.contains(&"--no-session-persistence".to_string()));
@@ -873,27 +1171,57 @@ mod tests {
         assert_eq!(a[s + 1], "", "--setting-sources phai di kem chuoi rong");
         let m = a.iter().position(|x| x == "--permission-mode").unwrap();
         assert_eq!(a[m + 1], "dontAsk");
-        assert!(!a.iter().any(|x| x == "--allowedTools" || x == "--allowed-tools"), "khong dung danh sach cho phep rong");
+        assert!(
+            !a.iter()
+                .any(|x| x == "--allowedTools" || x == "--allowed-tools"),
+            "khong dung danh sach cho phep rong"
+        );
         // Noi dung nguoi dung khong bao gio nam trong doi so.
         assert!(!claude_args().concat().contains("transcript"));
+    }
+
+    #[test]
+    fn codex_kem_anh_giu_ephemeral_chi_doc_va_chan_dau_tep() {
+        let a =
+            codex_args_with_images(&[PathBuf::from("/t/img-1.png"), PathBuf::from("/t/img-2.jpg")]);
+        // `--ephemeral`: codex khong chep anh/ban ghi vao ~/.codex (spike S4, docs/codex-images-bao-cao.md).
+        assert!(a.contains(&"--ephemeral".to_string()));
+        assert!(a
+            .windows(2)
+            .any(|w| w[0] == "--sandbox" && w[1] == "read-only"));
+        let i = a.iter().position(|x| x == "-i").unwrap();
+        assert_eq!(a[i + 1], "/t/img-1.png");
+        assert_eq!(a[i + 2], "-i");
+        assert_eq!(a[i + 3], "/t/img-2.jpg");
+        // `--` chan `-` (doc stdin) khoi bi `-i` nuot thanh ten tep.
+        let n = a.len();
+        assert_eq!(&a[n - 2..], ["--", "-"]);
     }
 
     #[test]
     fn codex_doc_stdin_va_chi_doc() {
         let a = codex_args();
         assert_eq!(a.last().unwrap(), "-");
-        assert!(a.windows(2).any(|w| w[0] == "--sandbox" && w[1] == "read-only"));
+        assert!(a
+            .windows(2)
+            .any(|w| w[0] == "--sandbox" && w[1] == "read-only"));
     }
 
     #[test]
     fn do_duong_dan_mac_uu_tien_homebrew_roi_home() {
-        let env = Env { home: Some("/Users/a".into()), path: vec!["/usr/bin".into()], ..Default::default() };
+        let env = Env {
+            home: Some("/Users/a".into()),
+            path: vec!["/usr/bin".into()],
+            ..Default::default()
+        };
         let d = candidate_dirs(Os::Mac, &env);
         assert_eq!(d[0], PathBuf::from("/opt/homebrew/bin"));
         assert!(d.contains(&PathBuf::from("/Users/a/.local/bin")));
         assert!(d.contains(&PathBuf::from("/Users/a/.claude/local")));
         assert_eq!(d.last().unwrap(), &PathBuf::from("/usr/bin"));
-        let found = find_binary(Os::Mac, CliKind::Claude, None, &env, &|p| p == Path::new("/Users/a/.local/bin/claude"));
+        let found = find_binary(Os::Mac, CliKind::Claude, None, &env, &|p| {
+            p == Path::new("/Users/a/.local/bin/claude")
+        });
         assert_eq!(found, Some(PathBuf::from("/Users/a/.local/bin/claude")));
     }
 
@@ -906,28 +1234,61 @@ mod tests {
             path: vec![],
         };
         let d = candidate_dirs(Os::Windows, &env);
-        assert!(d.iter().any(|p| p.to_string_lossy().ends_with("Roaming\\npm") || p.ends_with("npm")));
-        assert_eq!(binary_names(Os::Windows, CliKind::Codex), vec!["codex.exe", "codex.cmd", "codex.bat"]);
-        let want = PathBuf::from("C:\\Users\\a\\AppData\\Roaming").join("npm").join("claude.cmd");
+        assert!(d
+            .iter()
+            .any(|p| p.to_string_lossy().ends_with("Roaming\\npm") || p.ends_with("npm")));
+        assert_eq!(
+            binary_names(Os::Windows, CliKind::Codex),
+            vec!["codex.exe", "codex.cmd", "codex.bat"]
+        );
+        let want = PathBuf::from("C:\\Users\\a\\AppData\\Roaming")
+            .join("npm")
+            .join("claude.cmd");
         let found = find_binary(Os::Windows, CliKind::Claude, None, &env, &|p| p == want);
         assert_eq!(found, Some(want));
     }
 
     #[test]
     fn tu_choi_bundled_va_windowsapps_va_duong_dan_tuong_doi() {
-        let env = Env { home: Some("/h".into()), path: vec!["/x/_bundled".into(), "/ok".into()], ..Default::default() };
+        let env = Env {
+            home: Some("/h".into()),
+            path: vec!["/x/_bundled".into(), "/ok".into()],
+            ..Default::default()
+        };
         let seen = |p: &Path| p == Path::new("/x/_bundled/claude") || p == Path::new("/ok/claude");
         let f = find_binary(Os::Mac, CliKind::Claude, None, &env, &seen).unwrap();
         assert_eq!(f, PathBuf::from("/ok/claude"));
-        assert!(is_forbidden_location(Path::new("C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\claude.exe")));
+        assert!(is_forbidden_location(Path::new(
+            "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\claude.exe"
+        )));
         assert!(validate_path_override("").is_ok());
         assert!(validate_path_override("claude").is_err());
         // Duong dan tuyet doi hop le theo tung he dieu hanh (tren Windows "/usr/..." khong tuyet doi).
-        let abs_ok = if cfg!(windows) { "C:\\tools\\claude.exe" } else { "/usr/local/bin/claude" };
+        let abs_ok = if cfg!(windows) {
+            "C:\\tools\\claude.exe"
+        } else {
+            "/usr/local/bin/claude"
+        };
         assert!(validate_path_override(abs_ok).is_ok());
         assert!(validate_path_override("/a\n/b").is_err());
-        assert!(find_binary(Os::Mac, CliKind::Claude, Some("relative/claude"), &env, &|_| true).is_none());
-        assert_eq!(find_binary(Os::Mac, CliKind::Claude, Some(&format!(" {abs_ok} ")), &env, &|_| true), Some(PathBuf::from(abs_ok)));
+        assert!(find_binary(
+            Os::Mac,
+            CliKind::Claude,
+            Some("relative/claude"),
+            &env,
+            &|_| true
+        )
+        .is_none());
+        assert_eq!(
+            find_binary(
+                Os::Mac,
+                CliKind::Claude,
+                Some(&format!(" {abs_ok} ")),
+                &env,
+                &|_| true
+            ),
+            Some(PathBuf::from(abs_ok))
+        );
     }
 
     #[test]
@@ -940,21 +1301,39 @@ mod tests {
 
     #[test]
     fn prompt_gom_he_thong_va_cac_luot_va_tu_choi_anh() {
-        let p = compose_prompt(&req(Some("SYS"), "Hoi gi do")).unwrap();
-        assert!(p.contains("SYS") && p.contains("[User]\nHoi gi do") && p.trim_end().ends_with("[Assistant]"));
+        let p = compose_prompt(false, &req(Some("SYS"), "Hoi gi do")).unwrap();
+        assert!(
+            p.contains("SYS")
+                && p.contains("[User]\nHoi gi do")
+                && p.trim_end().ends_with("[Assistant]")
+        );
         let mut r = req(None, "x");
-        r.messages[0].images.push(crate::provider::ImagePart { mime: "image/png".into(), data: vec![1] });
-        assert!(matches!(compose_prompt(&r), Err(AiError::VisionUnsupported)));
+        r.messages[0].images.push(crate::provider::ImagePart {
+            mime: "image/png".into(),
+            data: vec![1],
+        });
+        assert!(matches!(
+            compose_prompt(false, &r),
+            Err(AiError::VisionUnsupported)
+        ));
+        // Codex voi `-i` bat: anh khong nam trong van ban stdin.
+        let p = compose_prompt(true, &r).unwrap();
+        assert!(p.contains("[User]\nx") && !p.contains("image/png"));
     }
 
     #[test]
     fn chia_doan_giu_dong_va_lap_dong_cuoi() {
-        let text: String = (0..60).map(|i| format!("[00:00:{i:02}] dong so {i} noi dung kha dai de du dung luong\n")).collect();
+        let text: String = (0..60)
+            .map(|i| format!("[00:00:{i:02}] dong so {i} noi dung kha dai de du dung luong\n"))
+            .collect();
         let c = chunk_transcript(&text, 400);
         assert!(c.chunks.len() > 1 && !c.dropped_head);
         for ch in &c.chunks {
             assert!(ch.chars().count() <= 400 + 80);
-            assert!(ch.lines().all(|l| l.starts_with('[')), "khong cat giua dong");
+            assert!(
+                ch.lines().all(|l| l.starts_with('[')),
+                "khong cat giua dong"
+            );
         }
         let last_of_first = c.chunks[0].lines().last().unwrap().to_string();
         assert_eq!(c.chunks[1].lines().next().unwrap(), last_of_first);
@@ -963,7 +1342,9 @@ mod tests {
 
     #[test]
     fn chia_doan_toi_da_20_khuc_giu_phan_moi() {
-        let text: String = (0..3000).map(|i| format!("[00:00:00] d{i:05} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n")).collect();
+        let text: String = (0..3000)
+            .map(|i| format!("[00:00:00] d{i:05} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"))
+            .collect();
         let c = chunk_transcript(&text, 300);
         assert_eq!(c.chunks.len(), MAX_CHUNKS);
         assert!(c.dropped_head);
@@ -973,11 +1354,26 @@ mod tests {
 
     #[test]
     fn phan_loai_loi() {
-        assert!(matches!(classify_failure(1, "You have hit your usage limit"), AiError::CliQuotaExhausted));
-        assert!(matches!(classify_failure(1, "Error: not logged in. Please run /login"), AiError::CliLoginExpired));
-        assert!(matches!(classify_failure(1, "API Error: 401 authentication_error"), AiError::CliLoginExpired));
-        assert!(matches!(classify_failure(1, "getaddrinfo ENOTFOUND api.anthropic.com"), AiError::Unreachable(_)));
-        assert!(matches!(classify_failure(7, "boom"), AiError::CliUnknown(7)));
+        assert!(matches!(
+            classify_failure(1, "You have hit your usage limit"),
+            AiError::CliQuotaExhausted
+        ));
+        assert!(matches!(
+            classify_failure(1, "Error: not logged in. Please run /login"),
+            AiError::CliLoginExpired
+        ));
+        assert!(matches!(
+            classify_failure(1, "API Error: 401 authentication_error"),
+            AiError::CliLoginExpired
+        ));
+        assert!(matches!(
+            classify_failure(1, "getaddrinfo ENOTFOUND api.anthropic.com"),
+            AiError::Unreachable(_)
+        ));
+        assert!(matches!(
+            classify_failure(7, "boom"),
+            AiError::CliUnknown(7)
+        ));
         // Dau ra khong lot vao thong diep loi.
         let m = classify_failure(7, "SECRET transcript text").to_string();
         assert!(!m.contains("SECRET"));
@@ -998,9 +1394,155 @@ mod tests {
     fn codex_la_nha_cung_cap_cli_nhung_tat_mac_dinh() {
         assert!(ProviderKind::CodexCli.is_cli());
         assert!(ProviderKind::ALL.contains(&ProviderKind::CodexCli));
-        assert_eq!(ProviderKind::CodexCli.is_enabled(), cfg!(feature = "codex-cli"));
+        assert_eq!(
+            ProviderKind::CodexCli.is_enabled(),
+            cfg!(feature = "codex-cli")
+        );
         assert_eq!(CliKind::of(ProviderKind::CodexCli), Some(CliKind::Codex));
         assert_eq!(CliKind::of(ProviderKind::ClaudeCli), Some(CliKind::Claude));
+    }
+
+    /// Spike S4 voi codex THAT (da dang nhap). Mac dinh bi `#[ignore]` (can mang, dang nhap, ton luot dung).
+    /// Chay: `cargo test -p rlt-ai --lib real_codex -- --ignored --test-threads=1 --nocapture`.
+    #[cfg(unix)]
+    mod real_codex {
+        use super::*;
+
+        /// Anh PNG do 64x64, 178 byte, khong chua du lieu that.
+        const RED_PNG: &[u8] = &[
+            0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48,
+            0x44, 0x52, 0x00, 0x00, 0x00, 0x40, 0x00, 0x00, 0x00, 0x40, 0x08, 0x02, 0x00, 0x00,
+            0x00, 0x25, 0x0b, 0xe6, 0x89, 0x00, 0x00, 0x00, 0x79, 0x49, 0x44, 0x41, 0x54, 0x78,
+            0x9c, 0xed, 0xcf, 0x41, 0x09, 0x00, 0x30, 0x0c, 0xc0, 0xc0, 0x2a, 0xa9, 0x7f, 0x51,
+            0x13, 0x33, 0x11, 0x7b, 0x1c, 0x83, 0x40, 0x04, 0x5c, 0xe6, 0xec, 0x7e, 0xdd, 0x70,
+            0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a,
+            0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16,
+            0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05,
+            0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41,
+            0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0,
+            0x80, 0x16, 0x34, 0xa0, 0x05, 0x0d, 0x68, 0x41, 0x03, 0x5a, 0xd0, 0x80, 0x16, 0x34,
+            0xa0, 0x05, 0x8f, 0x5d, 0xcf, 0x2c, 0x81, 0x00, 0x39, 0x7c, 0x94, 0x53, 0x00, 0x00,
+            0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+        ];
+
+        fn img_dirs() -> Vec<PathBuf> {
+            let me = format!("{IMG_PREFIX}{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(&me))
+                .map(|e| e.path())
+                .collect()
+        }
+
+        fn work_dirs() -> usize {
+            let me = format!("{TMP_PREFIX}{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(&me))
+                .count()
+        }
+
+        fn rq(png: Vec<u8>) -> ChatRequest {
+            let mut r = req(None, "Day la anh thu nghiem, khong co du lieu that. Anh nay mau gi? Tra loi mot cau ngan.");
+            r.messages[0].images.push(crate::provider::ImagePart {
+                mime: "image/png".into(),
+                data: png,
+            });
+            r
+        }
+
+        fn provider(idle_s: u64) -> CliProvider {
+            // Khong co duong dan tay: tim `codex` y het app.
+            CliProvider::new(
+                ProviderKind::CodexCli,
+                String::new(),
+                Duration::from_secs(idle_s),
+            )
+            .with_codex_images(true)
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn thanh_cong_codex_that_doc_duoc_anh_va_tep_bi_xoa() {
+            let t = Instant::now();
+            let mut got = String::new();
+            let mut sink = |s: &str| got.push_str(s);
+            let r = provider(120)
+                .stream_chat(&rq(RED_PNG.to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-OK ket qua={r:?} do_tre_ms={} tra_loi={got:?}",
+                t.elapsed().as_millis()
+            );
+            r.unwrap();
+            let l = got.to_lowercase();
+            assert!(
+                l.contains("đỏ") || l.contains("red") || l.contains("do"),
+                "{got}"
+            );
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn bam_dung_giua_chung_codex_that_tep_bi_xoa() {
+            let p = provider(120);
+            let cancel = CancelFlag::new();
+            let c2 = cancel.clone();
+            tokio::spawn(async move {
+                // Doi toi khi thu muc anh xuat hien (codex da duoc goi), roi huy sau 1,2 giay.
+                tokio::time::sleep(Duration::from_millis(1200)).await;
+                c2.cancel();
+            });
+            let mut sink = |_: &str| {};
+            let t = Instant::now();
+            let r = p
+                .stream_chat(&rq(RED_PNG.to_vec()), &cancel, &mut sink)
+                .await;
+            println!("S4-STOP ket qua={r:?} sau_ms={}", t.elapsed().as_millis());
+            assert!(matches!(r, Err(AiError::Cancelled)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn loi_het_han_im_lang_codex_that_tep_bi_xoa() {
+            // Han im lang 1 giay: codex that chua kip tra loi, app kill cay tien trinh va bao CliTimeout.
+            let mut sink = |_: &str| {};
+            let t = Instant::now();
+            let r = provider(1)
+                .stream_chat(&rq(RED_PNG.to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-TIMEOUT ket qua={r:?} sau_ms={}",
+                t.elapsed().as_millis()
+            );
+            assert!(matches!(r, Err(AiError::CliTimeout)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
+
+        #[tokio::test]
+        #[ignore]
+        async fn loi_anh_hong_codex_that_tep_bi_xoa() {
+            // Tep ten .png nhung noi dung khong phai anh: codex tu xu ly; du ket cuc la gi, tep tam phai mat.
+            let mut got = String::new();
+            let mut sink = |s: &str| got.push_str(s);
+            let t = Instant::now();
+            let r = provider(120)
+                .stream_chat(&rq(b"not a png".to_vec()), &CancelFlag::new(), &mut sink)
+                .await;
+            println!(
+                "S4-BADIMG ket qua={r:?} do_tre_ms={} tra_loi={got:?}",
+                t.elapsed().as_millis()
+            );
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            assert_eq!(work_dirs(), 0);
+        }
     }
 
     #[cfg(unix)]
@@ -1016,16 +1558,26 @@ mod tests {
         }
 
         fn holder() -> PathBuf {
-            let d = std::env::temp_dir().join(format!("rlt-fake-{}-{}", std::process::id(), COUNTER.fetch_add(1, Ordering::SeqCst)));
+            let d = std::env::temp_dir().join(format!(
+                "rlt-fake-{}-{}",
+                std::process::id(),
+                COUNTER.fetch_add(1, Ordering::SeqCst)
+            ));
             std::fs::create_dir_all(&d).unwrap();
             d
         }
 
         async fn ask(bin: &Path, idle_ms: u64) -> (Result<Usage>, String) {
-            let p = CliProvider::new(ProviderKind::ClaudeCli, bin.to_string_lossy().to_string(), Duration::from_millis(idle_ms));
+            let p = CliProvider::new(
+                ProviderKind::ClaudeCli,
+                bin.to_string_lossy().to_string(),
+                Duration::from_millis(idle_ms),
+            );
             let mut got = String::new();
             let mut sink = |s: &str| got.push_str(s);
-            let r = p.stream_chat(&req(Some("SYS"), "cau hoi"), &CancelFlag::new(), &mut sink).await;
+            let r = p
+                .stream_chat(&req(Some("SYS"), "cau hoi"), &CancelFlag::new(), &mut sink)
+                .await;
             (r, got)
         }
 
@@ -1057,13 +1609,19 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
         #[tokio::test]
         async fn ma_thoat_loi_thanh_loi_ro_va_khong_lo_dau_ra() {
             let d = holder();
-            let bin = script(&d, "cat >/dev/null; echo 'please run /login SECRET-TEXT'; exit 1");
+            let bin = script(
+                &d,
+                "cat >/dev/null; echo 'please run /login SECRET-TEXT'; exit 1",
+            );
             let (r, got) = ask(&bin, 5000).await;
             let e = r.unwrap_err();
             assert!(matches!(e, AiError::CliLoginExpired), "{e:?}");
             assert!(!e.to_string().contains("SECRET") && got.is_empty());
             let bin = script(&d, "cat >/dev/null; echo 'usage limit reached'; exit 1");
-            assert!(matches!(ask(&bin, 5000).await.0, Err(AiError::CliQuotaExhausted)));
+            assert!(matches!(
+                ask(&bin, 5000).await.0,
+                Err(AiError::CliQuotaExhausted)
+            ));
             let _ = std::fs::remove_dir_all(&d);
         }
 
@@ -1082,7 +1640,11 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
         async fn huy_giua_chung_dung_tien_trinh() {
             let d = holder();
             let bin = script(&d, "cat >/dev/null; sleep 30");
-            let p = CliProvider::new(ProviderKind::ClaudeCli, bin.to_string_lossy().to_string(), Duration::from_secs(20));
+            let p = CliProvider::new(
+                ProviderKind::ClaudeCli,
+                bin.to_string_lossy().to_string(),
+                Duration::from_secs(20),
+            );
             let cancel = CancelFlag::new();
             let c2 = cancel.clone();
             tokio::spawn(async move {
@@ -1095,23 +1657,237 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
             let _ = std::fs::remove_dir_all(&d);
         }
 
+        // ---- Codex `-i` (ADR-22 QD-8): tep anh tam phai bi xoa o MOI ket cuc ----
+
+        /// Cac test dem thu muc anh trong thu muc tam chung cua tien trinh: chay noi tiep de khong dem nham nhau.
+        static IMG_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+        fn img_dirs() -> Vec<PathBuf> {
+            let me = format!("{IMG_PREFIX}{}-", std::process::id());
+            std::fs::read_dir(std::env::temp_dir())
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().starts_with(&me))
+                .map(|e| e.path())
+                .collect()
+        }
+
+        fn png_req() -> ChatRequest {
+            let mut r = req(None, "mo ta anh");
+            r.messages[0].images.push(crate::provider::ImagePart {
+                mime: "image/png".into(),
+                data: vec![0x89, b'P', b'N', b'G', 1, 2, 3],
+            });
+            r
+        }
+
+        /// Codex gia: ghi lai doi so + noi dung tep `-i` vao tep `log`, roi chay `tail`.
+        fn codex_script(dir: &Path, log: &Path, tail: &str) -> PathBuf {
+            let p = dir.join("codex");
+            let body = format!(
+                "#!/bin/sh\nARGS=\"$*\"\necho \"$ARGS\" > '{log}'\n\
+                 while [ \"$1\" != \"-i\" ] && [ -n \"$1\" ]; do shift; done\n\
+                 if [ \"$1\" = \"-i\" ]; then echo \"EXISTS:$(test -f \"$2\" && echo yes)\" >> '{log}'; fi\n\
+                 {tail}\n",
+                log = log.display()
+            );
+            std::fs::write(&p, body).unwrap();
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o755)).unwrap();
+            p
+        }
+
+        fn codex(bin: &Path, idle_ms: u64) -> CliProvider {
+            CliProvider::new(
+                ProviderKind::CodexCli,
+                bin.to_string_lossy().to_string(),
+                Duration::from_millis(idle_ms),
+            )
+            .with_codex_images(true)
+        }
+
+        #[tokio::test]
+        async fn codex_i_thanh_cong_tep_co_luc_chay_va_bi_xoa_sau() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            let bin = codex_script(&d, &log, "cat >/dev/null; echo 'MO TA: con meo'");
+            let mut got = String::new();
+            let mut sink = |s: &str| got.push_str(s);
+            codex(&bin, 5000)
+                .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                .await
+                .unwrap();
+            assert!(got.contains("con meo"));
+            let l = std::fs::read_to_string(&log).unwrap();
+            assert!(l.contains("-i ") && l.contains("img-1.png") && l.contains("-- -"), "{l}");
+            assert!(l.contains("EXISTS:yes"), "tep phai co khi codex chay: {l}");
+            assert!(img_dirs().is_empty(), "thu muc anh con sot: {:?}", img_dirs());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn codex_i_loi_thoat_khac_0_van_xoa_tep() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            let bin = codex_script(&d, &log, "cat >/dev/null; echo 'usage limit reached'; exit 1");
+            let mut sink = |_: &str| {};
+            let r = codex(&bin, 5000)
+                .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                .await;
+            assert!(matches!(r, Err(AiError::CliQuotaExhausted)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn codex_i_het_han_im_lang_van_xoa_tep() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            let bin = codex_script(&d, &log, "cat >/dev/null; sleep 30");
+            let mut sink = |_: &str| {};
+            let r = codex(&bin, 300)
+                .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                .await;
+            assert!(matches!(r, Err(AiError::CliTimeout)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn codex_i_huy_giua_chung_van_xoa_tep() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            let bin = codex_script(&d, &log, "cat >/dev/null; sleep 30");
+            let cancel = CancelFlag::new();
+            let c2 = cancel.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(300)).await;
+                c2.cancel();
+            });
+            let mut sink = |_: &str| {};
+            let r = codex(&bin, 20_000)
+                .stream_chat(&png_req(), &cancel, &mut sink)
+                .await;
+            assert!(matches!(r, Err(AiError::Cancelled)), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn codex_i_bi_kill_giua_chung_van_xoa_tep() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            // CLI gia tu kill -9 chinh no: ma thoat 137, khong ket qua.
+            let bin = codex_script(&d, &log, "cat >/dev/null; kill -9 $$");
+            let mut sink = |_: &str| {};
+            let r = codex(&bin, 5000)
+                .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                .await;
+            assert!(r.is_err(), "{r:?}");
+            assert!(img_dirs().is_empty(), "{:?}", img_dirs());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn codex_tat_co_anh_thi_tu_choi_ngay_khong_goi_cli() {
+            let _g = IMG_LOCK.lock().await;
+            let d = holder();
+            let log = d.join("log.txt");
+            let bin = codex_script(&d, &log, "cat >/dev/null; echo ok");
+            let p = CliProvider::new(
+                ProviderKind::CodexCli,
+                bin.to_string_lossy().to_string(),
+                Duration::from_secs(5),
+            )
+            .with_codex_images(false);
+            let mut sink = |_: &str| {};
+            let r = p.stream_chat(&png_req(), &CancelFlag::new(), &mut sink).await;
+            assert!(matches!(r, Err(AiError::VisionUnsupported)));
+            assert!(!log.exists(), "CLI khong duoc chay");
+            assert!(img_dirs().is_empty());
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[tokio::test]
+        async fn claude_va_agy_tu_choi_anh_khong_goi_cli() {
+            let d = holder();
+            let marker = d.join("ran");
+            let bin = script(&d, &format!("touch '{}'; cat >/dev/null; echo ok", marker.display()));
+            for kind in [ProviderKind::ClaudeCli, ProviderKind::AntigravityCli] {
+                let p = CliProvider::new(
+                    kind,
+                    bin.to_string_lossy().to_string(),
+                    Duration::from_secs(5),
+                );
+                let mut sink = |_: &str| {};
+                let r = p.stream_chat(&png_req(), &CancelFlag::new(), &mut sink).await;
+                assert!(matches!(r, Err(AiError::VisionUnsupported)), "{kind:?}");
+            }
+            assert!(!marker.exists(), "CLI khong duoc chay");
+            let _ = std::fs::remove_dir_all(&d);
+        }
+
+        #[test]
+        fn don_thu_muc_anh_cu_cua_pid_khac_sau_60_giay() {
+            let base = std::env::temp_dir();
+            let old = base.join(format!("{IMG_PREFIX}99999991-1-1"));
+            let fresh = base.join(format!("{IMG_PREFIX}99999992-1-1"));
+            std::fs::create_dir_all(&old).unwrap();
+            std::fs::create_dir_all(&fresh).unwrap();
+            std::fs::write(old.join("img-1.png"), [1]).unwrap();
+            let t = std::time::SystemTime::now() - Duration::from_secs(120);
+            std::fs::File::open(&old).unwrap().set_modified(t).unwrap();
+            sweep_stale_workdirs();
+            assert!(!old.exists(), "thu muc cu phai bi don");
+            assert!(fresh.exists(), "thu muc moi chua duoc don");
+            let _ = std::fs::remove_dir_all(&fresh);
+        }
+
         #[tokio::test]
         async fn khong_cai_dat_thi_bao_not_installed() {
-            let p = CliProvider::new(ProviderKind::ClaudeCli, "/khong/co/claude".into(), Duration::from_secs(1));
+            let p = CliProvider::new(
+                ProviderKind::ClaudeCli,
+                "/khong/co/claude".into(),
+                Duration::from_secs(1),
+            );
             let mut sink = |_: &str| {};
-            let r = p.stream_chat(&req(None, "x"), &CancelFlag::new(), &mut sink).await;
+            let r = p
+                .stream_chat(&req(None, "x"), &CancelFlag::new(), &mut sink)
+                .await;
             assert!(matches!(r, Err(AiError::CliNotInstalled)));
         }
 
         #[tokio::test]
         async fn kiem_dang_nhap_bang_ma_thoat() {
             let d = holder();
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; auth) exit ${AUTHCODE:-0};; esac"#);
-            assert_eq!(check_status_at(CliKind::Claude, &bin).await, CliStatus::Ready);
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; auth) exit 1;; esac"#);
-            assert_eq!(check_status_at(CliKind::Claude, &bin).await, CliStatus::NotLoggedIn);
-            assert_eq!(check_status(CliKind::Claude, Some("/khong/co")).await, CliStatus::NotInstalled);
-            assert!(matches!(CliStatus::NotLoggedIn.into_result(), Err(AiError::CliNotLoggedIn)));
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; auth) exit ${AUTHCODE:-0};; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Claude, &bin).await,
+                CliStatus::Ready
+            );
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; auth) exit 1;; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Claude, &bin).await,
+                CliStatus::NotLoggedIn
+            );
+            assert_eq!(
+                check_status(CliKind::Claude, Some("/khong/co")).await,
+                CliStatus::NotInstalled
+            );
+            assert!(matches!(
+                CliStatus::NotLoggedIn.into_result(),
+                Err(AiError::CliNotLoggedIn)
+            ));
             let _ = std::fs::remove_dir_all(&d);
         }
 
@@ -1129,10 +1905,16 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
             let bin = d.join("codex");
             std::fs::write(&bin, body).unwrap();
             std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-            assert_eq!(check_status_at(CliKind::Codex, &bin).await, CliStatus::Ready);
+            assert_eq!(
+                check_status_at(CliKind::Codex, &bin).await,
+                CliStatus::Ready
+            );
             let body = format!("#!/usr/bin/env {rt}\ncase \"$1\" in --version) echo 'codex-cli 0.166.0'; exit 0;; login) echo 'Not logged in' >&2; exit 1;; esac\n");
             std::fs::write(&bin, body).unwrap();
-            assert_eq!(check_status_at(CliKind::Codex, &bin).await, CliStatus::NotLoggedIn);
+            assert_eq!(
+                check_status_at(CliKind::Codex, &bin).await,
+                CliStatus::NotLoggedIn
+            );
             let _ = std::fs::remove_dir_all(&d);
         }
 
@@ -1140,21 +1922,45 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
         async fn agy_san_sang_chi_khi_models_thoat_0_va_co_in_danh_sach() {
             let d = holder();
             // Ban agy gia: `models` in mot dong ten model (khong co dang nhap that nao o day).
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; models) echo fake-model; exit 0;; esac"#);
-            assert_eq!(check_status_at(CliKind::Antigravity, &bin).await, CliStatus::Ready);
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; models) echo fake-model; exit 0;; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Antigravity, &bin).await,
+                CliStatus::Ready
+            );
             // Thoat 0 nhung khong in gi: coi nhu chua co phien.
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; models) exit 0;; esac"#);
-            assert_eq!(check_status_at(CliKind::Antigravity, &bin).await, CliStatus::NotLoggedIn);
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; models) echo x >&2; exit 1;; esac"#);
-            assert_eq!(check_status_at(CliKind::Antigravity, &bin).await, CliStatus::NotLoggedIn);
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; models) exit 0;; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Antigravity, &bin).await,
+                CliStatus::NotLoggedIn
+            );
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; models) echo x >&2; exit 1;; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Antigravity, &bin).await,
+                CliStatus::NotLoggedIn
+            );
             let _ = std::fs::remove_dir_all(&d);
         }
 
         #[tokio::test]
         async fn agy_treo_o_menu_dang_nhap_thi_het_han_thanh_unknown() {
             let d = holder();
-            let bin = script(&d, r#"case "$1" in --version) exit 0;; models) sleep 30;; esac"#);
-            assert_eq!(check_status_at(CliKind::Antigravity, &bin).await, CliStatus::Unknown);
+            let bin = script(
+                &d,
+                r#"case "$1" in --version) exit 0;; models) sleep 30;; esac"#,
+            );
+            assert_eq!(
+                check_status_at(CliKind::Antigravity, &bin).await,
+                CliStatus::Unknown
+            );
             let _ = std::fs::remove_dir_all(&d);
         }
     }
@@ -1162,14 +1968,29 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
     #[test]
     fn agy_la_nha_cung_cap_cli_va_doi_so_khong_co_co_nguy_hiem() {
         assert!(ProviderKind::AntigravityCli.is_cli() && ProviderKind::AntigravityCli.is_enabled());
-        assert_eq!(CliKind::of(ProviderKind::AntigravityCli), Some(CliKind::Antigravity));
+        assert_eq!(
+            CliKind::of(ProviderKind::AntigravityCli),
+            Some(CliKind::Antigravity)
+        );
         assert_eq!(CliKind::Antigravity.stem(), "agy");
         let a = agy_args();
-        assert!(!a.iter().any(|x| x.contains("dangerously") || x == "--add-dir" || x == "--continue" || x == "--conversation"));
-        assert!(a.windows(2).any(|w| w == ["--mode", "plan"]) && a.contains(&"--sandbox".to_string()));
+        assert!(!a.iter().any(|x| x.contains("dangerously")
+            || x == "--add-dir"
+            || x == "--continue"
+            || x == "--conversation"));
+        assert!(
+            a.windows(2).any(|w| w == ["--mode", "plan"]) && a.contains(&"--sandbox".to_string())
+        );
         assert_eq!(a.first().map(String::as_str), Some("--print"));
-        assert_eq!(a.get(1).map(String::as_str), Some(""), "prompt di qua stdin, khong qua doi so");
+        assert_eq!(
+            a.get(1).map(String::as_str),
+            Some(""),
+            "prompt di qua stdin, khong qua doi so"
+        );
         assert_eq!(run_args(CliKind::Antigravity), a);
-        assert_eq!(binary_names(Os::Windows, CliKind::Antigravity)[0], "agy.exe");
+        assert_eq!(
+            binary_names(Os::Windows, CliKind::Antigravity)[0],
+            "agy.exe"
+        );
     }
 }

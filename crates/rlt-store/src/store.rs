@@ -24,6 +24,17 @@ pub struct Store {
     conn: Connection,
 }
 
+/// Loi UNIQUE cua SQLite tren dung cot `table.column` (vd `sessions.status`).
+fn is_unique_on(e: &rusqlite::Error, column: &str) -> bool {
+    matches!(
+        e,
+        rusqlite::Error::SqliteFailure(f, Some(msg))
+            if f.code == rusqlite::ErrorCode::ConstraintViolation
+                && msg.starts_with("UNIQUE constraint failed:")
+                && msg.contains(column)
+    )
+}
+
 fn configure(conn: &Connection) -> Result<()> {
     conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA synchronous = NORMAL;")?;
     // journal_mode tra ve mot hang nen phai dung query_row. DB trong bo nho giu "memory".
@@ -42,6 +53,7 @@ fn session_from(r: &Row) -> rusqlite::Result<Session> {
         audio_source_mode: r.get("audio_source_mode")?,
         target_lang: r.get("target_lang")?,
         listen_langs: r.get("listen_langs")?,
+        speaker_labels: r.get::<_, i64>("speaker_labels")? != 0,
     })
 }
 
@@ -59,6 +71,20 @@ fn line_from(r: &Row) -> rusqlite::Result<CaptionLine> {
         translated_text: r.get("translated_text")?,
         target_lang: r.get("target_lang")?,
         translation_status: r.get("translation_status")?,
+        speaker_key: r.get("speaker_key")?,
+        speaker_spans_json: r.get("speaker_spans_json")?,
+    })
+}
+
+fn speaker_from(r: &Row) -> rusqlite::Result<SessionSpeaker> {
+    Ok(SessionSpeaker {
+        session_id: r.get("session_id")?,
+        speaker_key: r.get("speaker_key")?,
+        stream_tag: r.get("stream_tag")?,
+        stream_epoch: r.get("stream_epoch")?,
+        soniox_label: r.get("soniox_label")?,
+        ordinal: r.get("ordinal")?,
+        display_name: r.get("display_name")?,
     })
 }
 
@@ -109,19 +135,42 @@ impl Store {
     }
 
     pub fn user_version(&self) -> Result<i64> {
-        Ok(self.conn.query_row("PRAGMA user_version", [], |r| r.get(0))?)
+        Ok(self
+            .conn
+            .query_row("PRAGMA user_version", [], |r| r.get(0))?)
     }
 
     // ---------------- cai dat ----------------
 
     /// `settings.auto_update_enabled` (US-33, AC-33.1; mac dinh 1 theo schema).
     pub fn auto_update_enabled(&self) -> Result<bool> {
-        Ok(self.conn.query_row("SELECT auto_update_enabled FROM settings WHERE settings_id = 1", [], |r| r.get::<_, i64>(0))? != 0)
+        Ok(self.conn.query_row(
+            "SELECT auto_update_enabled FROM settings WHERE settings_id = 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )? != 0)
     }
 
     pub fn set_auto_update_enabled(&self, on: bool) -> Result<()> {
         self.conn.execute(
             &format!("UPDATE settings SET auto_update_enabled = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            params![on as i64],
+        )?;
+        Ok(())
+    }
+
+    /// `settings.speaker_labels_default` (ADR-20): cong tat "Speaker labels (experimental)", mac dinh TAT.
+    pub fn speaker_labels_default(&self) -> Result<bool> {
+        Ok(self.conn.query_row(
+            "SELECT speaker_labels_default FROM settings WHERE settings_id = 1",
+            [],
+            |r| r.get::<_, i64>(0),
+        )? != 0)
+    }
+
+    pub fn set_speaker_labels_default(&self, on: bool) -> Result<()> {
+        self.conn.execute(
+            &format!("UPDATE settings SET speaker_labels_default = ?1, updated_at = {NOW} WHERE settings_id = 1"),
             params![on as i64],
         )?;
         Ok(())
@@ -133,18 +182,91 @@ impl Store {
         self.conn.execute(
             &format!(
                 "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs,
-                    audio_source_mode, created_at, updated_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW}, {NOW})"
+                    audio_source_mode, speaker_labels, created_at, updated_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, {NOW}, {NOW})"
             ),
-            params![s.session_id, s.title, s.started_at, s.target_lang, s.listen_langs, s.audio_source_mode],
-        )?;
+            params![
+                s.session_id,
+                s.title,
+                s.started_at,
+                s.target_lang,
+                s.listen_langs,
+                s.audio_source_mode,
+                s.speaker_labels as i64
+            ],
+        )
+        .map_err(|e| {
+            // Chi muc `uq_sessions_one_recording` bao `UNIQUE constraint failed: sessions.status`:
+            // doi thanh loi co ten de giao dien noi ro nguyen nhan (khong lo chuoi sqlite tho).
+            if is_unique_on(&e, "sessions.status") {
+                StoreError::RecordingExists
+            } else {
+                StoreError::Sqlite(e)
+            }
+        })?;
         Ok(())
+    }
+
+    /// Luc khoi dong: moi phien con `recording` la mo coi (app chet giua phien; mot phien dang ghi that
+    /// khong the ton tai truoc khi app dung xong). Chuyen thanh `interrupted`, dat `ended_at`/`duration_ms`
+    /// theo moc hoat dong cuoi (dong bien ban hoac audio cuoi; khong co thi 0), dong cac `session_audio_files`
+    /// con `recording` thanh `truncated`. Khong xoa hang nao. Mot transaction; chay lai la no-op.
+    pub fn recover_interrupted_sessions(&self) -> Result<RecoveryReport> {
+        let tx = self.conn.unchecked_transaction()?;
+        let stuck: Vec<(String, i64)> = {
+            let mut st = tx.prepare(
+                "SELECT s.session_id,
+                        MAX(0,
+                            COALESCE((SELECT MAX(COALESCE(c.end_offset_ms, c.offset_ms))
+                                        FROM caption_lines c WHERE c.session_id = s.session_id), 0),
+                            COALESCE((SELECT MAX(COALESCE(a.end_offset_ms, a.start_offset_ms))
+                                        FROM session_audio_files a WHERE a.session_id = s.session_id), 0))
+                   FROM sessions s WHERE s.status = 'recording'
+                  ORDER BY s.started_at, s.session_id",
+            )?;
+            let rows = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?;
+            rows.collect::<rusqlite::Result<_>>()?
+        };
+        let mut report = RecoveryReport::default();
+        for (id, dur_ms) in stuck {
+            tx.execute(
+                &format!(
+                    "UPDATE sessions
+                        SET status = 'interrupted',
+                            duration_ms = ?2,
+                            ended_at = COALESCE(strftime('%Y-%m-%dT%H:%M:%fZ', started_at, '+' || (?2 / 1000.0) || ' seconds'), started_at),
+                            updated_at = {NOW}
+                      WHERE session_id = ?1 AND status = 'recording'"
+                ),
+                params![id, dur_ms],
+            )?;
+            report.audio_files_closed += tx.execute(
+                &format!(
+                    "UPDATE session_audio_files
+                        SET file_status = 'truncated',
+                            end_offset_ms = MAX(start_offset_ms, ?2),
+                            duration_ms = MAX(start_offset_ms, ?2) - start_offset_ms,
+                            last_error = 'recovered_on_startup: app closed before the recording was stopped',
+                            updated_at = {NOW}
+                      WHERE session_id = ?1 AND file_status = 'recording'"
+                ),
+                params![id, dur_ms],
+            )?;
+            report.sessions_recovered += 1;
+            report.session_ids.push(id);
+        }
+        tx.commit()?;
+        Ok(report)
     }
 
     pub fn get_session(&self, id: &str) -> Result<Option<Session>> {
         Ok(self
             .conn
-            .query_row("SELECT * FROM sessions WHERE session_id = ?1", [id], session_from)
+            .query_row(
+                "SELECT * FROM sessions WHERE session_id = ?1",
+                [id],
+                session_from,
+            )
             .optional()?)
     }
 
@@ -158,7 +280,13 @@ impl Store {
     }
 
     /// Dung phien: `status` la `stopped` hoac `interrupted`.
-    pub fn finish_session(&self, id: &str, status: &str, ended_at: &str, duration_ms: i64) -> Result<()> {
+    pub fn finish_session(
+        &self,
+        id: &str,
+        status: &str,
+        ended_at: &str,
+        duration_ms: i64,
+    ) -> Result<()> {
         let n = self.conn.execute(
             &format!(
                 "UPDATE sessions SET status = ?2, ended_at = ?3, duration_ms = ?4, updated_at = {NOW}
@@ -185,7 +313,10 @@ impl Store {
 
     /// Xoa phien; dong, anh, danh dau di theo (ON DELETE CASCADE).
     pub fn delete_session(&self, id: &str) -> Result<bool> {
-        Ok(self.conn.execute("DELETE FROM sessions WHERE session_id = ?1", [id])? > 0)
+        Ok(self
+            .conn
+            .execute("DELETE FROM sessions WHERE session_id = ?1", [id])?
+            > 0)
     }
 
     // ---------------- doan bien ban ----------------
@@ -195,12 +326,14 @@ impl Store {
         self.conn.execute(
             &format!(
                 "INSERT INTO caption_lines (session_id, seq, line_type, source, offset_ms, end_offset_ms,
-                    source_lang, source_text, translated_text, target_lang, line_group_seq, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, {NOW})"
+                    source_lang, source_text, translated_text, target_lang, line_group_seq,
+                    speaker_key, speaker_spans_json, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, {NOW})"
             ),
             params![
                 l.session_id, l.seq, l.line_type, l.source, l.offset_ms, l.end_offset_ms,
-                l.source_lang, l.source_text, l.translated_text, l.target_lang, l.line_group_seq
+                l.source_lang, l.source_text, l.translated_text, l.target_lang, l.line_group_seq,
+                l.speaker_key, l.speaker_spans_json
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -221,7 +354,11 @@ impl Store {
     pub fn get_caption_line(&self, id: i64) -> Result<Option<CaptionLine>> {
         Ok(self
             .conn
-            .query_row("SELECT * FROM caption_lines WHERE caption_line_id = ?1", [id], line_from)
+            .query_row(
+                "SELECT * FROM caption_lines WHERE caption_line_id = ?1",
+                [id],
+                line_from,
+            )
             .optional()?)
     }
 
@@ -241,6 +378,48 @@ impl Store {
         )?)
     }
 
+    // ---------------- nguoi noi (ADR-20) ----------------
+
+    /// Them nguoi noi cua phien. Phai goi TRUOC khi ghi dong dung khoa nay. Khoa da co thi bao loi (khong ghi de).
+    pub fn insert_session_speaker(&self, sp: &NewSessionSpeaker) -> Result<()> {
+        self.conn.execute(
+            &format!(
+                "INSERT INTO session_speakers (session_id, speaker_key, stream_tag, stream_epoch, soniox_label, ordinal, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, {NOW})"
+            ),
+            params![sp.session_id, sp.speaker_key, sp.stream_tag, sp.stream_epoch, sp.soniox_label, sp.ordinal],
+        )?;
+        Ok(())
+    }
+
+    /// Theo thu tu xuat hien (`ordinal`).
+    pub fn list_session_speakers(&self, session_id: &str) -> Result<Vec<SessionSpeaker>> {
+        let mut st = self
+            .conn
+            .prepare("SELECT * FROM session_speakers WHERE session_id = ?1 ORDER BY ordinal")?;
+        let rows = st.query_map([session_id], speaker_from)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Doi ten hien thi; `None` hoac chuoi rong (sau khi cat khoang trang) xoa ten ve "Speaker N".
+    /// Ten da duoc chuan hoa khoang trang o day; do dai > 60 bi CHECK o schema tu choi.
+    pub fn rename_session_speaker(
+        &self,
+        session_id: &str,
+        speaker_key: &str,
+        display_name: Option<&str>,
+    ) -> Result<()> {
+        let name = display_name.map(str::trim).filter(|n| !n.is_empty());
+        let n = self.conn.execute(
+            "UPDATE session_speakers SET display_name = ?3 WHERE session_id = ?1 AND speaker_key = ?2",
+            params![session_id, speaker_key, name],
+        )?;
+        if n == 0 {
+            return Err(StoreError::NotFound("nguoi noi"));
+        }
+        Ok(())
+    }
+
     // ---------------- anh chup va ghi chu ----------------
 
     pub fn add_screen_capture(&self, c: &NewScreenCapture) -> Result<i64> {
@@ -251,8 +430,14 @@ impl Store {
                  VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, {NOW})"
             ),
             params![
-                c.session_id, c.offset_ms, c.file_path, c.image_sha256,
-                c.width_px, c.height_px, c.byte_size, c.note
+                c.session_id,
+                c.offset_ms,
+                c.file_path,
+                c.image_sha256,
+                c.width_px,
+                c.height_px,
+                c.byte_size,
+                c.note
             ],
         )?;
         Ok(self.conn.last_insert_rowid())
@@ -309,7 +494,12 @@ impl Store {
     }
 
     /// Ghi chu tren mot anh chup.
-    pub fn add_capture_note(&self, session_id: &str, screen_capture_id: i64, note: &str) -> Result<i64> {
+    pub fn add_capture_note(
+        &self,
+        session_id: &str,
+        screen_capture_id: i64,
+        note: &str,
+    ) -> Result<i64> {
         self.conn.execute(
             &format!(
                 "INSERT INTO highlights (session_id, screen_capture_id, note, created_at, updated_at)
@@ -332,7 +522,12 @@ impl Store {
 
     /// Tim trong chu goc va chu dich cua cac dong; `session_id` = None thi tim moi phien.
     /// `remove_diacritics 2`: "reuniao" khop "reunião".
-    pub fn search_caption_lines(&self, query: &str, session_id: Option<&str>, limit: i64) -> Result<Vec<SearchHit>> {
+    pub fn search_caption_lines(
+        &self,
+        query: &str,
+        session_id: Option<&str>,
+        limit: i64,
+    ) -> Result<Vec<SearchHit>> {
         let Some(q) = fts_query(query) else {
             return Ok(Vec::new());
         };

@@ -4,9 +4,11 @@ import { test, expect } from "./fixtures.ts";
 const withAi = { aiKeys: { gemini: true, openai: false } };
 
 test.describe("Windows", () => {
-  test("thanh ben hien Ctrl+Shift+A, khong con ky hieu Mac", async ({ rlt }) => {
+  test("thanh ben khong in nhan phim (khong co trinh xu ly), khong con ky hieu Mac", async ({ rlt }) => {
     await rlt.open(withAi);
-    await expect(rlt.nav("nav.askai").locator("kbd")).toHaveText("Ctrl+Shift+A");
+    await expect(rlt.nav("nav.record").locator("kbd")).toHaveCount(0);
+    await expect(rlt.nav("nav.sessions").locator("kbd")).toHaveCount(0);
+    await expect(rlt.nav("nav.settings").locator("kbd")).toHaveCount(0);
   });
 
   test("khong chuoi nao tren man Ghi con ⌘ hay macOS", async ({ page, rlt }) => {

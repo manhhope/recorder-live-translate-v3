@@ -26,6 +26,8 @@ pub struct SonioxConfig {
     pub max_endpoint_delay_ms: u32,
     /// Khoa `context` (terms, translation_terms...) gui kem cau hinh dau tien. Chot luc mo phien.
     pub context: Option<Value>,
+    /// Nhãn người nói (ADR-20). Mặc định TẮT: tắt thì `start_message()` giống y hệt bản trước khi có cờ này.
+    pub speaker_diarization: bool,
 }
 
 impl SonioxConfig {
@@ -37,6 +39,7 @@ impl SonioxConfig {
             listen_languages: Vec::new(),
             max_endpoint_delay_ms: 700,
             context: None,
+            speaker_diarization: false,
         }
     }
 
@@ -80,6 +83,9 @@ impl SonioxConfig {
         );
         if let Some(ctx) = &self.context {
             m.insert("context".into(), ctx.clone());
+        }
+        if self.speaker_diarization {
+            m.insert("enable_speaker_diarization".into(), json!(true));
         }
         Value::Object(m).to_string()
     }
@@ -140,7 +146,15 @@ mod tests {
 
     #[test]
     fn soniox_code_keeps_primary_subtag_only() {
-        for (i, o) in [("pt-PT", "pt"), ("pt-BR", "pt"), ("zh-Hans", "zh"), ("zh_TW", "zh"), ("en", "en"), ("VI", "vi"), (" ja ", "ja")] {
+        for (i, o) in [
+            ("pt-PT", "pt"),
+            ("pt-BR", "pt"),
+            ("zh-Hans", "zh"),
+            ("zh_TW", "zh"),
+            ("en", "en"),
+            ("VI", "vi"),
+            (" ja ", "ja"),
+        ] {
             assert_eq!(soniox_code(i), o);
         }
     }
@@ -157,6 +171,44 @@ mod tests {
         assert!(!big.set_context(huge));
         let v: Value = serde_json::from_str(&big.start_message()).unwrap();
         assert!(v.get("context").is_none());
+    }
+
+    /// Khoá hành vi cũ: cờ tắt (mặc định) thì tin nhắn đầu là CHÍNH XÁC chuỗi này, không có khoá nào mới.
+    /// Chuỗi dưới đây là đầu ra của `start_message()` trước khi thêm cờ diarization.
+    #[test]
+    fn start_message_is_byte_identical_to_the_pre_diarization_one_when_flag_off() {
+        let mut c = SonioxConfig::new("pt");
+        assert!(!c.speaker_diarization, "mac dinh phai TAT");
+        c.listen_languages = vec!["en".into(), "pt".into()];
+        let ctx = json!({"terms": ["latency"]});
+        assert!(c.set_context(ctx));
+        let expected = r#"{"audio_format":"pcm_s16le","context":{"terms":["latency"]},"enable_endpoint_detection":true,"enable_language_identification":true,"language_hints":["en","pt"],"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
+        assert_eq!(c.start_message(), expected);
+        // Cấu hình tối thiểu (không hint, không context) cũng không đổi.
+        let minimal = r#"{"audio_format":"pcm_s16le","enable_endpoint_detection":true,"enable_language_identification":true,"max_endpoint_delay_ms":700,"model":"stt-rt-v6","num_channels":1,"sample_rate":16000,"translation":{"target_language":"pt","type":"one_way"}}"#;
+        assert_eq!(SonioxConfig::new("pt").start_message(), minimal);
+    }
+
+    #[test]
+    fn flag_on_adds_only_the_diarization_key() {
+        let off = SonioxConfig::new("pt");
+        let mut on = SonioxConfig::new("pt");
+        on.speaker_diarization = true;
+        let mut v_off: Value = serde_json::from_str(&off.start_message()).unwrap();
+        let v_on: Value = serde_json::from_str(&on.start_message()).unwrap();
+        assert_eq!(v_on["enable_speaker_diarization"], json!(true));
+        assert_eq!(
+            v_on["enable_endpoint_detection"],
+            json!(true),
+            "van giu endpoint (ADR-20 quyet dinh 2)"
+        );
+        assert_eq!(v_on["max_endpoint_delay_ms"], json!(700));
+        v_off
+            .as_object_mut()
+            .unwrap()
+            .insert("enable_speaker_diarization".into(), json!(true));
+        assert_eq!(v_on, v_off, "bat co chi them dung mot khoa");
+        assert!(v_on.get("api_key").is_none());
     }
 
     #[test]

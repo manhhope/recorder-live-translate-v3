@@ -1305,3 +1305,352 @@ VALUES (14, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'Đăng nhập
 
 PRAGMA user_version = 14;
 -- @@MIGRATION 14 END
+
+-- @@MIGRATION 15 BEGIN
+-- ADR-20 (docs/adr-popup-ask-ai-speaker-labels.md mục 2.5): nhãn người nói (diarization) cho phiên ghi.
+-- Khối CHỈ THÊM, không dựng lại bảng nào, không đụng khối 10..13 đã phát hành, KHÔNG đổi
+-- session_events.event_type (CHECK đóng, ADR 2.5 dòng 8), KHÔNG đổi caption_lines_fts (dòng 9).
+-- Phiên cũ: speaker_labels = 0, dòng cũ: speaker_key = NULL. Xuất file và UI coi NULL như hiện nay.
+--
+-- 1) Cờ tính năng, mặc định TẮT. settings.* là giá trị cho phiên kế tiếp; sessions.* là bản chụp lúc mở phiên.
+ALTER TABLE settings ADD COLUMN speaker_labels_default INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels_default IN (0, 1));
+ALTER TABLE sessions ADD COLUMN speaker_labels INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels IN (0, 1));
+
+-- 2) Nhãn người nói trên từng dòng phụ đề. NULL với dòng gap và với phiên không bật nhãn.
+ALTER TABLE caption_lines ADD COLUMN speaker_key TEXT
+    CHECK (speaker_key IS NULL OR length(speaker_key) BETWEEN 1 AND 64);
+-- Nhãn thô theo token (nhãn, start_ms, end_ms) dạng JSON, tối đa 2048 ký tự.
+ALTER TABLE caption_lines ADD COLUMN speaker_spans_json TEXT
+    CHECK (speaker_spans_json IS NULL OR (json_valid(speaker_spans_json) AND length(speaker_spans_json) <= 2048));
+
+-- 3) Người nói của một phiên. Xóa phiên xóa luôn các dòng này (ON DELETE CASCADE), kể cả display_name.
+CREATE TABLE session_speakers (
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    speaker_key         TEXT    NOT NULL
+                        CHECK (length(speaker_key) BETWEEN 1 AND 64),
+    stream_tag          TEXT    NOT NULL
+                        CHECK (stream_tag IN ('mic', 'system', 'mix')),
+    stream_epoch        INTEGER NOT NULL
+                        CHECK (stream_epoch >= 0),
+    soniox_label        TEXT    NOT NULL
+                        CHECK (length(soniox_label) BETWEEN 1 AND 64),
+    ordinal             INTEGER NOT NULL
+                        CHECK (ordinal >= 1),
+    display_name        TEXT                                     -- [NHẠY CẢM - PII] tên do chủ nhập, tối đa 60 ký tự; NULL = chưa đặt tên
+                        CHECK (display_name IS NULL OR length(trim(display_name)) BETWEEN 1 AND 60),
+    created_at          TEXT    NOT NULL,
+    PRIMARY KEY (session_id, speaker_key)
+);
+CREATE UNIQUE INDEX uq_session_speakers_ordinal ON session_speakers (session_id, ordinal);
+
+-- 4) Toàn vẹn caption_lines.speaker_key -> session_speakers (ADR 2.5 dòng 7).
+-- Chọn TRIGGER thay cho FK phức hợp: ALTER ADD COLUMN không thêm được FK nhiều cột, còn dựng lại
+-- caption_lines kéo theo FTS và 3 trigger. HỆ QUẢ cho Rust: ghi session_speakers TRƯỚC khi ghi dòng
+-- dùng khóa đó (cùng transaction được). Không có trigger khi xóa: xóa phiên xóa cả hai bảng theo CASCADE,
+-- thứ tự nội bộ không xác định nên một guard khi xóa sẽ làm hỏng CASCADE.
+CREATE TRIGGER trg_caption_lines_speaker_bi
+BEFORE INSERT ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+CREATE TRIGGER trg_caption_lines_speaker_bu
+BEFORE UPDATE OF speaker_key, session_id ON caption_lines
+WHEN new.speaker_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key);
+END;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (15, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.6', NULL, 'ADR-20: nhãn người nói (session_speakers, speaker_key, stream_tag, display_name PII)');
+
+PRAGMA user_version = 15;
+-- @@MIGRATION 15 END
+
+-- @@MIGRATION 16 BEGIN
+-- ADR-21 (docs/adr-ask-ai-documents.md mục 3.4): tài liệu PDF, PPTX, DOCX trong popup Hỏi AI.
+-- Khối CHỈ THÊM: 3 bảng, 2 cột (ai_messages.context_doc_truncated, ai_provider_settings.doc_*), 1 khóa cài đặt.
+-- Không dựng lại bảng nào. Nội dung .md nằm ở đĩa (md_path TƯƠNG ĐỐI so với thư mục dữ liệu app), KHÔNG trong DB.
+-- Khóa API và nội dung tài liệu không có cột nào ở đây.
+
+-- 1) Thư viện tài liệu, dùng chung mọi phiên.
+CREATE TABLE ai_documents (
+    document_id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    display_name        TEXT    NOT NULL                         -- [NHẠY CẢM] tên tệp gốc đã làm sạch, chỉ để hiển thị
+                        CHECK (length(display_name) BETWEEN 1 AND 200),
+    format              TEXT    NOT NULL
+                        CHECK (format IN ('pdf', 'docx', 'pptx')),
+    content_sha256      TEXT    NOT NULL UNIQUE                  -- băm byte gốc, chống chuyển đổi lại cùng một tệp
+                        CHECK (length(content_sha256) = 64 AND content_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_sha256           TEXT    NOT NULL                         -- băm .md, phát hiện tệp bị sửa tay (doc_missing)
+                        CHECK (length(md_sha256) = 64 AND md_sha256 NOT GLOB '*[^0-9a-f]*'),
+    md_path             TEXT    NOT NULL                         -- tương đối, vd 'documents/00000012.md'
+                        CHECK (length(md_path) BETWEEN 1 AND 260
+                               AND md_path NOT LIKE '/%' AND md_path NOT LIKE '%:%'
+                               AND md_path NOT LIKE '%..%' AND md_path NOT LIKE '%\%'),
+    original_bytes      INTEGER NOT NULL CHECK (original_bytes >= 0),
+    md_chars            INTEGER NOT NULL CHECK (md_chars >= 0),  -- đếm theo Unicode scalar
+    est_tokens          INTEGER NOT NULL CHECK (est_tokens >= 0),-- ceil(md_chars / 3), [CHƯA KIỂM] với bộ đếm thật
+    page_count          INTEGER                                  -- trang PDF hoặc số slide; NULL với DOCX
+                        CHECK (page_count IS NULL OR page_count >= 1),
+    warnings            TEXT    NOT NULL DEFAULT '[]'            -- JSON mảng mã cảnh báo
+                        CHECK (json_valid(warnings) AND json_type(warnings) = 'array'),
+    converter_version   TEXT    NOT NULL
+                        CHECK (length(converter_version) BETWEEN 1 AND 40),
+    created_at          TEXT    NOT NULL,
+    last_used_at        TEXT
+);
+
+-- 2) Gắn tài liệu vào cuộc hội thoại. Xóa cuộc hội thoại hoặc phiên chỉ gỡ gắn, KHÔNG xóa tài liệu.
+CREATE TABLE ai_conversation_documents (
+    conversation_id     INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    document_id         INTEGER NOT NULL
+                        REFERENCES ai_documents (document_id) ON DELETE CASCADE,
+    attached_at         TEXT    NOT NULL,
+    PRIMARY KEY (conversation_id, document_id)
+);
+CREATE INDEX idx_ai_conversation_documents_document ON ai_conversation_documents (document_id);
+
+-- Tối đa 5 tài liệu mỗi cuộc hội thoại (cùng kiểu trg_ai_messages_check_bi / ai_turn_limit_reached).
+CREATE TRIGGER trg_ai_conversation_documents_limit_bi
+BEFORE INSERT ON ai_conversation_documents
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+CREATE TRIGGER trg_ai_conversation_documents_limit_bu
+BEFORE UPDATE OF conversation_id ON ai_conversation_documents
+WHEN new.conversation_id IS NOT old.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'ai_doc_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_documents WHERE conversation_id = new.conversation_id) >= 5;
+END;
+
+-- 3) Lượt hỏi đã dùng tài liệu nào. document_id SET NULL khi xóa tài liệu; document_name giữ tên để lịch sử vẫn đọc được.
+CREATE TABLE ai_message_documents (
+    message_id          INTEGER NOT NULL
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    document_id         INTEGER
+                        REFERENCES ai_documents (document_id) ON DELETE SET NULL,
+    document_name       TEXT    NOT NULL                         -- [NHẠY CẢM] ảnh chụp tên lúc hỏi
+                        CHECK (length(document_name) BETWEEN 1 AND 200),
+    chars_sent          INTEGER NOT NULL CHECK (chars_sent >= 0),
+    chunks_used         INTEGER NOT NULL CHECK (chunks_used >= 0),
+    chunks_total        INTEGER NOT NULL CHECK (chunks_total >= 0),
+    PRIMARY KEY (message_id, document_name),
+    CHECK (chunks_used <= chunks_total)
+);
+CREATE INDEX idx_ai_message_documents_document ON ai_message_documents (document_id) WHERE document_id IS NOT NULL;
+
+-- 4) Hai cột mới. context_doc_truncated song song với context_truncated (0/1/NULL, chỉ lượt user).
+ALTER TABLE ai_messages ADD COLUMN context_doc_truncated INTEGER
+    CHECK (context_doc_truncated IS NULL OR (context_doc_truncated IN (0, 1) AND role = 'user'));
+-- Đồng ý gửi tài liệu, TÁCH khỏi consent_version/consent_accepted_at (đồng ý gửi transcript) hiện có.
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN doc_consented_at TEXT
+    CHECK ((doc_consent_version IS NULL) = (doc_consented_at IS NULL));
+
+-- 5) Khóa cài đặt: ngân sách ký tự tài liệu mỗi lượt hỏi, mặc định 40000, hợp lệ 5000..200000.
+ALTER TABLE settings ADD COLUMN ai_doc_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_doc_context_max_chars) = 'integer' AND ai_doc_context_max_chars BETWEEN 5000 AND 200000);
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (16, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-21: tài liệu PDF/PPTX/DOCX cho Hỏi AI (ai_documents, ai_conversation_documents, ai_message_documents)');
+PRAGMA user_version = 16;
+-- @@MIGRATION 16 END
+
+-- @@MIGRATION 17 BEGIN
+-- ADR-23 (docs/adr-dong-bo-javis.md mục 5, 6, 11, 15): đồng bộ trực tiếp nội dung dịch lên Javis (US-80..86).
+-- Khối CHỈ THÊM: 1 bảng hàng đợi khối, 1 chỉ mục, các cột Javis trên settings. Không dựng lại bảng nào.
+-- Hàng đợi KHÔNG lưu nội dung đã gửi (nội dung dựng lại từ caption_lines lúc gửi, AC-84.2).
+-- KHÔNG có cột token: token ở Keychain (SecretKind::JavisToken), không bao giờ vào DB.
+
+-- 1) M1, M7: hàng đợi khối. Một hàng = một file trên Javis. Xóa phiên xóa luôn hàng đợi của phiên (M6, cascade).
+CREATE TABLE javis_sync_blocks (
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    block_start         TEXT    NOT NULL                         -- mốc đầu khối theo đồng hồ địa phương, ISO 8601 (mục 8)
+                        CHECK (length(block_start) BETWEEN 10 AND 40),
+    part                TEXT    NOT NULL DEFAULT ''              -- '' = khối nguyên; 'b', 'c' = hậu tố khi tách (mục 8.4)
+                        CHECK (part IN ('', 'b', 'c')),
+    state               TEXT    NOT NULL DEFAULT 'dirty'
+                        CHECK (state IN ('dirty', 'inflight', 'waiting_network', 'failed', 'delivered')),
+    desired_hash        TEXT    NOT NULL DEFAULT ''              -- băm sha256 nội dung mới nhất dựng được; '' = chưa tính
+                        CHECK (desired_hash = '' OR (length(desired_hash) = 64 AND desired_hash NOT GLOB '*[^0-9a-f]*')),
+    delivered_hash      TEXT    NOT NULL DEFAULT ''              -- băm nội dung Javis đã nhận; '' = chưa từng gửi (M7)
+                        CHECK (delivered_hash = '' OR (length(delivered_hash) = 64 AND delivered_hash NOT GLOB '*[^0-9a-f]*')),
+    gen                 INTEGER NOT NULL DEFAULT 1               -- số thế hệ, tăng mỗi lần desired_hash đổi (mục 6.1)
+                        CHECK (typeof(gen) = 'integer' AND gen >= 1),
+    first_seq           INTEGER NOT NULL CHECK (first_seq >= 1),
+    last_seq            INTEGER NOT NULL CHECK (last_seq >= first_seq),   -- M3: seq lớn nhất đã đưa vào khối
+    line_count          INTEGER NOT NULL DEFAULT 0 CHECK (line_count >= 0), -- M3: số dòng lúc dựng khối gần nhất
+    split_seqs          TEXT    NOT NULL DEFAULT '[]'            -- mốc tách ổn định theo seq (mục 8.4)
+                        CHECK (json_valid(split_seqs) AND json_type(split_seqs) = 'array'),
+    final               INTEGER NOT NULL DEFAULT 0 CHECK (final IN (0, 1)),
+    attempts            INTEGER NOT NULL DEFAULT 0
+                        CHECK (typeof(attempts) = 'integer' AND attempts >= 0),
+    next_try_at         TEXT,                                    -- NULL = đến hạn ngay; lưu bền để tắt mở app giữ lịch lùi
+    last_error_code     TEXT                                     -- mã kiểu 'javis.rejected', không phải thân phản hồi
+                        CHECK (last_error_code IS NULL OR length(last_error_code) BETWEEN 1 AND 60),
+    last_http_status    INTEGER
+                        CHECK (last_http_status IS NULL OR last_http_status BETWEEN 100 AND 599),
+    last_probe_at       TEXT,                                    -- M3 hướng (b): lần gần nhất thread tính lại băm khối
+    updated_at          TEXT    NOT NULL,
+    delivered_at        TEXT,
+    PRIMARY KEY (session_id, block_start, part),
+    CHECK ((delivered_hash = '') = (delivered_at IS NULL)),
+    CHECK (state <> 'delivered' OR delivered_hash <> '')
+) WITHOUT ROWID;
+
+-- 2) M2: khối đến hạn (cũng phục vụ đếm theo trạng thái nhờ tiền tố state). PK đã phủ (session_id, block_start).
+CREATE INDEX idx_javis_sync_blocks_due ON javis_sync_blocks (state, next_try_at);
+
+-- 3) M4: tiến độ đẩy bù khi bật công tắc giữa phiên (AC-80.9), cột trong settings.
+ALTER TABLE settings ADD COLUMN javis_backfill_session_id TEXT
+    REFERENCES sessions (session_id) ON DELETE SET NULL;
+ALTER TABLE settings ADD COLUMN javis_backfill_total INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(javis_backfill_total) = 'integer' AND javis_backfill_total >= 0);
+ALTER TABLE settings ADD COLUMN javis_backfill_done INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(javis_backfill_done) = 'integer' AND javis_backfill_done >= 0 AND javis_backfill_done <= javis_backfill_total);
+ALTER TABLE settings ADD COLUMN javis_backfill_started_at TEXT;
+
+-- 4) M5: cấu hình Javis. settings là bảng một hàng theo cột nên "khoá javis.*" thành cột javis_*.
+-- javis.send_speaker_names TÁI DÙNG công tắc gửi tên người nói sẵn có, nên không có cột riêng.
+ALTER TABLE settings ADD COLUMN javis_enabled INTEGER NOT NULL DEFAULT 0 CHECK (javis_enabled IN (0, 1));
+ALTER TABLE settings ADD COLUMN javis_base_url TEXT                       -- [NHẠY CẢM - PII] địa chỉ máy chủ Javis của chủ
+    CHECK (javis_base_url IS NULL OR length(javis_base_url) BETWEEN 1 AND 500);
+ALTER TABLE settings ADD COLUMN javis_hook_id TEXT
+    CHECK (javis_hook_id IS NULL OR length(javis_hook_id) BETWEEN 1 AND 200);
+ALTER TABLE settings ADD COLUMN javis_brain_label TEXT                    -- chỉ để hiển thị, không gửi đi (AC-83.3)
+    CHECK (javis_brain_label IS NULL OR length(javis_brain_label) BETWEEN 1 AND 200);
+ALTER TABLE settings ADD COLUMN javis_interval_sec INTEGER NOT NULL DEFAULT 15
+    CHECK (typeof(javis_interval_sec) = 'integer' AND javis_interval_sec BETWEEN 5 AND 60);
+ALTER TABLE settings ADD COLUMN javis_block_minutes INTEGER NOT NULL DEFAULT 30
+    CHECK (typeof(javis_block_minutes) = 'integer' AND javis_block_minutes IN (10, 15, 20, 30, 60));
+ALTER TABLE settings ADD COLUMN javis_send_title INTEGER NOT NULL DEFAULT 1 CHECK (javis_send_title IN (0, 1));
+ALTER TABLE settings ADD COLUMN javis_consent_version TEXT;
+ALTER TABLE settings ADD COLUMN javis_consent_url_hash TEXT              -- băm địa chỉ đã đồng ý; đổi địa chỉ thì hỏi lại (AC-85.1)
+    CHECK ((javis_consent_version IS NULL) = (javis_consent_url_hash IS NULL)
+           AND (javis_consent_url_hash IS NULL
+                OR (length(javis_consent_url_hash) = 64 AND javis_consent_url_hash NOT GLOB '*[^0-9a-f]*')));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (17, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-23: đồng bộ Javis (javis_sync_blocks, cột javis_* trên settings)');
+PRAGMA user_version = 17;
+-- @@MIGRATION 17 END
+
+-- @@MIGRATION 18 BEGIN
+-- ADR-22 (docs/adr-hoi-ai-noi-phim-tat-dan-anh.md mục 6, QĐ-7, QĐ-9): dán ảnh vào Hỏi AI.
+-- Khối CHỈ THÊM 3 cột. KHÔNG BLOB, không hình thu nhỏ, không đường dẫn ảnh: lịch sử chỉ giữ số ảnh.
+
+-- Đồng ý gửi ảnh, TÁCH khỏi consent_* (transcript) và doc_consent_* (tài liệu). NULL = chưa đồng ý.
+ALTER TABLE ai_provider_settings ADD COLUMN image_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN image_consented_at TEXT
+    CHECK ((image_consent_version IS NULL) = (image_consented_at IS NULL));
+
+-- Số ảnh của tin người dùng (chip "k ảnh đã gửi"). 0..4 theo AC-77.1 (giới hạn 4 là giả định, kiểm ở spike S7).
+ALTER TABLE ai_messages ADD COLUMN image_count INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(image_count) = 'integer' AND image_count BETWEEN 0 AND 4 AND (image_count = 0 OR role = 'user'));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (18, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-22: đồng ý gửi ảnh (image_consent_*) và ai_messages.image_count');
+PRAGMA user_version = 18;
+-- @@MIGRATION 18 END
+
+-- @@MIGRATION 19 BEGIN
+-- ADR-24 (docs/adr-hoi-ai-nhieu-session.md mục 2, 9; AC-68.5, 68.19, 68.21, 68.22c): thêm session khác vào Hỏi AI (US-68).
+-- Khối CHỈ THÊM: 2 bảng, 3 trigger, 2 chỉ mục, 2 cột ai_provider_settings, 2 cột settings. Không dựng lại bảng nào.
+-- KHÔNG lưu nội dung dòng chữ, khóa API, đường dẫn tệp. Hai bảng mới KHÔNG nằm trong danh sách đồng bộ Drive (AC-68.22c).
+
+-- 1) Liên kết cuộc chat với session phụ. Xóa chat hoặc xóa session chỉ gỡ liên kết, KHÔNG xóa session (AC-68.21).
+-- Nhãn S2..S4 không có cột riêng: sinh lúc dựng ngữ cảnh theo (attached_at, session_id).
+CREATE TABLE ai_conversation_sessions (
+    conversation_id     INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    attached_at         TEXT    NOT NULL,
+    PRIMARY KEY (conversation_id, session_id)                    -- gắn lại cùng một phiên là idempotent (AC-68.6)
+) WITHOUT ROWID;
+CREATE INDEX idx_ai_conversation_sessions_session ON ai_conversation_sessions (session_id);
+
+-- Trần 3 phiên phụ mỗi cuộc chat (AC-68.5). Số 3 trùng hằng MAX_AUX_SESSIONS trong lõi (test đối chiếu).
+-- Gắn lại cặp đã có thì không tính vào trần (để INSERT OR IGNORE vẫn idempotent khi đã đủ 3).
+CREATE TRIGGER trg_ai_conversation_sessions_limit_bi
+BEFORE INSERT ON ai_conversation_sessions
+WHEN NOT EXISTS (SELECT 1 FROM ai_conversation_sessions
+                 WHERE conversation_id = new.conversation_id AND session_id = new.session_id)
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = new.conversation_id) >= 3;
+END;
+CREATE TRIGGER trg_ai_conversation_sessions_limit_bu
+BEFORE UPDATE OF conversation_id ON ai_conversation_sessions
+WHEN new.conversation_id IS NOT old.conversation_id
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_limit_reached')
+    WHERE (SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = new.conversation_id) >= 3;
+END;
+
+-- Cấm gắn chính phiên chủ của cuộc chat (AC-68.19, mã ai_ses_self). Chặn cả INSERT lẫn UPDATE.
+CREATE TRIGGER trg_ai_conversation_sessions_self_bi
+BEFORE INSERT ON ai_conversation_sessions
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_self')
+    WHERE new.session_id = (SELECT session_id FROM ai_conversations WHERE ai_conversation_id = new.conversation_id);
+END;
+CREATE TRIGGER trg_ai_conversation_sessions_self_bu
+BEFORE UPDATE OF conversation_id, session_id ON ai_conversation_sessions
+BEGIN
+    SELECT RAISE(ABORT, 'ai_ses_self')
+    WHERE new.session_id = (SELECT session_id FROM ai_conversations WHERE ai_conversation_id = new.conversation_id);
+END;
+
+-- 2) Phiên đã dùng cho từng tin hỏi. Chỉ tên chụp lại và số đếm. session_id SET NULL khi xóa phiên (AC-68.21).
+-- Khóa theo (tin, nhãn), KHÔNG theo tên: hai phiên có thể trùng tên, nhãn thì duy nhất trong một lượt (ADR mục 2.2).
+CREATE TABLE ai_message_sessions (
+    message_id          INTEGER NOT NULL
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    label               TEXT    NOT NULL                         -- nhãn của lượt đó; S1 là phiên chính nên chỉ S2..S4
+                        CHECK (label IN ('S2', 'S3', 'S4')),
+    session_id          TEXT
+                        REFERENCES sessions (session_id) ON DELETE SET NULL,
+    session_name        TEXT    NOT NULL                         -- [NHẠY CẢM] tên session chụp lại lúc hỏi
+                        CHECK (length(session_name) BETWEEN 1 AND 200),
+    chars_sent          INTEGER NOT NULL CHECK (typeof(chars_sent) = 'integer' AND chars_sent >= 0),
+    lines_used          INTEGER NOT NULL CHECK (typeof(lines_used) = 'integer' AND lines_used >= 0),
+    lines_total         INTEGER NOT NULL CHECK (typeof(lines_total) = 'integer' AND lines_total >= 0),
+    chunks_used         INTEGER NOT NULL CHECK (typeof(chunks_used) = 'integer' AND chunks_used >= 0),
+    chunks_total        INTEGER NOT NULL CHECK (typeof(chunks_total) = 'integer' AND chunks_total >= 0),
+    PRIMARY KEY (message_id, label),
+    CHECK (lines_used <= lines_total),
+    CHECK (chunks_used <= chunks_total)
+) WITHOUT ROWID;
+CREATE INDEX idx_ai_message_sessions_session ON ai_message_sessions (session_id) WHERE session_id IS NOT NULL;
+
+-- 3) Đồng ý gửi session, TÁCH khỏi consent_*, doc_consent_*, image_consent_* (QĐ-9). NULL = chưa đồng ý.
+ALTER TABLE ai_provider_settings ADD COLUMN ses_consent_version TEXT;
+ALTER TABLE ai_provider_settings ADD COLUMN ses_consented_at TEXT
+    CHECK ((ses_consent_version IS NULL) = (ses_consented_at IS NULL));
+
+-- 4) Ngân sách ký tự cho phiên phụ mỗi lượt hỏi, mặc định 40000, hợp lệ 5000..200000. Ollama 8000 là hằng trong mã.
+ALTER TABLE settings ADD COLUMN ai_ses_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_ses_context_max_chars) = 'integer' AND ai_ses_context_max_chars BETWEEN 5000 AND 200000);
+
+-- 5) Công tắc gửi tên người nói cho AI (QĐ-6, Q3), một công tắc chung cho phiên chính và phiên phụ. Mặc định 0 (TẮT).
+-- Trước V19 chưa có cột này (V17 tái dùng "công tắc sẵn có" ở mức khái niệm, không có cột), nên thêm ở đây.
+ALTER TABLE settings ADD COLUMN ai_send_speaker_names INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(ai_send_speaker_names) = 'integer' AND ai_send_speaker_names IN (0, 1));
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (19, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-24: thêm session khác vào Hỏi AI (ai_conversation_sessions, ai_message_sessions, ses_consent_*, ai_ses_context_max_chars, ai_send_speaker_names)');
+PRAGMA user_version = 19;
+-- @@MIGRATION 19 END

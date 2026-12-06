@@ -30,7 +30,11 @@ impl Rgba {
 
     /// Ảnh coi là đen khi mọi kênh RGB (bỏ alpha) không vượt 2 (lấy mẫu mọi điểm; đủ nhanh cho vùng cỡ màn hình).
     pub fn is_all_black(&self) -> bool {
-        self.data.as_chunks::<4>().0.iter().all(|p| p[0] <= 2 && p[1] <= 2 && p[2] <= 2)
+        self.data
+            .as_chunks::<4>()
+            .0
+            .iter()
+            .all(|p| p[0] <= 2 && p[1] <= 2 && p[2] <= 2)
     }
 
     /// Thu nhỏ theo trung bình ô (box filter) sao cho cạnh dài <= `max_edge`; không phóng to.
@@ -62,7 +66,11 @@ impl Rgba {
                 }
             }
         }
-        Rgba { w: tw, h: th, data: out }
+        Rgba {
+            w: tw,
+            h: th,
+            data: out,
+        }
     }
 
     pub fn to_png(&self) -> Result<Vec<u8>, ImageError> {
@@ -73,7 +81,8 @@ impl Rgba {
             enc.set_depth(png::BitDepth::Eight);
             enc.set_compression(png::Compression::Fast);
             let mut wr = enc.write_header().map_err(|_| ImageError::Encode)?;
-            wr.write_image_data(&self.data).map_err(|_| ImageError::Encode)?;
+            wr.write_image_data(&self.data)
+                .map_err(|_| ImageError::Encode)?;
         }
         Ok(buf)
     }
@@ -100,13 +109,18 @@ impl Rgba {
 
 fn span(i: u32, t: u32, src: u32) -> (u32, u32) {
     let a = (i as u64 * src as u64 / t as u64) as u32;
-    let b = (((i as u64 + 1) * src as u64 / t as u64) as u32).max(a + 1).min(src);
+    let b = (((i as u64 + 1) * src as u64 / t as u64) as u32)
+        .max(a + 1)
+        .min(src);
     (a, b)
 }
 
 /// SHA-256 hex thường (đúng ràng buộc `image_sha256` của schema).
 pub fn sha256_hex(bytes: &[u8]) -> String {
-    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[cfg(test)]
@@ -114,7 +128,16 @@ mod tests {
     use super::*;
 
     fn solid(w: u32, h: u32, px: [u8; 4]) -> Rgba {
-        Rgba::new(w, h, px.iter().copied().cycle().take((w * h * 4) as usize).collect()).unwrap()
+        Rgba::new(
+            w,
+            h,
+            px.iter()
+                .copied()
+                .cycle()
+                .take((w * h * 4) as usize)
+                .collect(),
+        )
+        .unwrap()
     }
 
     /// Ảnh nhiễu giả ngẫu nhiên (khó nén) để thử trần 2 MB.
@@ -155,7 +178,14 @@ mod tests {
     fn thumbnail_keeps_aspect_ratio_and_never_upscales() {
         let t = solid(1200, 600, [10, 20, 30, 255]).thumbnail(240);
         assert_eq!((t.w, t.h), (240, 120));
-        assert!(t.data.as_chunks::<4>().0.iter().all(|p| *p == [10, 20, 30, 255]), "mau dong nhat phai giu nguyen");
+        assert!(
+            t.data
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .all(|p| *p == [10, 20, 30, 255]),
+            "mau dong nhat phai giu nguyen"
+        );
         let small = solid(100, 80, [1, 2, 3, 255]);
         assert_eq!(small.thumbnail(240), small);
         let tall = solid(300, 1500, [0, 0, 0, 255]).thumbnail(240);
@@ -182,8 +212,13 @@ mod tests {
     fn png_has_signature_and_decodes_back_to_the_same_pixels() {
         let img = noise(40, 30);
         let bytes = img.to_png().unwrap();
-        assert_eq!(&bytes[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
-        let mut rd = png::Decoder::new(std::io::Cursor::new(&bytes)).read_info().unwrap();
+        assert_eq!(
+            &bytes[..8],
+            &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]
+        );
+        let mut rd = png::Decoder::new(std::io::Cursor::new(&bytes))
+            .read_info()
+            .unwrap();
         let mut buf = vec![0; rd.output_buffer_size()];
         let info = rd.next_frame(&mut buf).unwrap();
         assert_eq!((info.width, info.height), (40, 30));
@@ -192,7 +227,10 @@ mod tests {
 
     #[test]
     fn sha256_known_vector() {
-        assert_eq!(sha256_hex(b"abc"), "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+        assert_eq!(
+            sha256_hex(b"abc"),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         assert_eq!(sha256_hex(b"").len(), 64);
     }
 
@@ -207,7 +245,10 @@ mod tests {
 
     #[test]
     fn pure_noise_that_cannot_fit_reports_too_large_instead_of_oversized_file() {
-        assert_eq!(noise(1800, 1000).to_png_within_limit(), Err(ImageError::TooLarge));
+        assert_eq!(
+            noise(1800, 1000).to_png_within_limit(),
+            Err(ImageError::TooLarge)
+        );
     }
 
     #[test]

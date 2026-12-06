@@ -124,4 +124,27 @@ test.describe("Cai dat: Google Drive (nut Connect)", () => {
     await expect(page.getByText(rlt.t("set.drive.notconfigured.hint", {}, "pt-PT"))).toBeVisible();
     await expect(rlt.btn("set.drive.openadvanced")).toBeVisible();
   });
+
+  test("S-1: cong tac gui ten nguoi noi mac dinh TAT, bat thi Sync ngay moi gui co ten, nho lai", async ({ page, rlt }) => {
+    await rlt.open({ drive: { state: "connected", email: "chu@example.com" } });
+    await openDrive(page, rlt);
+    const toggle = page.getByTestId("drive-names-toggle");
+    await expect(toggle).not.toBeChecked();
+    await rlt.btn("set.drive.syncnow").click();
+    await expect(page.getByText(rlt.t("set.drive.sync.done", { ok: 2 }))).toBeVisible();
+    let calls = await rlt.calls("drive_sync_now");
+    expect(calls).toHaveLength(1);
+    expect(calls[0].args.shareSpeakerNames).toBe(false);
+
+    await toggle.check();
+    expect(await page.evaluate(() => JSON.parse(localStorage.getItem("rlt.drive.prefs") ?? "{}").shareSpeakerNames)).toBe(true);
+    await rlt.btn("set.drive.syncnow").click();
+    await expect.poll(async () => (await rlt.calls("drive_sync_now")).length).toBe(2);
+    calls = await rlt.calls("drive_sync_now");
+    expect(calls[1].args.shareSpeakerNames).toBe(true);
+
+    await page.reload();
+    await openDrive(page, rlt);
+    await expect(page.getByTestId("drive-names-toggle")).toBeChecked();
+  });
 });

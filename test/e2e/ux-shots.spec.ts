@@ -176,13 +176,11 @@ for (const c of COMBOS) for (const sz of SIZES) {
     });
 
     test("hoi-ai-man", async ({ page, rlt }) => {
-      await rlt.open({ locale: c.loc });
-      await rlt.nav("nav.askai").click();
+      await rlt.openAsk({ locale: c.loc, aiKeys: { gemini: false, openai: false } }); // cua so Hoi AI noi (ask-ai.html), ADR-22
       await step("nocfg", dir, async () => { await page.waitForTimeout(400); await shot(page, dir, "50-hoi-ai-chua-cau-hinh"); });
     });
     test("hoi-ai-man-cau-hinh", async ({ page, rlt }) => {
-      await rlt.open({ locale: c.loc, aiKeys: { gemini: true, openai: false } });
-      await rlt.nav("nav.askai").click();
+      await rlt.openAsk({ locale: c.loc, aiKeys: { gemini: true, openai: false } });
       await step("cfg", dir, async () => { await page.waitForTimeout(300); await shot(page, dir, "51-hoi-ai-dong-y-lan-dau"); });
       await step("agree", dir, async () => { await rlt.btn("ask.consent.ok").click(); await page.waitForTimeout(250); await shot(page, dir, "52-hoi-ai-san-sang"); await rlt.btn("ask.chip.summary").click(); await page.waitForTimeout(1200); await shot(page, dir, "53-hoi-ai-co-tra-loi"); });
     });

@@ -25,7 +25,11 @@ pub fn migrations(sql: &str) -> Result<Vec<(i64, String)>> {
                 }
                 Some("END") => match current.take() {
                     Some((m, body)) if m == n => out.push((n, body)),
-                    _ => return Err(StoreError::BadMigration(format!("END {n} khong khop BEGIN"))),
+                    _ => {
+                        return Err(StoreError::BadMigration(format!(
+                            "END {n} khong khop BEGIN"
+                        )))
+                    }
                 },
                 _ => return Err(StoreError::BadMigration(t.to_string())),
             }
@@ -49,8 +53,10 @@ pub fn migrations(sql: &str) -> Result<Vec<(i64, String)>> {
 /// `foreign_key_check` truoc khi tra lai gia tri cu (quy trinh 12 buoc cua SQLite).
 pub fn run(conn: &mut Connection) -> Result<i64> {
     let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    let pending: Vec<(i64, String)> =
-        migrations(SCHEMA_SQL)?.into_iter().filter(|(n, _)| *n > current).collect();
+    let pending: Vec<(i64, String)> = migrations(SCHEMA_SQL)?
+        .into_iter()
+        .filter(|(n, _)| *n > current)
+        .collect();
     if pending.is_empty() {
         return Ok(current);
     }
@@ -74,9 +80,13 @@ fn apply(conn: &mut Connection, pending: &[(i64, String)]) -> Result<()> {
         let tx = conn.transaction()?;
         tx.execute_batch(body)?;
         let broken: i64 =
-            tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r.get(0))?;
+            tx.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| {
+                r.get(0)
+            })?;
         if broken > 0 {
-            return Err(StoreError::BadMigration(format!("foreign_key_check: {broken} dong hong")));
+            return Err(StoreError::BadMigration(format!(
+                "foreign_key_check: {broken} dong hong"
+            )));
         }
         tx.commit()?;
     }

@@ -2,13 +2,12 @@
 import { test, expect, type Rlt } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
-const sumBtn = (rlt: Rlt) => rlt.btn("ses.summarize", rlt.page.locator(".tr2"));
 const cfg = (page: Page, v: Record<string, unknown>) => page.evaluate(x => { (window as any).__rlt.sum = Object.assign((window as any).__rlt.sum ?? {}, x); }, v);
 
+// ADR-22: the Summarise button of the main window only calls `ask_ai_open(sessionId, summary=true)`; the card lives in the
+// floating Ask AI window (ask-ai.html). `openDetail` opens that window already on the summary card of the newest session.
 async function openDetail(rlt: Rlt, loc: "en" | "pt-PT", aiKeys: Record<string, boolean> = { gemini: true, openai: false }) {
-  await rlt.open({ locale: loc, aiKeys });
-  await rlt.nav("nav.sessions").click();
-  await rlt.page.locator(".sesrow button").first().click();
+  await rlt.openAsk({ locale: loc, aiKeys }, "s-weekly", true);
 }
 // Lan dau dung mot nha cung cap: hop thoai dong y cua Hoi AI chan chay tom tat cho toi khi bam Dong y (AC-63.6).
 async function agree(rlt: Rlt) {
@@ -20,10 +19,20 @@ async function agree(rlt: Rlt) {
 
 for (const loc of ["en", "pt-PT"] as const) {
   test.describe(`Tom tat cuoc ghi (${loc})`, () => {
-    test("nut Tom tat canh nut Hoi AI; the hien uoc tinh truoc khi chay, chay ra du 3 phan bang van ban thuan", async ({ page, rlt }) => {
+    test("man Phien: nut Tom tat o thanh tren goi ask_ai_open(phien, summary), KHONG con nut Hoi AI o do; nut noi van co", async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, aiKeys: { gemini: true, openai: false } });
+      await rlt.nav("nav.sessions").click();
+      await page.locator(".sesrow button").first().click();
+      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("set.sc.a.askai") })).toHaveCount(0);
+      await expect(page.getByTestId("ask-fab")).toBeVisible();
+      await rlt.btn("ses.summarize", page.locator(".tr2")).click();
+      await expect.poll(async () => (await rlt.calls("ask_ai_open")).at(-1)?.args).toEqual({ sessionId: "s-weekly", summary: true });
+      await expect(page.getByTestId("sum-card")).toHaveCount(0); // the card is in the floating window, not in the main one
+    });
+
+    test("nut Tom tat o thanh tren, KHONG con nut Hoi AI o do (chi nut noi); the hien uoc tinh truoc khi chay, chay ra du 3 phan bang van ban thuan", async ({ page, rlt }) => {
       await openDetail(rlt, loc);
-      await expect(rlt.btn("nav.askai", page.locator(".tr2"))).toBeVisible();
-      await sumBtn(rlt).click();
+      await expect(page.locator(".tr2").getByRole("button", { name: rlt.t("set.sc.a.askai") })).toHaveCount(0);
       const card = page.getByTestId("sum-card");
       await expect(card).toBeVisible();
       await expect(page.getByTestId("sum-estimate")).toContainText(loc === "en" ? "12,000" : "12");
@@ -44,9 +53,11 @@ for (const loc of ["en", "pt-PT"] as const) {
     });
 
     test("tran 200.000 ky tu va cat cac doan dau: co thong bao ro", async ({ page, rlt }) => {
-      await openDetail(rlt, loc);
+      // The plan is read when the card opens: open the window on the chat, set the plan, then ask for the summary (event ask-ai://target).
+      await rlt.openAsk({ locale: loc, aiKeys: { gemini: true, openai: false } }, "s-weekly", false);
       await cfg(page, { plan: { total_chars: 450_000, sent_chars: 200_000, input_cut: true, chunks: 9, calls: 10, dropped_head: true } });
-      await sumBtn(rlt).click();
+      await page.evaluate(() => (window as any).__rlt.emitEvent("ask-ai://target", { sessionId: "s-weekly", summary: true, seq: 99 }));
+      await expect(page.getByTestId("sum-card")).toBeVisible();
       await expect(page.getByTestId("sum.cut.input")).toBeVisible();
       await expect(page.getByTestId("sum.cut.chunks")).toBeVisible();
     });
@@ -54,7 +65,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     test("huy giua chung: nut Huy dung lenh, khong hien ket qua gia, ghi ro da huy", async ({ page, rlt }) => {
       await openDetail(rlt, loc);
       await cfg(page, { hold: true });
-      await sumBtn(rlt).click();
+      await expect(page.getByTestId("sum-card")).toBeVisible();
       const card = page.getByTestId("sum-card");
       await agree(rlt);
       await rlt.btn("sum.run", card).click();
@@ -69,7 +80,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     test("loi giua chung: bao ma loi va chunk bi loi, khong co ket qua gia", async ({ page, rlt }) => {
       await openDetail(rlt, loc);
       await cfg(page, { fail: "provider_unavailable", failAt: 3 });
-      await sumBtn(rlt).click();
+      await expect(page.getByTestId("sum-card")).toBeVisible();
       const card = page.getByTestId("sum-card");
       await agree(rlt);
       await rlt.btn("sum.run", card).click();
@@ -79,7 +90,7 @@ for (const loc of ["en", "pt-PT"] as const) {
 
     test("dich tom tat: tick o dich, ban dich co nhan do AI dich va khong dung ban dich cua Soniox", async ({ page, rlt }) => {
       await openDetail(rlt, loc);
-      await sumBtn(rlt).click();
+      await expect(page.getByTestId("sum-card")).toBeVisible();
       const card = page.getByTestId("sum-card");
       const target = loc === "en" ? "pt-PT" : "en";
       await card.getByLabel(rlt.t(loc === "en" ? "sum.translate.pt" : "sum.translate.en")).check();
@@ -97,10 +108,8 @@ for (const loc of ["en", "pt-PT"] as const) {
 }
 
 test("dung nha cung cap CLI: phai co dong y (hop thoai dong y co san) truoc khi chay duoc", async ({ page, rlt }) => {
-  await rlt.open({ locale: "en", aiKeys: { gemini: false, openai: false } });
-  await rlt.nav("nav.sessions").click();
-  await page.locator(".sesrow button").first().click();
-  await sumBtn(rlt).click();
+  await rlt.openAsk({ locale: "en", aiKeys: { gemini: false, openai: false } }, "s-weekly", true);
+  await expect(page.getByTestId("sum-card")).toBeVisible();
   await page.getByLabel(rlt.t("ask.model.pick")).selectOption("claude_cli");
   const dialog = page.getByRole("alertdialog", { name: rlt.t("ai.consent.cli.title") });
   await expect(dialog).toBeVisible();

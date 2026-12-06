@@ -74,7 +74,12 @@ mod tests {
 
     #[test]
     fn preflight_true_is_granted_whatever_the_probe_says() {
-        for p in [Probe::Ok, Probe::NotAuthorized, Probe::Inconclusive, Probe::NotRun] {
+        for p in [
+            Probe::Ok,
+            Probe::NotAuthorized,
+            Probe::Inconclusive,
+            Probe::NotRun,
+        ] {
             assert_eq!(decide(true, p, false), ScreenPerm::Granted);
             assert_eq!(decide(true, p, true), ScreenPerm::Granted);
         }
@@ -88,15 +93,27 @@ mod tests {
 
     #[test]
     fn both_false_without_opening_settings_is_denied() {
-        assert_eq!(decide(false, Probe::NotAuthorized, false), ScreenPerm::Denied);
+        assert_eq!(
+            decide(false, Probe::NotAuthorized, false),
+            ScreenPerm::Denied
+        );
         assert_eq!(decide(false, Probe::NotRun, false), ScreenPerm::Denied);
-        assert_eq!(decide(false, Probe::Inconclusive, false), ScreenPerm::Denied);
+        assert_eq!(
+            decide(false, Probe::Inconclusive, false),
+            ScreenPerm::Denied
+        );
     }
 
     #[test]
     fn both_false_after_opening_settings_needs_restart() {
-        assert_eq!(decide(false, Probe::NotAuthorized, true), ScreenPerm::NeedsRestart);
-        assert_eq!(decide(false, Probe::Inconclusive, true), ScreenPerm::NeedsRestart);
+        assert_eq!(
+            decide(false, Probe::NotAuthorized, true),
+            ScreenPerm::NeedsRestart
+        );
+        assert_eq!(
+            decide(false, Probe::Inconclusive, true),
+            ScreenPerm::NeedsRestart
+        );
     }
 
     #[test]
@@ -106,8 +123,16 @@ mod tests {
 
     #[test]
     fn classifies_the_tcc_decline_message() {
-        assert_eq!(classify_probe_error("The user declined TCCs for application, window, display capture"), Probe::NotAuthorized);
-        assert_eq!(classify_probe_error("Error Domain=com.apple.ScreenCaptureKit.SCStreamErrorDomain Code=-3801"), Probe::NotAuthorized);
+        assert_eq!(
+            classify_probe_error("The user declined TCCs for application, window, display capture"),
+            Probe::NotAuthorized
+        );
+        assert_eq!(
+            classify_probe_error(
+                "Error Domain=com.apple.ScreenCaptureKit.SCStreamErrorDomain Code=-3801"
+            ),
+            Probe::NotAuthorized
+        );
         assert_eq!(classify_probe_error("Unknown error"), Probe::Inconclusive);
         assert_eq!(classify_probe_error(""), Probe::Inconclusive);
     }

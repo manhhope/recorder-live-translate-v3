@@ -19,5 +19,10 @@ fn main() {
     }
     us.sort();
     let n = us.len();
-    println!("goi 10 ms: p50={}us p99={}us max={}us (n={n}); ngan sach moi goi = 10000us", us[n / 2], us[n * 99 / 100], us[n - 1]);
+    println!(
+        "goi 10 ms: p50={}us p99={}us max={}us (n={n}); ngan sach moi goi = 10000us",
+        us[n / 2],
+        us[n * 99 / 100],
+        us[n - 1]
+    );
 }

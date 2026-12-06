@@ -21,10 +21,16 @@ impl Gemini {
             .messages
             .iter()
             .map(|m| {
-                let role = if m.role == Role::User { "user" } else { "model" };
+                let role = if m.role == Role::User {
+                    "user"
+                } else {
+                    "model"
+                };
                 let mut parts = vec![json!({ "text": m.content })];
                 for img in &m.images {
-                    parts.push(json!({ "inline_data": { "mime_type": img.mime, "data": img.base64() } }));
+                    parts.push(
+                        json!({ "inline_data": { "mime_type": img.mime, "data": img.base64() } }),
+                    );
                 }
                 json!({ "role": role, "parts": parts })
             })
@@ -45,10 +51,19 @@ impl Gemini {
     }
 
     /// Doc mot goi SSE: bo phan `thought`, gom moi `parts`, bao loi khi bi chan hoac nha cung cap nhet loi trong goi.
-    pub(crate) fn read_chunk(v: &Value, on_delta: &mut (dyn for<'x> FnMut(&'x str) + Send), usage: &mut Usage) -> Result<()> {
+    pub(crate) fn read_chunk(
+        v: &Value,
+        on_delta: &mut (dyn for<'x> FnMut(&'x str) + Send),
+        usage: &mut Usage,
+    ) -> Result<()> {
         if v["error"].is_object() {
             let status = v["error"]["code"].as_u64().unwrap_or(0) as u16;
-            return Err(crate::http::classify_status(status, &v["error"].to_string(), true, false));
+            return Err(crate::http::classify_status(
+                status,
+                &v["error"].to_string(),
+                true,
+                false,
+            ));
         }
         if v["promptFeedback"]["blockReason"].as_str().is_some() {
             return Err(AiError::Blocked);
@@ -68,7 +83,14 @@ impl Gemini {
         }
         if matches!(
             cand["finishReason"].as_str(),
-            Some("SAFETY" | "PROHIBITED_CONTENT" | "BLOCKLIST" | "SPII" | "IMAGE_SAFETY" | "RECITATION")
+            Some(
+                "SAFETY"
+                    | "PROHIBITED_CONTENT"
+                    | "BLOCKLIST"
+                    | "SPII"
+                    | "IMAGE_SAFETY"
+                    | "RECITATION"
+            )
         ) {
             return Err(AiError::Blocked);
         }
@@ -95,13 +117,23 @@ impl LlmProvider for Gemini {
         on_delta: &mut (dyn for<'x> FnMut(&'x str) + Send),
     ) -> Result<Usage> {
         let key = self.cfg.key()?;
-        let url = format!("{}/v1beta/models/{}:streamGenerateContent?alt=sse", self.cfg.base_url, req.model);
-        let rb = self.http.post(url).header("x-goog-api-key", key).json_body(&Self::body(req));
+        let url = format!(
+            "{}/v1beta/models/{}:streamGenerateContent?alt=sse",
+            self.cfg.base_url, req.model
+        );
+        let rb = self
+            .http
+            .post(url)
+            .header("x-goog-api-key", key)
+            .json_body(&Self::body(req));
         let resp = send(rb, self.cfg.timeout, cancel, true).await?;
         let mut usage = Usage::default();
         read_lines(resp, self.cfg.timeout, cancel, |line| {
-            let Some(data) = line.strip_prefix("data:") else { return Ok(false) };
-            let v: Value = serde_json::from_str(data.trim()).map_err(|_| AiError::BadResponse("json".into()))?;
+            let Some(data) = line.strip_prefix("data:") else {
+                return Ok(false);
+            };
+            let v: Value = serde_json::from_str(data.trim())
+                .map_err(|_| AiError::BadResponse("json".into()))?;
             Self::read_chunk(&v, on_delta, &mut usage)?;
             Ok(false)
         })
@@ -117,7 +149,8 @@ pub(crate) trait JsonBody {
 
 impl JsonBody for reqwest::RequestBuilder {
     fn json_body(self, v: &Value) -> Self {
-        self.header("content-type", "application/json").body(v.to_string())
+        self.header("content-type", "application/json")
+            .body(v.to_string())
     }
 }
 
@@ -126,12 +159,20 @@ mod tests {
     use super::*;
 
     fn req(model: &str, max: Option<u32>) -> ChatRequest {
-        ChatRequest { model: model.into(), system: None, messages: vec![ChatMessage::user("hi")], max_output_tokens: max }
+        ChatRequest {
+            model: model.into(),
+            system: None,
+            messages: vec![ChatMessage::user("hi")],
+            max_output_tokens: max,
+            num_ctx: None,
+        }
     }
 
     #[test]
     fn chat_thuong_khong_gui_generation_config() {
-        assert!(Gemini::body(&req("gemini-2.5-flash", None)).get("generationConfig").is_none());
+        assert!(Gemini::body(&req("gemini-2.5-flash", None))
+            .get("generationConfig")
+            .is_none());
     }
 
     #[test]

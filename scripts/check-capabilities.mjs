@@ -25,3 +25,37 @@ for (const f of fs.readdirSync("src-tauri/capabilities").filter(x => x.endsWith(
 }
 if (bad.length) { console.error("quyen cap nhat nam ngoai cua so main hoac dung quyen plugin:", bad.join(" | ")); process.exit(1); }
 console.log("OK: quyen cap nhat chi o capabilities/main.json (cua so main), khong cap updater:* / process:*");
+
+const askAi = JSON.parse(fs.readFileSync("src-tauri/capabilities/ask-ai.json", "utf8"));
+const expectedDocs = ["allow-ai-doc-import", "allow-ai-doc-list", "allow-ai-doc-list-attached", "allow-ai-doc-attach", "allow-ai-doc-detach", "allow-ai-doc-preview", "allow-ai-doc-accept-consent"];
+const actualDocs = askAi.permissions.filter(p => p.startsWith("allow-ai-doc-"));
+if (JSON.stringify(actualDocs.sort()) !== JSON.stringify([...expectedDocs].sort())) {
+  console.error("ask-ai.json phai cap dung 7 lenh tai lieu can thiet:", actualDocs.join(", "));
+  process.exit(1);
+}
+console.log("OK: ask-ai chi co 7 quyen tai lieu can cho upload/xem/gan, khong co quyen thong ke/xoa/thu hoi");
+
+// ADR-22 QD-10 (anh dan vao Hoi AI): ask-ai chi co 3 lenh anh (them, go, dong y gui anh). Khong co lenh thu hoi
+// (thu hoi chi o main), khong quyen clipboard, fs, shell, dialog, http: anh di qua su kien `paste` cua o chat.
+const expectedImgs = ["allow-ai-image-add", "allow-ai-image-remove", "allow-ai-image-accept-consent"];
+const actualImgs = askAi.permissions.filter(p => typeof p === "string" && p.startsWith("allow-ai-image-"));
+if (JSON.stringify([...actualImgs].sort()) !== JSON.stringify([...expectedImgs].sort())) {
+  console.error("ask-ai.json phai cap dung 3 lenh anh (them, go, dong y gui anh):", actualImgs.join(", "));
+  process.exit(1);
+}
+const forbidden = askAi.permissions.map(p => (typeof p === "string" ? p : p.identifier))
+  .filter(p => /^(clipboard-manager|fs|shell|dialog|http|opener)[:-]/.test(p));
+if (forbidden.length) { console.error("ask-ai.json khong duoc cap quyen clipboard/fs/shell/dialog/http:", forbidden.join(", ")); process.exit(1); }
+const mainCap = JSON.parse(fs.readFileSync("src-tauri/capabilities/main.json", "utf8"));
+if (!mainCap.permissions.includes("allow-ai-image-revoke-consent")) { console.error("main.json thieu allow-ai-image-revoke-consent"); process.exit(1); }
+console.log("OK: ask-ai chi co 3 quyen anh (them, go, dong y gui anh), khong clipboard/fs/shell/dialog/http; thu hoi dong y gui anh chi o main");
+
+// ADR-24 (session phu trong Hoi AI): ask-ai co dung 5 lenh session, thu hoi dong y chi o main.
+const expectedSes = ["allow-ai-ses-list", "allow-ai-ses-list-attached", "allow-ai-ses-apply", "allow-ai-ses-preview", "allow-ai-ses-accept-consent"];
+const actualSes = askAi.permissions.filter(p => typeof p === "string" && p.startsWith("allow-ai-ses-"));
+if (JSON.stringify([...actualSes].sort()) !== JSON.stringify([...expectedSes].sort())) {
+  console.error("ask-ai.json phai cap dung 5 lenh session phu:", actualSes.join(", "));
+  process.exit(1);
+}
+if (!mainCap.permissions.includes("allow-ai-ses-revoke-consent")) { console.error("main.json thieu allow-ai-ses-revoke-consent"); process.exit(1); }
+console.log("OK: ask-ai chi co 5 quyen session phu; thu hoi dong y gui session chi o main");

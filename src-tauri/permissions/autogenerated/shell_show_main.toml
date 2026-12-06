@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-shell-show-main"
+description = "Enables the shell_show_main command without any pre-configured scope."
+commands.allow = ["shell_show_main"]
+
+[[permission]]
+identifier = "deny-shell-show-main"
+description = "Denies the shell_show_main command without any pre-configured scope."
+commands.deny = ["shell_show_main"]

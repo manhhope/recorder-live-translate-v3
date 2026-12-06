@@ -49,7 +49,10 @@ impl ProviderKind {
 
     /// Chay qua binary CLI cua nguoi dung thay vi HTTP.
     pub fn is_cli(self) -> bool {
-        matches!(self, ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
+        matches!(
+            self,
+            ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli
+        )
     }
 
     pub fn as_str(self) -> &'static str {
@@ -102,12 +105,26 @@ impl ProviderKind {
 
     /// Ollama chay tren may nguoi dung, endpoint tuong thich co the khong can khoa (AC-57.3).
     pub fn needs_key(self) -> bool {
-        !matches!(self, ProviderKind::Ollama | ProviderKind::Compat | ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
+        !matches!(
+            self,
+            ProviderKind::Ollama
+                | ProviderKind::Compat
+                | ProviderKind::ClaudeCli
+                | ProviderKind::CodexCli
+                | ProviderKind::AntigravityCli
+        )
     }
 
     /// Loai co URL do nguoi dung dat (luu o `ai_provider_settings.base_url`).
     pub fn has_custom_url(self) -> bool {
-        matches!(self, ProviderKind::Ollama | ProviderKind::Compat | ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli)
+        matches!(
+            self,
+            ProviderKind::Ollama
+                | ProviderKind::Compat
+                | ProviderKind::ClaudeCli
+                | ProviderKind::CodexCli
+                | ProviderKind::AntigravityCli
+        )
     }
 }
 
@@ -127,7 +144,10 @@ pub struct ImagePart {
 
 impl ImagePart {
     pub fn new(mime: impl Into<String>, data: Vec<u8>) -> Self {
-        Self { mime: mime.into(), data }
+        Self {
+            mime: mime.into(),
+            data,
+        }
     }
     pub(crate) fn base64(&self) -> String {
         crate::b64::encode(&self.data)
@@ -150,14 +170,26 @@ pub struct ChatMessage {
 
 impl ChatMessage {
     pub fn user(c: impl Into<String>) -> Self {
-        Self { role: Role::User, content: c.into(), images: Vec::new() }
+        Self {
+            role: Role::User,
+            content: c.into(),
+            images: Vec::new(),
+        }
     }
     pub fn assistant(c: impl Into<String>) -> Self {
-        Self { role: Role::Assistant, content: c.into(), images: Vec::new() }
+        Self {
+            role: Role::Assistant,
+            content: c.into(),
+            images: Vec::new(),
+        }
     }
     /// Tin nguoi dung kem anh (Gemini, OpenAI, Ollama co vision).
     pub fn user_with_images(c: impl Into<String>, images: Vec<ImagePart>) -> Self {
-        Self { role: Role::User, content: c.into(), images }
+        Self {
+            role: Role::User,
+            content: c.into(),
+            images,
+        }
     }
 }
 
@@ -175,6 +207,8 @@ pub struct ChatRequest {
     /// Gioi han token tra ve. `Some` chi dung cho yeu cau thu ket noi: Gemini 2.5 tinh ca token "thinking"
     /// vao tran nay nen yeu cau thu tat thinking (neu model cho phep) va dat tran du lon.
     pub max_output_tokens: Option<u32>,
+    /// Cua so ngu canh cho Ollama (`options.num_ctx`); `Some` chi khi luot hoi co tai lieu (ADR-21 muc 4.2). Nha cung cap khac bo qua.
+    pub num_ctx: Option<u32>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -219,14 +253,22 @@ impl fmt::Debug for ProviderConfig {
 
 impl ProviderConfig {
     pub fn new(base_url: impl Into<String>, api_key: Option<SecretValue>) -> Self {
-        Self { base_url: base_url.into().trim_end_matches('/').to_string(), api_key, timeout: Duration::from_secs(30) }
+        Self {
+            base_url: base_url.into().trim_end_matches('/').to_string(),
+            api_key,
+            timeout: Duration::from_secs(30),
+        }
     }
     pub fn with_timeout(mut self, t: Duration) -> Self {
         self.timeout = t;
         self
     }
     pub(crate) fn key(&self) -> Result<&str> {
-        self.api_key.as_ref().map(|k| k.expose()).filter(|k| !k.is_empty()).ok_or(AiError::NoKey)
+        self.api_key
+            .as_ref()
+            .map(|k| k.expose())
+            .filter(|k| !k.is_empty())
+            .ok_or(AiError::NoKey)
     }
 }
 
@@ -246,7 +288,11 @@ pub trait LlmProvider: Send + Sync {
 pub fn make_provider(kind: ProviderKind, cfg: ProviderConfig) -> Result<Box<dyn LlmProvider>> {
     if kind.is_cli() {
         // `base_url` cua CLI la duong dan tuy chon (rong = tu do).
-        return Ok(Box::new(crate::cli::CliProvider::new(kind, cfg.base_url, cfg.timeout)));
+        return Ok(Box::new(crate::cli::CliProvider::new(
+            kind,
+            cfg.base_url,
+            cfg.timeout,
+        )));
     }
     let http = crate::http::build_client(cfg.timeout)?;
     Ok(match kind {
@@ -254,12 +300,18 @@ pub fn make_provider(kind: ProviderKind, cfg: ProviderConfig) -> Result<Box<dyn 
         ProviderKind::OpenAi => Box::new(crate::openai::OpenAi::new(http, cfg)),
         ProviderKind::Ollama => Box::new(crate::ollama::Ollama::new(http, cfg)),
         ProviderKind::Compat => Box::new(crate::openai::OpenAi::compat(http, cfg)),
-        ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => unreachable!("CLI duoc xu ly o tren"),
+        ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => {
+            unreachable!("CLI duoc xu ly o tren")
+        }
     })
 }
 
 /// Goi mot luot va gom het chu tra ve (khong can stream). Dung cho OCR: ket qua la chu tho, khong qua sanitizer.
-pub async fn complete_text(provider: &dyn LlmProvider, req: &ChatRequest, cancel: &CancelFlag) -> Result<String> {
+pub async fn complete_text(
+    provider: &dyn LlmProvider,
+    req: &ChatRequest,
+    cancel: &CancelFlag,
+) -> Result<String> {
     let mut out = String::new();
     let mut sink = |d: &str| out.push_str(d);
     provider.stream_chat(req, cancel, &mut sink).await?;

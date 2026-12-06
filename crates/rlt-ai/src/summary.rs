@@ -70,7 +70,12 @@ pub struct SummaryOutcome {
 }
 
 /// Chia `text` (da qua tran dau vao) va tinh so luot goi. `text` nen la dau ra cua `build_context`.
-pub fn plan_for(total_chars: usize, text: &str, translate: bool, chunk_chars: usize) -> (SummaryPlan, Vec<String>) {
+pub fn plan_for(
+    total_chars: usize,
+    text: &str,
+    translate: bool,
+    chunk_chars: usize,
+) -> (SummaryPlan, Vec<String>) {
     let sent_chars = text.chars().count();
     let c = chunk_transcript(text, chunk_chars);
     let n = c.chunks.len().max(1);
@@ -89,7 +94,11 @@ pub fn plan_for(total_chars: usize, text: &str, translate: bool, chunk_chars: us
 }
 
 fn lang_name(lang: &str) -> &'static str {
-    if lang.starts_with("pt") { "European Portuguese (pt-PT)" } else { "English" }
+    if lang.starts_with("pt") {
+        "European Portuguese (pt-PT)"
+    } else {
+        "English"
+    }
 }
 
 const FORMAT_RULES: &str = "Reply in plain text only (no HTML, no markdown other than the three headings below). \
@@ -155,13 +164,21 @@ pub fn parse_parts(raw: &str) -> SummaryParts {
         let t = line.trim();
         let up = t.trim_start_matches('#').trim().to_ascii_uppercase();
         if t.starts_with('#') && up == "SUMMARY" {
-            cur = 1; seen = true; continue;
+            cur = 1;
+            seen = true;
+            continue;
         } else if t.starts_with('#') && up == "KEY POINTS" {
-            cur = 2; seen = true; continue;
+            cur = 2;
+            seen = true;
+            continue;
         } else if t.starts_with('#') && up == "ACTION ITEMS" {
-            cur = 3; seen = true; continue;
+            cur = 3;
+            seen = true;
+            continue;
         }
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         match cur {
             2 => pts.push(bullet(t)),
             3 => act.push(bullet(t)),
@@ -169,28 +186,70 @@ pub fn parse_parts(raw: &str) -> SummaryParts {
         }
     }
     if !seen {
-        return SummaryParts { summary: clean.trim().to_string(), ..Default::default() };
+        return SummaryParts {
+            summary: clean.trim().to_string(),
+            ..Default::default()
+        };
     }
-    let none = |v: &mut Vec<String>| v.retain(|s| !s.is_empty() && !s.trim_matches(|c| c == '(' || c == ')').eq_ignore_ascii_case("none"));
+    let none = |v: &mut Vec<String>| {
+        v.retain(|s| {
+            !s.is_empty()
+                && !s
+                    .trim_matches(|c| c == '(' || c == ')')
+                    .eq_ignore_ascii_case("none")
+        })
+    };
     none(&mut pts);
     none(&mut act);
-    SummaryParts { summary: sum.join("\n"), key_points: pts, action_items: act }
+    SummaryParts {
+        summary: sum.join("\n"),
+        key_points: pts,
+        action_items: act,
+    }
 }
 
 fn bullet(t: &str) -> String {
-    t.trim_start_matches(|c: char| matches!(c, '-' | '*' | '•' | '–') || c.is_whitespace()).trim().to_string()
+    t.trim_start_matches(|c: char| matches!(c, '-' | '*' | '•' | '–') || c.is_whitespace())
+        .trim()
+        .to_string()
 }
 
 fn render_parts(p: &SummaryParts) -> String {
-    let list = |v: &[String]| if v.is_empty() { "- (none)".to_string() } else { v.iter().map(|s| format!("- {s}")).collect::<Vec<_>>().join("\n") };
-    format!("{H_SUMMARY}\n{}\n{H_POINTS}\n{}\n{H_ACTIONS}\n{}", p.summary, list(&p.key_points), list(&p.action_items))
+    let list = |v: &[String]| {
+        if v.is_empty() {
+            "- (none)".to_string()
+        } else {
+            v.iter()
+                .map(|s| format!("- {s}"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        }
+    };
+    format!(
+        "{H_SUMMARY}\n{}\n{H_POINTS}\n{}\n{H_ACTIONS}\n{}",
+        p.summary,
+        list(&p.key_points),
+        list(&p.action_items)
+    )
 }
 
-async fn call(provider: &dyn LlmProvider, model: &str, system: String, ask: &str, cancel: &CancelFlag) -> Result<String> {
+async fn call(
+    provider: &dyn LlmProvider,
+    model: &str,
+    system: String,
+    ask: &str,
+    cancel: &CancelFlag,
+) -> Result<String> {
     if cancel.is_cancelled() {
         return Err(AiError::Cancelled);
     }
-    let req = ChatRequest { model: model.to_string(), system: Some(system), messages: vec![ChatMessage::user(ask)], max_output_tokens: None };
+    let req = ChatRequest {
+        model: model.to_string(),
+        system: Some(system),
+        messages: vec![ChatMessage::user(ask)],
+        max_output_tokens: None,
+        num_ctx: None,
+    };
     let out = complete_text(provider, &req, cancel).await?;
     if cancel.is_cancelled() {
         return Err(AiError::Cancelled);
@@ -220,9 +279,17 @@ pub async fn run(
     cancel: &CancelFlag,
     progress: &mut (dyn FnMut(SummaryProgress) + Send),
 ) -> SummaryOutcome {
-    let RunOpts { model, ui_lang, translate_to } = *opts;
+    let RunOpts {
+        model,
+        ui_lang,
+        translate_to,
+    } = *opts;
     let fail = |plan: SummaryPlan, e: AiError, at: usize| SummaryOutcome {
-        status: if e == AiError::Cancelled { "cancelled".into() } else { "failed".into() },
+        status: if e == AiError::Cancelled {
+            "cancelled".into()
+        } else {
+            "failed".into()
+        },
         error_code: Some(e.code().to_string()),
         failed_at: Some(at),
         parts: None,
@@ -232,23 +299,64 @@ pub async fn run(
     let n = chunks.len();
     let ask = "Produce the output now.";
     let raw = if n <= 1 {
-        progress(SummaryProgress { stage: "map", index: 1, total: 1 });
-        match call(provider, model, single_system(chunks.first().map(String::as_str).unwrap_or(""), ui_lang), ask, cancel).await {
+        progress(SummaryProgress {
+            stage: "map",
+            index: 1,
+            total: 1,
+        });
+        match call(
+            provider,
+            model,
+            single_system(chunks.first().map(String::as_str).unwrap_or(""), ui_lang),
+            ask,
+            cancel,
+        )
+        .await
+        {
             Ok(t) => t,
             Err(e) => return fail(plan, e, 1),
         }
     } else {
         let mut notes: Vec<String> = Vec::with_capacity(n);
         for (i, c) in chunks.iter().enumerate() {
-            progress(SummaryProgress { stage: "map", index: i + 1, total: n });
-            match call(provider, model, map_system(c, i + 1, n, ui_lang), ask, cancel).await {
+            progress(SummaryProgress {
+                stage: "map",
+                index: i + 1,
+                total: n,
+            });
+            match call(
+                provider,
+                model,
+                map_system(c, i + 1, n, ui_lang),
+                ask,
+                cancel,
+            )
+            .await
+            {
                 Ok(t) => notes.push(t.chars().take(NOTE_MAX_CHARS).collect()),
                 Err(e) => return fail(plan, e, i + 1),
             }
         }
-        progress(SummaryProgress { stage: "reduce", index: 1, total: 1 });
-        let joined = notes.iter().enumerate().map(|(i, t)| format!("[part {}]\n{t}", i + 1)).collect::<Vec<_>>().join("\n\n");
-        match call(provider, model, reduce_system(&joined, ui_lang), ask, cancel).await {
+        progress(SummaryProgress {
+            stage: "reduce",
+            index: 1,
+            total: 1,
+        });
+        let joined = notes
+            .iter()
+            .enumerate()
+            .map(|(i, t)| format!("[part {}]\n{t}", i + 1))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        match call(
+            provider,
+            model,
+            reduce_system(&joined, ui_lang),
+            ask,
+            cancel,
+        )
+        .await
+        {
             Ok(t) => t,
             Err(e) => return fail(plan, e, n),
         }
@@ -256,14 +364,30 @@ pub async fn run(
     let parts = parse_parts(&raw);
     let mut translated = None;
     if let Some(target) = translate_to {
-        progress(SummaryProgress { stage: "translate", index: 1, total: 1 });
+        progress(SummaryProgress {
+            stage: "translate",
+            index: 1,
+            total: 1,
+        });
         // Chi gui VAN BAN TOM TAT, khong gui lai ban ghi (AC-64.1).
-        match call(provider, model, translate_system(&render_parts(&parts), target), ask, cancel).await {
+        match call(
+            provider,
+            model,
+            translate_system(&render_parts(&parts), target),
+            ask,
+            cancel,
+        )
+        .await
+        {
             Ok(t) => translated = Some(parse_parts(&t)),
             // Tom tat da xong: giu lai, chi bao ban dich loi.
             Err(e) => {
                 return SummaryOutcome {
-                    status: if e == AiError::Cancelled { "cancelled".into() } else { "failed".into() },
+                    status: if e == AiError::Cancelled {
+                        "cancelled".into()
+                    } else {
+                        "failed".into()
+                    },
                     error_code: Some(e.code().to_string()),
                     failed_at: None,
                     parts: Some(parts),
@@ -273,7 +397,14 @@ pub async fn run(
             }
         }
     }
-    SummaryOutcome { status: "completed".into(), error_code: None, failed_at: None, parts: Some(parts), translated, plan }
+    SummaryOutcome {
+        status: "completed".into(),
+        error_code: None,
+        failed_at: None,
+        parts: Some(parts),
+        translated,
+        plan,
+    }
 }
 
 #[cfg(test)]
@@ -323,18 +454,51 @@ mod tests {
 
     fn fake(cancel_on: Option<usize>, fail_on: Option<usize>) -> (Fake, Arc<Mutex<Vec<String>>>) {
         let calls = Arc::new(Mutex::new(Vec::new()));
-        (Fake { calls: calls.clone(), cancel_on, fail_on, reply: REPLY.into() }, calls)
+        (
+            Fake {
+                calls: calls.clone(),
+                cancel_on,
+                fail_on,
+                reply: REPLY.into(),
+            },
+            calls,
+        )
     }
 
     fn transcript(lines: usize) -> String {
-        (0..lines).map(|i| format!("[00:00:{:02}] dong so {i} noi dung kha dai de du dung luong\n", i % 60)).collect()
+        (0..lines)
+            .map(|i| {
+                format!(
+                    "[00:00:{:02}] dong so {i} noi dung kha dai de du dung luong\n",
+                    i % 60
+                )
+            })
+            .collect()
     }
 
-    async fn go(f: &Fake, text: &str, chunk: usize, tr: Option<&str>, cancel: &CancelFlag) -> (SummaryOutcome, Vec<SummaryProgress>) {
+    async fn go(
+        f: &Fake,
+        text: &str,
+        chunk: usize,
+        tr: Option<&str>,
+        cancel: &CancelFlag,
+    ) -> (SummaryOutcome, Vec<SummaryProgress>) {
         let (plan, chunks) = plan_for(text.chars().count(), text, tr.is_some(), chunk);
         let mut seen = Vec::new();
         let mut sink = |p: SummaryProgress| seen.push(p);
-        let o = run(f, &RunOpts { model: "m", ui_lang: "en", translate_to: tr }, plan, &chunks, cancel, &mut sink).await;
+        let o = run(
+            f,
+            &RunOpts {
+                model: "m",
+                ui_lang: "en",
+                translate_to: tr,
+            },
+            plan,
+            &chunks,
+            cancel,
+            &mut sink,
+        )
+        .await;
         (o, seen)
     }
 
@@ -354,14 +518,21 @@ mod tests {
 
     #[test]
     fn tran_dau_vao_bao_da_cat() {
-        let (p, _) = plan_for(SUMMARY_INPUT_CAP + 5_000, &transcript(10), false, SUMMARY_CHUNK_CHARS);
+        let (p, _) = plan_for(
+            SUMMARY_INPUT_CAP + 5_000,
+            &transcript(10),
+            false,
+            SUMMARY_CHUNK_CHARS,
+        );
         assert!(p.input_cut);
         assert_eq!(p.cap_chars, 200_000);
     }
 
     #[test]
     fn toi_da_20_khuc_bao_bo_phan_dau() {
-        let t: String = (0..3000).map(|i| format!("[00:00:00] d{i:05} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n")).collect();
+        let t: String = (0..3000)
+            .map(|i| format!("[00:00:00] d{i:05} xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\n"))
+            .collect();
         let (p, c) = plan_for(t.len(), &t, false, 300);
         assert_eq!(c.len(), MAX_CHUNKS);
         assert!(p.dropped_head);
@@ -371,7 +542,14 @@ mod tests {
     #[tokio::test]
     async fn mot_khuc_mot_luot_ba_phan() {
         let (f, calls) = fake(None, None);
-        let (o, seen) = go(&f, &transcript(5), SUMMARY_CHUNK_CHARS, None, &CancelFlag::new()).await;
+        let (o, seen) = go(
+            &f,
+            &transcript(5),
+            SUMMARY_CHUNK_CHARS,
+            None,
+            &CancelFlag::new(),
+        )
+        .await;
         assert_eq!(o.status, "completed");
         assert_eq!(calls.lock().unwrap().len(), 1);
         let p = o.parts.unwrap();
@@ -390,7 +568,10 @@ mod tests {
         assert_eq!(o.status, "completed");
         assert_eq!(calls.lock().unwrap().len(), plan.calls);
         assert!(o.translated.is_some());
-        assert_eq!(seen.iter().filter(|p| p.stage == "map").count(), plan.chunks);
+        assert_eq!(
+            seen.iter().filter(|p| p.stage == "map").count(),
+            plan.chunks
+        );
         assert_eq!(seen.last().unwrap().stage, "translate");
     }
 
@@ -398,7 +579,14 @@ mod tests {
     async fn dich_chi_gui_van_ban_tom_tat_khong_gui_lai_ban_ghi() {
         let (f, calls) = fake(None, None);
         let t = transcript(5);
-        let _ = go(&f, &t, SUMMARY_CHUNK_CHARS, Some("pt-PT"), &CancelFlag::new()).await;
+        let _ = go(
+            &f,
+            &t,
+            SUMMARY_CHUNK_CHARS,
+            Some("pt-PT"),
+            &CancelFlag::new(),
+        )
+        .await;
         let g = calls.lock().unwrap();
         assert!(!g[1].contains("dong so 3"));
         assert!(g[1].contains("They agreed on the budget."));
@@ -439,7 +627,14 @@ mod tests {
     #[tokio::test]
     async fn loi_dich_giu_lai_tom_tat() {
         let (f, _) = fake(None, Some(2));
-        let (o, _) = go(&f, &transcript(5), SUMMARY_CHUNK_CHARS, Some("pt-PT"), &CancelFlag::new()).await;
+        let (o, _) = go(
+            &f,
+            &transcript(5),
+            SUMMARY_CHUNK_CHARS,
+            Some("pt-PT"),
+            &CancelFlag::new(),
+        )
+        .await;
         assert_eq!(o.status, "failed");
         assert!(o.parts.is_some() && o.translated.is_none());
     }
@@ -460,7 +655,8 @@ mod tests {
 
     #[test]
     fn tach_ba_phan_va_none() {
-        let p = parse_parts("### SUMMARY\nA.\n\n### KEY POINTS\n* x\n• y\n### ACTION ITEMS\n- (none)");
+        let p =
+            parse_parts("### SUMMARY\nA.\n\n### KEY POINTS\n* x\n• y\n### ACTION ITEMS\n- (none)");
         assert_eq!(p.summary, "A.");
         assert_eq!(p.key_points, vec!["x", "y"]);
         assert!(p.action_items.is_empty());

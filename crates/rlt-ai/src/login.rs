@@ -14,7 +14,10 @@
 //! CHUA kiem chung voi CLI that: dinh dang dong in ra cua `claude auth login` va `codex login --device-auth` la
 //! suy tu tai lieu; bo loc chap nhan nhieu hinh dang va bo test dung CLI gia.
 
-use crate::cli::{base_command, check_status_at, kill_pid_tree, kill_tree, locate, CliKind, CliStatus, TempWorkDir};
+use crate::cli::{
+    base_command, check_status_at, kill_pid_tree, kill_tree, locate, CliKind, CliStatus,
+    TempWorkDir,
+};
 use serde::Serialize;
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -39,7 +42,11 @@ pub struct Limits {
 
 impl Default for Limits {
     fn default() -> Self {
-        Limits { link: LINK_LIMIT, total: LOGIN_LIMIT, grace: EXIT_GRACE }
+        Limits {
+            link: LINK_LIMIT,
+            total: LOGIN_LIMIT,
+            grace: EXIT_GRACE,
+        }
     }
 }
 const SLICE: Duration = Duration::from_millis(50);
@@ -110,7 +117,8 @@ pub fn host_allowed(kind: CliKind, host: &str) -> bool {
         CliKind::Codex => &["openai.com", "chatgpt.com"],
         CliKind::Antigravity => &[],
     };
-    list.iter().any(|d| h == *d || h.ends_with(&format!(".{d}")))
+    list.iter()
+        .any(|d| h == *d || h.ends_with(&format!(".{d}")))
 }
 
 /// Bo ma thoat ANSI (mau, con tro) de bo loc doc duoc dong.
@@ -157,7 +165,9 @@ pub fn extract_url(kind: CliKind, line: &str) -> Option<String> {
     let clean = strip_ansi(line);
     let start = clean.find("https://")?;
     let rest = &clean[start..];
-    let end = rest.find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '`' | ')' | ']')).unwrap_or(rest.len());
+    let end = rest
+        .find(|c: char| c.is_whitespace() || matches!(c, '"' | '\'' | '<' | '>' | '`' | ')' | ']'))
+        .unwrap_or(rest.len());
     let url = rest[..end].trim_end_matches(['.', ',', ';']);
     if url.len() > 2048 || url.chars().any(char::is_control) {
         return None;
@@ -182,10 +192,18 @@ pub fn extract_device_code(line: &str) -> Option<String> {
     let clean = strip_ansi(line);
     let lower = clean.to_ascii_lowercase();
     let near_word = lower.contains("code") || lower.contains("enter");
-    for tok in clean.split(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | '(' | ')' | '"' | '\'')) {
+    for tok in
+        clean.split(|c: char| c.is_whitespace() || matches!(c, ':' | ',' | '(' | ')' | '"' | '\''))
+    {
         let mut parts = tok.split('-');
-        let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next()) else { continue };
-        let ok = |p: &str| (4..=8).contains(&p.len()) && p.chars().all(|c| c.is_ascii_uppercase() || c.is_ascii_digit());
+        let (Some(a), Some(b), None) = (parts.next(), parts.next(), parts.next()) else {
+            continue;
+        };
+        let ok = |p: &str| {
+            (4..=8).contains(&p.len())
+                && p.chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit())
+        };
         if ok(a) && ok(b) && (near_word || tok.len() == clean.trim().len()) {
             return Some(tok.to_string());
         }
@@ -199,7 +217,10 @@ pub fn validate_code(raw: &str) -> Result<String, LoginError> {
     if t.is_empty() || t.len() > MAX_CODE_LEN {
         return Err(LoginError::InvalidCode);
     }
-    if !t.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '#' | '~' | '.' | '=' | '%' | '/' | '+' | ':')) {
+    if !t.chars().all(|c| {
+        c.is_ascii_alphanumeric()
+            || matches!(c, '-' | '_' | '#' | '~' | '.' | '=' | '%' | '/' | '+' | ':')
+    }) {
         return Err(LoginError::InvalidCode);
     }
     Ok(t.to_string())
@@ -249,7 +270,10 @@ fn lock(m: &Mutex<Shared>) -> std::sync::MutexGuard<'_, Shared> {
 }
 
 fn is_terminal(p: LoginPhase) -> bool {
-    matches!(p, LoginPhase::Done | LoginPhase::Failed | LoginPhase::Cancelled)
+    matches!(
+        p,
+        LoginPhase::Done | LoginPhase::Failed | LoginPhase::Cancelled
+    )
 }
 
 impl LoginManager {
@@ -262,7 +286,12 @@ impl LoginManager {
         self.start_with(kind, override_path, Limits::default())
     }
 
-    pub fn start_with(&self, kind: CliKind, override_path: Option<&str>, limits: Limits) -> Result<(), LoginError> {
+    pub fn start_with(
+        &self,
+        kind: CliKind,
+        override_path: Option<&str>,
+        limits: Limits,
+    ) -> Result<(), LoginError> {
         let args = login_args(kind).ok_or(LoginError::Unsupported)?;
         let bin = locate(kind, override_path).ok_or(LoginError::NotInstalled)?;
         let mut slot = self.session.lock().unwrap_or_else(|e| e.into_inner());
@@ -283,7 +312,9 @@ impl LoginManager {
             total: limits.total,
             pid: None,
         }));
-        *slot = Some(Session { shared: shared.clone() });
+        *slot = Some(Session {
+            shared: shared.clone(),
+        });
         drop(slot);
         let args: Vec<String> = args.into_iter().map(String::from).collect();
         tokio::spawn(run_login(kind, bin, args, shared, limits));
@@ -376,7 +407,11 @@ fn finish(shared: &Mutex<Shared>, phase: LoginPhase, error: Option<&'static str>
 }
 
 /// Doc mot ong (stdout hoac stderr) theo tung dong va bo loc; KHONG giu dong. Gui ket qua rut duoc qua `shared`.
-fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(mut r: R, kind: CliKind, shared: Arc<Mutex<Shared>>) {
+fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(
+    mut r: R,
+    kind: CliKind,
+    shared: Arc<Mutex<Shared>>,
+) {
     tokio::spawn(async move {
         let mut pending = String::new();
         let mut tmp = [0u8; 2048];
@@ -387,9 +422,16 @@ fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(mut r: R, kind
             pending.push_str(&String::from_utf8_lossy(&tmp[..n]));
             // Xu ly ca dong chua xong (CLI hay in link khong xuong dong ngay).
             // Chi xet phan da co ky tu ngan cach o cuoi: tranh rut mot URL moi den nua (bi cat giua goi doc).
-            let done = pending.rfind(char::is_whitespace).map(|i| &pending[..i]).unwrap_or("");
+            let done = pending
+                .rfind(char::is_whitespace)
+                .map(|i| &pending[..i])
+                .unwrap_or("");
             let url = extract_url(kind, done);
-            let dev = if kind == CliKind::Codex { extract_device_code(done) } else { None };
+            let dev = if kind == CliKind::Codex {
+                extract_device_code(done)
+            } else {
+                None
+            };
             {
                 let mut g = lock(&shared);
                 if g.cancel || is_terminal(g.phase) {
@@ -415,20 +457,31 @@ fn spawn_reader<R: tokio::io::AsyncRead + Unpin + Send + 'static>(mut r: R, kind
             }
             if pending.len() > MAX_PENDING_LINE {
                 let cut = pending.len() - MAX_PENDING_LINE / 2;
-                let cut = (cut..pending.len()).find(|i| pending.is_char_boundary(*i)).unwrap_or(pending.len());
+                let cut = (cut..pending.len())
+                    .find(|i| pending.is_char_boundary(*i))
+                    .unwrap_or(pending.len());
                 pending.drain(..cut);
             }
         }
     });
 }
 
-async fn run_login(kind: CliKind, bin: PathBuf, args: Vec<String>, shared: Arc<Mutex<Shared>>, limits: Limits) {
+async fn run_login(
+    kind: CliKind,
+    bin: PathBuf,
+    args: Vec<String>,
+    shared: Arc<Mutex<Shared>>,
+    limits: Limits,
+) {
     let Ok(work) = TempWorkDir::create() else {
         fail(&shared, "tempdir");
         return;
     };
     let mut c = base_command(&bin, work.path());
-    c.args(&args).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+    c.args(&args)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     // Khong de CLI mo trinh duyet thay app khi co the: app hien link de nguoi dung tu chon trinh duyet.
     c.env("BROWSER", "none");
     let mut child = match c.spawn() {
@@ -531,8 +584,12 @@ async fn run_login(kind: CliKind, bin: PathBuf, args: Vec<String>, shared: Arc<M
             }
             match st {
                 CliStatus::Ready => finish(&shared, LoginPhase::Done, None),
-                CliStatus::NotLoggedIn => finish(&shared, LoginPhase::Failed, Some("login_not_saved")),
-                CliStatus::NotInstalled => finish(&shared, LoginPhase::Failed, Some("cli_not_installed")),
+                CliStatus::NotLoggedIn => {
+                    finish(&shared, LoginPhase::Failed, Some("login_not_saved"))
+                }
+                CliStatus::NotInstalled => {
+                    finish(&shared, LoginPhase::Failed, Some("cli_not_installed"))
+                }
                 CliStatus::Unknown => finish(&shared, LoginPhase::Failed, Some("login_unknown")),
             }
         }

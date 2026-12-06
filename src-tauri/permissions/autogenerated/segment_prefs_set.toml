@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-segment-prefs-set"
+description = "Enables the segment_prefs_set command without any pre-configured scope."
+commands.allow = ["segment_prefs_set"]
+
+[[permission]]
+identifier = "deny-segment-prefs-set"
+description = "Denies the segment_prefs_set command without any pre-configured scope."
+commands.deny = ["segment_prefs_set"]

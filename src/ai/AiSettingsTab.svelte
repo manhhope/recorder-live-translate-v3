@@ -27,6 +27,12 @@
   let compatList = $state<"idle" | "running" | "ok" | "manual">("idle");
   let chars = $state(60000);
   let turns = $state(10);
+  let docChars = $state(40000);
+  // Session phu (ADR-24): ngan sach ky tu rieng va cong tat gui ten nguoi noi (mac dinh TAT, bat phai xac nhan).
+  let sesChars = $state(40000);
+  let namesOn = $state(false);
+  let namesAsk = $state(false);
+  let docStats = $state<api.DocStats | null>(null);
   let prompts = $state<Record<string, string>>({});
   let keyInput = $state<Record<string, string>>({ gemini: "", openai: "", compat: "" });
   let show = $state<Record<string, boolean>>({});
@@ -55,14 +61,29 @@
   const defPrompt = (k: ChipKind) => $_(CHIPS.find(c => c.kind === k)!.def);
 
   function load(v: AiSettings) {
-    s = v; defaultProvider = v.default_provider; chars = v.context_max_chars; turns = v.context_max_turns;
+    s = v; defaultProvider = v.default_provider; chars = v.context_max_chars; turns = v.context_max_turns; docChars = v.doc_context_max_chars;
+    sesChars = v.ses_context_max_chars; namesOn = v.send_speaker_names; namesAsk = false;
     for (const p of v.providers) models[p.provider] = p.model_name;
     ollamaUrl = v.providers.find(p => p.provider === "ollama")?.base_url ?? "";
     compatUrl = v.providers.find(p => p.provider === "compat")?.base_url ?? api.COMPAT_DEFAULT_URL;
     for (const p of api.CLI_PROVIDERS) cliPaths[p] = v.providers.find(x => x.provider === p)?.base_url ?? "";
     for (const c of v.chip_prompts) prompts[c.chip] = c.prompt ?? defPrompt(c.chip);
   }
-  async function refresh() { load(await withTimeout(api.getSettings())); }
+  async function refresh() { load(await withTimeout(api.getSettings())); docStats = await api.docStats().catch(() => null); }
+  // Ollama / endpoint tuong thich o chinh may nay khong can dong y gui tai lieu, nen khong co gi de thu hoi.
+  const LOOPBACK = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i;
+  const docConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.doc_consented ?? false }))
+    .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl)) || (r.p === "compat" && LOOPBACK.test(compatUrl)) })));
+  // Dong y gui ANH (ADR-22 QD-9): rieng tung nha cung cap; Ollama/tuong thich o may nay khong can. Thu hoi chi o cua so main.
+  const imgConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.image_consented ?? false, can: s?.providers.find(x => x.provider === p)?.accepts_images ?? false }))
+    .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl)) || (r.p === "compat" && LOOPBACK.test(compatUrl)) }))
+    .filter(r => r.can));
+  async function revokeImages(p: Provider) { try { await api.imageRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
+  const sesConsentRows = $derived(provs.map(p => ({ p, on: s?.providers.find(x => x.provider === p)?.ses_consented ?? false }))
+    .map(r => ({ ...r, local: (r.p === "ollama" && LOOPBACK.test(ollamaUrl || "http://localhost:11434")) || (r.p === "compat" && LOOPBACK.test(compatUrl)) })));
+  async function revokeSes(p: Provider) { try { await api.sesRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
+  function toggleNames(on: boolean) { if (on) namesAsk = true; else { namesOn = false; namesAsk = false; } }
+  async function revokeDocs(p: Provider) { try { await api.docRevokeConsent(p); await refresh(); } catch (e) { error = String(e); } }
   async function firstLoad() {
     loading = true; loadErr = null;
     try { await refresh(); } catch (e) { loadErr = e === "ipc_timeout" ? "set.load.timeout" : "set.load.err"; }
@@ -176,7 +197,8 @@
   async function persist() {
     const input: api.AiSettingsInput = {
       default_provider: defaultProvider,
-      context_max_chars: Number(chars), context_max_turns: Number(turns),
+      context_max_chars: Number(chars), doc_context_max_chars: Number(docChars), context_max_turns: Number(turns),
+      ses_context_max_chars: Number(sesChars), send_speaker_names: namesOn,
       providers: provs.map(p => ({
         provider: p,
         model_name: models[p]?.trim() && models[p].trim() !== defModel(p) ? models[p].trim() : null,
@@ -191,7 +213,7 @@
     try { await persist(); await refresh(); saved = true; } catch (e) { error = String(e); }
   }
   function resetTab() {
-    defaultProvider = null; chars = 60000; turns = 10;
+    defaultProvider = null; chars = 60000; docChars = 40000; sesChars = 40000; namesOn = false; namesAsk = false; turns = 10;
     for (const p of provs) models[p] = defModel(p);
     ollamaUrl = "http://localhost:11434";
     compatUrl = api.COMPAT_DEFAULT_URL; compatModels = []; compatList = "idle";
@@ -438,6 +460,40 @@
   <h4>{$_("set.ai.ctx")}</h4>
   <div class="rw"><b>{$_("set.ai.chars")}</b><div class="rr"><label class="fld"><input type="number" min="2000" max="200000" step="1000" aria-label={$_("set.ai.chars")} bind:value={chars} /></label><span class="hint">{$_("set.ai.chars.range")}</span></div></div>
   <div class="rw"><b>{$_("set.ai.turns")}</b><div class="rr"><label class="fld"><input type="number" min="0" max="20" aria-label={$_("set.ai.turns")} bind:value={turns} /></label><span class="hint">{$_("set.ai.turns.range")}</span></div></div>
+</div>
+
+<div class="card" data-testid="doc-settings">
+  <h4>{$_("set.doc.title")}</h4>
+  <p class="hint">{$_("set.doc.hint")}</p>
+  <div class="rw"><b>{$_("set.doc.chars")}</b><div class="rr"><label class="fld"><input type="number" min="5000" max="200000" step="1000" aria-label={$_("set.doc.chars")} bind:value={docChars} /></label><span class="hint">{$_("set.doc.chars.hint")}</span></div></div>
+  {#if docStats}<p class="hint" data-testid="doc-stats">{$_("set.doc.stats", { values: { n: docStats.count, chars: docStats.total_md_chars.toLocaleString($locale === "pt-PT" ? "pt-PT" : "en") } })}</p>{/if}
+  {#each docConsentRows as r (r.p)}
+    <div class="rw"><b>{$_("set.doc.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
+      <div class="rr"><span class="hint">{$_(r.on ? "set.doc.consent.on" : "set.doc.consent.off")}</span>
+        {#if r.on && !r.local}<button type="button" class="btn sm" onclick={() => revokeDocs(r.p)}>{$_("set.doc.revoke")}</button>{/if}</div></div>
+  {/each}
+  <div class="rw" data-testid="ses-budget-row"><b>{$_("settings.ses.budget")}</b><div class="rr"><label class="fld"><input type="number" min="5000" max="200000" step="1000" aria-label={$_("settings.ses.budget")} bind:value={sesChars} data-testid="ses-budget" /></label></div></div>
+  <div class="rw" data-testid="ses-names-row"><b>{$_("settings.ses.names")}</b>
+    <div class="rr"><label class="fld"><input type="checkbox" role="switch" checked={namesOn || namesAsk} aria-label={$_("settings.ses.names")} data-testid="ses-names" onchange={e => toggleNames(e.currentTarget.checked)} /></label></div></div>
+  {#if namesAsk}
+    <div class="hint" role="alertdialog" aria-label={$_("settings.ses.names")} data-testid="ses-names-confirm">
+      <p>{$_("settings.ses.names.warn")}</p>
+      <div class="rr">
+        <button type="button" class="btn sm primary" data-testid="ses-names-ok" onclick={() => { namesOn = true; namesAsk = false; }}>{$_("settings.ses.names.confirm")}</button>
+        <button type="button" class="btn sm" onclick={() => (namesAsk = false)}>{$_("common.cancel")}</button>
+      </div>
+    </div>
+  {:else if namesOn}<p class="hint" data-testid="ses-names-warn">{$_("settings.ses.names.warn")}</p>{/if}
+  {#each sesConsentRows as r (r.p)}
+    <div class="rw" data-testid="ses-consent-row"><b>{$_(api.providerLabelKey(r.p))}</b>
+      <div class="rr"><span class="hint">{$_(r.on ? "set.doc.consent.on" : "set.doc.consent.off")}</span>
+        {#if r.on && !r.local}<button type="button" class="btn sm" data-testid={`ses-revoke-${r.p}`} onclick={() => revokeSes(r.p)}>{$_("settings.ses.revoke")}</button>{/if}</div></div>
+  {/each}
+  {#each imgConsentRows as r (r.p)}
+    <div class="rw" data-testid="img-consent-row"><b>{$_("set.img.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
+      <div class="rr"><span class="hint">{$_(r.on ? "set.img.consent.on" : "set.img.consent.off")}</span>
+        {#if r.on && !r.local}<button type="button" class="btn sm" data-testid={`img-revoke-${r.p}`} onclick={() => revokeImages(r.p)}>{$_("ask.img.consent_revoke")}</button>{/if}</div></div>
+  {/each}
 </div>
 
 <div class="tl2">

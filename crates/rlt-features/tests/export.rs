@@ -14,10 +14,24 @@ fn dinh_dang_thoi_gian() {
 #[test]
 fn markdown_du_dong_va_danh_dau() {
     let s = store_with_session();
-    let l2: i64 = s.conn().query_row("SELECT caption_line_id FROM caption_lines WHERE seq=2", [], |r| r.get(0)).unwrap();
+    let l2: i64 = s
+        .conn()
+        .query_row(
+            "SELECT caption_line_id FROM caption_lines WHERE seq=2",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     highlights::toggle_line(&s, SID, l2, Some("gia ca")).unwrap();
     let md = export_session(&s, SID, ExportFormat::Markdown, &Labels::en()).unwrap();
-    for t in ["Welcome to the meeting", "Bem-vindos à reunião", "Let us talk about Soniox pricing", "Vamos falar do preço do Soniox", "Thank you all", "Obrigado a todos"] {
+    for t in [
+        "Welcome to the meeting",
+        "Bem-vindos à reunião",
+        "Let us talk about Soniox pricing",
+        "Vamos falar do preço do Soniox",
+        "Thank you all",
+        "Obrigado a todos",
+    ] {
         assert!(md.contains(t), "thieu {t}\n{md}");
     }
     assert!(md.contains("⭐"), "{md}");

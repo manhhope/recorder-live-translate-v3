@@ -8,7 +8,7 @@ const en: Record<string, string> = JSON.parse(fs.readFileSync(path.join(import.m
 const known = (k: string) => k in en;
 
 test("ma loi cua Rust deu co khoa i18n, ma la thi roi ve err.generic", () => {
-  for (const c of ["key_missing", "consent_required", "already_recording", "auth", "rejected", "quota", "network", "timeout", "permission", "permission_screen", "permission_mic", "no_mic", "audio_unsupported", "audio_device", "store_error", "storage", "internal", "session_active", "import_failed", "pane_not_allowed", "open_failed", "mic_usage_description_missing", "update_network", "update_signature", "update_manifest", "update_notconfigured", "update_install", "update_busy", "update_recording", "update_none", "update_nodownload"]) {
+  for (const c of ["key_missing", "consent_required", "already_recording", "session_stuck", "auth", "rejected", "quota", "network", "timeout", "permission", "permission_screen", "permission_mic", "no_mic", "audio_unsupported", "audio_device", "store_error", "storage", "internal", "session_active", "import_failed", "pane_not_allowed", "open_failed", "mic_usage_description_missing", "update_network", "update_signature", "update_manifest", "update_notconfigured", "update_install", "update_busy", "update_recording", "update_none", "update_nodownload"]) {
     assert.notEqual(errKeyOf(c, known), "err.generic", c);
   }
   assert.equal(errKeyOf("khong_biet", known), "err.generic");
@@ -50,4 +50,16 @@ test("phim tat: su kien ban phim -> chuoi Tauri, ky hieu hien thi, so trung", ()
 
 test("moi hanh dong phim tat co mac dinh va khoa i18n", () => {
   for (const a of SHORTCUT_ACTIONS) { assert.ok(SHORTCUT_DEFAULTS[a]); assert.ok(known(shortcutKeyOf(a)), a); }
+});
+
+test("phim tat: hanh dong va phim mac dinh khop voi Rust (shell/shortcuts.rs), khong lech nhu luc Rust them 2 hanh dong", () => {
+  const rs = fs.readFileSync(path.join(import.meta.dirname, "..", "..", "src-tauri", "src", "shell", "shortcuts.rs"), "utf8");
+  const asStr = rs.slice(rs.indexOf("pub fn as_str"), rs.indexOf("pub fn default_accelerator"));
+  const rustActions = [...asStr.matchAll(/=> "([a-z_]+)"/g)].map(m => m[1]);
+  assert.ok(rustActions.length >= 6, "khong doc duoc danh sach hanh dong Rust");
+  assert.deepEqual([...SHORTCUT_ACTIONS].sort(), [...rustActions].sort());
+  const defs = rs.slice(rs.indexOf("pub fn default_accelerator"));
+  const rustDefaults = Object.fromEntries([...defs.slice(0, defs.indexOf("}\n}")).matchAll(/ShortcutAction::(\w+) => "([^"]+)"/g)]
+    .map(m => [m[1].replace(/[A-Z]/g, (c, i) => (i ? "_" : "") + c.toLowerCase()), m[2]]));
+  assert.deepEqual(SHORTCUT_DEFAULTS, rustDefaults);
 });

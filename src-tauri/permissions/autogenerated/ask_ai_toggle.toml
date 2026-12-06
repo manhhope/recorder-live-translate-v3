@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ask-ai-toggle"
+description = "Enables the ask_ai_toggle command without any pre-configured scope."
+commands.allow = ["ask_ai_toggle"]
+
+[[permission]]
+identifier = "deny-ask-ai-toggle"
+description = "Denies the ask_ai_toggle command without any pre-configured scope."
+commands.deny = ["ask_ai_toggle"]

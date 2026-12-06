@@ -7,7 +7,9 @@
 //! - Khoa chi doc trong `rlt_features::soniox_usage`; ket qua tra ve khong chua khoa va khong chua than phan hoi loi.
 
 use super::records::{self, Res};
-use rlt_features::soniox_usage::{self as su, OffsetFn, SonioxUsageClient, UsageApiError, WeekReport};
+use rlt_features::soniox_usage::{
+    self as su, OffsetFn, SonioxUsageClient, UsageApiError, WeekReport,
+};
 use rlt_features::usage;
 use rlt_features::usage_cache;
 use rlt_secrets::SecretStore;
@@ -93,7 +95,14 @@ pub struct UsageCache {
     flight: Mutex<()>,
 }
 
-fn from_report(r: &WeekReport, monday: &str, now: i64, cached: bool, fetched_at: i64, off: OffsetFn) -> UsageSourceOut {
+fn from_report(
+    r: &WeekReport,
+    monday: &str,
+    now: i64,
+    cached: bool,
+    fetched_at: i64,
+    off: OffsetFn,
+) -> UsageSourceOut {
     let end = su::days_to_date(su::date_to_days(monday).unwrap_or(0) + 6);
     UsageSourceOut {
         source: "soniox".into(),
@@ -120,7 +129,16 @@ fn from_report(r: &WeekReport, monday: &str, now: i64, cached: bool, fetched_at:
         api_cost_usd_micros: r.api_cost_micros,
         playground_cost_usd_micros: r.playground_cost_micros,
         total_requests: r.total_requests,
-        models: r.models.iter().map(|m| ModelOut { model: m.model.clone(), cost_usd_micros: m.cost_micros, audio_ms: m.audio_ms, requests: m.requests }).collect(),
+        models: r
+            .models
+            .iter()
+            .map(|m| ModelOut {
+                model: m.model.clone(),
+                cost_usd_micros: m.cost_micros,
+                audio_ms: m.audio_ms,
+                requests: m.requests,
+            })
+            .collect(),
         estimated: false,
         cached,
         fetched_at: if cached { fetched_at } else { now },
@@ -131,12 +149,26 @@ fn from_report(r: &WeekReport, monday: &str, now: i64, cached: bool, fetched_at:
 }
 
 /// Du phong: bang `usage_logs` cuc bo, tuan Thu Hai-Chu Nhat theo NGAY MAY.
-pub fn local_week(store: &Store, now: i64, weeks_ago: i64, reason: &str, off: OffsetFn) -> Res<UsageSourceOut> {
+pub fn local_week(
+    store: &Store,
+    now: i64,
+    weeks_ago: i64,
+    reason: &str,
+    off: OffsetFn,
+) -> Res<UsageSourceOut> {
     let today = usage::local_date_at(now, off(now));
     let any = su::days_to_date(su::date_to_days(&today).ok_or("bad_date")? - 7 * weeks_ago);
     let w = records::usage_week(store, &any, Some("soniox"))?;
-    let first = w.days.first().map(|d| d.local_date.clone()).unwrap_or_default();
-    let last = w.days.last().map(|d| d.local_date.clone()).unwrap_or_default();
+    let first = w
+        .days
+        .first()
+        .map(|d| d.local_date.clone())
+        .unwrap_or_default();
+    let last = w
+        .days
+        .last()
+        .map(|d| d.local_date.clone())
+        .unwrap_or_default();
     Ok(UsageSourceOut {
         source: "local".into(),
         basis: "local".into(),
@@ -148,7 +180,10 @@ pub fn local_week(store: &Store, now: i64, weeks_ago: i64, reason: &str, off: Of
             .iter()
             .map(|d| {
                 let day = su::date_to_days(&d.local_date).unwrap_or(0);
-                let (s, e) = (su::local_midnight_epoch(day, off), su::local_midnight_epoch(day + 1, off));
+                let (s, e) = (
+                    su::local_midnight_epoch(day, off),
+                    su::local_midnight_epoch(day + 1, off),
+                );
                 DayOut {
                     date: d.local_date.clone(),
                     audio_ms: d.audio_ms,
@@ -177,12 +212,23 @@ pub fn local_week(store: &Store, now: i64, weeks_ago: i64, reason: &str, off: Of
 }
 
 /// Lay du lieu that cua mot tuan dia phuong, co cache; KHONG dung toi store. `Err` = ma ly do de roi ve cuc bo.
-pub fn soniox_week(cache: &UsageCache, client: &SonioxUsageClient, secrets: &dyn SecretStore, now: i64, weeks_ago: i64, off: OffsetFn) -> Result<UsageSourceOut, UsageApiError> {
+pub fn soniox_week(
+    cache: &UsageCache,
+    client: &SonioxUsageClient,
+    secrets: &dyn SecretStore,
+    now: i64,
+    weeks_ago: i64,
+    off: OffsetFn,
+) -> Result<UsageSourceOut, UsageApiError> {
     let monday = su::local_monday(now, weeks_ago, off);
     let _flight = cache.flight.lock().unwrap_or_else(|e| e.into_inner());
     {
         let c = cache.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if let Some((_, at, rep)) = c.entries.iter().find(|(m, at, _)| *m == monday && now - *at < CACHE_TTL_SECS && now >= *at) {
+        if let Some((_, at, rep)) = c
+            .entries
+            .iter()
+            .find(|(m, at, _)| *m == monday && now - *at < CACHE_TTL_SECS && now >= *at)
+        {
             return Ok(from_report(rep, &monday, now, true, *at, off));
         }
         if now < c.paused_until {
@@ -199,7 +245,11 @@ pub fn soniox_week(cache: &UsageCache, client: &SonioxUsageClient, secrets: &dyn
         }
         Err(e) => {
             if e == UsageApiError::RateLimited {
-                cache.inner.lock().unwrap_or_else(|e| e.into_inner()).paused_until = now + RATE_LIMIT_PAUSE_SECS;
+                cache
+                    .inner
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner())
+                    .paused_until = now + RATE_LIMIT_PAUSE_SECS;
             }
             Err(e)
         }
@@ -208,7 +258,15 @@ pub fn soniox_week(cache: &UsageCache, client: &SonioxUsageClient, secrets: &dyn
 
 /// Ket qua cuoi: Soniox neu duoc, neu khong thi cuc bo kem ly do. Khong bao gio tra loi vi API.
 #[cfg(test)]
-pub fn resolve_week(store: &Store, cache: &UsageCache, client: &SonioxUsageClient, secrets: &dyn SecretStore, now: i64, weeks_ago: i64, off: OffsetFn) -> Res<UsageSourceOut> {
+pub fn resolve_week(
+    store: &Store,
+    cache: &UsageCache,
+    client: &SonioxUsageClient,
+    secrets: &dyn SecretStore,
+    now: i64,
+    weeks_ago: i64,
+    off: OffsetFn,
+) -> Res<UsageSourceOut> {
     match soniox_week(cache, client, secrets, now, weeks_ago, off) {
         Ok(o) => Ok(o),
         Err(e) => local_week(store, now, weeks_ago, e.code(), off),
@@ -233,17 +291,31 @@ pub fn persist_fresh(store: &Store, out: &UsageSourceOut, now: i64) -> Res<bool>
         return Ok(false);
     }
     let payload = serde_json::to_string(out).map_err(|e| e.to_string())?;
-    usage_cache::put(store, &out.week_start, &payload, out.fetched_at, now).map_err(records::err)?;
+    usage_cache::put(store, &out.week_start, &payload, out.fetched_at, now)
+        .map_err(records::err)?;
     Ok(true)
 }
 
 /// Ban Soniox da luu cua tuan `weeks_ago`, danh dau `cached = true` va `fetched_at` = luc lay that. Het han / hong thi None.
-pub fn cached_week(store: &Store, now: i64, weeks_ago: i64, off: OffsetFn) -> Res<Option<UsageSourceOut>> {
+pub fn cached_week(
+    store: &Store,
+    now: i64,
+    weeks_ago: i64,
+    off: OffsetFn,
+) -> Res<Option<UsageSourceOut>> {
     let monday = su::local_monday(now, weeks_ago, off);
-    let Some((payload, at)) = usage_cache::get(store, &monday, now).map_err(records::err)? else { return Ok(None) };
-    let Ok(mut out) = serde_json::from_str::<UsageSourceOut>(&payload) else { return Ok(None) };
+    let Some((payload, at)) = usage_cache::get(store, &monday, now).map_err(records::err)? else {
+        return Ok(None);
+    };
+    let Ok(mut out) = serde_json::from_str::<UsageSourceOut>(&payload) else {
+        return Ok(None);
+    };
     // Ban theo ngay UTC (truoc 2026-11-15) hoac luc may o mui gio khac khong dung lai duoc: ranh gioi ngay khac.
-    if out.source != "soniox" || out.basis != "local" || out.week_start != monday || out.tz_offset_secs != off(now) {
+    if out.source != "soniox"
+        || out.basis != "local"
+        || out.week_start != monday
+        || out.tz_offset_secs != off(now)
+    {
         return Ok(None);
     }
     out.cached = true;
@@ -252,7 +324,12 @@ pub fn cached_week(store: &Store, now: i64, weeks_ago: i64, off: OffsetFn) -> Re
 }
 
 /// Mo tab: ban Soniox da luu neu co; chua co thi so uoc tinh cuc bo (ly do `no_cache`) de hien ngay luc cho mang.
-pub fn week_cached_or_local(store: &Store, now: i64, weeks_ago: i64, off: OffsetFn) -> Res<UsageSourceOut> {
+pub fn week_cached_or_local(
+    store: &Store,
+    now: i64,
+    weeks_ago: i64,
+    off: OffsetFn,
+) -> Res<UsageSourceOut> {
     match cached_week(store, now, weeks_ago, off)? {
         Some(o) => Ok(o),
         None => local_week(store, now, weeks_ago, "no_cache", off),
@@ -271,13 +348,22 @@ pub fn clear_local(store: &Store, cache: &UsageCache) -> Res<usize> {
 // ---------------------------------------------------------------- CSV (co cot nguon du lieu)
 
 fn money(m: i64) -> String {
-    format!("{}{}.{:06}", if m < 0 { "-" } else { "" }, m.abs() / 1_000_000, m.abs() % 1_000_000)
+    format!(
+        "{}{}.{:06}",
+        if m < 0 { "-" } else { "" },
+        m.abs() / 1_000_000,
+        m.abs() % 1_000_000
+    )
 }
 
 /// CSV tuan dang xem. Cot `source` = `soniox` | `local_estimate`; `day_basis` luon `local` (ngay theo gio may). `day_start` /
 /// `day_end` la moc 00:00 dia phuong cua ngay va ngay ke tiep, RFC 3339 KEM do lech UTC (vd `+02:00`), de doi chieu voi gio Soniox.
 pub fn week_csv(w: &UsageSourceOut) -> String {
-    let source = if w.source == "soniox" { "soniox" } else { "local_estimate" };
+    let source = if w.source == "soniox" {
+        "soniox"
+    } else {
+        "local_estimate"
+    };
     let mut out = String::from("source,day_basis,date,day_start,day_end,audio_seconds,requests,cost_usd,api_cost_usd,playground_cost_usd\n");
     for d in &w.days {
         out.push_str(&format!(
@@ -298,7 +384,10 @@ pub fn week_csv(w: &UsageSourceOut) -> String {
 }
 
 pub fn now_secs() -> i64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs() as i64).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
 }
 
 #[cfg(test)]
@@ -332,7 +421,11 @@ mod tests {
                 std::thread::spawn(move || {
                     let mut buf = vec![0u8; 4096];
                     let n = s.read(&mut buf).unwrap_or(0);
-                    let line = String::from_utf8_lossy(&buf[..n]).lines().next().unwrap_or("").to_string();
+                    let line = String::from_utf8_lossy(&buf[..n])
+                        .lines()
+                        .next()
+                        .unwrap_or("")
+                        .to_string();
                     hits.fetch_add(1, Ordering::SeqCst);
                     let code = status.load(Ordering::SeqCst) as u16;
                     let body = if code != 200 {
@@ -394,12 +487,35 @@ mod tests {
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
-        assert_eq!((o.source.as_str(), o.basis.as_str(), o.reason.clone(), o.estimated), ("soniox", "local", None, false));
-        assert_eq!((o.week_start.as_str(), o.week_end.as_str()), ("2026-04-27", "2026-05-03"));
+        let o = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                o.source.as_str(),
+                o.basis.as_str(),
+                o.reason.clone(),
+                o.estimated
+            ),
+            ("soniox", "local", None, false)
+        );
+        assert_eq!(
+            (o.week_start.as_str(), o.week_end.as_str()),
+            ("2026-04-27", "2026-05-03")
+        );
         assert_eq!(o.total_cost_usd_micros, 188_100);
         assert_eq!(o.total_audio_ms, 5_412_000);
-        assert_eq!((o.api_cost_usd_micros, o.playground_cost_usd_micros), (128_100, 60_000));
+        assert_eq!(
+            (o.api_cost_usd_micros, o.playground_cost_usd_micros),
+            (128_100, 60_000)
+        );
         assert_eq!(o.models.len(), 2);
         assert_eq!(o.days.len(), 7);
         assert!(!serde_json::to_string(&o).unwrap().contains(KEY));
@@ -420,9 +536,22 @@ mod tests {
             assert!(b.cached);
             assert_eq!(b.total_cost_usd_micros, a.total_cost_usd_micros);
         }
-        assert_eq!(hits.load(Ordering::SeqCst), after_first, "bam Lam moi lien tuc khong duoc goi them");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            after_first,
+            "bam Lam moi lien tuc khong duoc goi them"
+        );
         // het han thi goi lai
-        let c2 = resolve_week(&st, &cache, &c, &secrets(true), NOW + CACHE_TTL_SECS + 1, 0, &utc0).unwrap();
+        let c2 = resolve_week(
+            &st,
+            &cache,
+            &c,
+            &secrets(true),
+            NOW + CACHE_TTL_SECS + 1,
+            0,
+            &utc0,
+        )
+        .unwrap();
         assert!(!c2.cached);
         assert_eq!(hits.load(Ordering::SeqCst), after_first * 2);
     }
@@ -432,29 +561,80 @@ mod tests {
         let (base, hits) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(false), NOW, 0, &utc0).unwrap();
-        assert_eq!((o.source.as_str(), o.basis.as_str(), o.reason.as_deref(), o.estimated), ("local", "local", Some("no_key"), true));
+        let o = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(false),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                o.source.as_str(),
+                o.basis.as_str(),
+                o.reason.as_deref(),
+                o.estimated
+            ),
+            ("local", "local", Some("no_key"), true)
+        );
         assert_eq!(hits.load(Ordering::SeqCst), 0);
     }
 
     #[test]
     fn api_errors_fall_back_with_matching_reason_and_never_leak_key() {
-        for (status, reason) in [(401, "unauthorized"), (403, "forbidden"), (429, "rate_limited"), (500, "server")] {
+        for (status, reason) in [
+            (401, "unauthorized"),
+            (403, "forbidden"),
+            (429, "rate_limited"),
+            (500, "server"),
+        ] {
             let (base, _) = fake(Arc::new(AtomicUsize::new(status)));
             let c = SonioxUsageClient::new(&base).unwrap();
             let st = store_with_local_usage();
-            let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
-            assert_eq!((o.source.as_str(), o.reason.as_deref()), ("local", Some(reason)), "{status}");
+            let o = resolve_week(
+                &st,
+                &UsageCache::default(),
+                &c,
+                &secrets(true),
+                NOW,
+                0,
+                &utc0,
+            )
+            .unwrap();
+            assert_eq!(
+                (o.source.as_str(), o.reason.as_deref()),
+                ("local", Some(reason)),
+                "{status}"
+            );
             assert!(!serde_json::to_string(&o).unwrap().contains(KEY));
         }
     }
 
     #[test]
     fn network_failure_falls_back_with_network_reason() {
-        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let port = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
         let c = SonioxUsageClient::new(&format!("http://127.0.0.1:{port}")).unwrap();
-        let o = resolve_week(&store_with_local_usage(), &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
-        assert_eq!((o.source.as_str(), o.reason.as_deref()), ("local", Some("network")));
+        let o = resolve_week(
+            &store_with_local_usage(),
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
+        assert_eq!(
+            (o.source.as_str(), o.reason.as_deref()),
+            ("local", Some("network"))
+        );
     }
 
     #[test]
@@ -470,8 +650,21 @@ mod tests {
         status.store(200, Ordering::SeqCst);
         let o2 = resolve_week(&st, &cache, &c, &secrets(true), NOW + 5, 0, &utc0).unwrap();
         assert_eq!(o2.reason.as_deref(), Some("rate_limited"));
-        assert_eq!(hits.load(Ordering::SeqCst), n, "dang tam ngung: khong goi them");
-        let o3 = resolve_week(&st, &cache, &c, &secrets(true), NOW + RATE_LIMIT_PAUSE_SECS + 1, 0, &utc0).unwrap();
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            n,
+            "dang tam ngung: khong goi them"
+        );
+        let o3 = resolve_week(
+            &st,
+            &cache,
+            &c,
+            &secrets(true),
+            NOW + RATE_LIMIT_PAUSE_SECS + 1,
+            0,
+            &utc0,
+        )
+        .unwrap();
         assert_eq!(o3.source, "soniox");
     }
 
@@ -480,7 +673,16 @@ mod tests {
         let (base, _) = fake(Arc::new(AtomicUsize::new(401)));
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
+        let o = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         assert_eq!((o.basis.as_str(), o.source.as_str()), ("local", "local"));
         assert_eq!(o.days.len(), 7);
         assert!(o.models.is_empty());
@@ -493,8 +695,24 @@ mod tests {
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = Store::open_in_memory().unwrap();
-        let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(false), NOW, 0, &utc0).unwrap();
-        assert_eq!((o.total_audio_ms, o.total_cost_usd_micros, o.reason.as_deref()), (0, 0, Some("no_key")));
+        let o = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(false),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
+        assert_eq!(
+            (
+                o.total_audio_ms,
+                o.total_cost_usd_micros,
+                o.reason.as_deref()
+            ),
+            (0, 0, Some("no_key"))
+        );
     }
 
     #[test]
@@ -502,17 +720,40 @@ mod tests {
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let live = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
+        let live = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         let csv = week_csv(&live);
         let mut lines = csv.lines();
         assert_eq!(lines.next().unwrap(), "source,day_basis,date,day_start,day_end,audio_seconds,requests,cost_usd,api_cost_usd,playground_cost_usd");
         let rows: Vec<&str> = lines.collect();
         assert_eq!(rows.len(), 7);
-        assert!(rows.iter().all(|r| r.starts_with("soniox,local,") && r.split(',').count() == 10));
+        assert!(rows
+            .iter()
+            .all(|r| r.starts_with("soniox,local,") && r.split(',').count() == 10));
         assert!(csv.contains("soniox,local,2026-04-29,2026-04-29T00:00:00+00:00,2026-04-30T00:00:00+00:00,1800.000,1,0.060000,0.000000,0.060000"));
-        let local = resolve_week(&st, &UsageCache::default(), &c, &secrets(false), NOW, 0, &utc0).unwrap();
+        let local = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(false),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         let csv = week_csv(&local);
-        assert!(csv.lines().skip(1).all(|r| r.starts_with("local_estimate,local,")));
+        assert!(csv
+            .lines()
+            .skip(1)
+            .all(|r| r.starts_with("local_estimate,local,")));
         assert!(csv.contains("local_estimate,local,2026-04-28,2026-04-28T00:00:00+00:00,2026-04-29T00:00:00+00:00,3600.000,"));
     }
     #[test]
@@ -520,9 +761,20 @@ mod tests {
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let live = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
+        let live = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         assert!(persist_fresh(&st, &live, NOW).unwrap());
-        let back = cached_week(&st, NOW + 3600, 0, &utc0).unwrap().expect("co cache tuan nay");
+        let back = cached_week(&st, NOW + 3600, 0, &utc0)
+            .unwrap()
+            .expect("co cache tuan nay");
         assert!(back.cached);
         assert_eq!(back.fetched_at, NOW);
         assert_eq!(back.total_cost_usd_micros, live.total_cost_usd_micros);
@@ -530,7 +782,10 @@ mod tests {
         // tuan khac (cache rieng) chua co
         assert!(cached_week(&st, NOW, 1, &utc0).unwrap().is_none());
         // payload luu khong chua khoa
-        let payload: String = st.conn().query_row("SELECT payload FROM usage_soniox_cache", [], |r| r.get(0)).unwrap();
+        let payload: String = st
+            .conn()
+            .query_row("SELECT payload FROM usage_soniox_cache", [], |r| r.get(0))
+            .unwrap();
         assert!(!payload.contains(KEY));
     }
 
@@ -545,8 +800,14 @@ mod tests {
         let _ = resolve_week(&st, &cache, &c, &secrets(true), NOW, 0, &utc0).unwrap();
         let hit = resolve_week(&st, &cache, &c, &secrets(true), NOW + 5, 0, &utc0).unwrap();
         assert!(hit.cached);
-        assert!(!persist_fresh(&st, &hit, NOW + 5).unwrap(), "ban tu cache ngan khong ghi de gio that");
-        let n: i64 = st.conn().query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0)).unwrap();
+        assert!(
+            !persist_fresh(&st, &hit, NOW + 5).unwrap(),
+            "ban tu cache ngan khong ghi de gio that"
+        );
+        let n: i64 = st
+            .conn()
+            .query_row("SELECT count(*) FROM usage_soniox_cache", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(n, 0);
     }
 
@@ -556,18 +817,44 @@ mod tests {
         let good = {
             let (base, _) = fake(ok_status());
             let c = SonioxUsageClient::new(&base).unwrap();
-            resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap()
+            resolve_week(
+                &st,
+                &UsageCache::default(),
+                &c,
+                &secrets(true),
+                NOW,
+                0,
+                &utc0,
+            )
+            .unwrap()
         };
         persist_fresh(&st, &good, NOW).unwrap();
-        for (status, reason) in [(401, "unauthorized"), (429, "rate_limited"), (500, "server")] {
+        for (status, reason) in [
+            (401, "unauthorized"),
+            (429, "rate_limited"),
+            (500, "server"),
+        ] {
             let (base, _) = fake(Arc::new(AtomicUsize::new(status)));
             let c = SonioxUsageClient::new(&base).unwrap();
             let later = NOW + 4000;
-            let o = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), later, 0, &utc0).unwrap();
+            let o = resolve_week(
+                &st,
+                &UsageCache::default(),
+                &c,
+                &secrets(true),
+                later,
+                0,
+                &utc0,
+            )
+            .unwrap();
             assert_eq!(o.reason.as_deref(), Some(reason));
             assert!(!persist_fresh(&st, &o, later).unwrap());
             let kept = cached_week(&st, later, 0, &utc0).unwrap().unwrap();
-            assert_eq!((kept.fetched_at, kept.total_cost_usd_micros), (NOW, good.total_cost_usd_micros), "{status}");
+            assert_eq!(
+                (kept.fetched_at, kept.total_cost_usd_micros),
+                (NOW, good.total_cost_usd_micros),
+                "{status}"
+            );
         }
     }
 
@@ -575,16 +862,40 @@ mod tests {
     fn expired_snapshot_is_dropped_and_first_open_shows_local_with_no_cache_reason() {
         let st = store_with_local_usage();
         let first = week_cached_or_local(&st, NOW, 0, &utc0).unwrap();
-        assert_eq!((first.source.as_str(), first.basis.as_str(), first.reason.as_deref(), first.estimated), ("local", "local", Some("no_cache"), true));
+        assert_eq!(
+            (
+                first.source.as_str(),
+                first.basis.as_str(),
+                first.reason.as_deref(),
+                first.estimated
+            ),
+            ("local", "local", Some("no_cache"), true)
+        );
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
-        let live = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
+        let live = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         persist_fresh(&st, &live, NOW).unwrap();
-        assert_eq!(week_cached_or_local(&st, NOW + 60, 0, &utc0).unwrap().source, "soniox");
+        assert_eq!(
+            week_cached_or_local(&st, NOW + 60, 0, &utc0)
+                .unwrap()
+                .source,
+            "soniox"
+        );
         // 31 ngay sau, tuan do khong con nam trong tuan 0 va ban cu da het han
         let much_later = NOW + 31 * 86_400;
         assert!(cached_week(&st, much_later, 0, &utc0).unwrap().is_none());
-        assert!(usage_cache::get(&st, &live.week_start, much_later).unwrap().is_none());
+        assert!(usage_cache::get(&st, &live.week_start, much_later)
+            .unwrap()
+            .is_none());
     }
 
     #[test]
@@ -598,7 +909,10 @@ mod tests {
         let n = clear_local(&st, &cache).unwrap();
         assert_eq!(n, 1, "xoa 1 hang usage_logs");
         assert!(cached_week(&st, NOW, 0, &utc0).unwrap().is_none());
-        let rows: i64 = st.conn().query_row("SELECT count(*) FROM usage_logs", [], |r| r.get(0)).unwrap();
+        let rows: i64 = st
+            .conn()
+            .query_row("SELECT count(*) FROM usage_logs", [], |r| r.get(0))
+            .unwrap();
         assert_eq!(rows, 0);
         // bo nho cung bi xoa: lan sau phai hoi Soniox lai, va so tu Soniox khong doi (dung AC-32.12)
         let before = hits.load(Ordering::SeqCst);
@@ -615,13 +929,38 @@ mod tests {
         let st = store_with_local_usage();
         let west = |_: i64| -12 * 3600;
         let east = |_: i64| 14 * 3600;
-        let w = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &west).unwrap();
-        let e = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &east).unwrap();
-        let play = |o: &UsageSourceOut| o.days.iter().position(|d| d.playground_cost_usd_micros == 60_000).unwrap();
+        let w = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &west,
+        )
+        .unwrap();
+        let e = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &east,
+        )
+        .unwrap();
+        let play = |o: &UsageSourceOut| {
+            o.days
+                .iter()
+                .position(|d| d.playground_cost_usd_micros == 60_000)
+                .unwrap()
+        };
         assert_eq!(w.days[play(&w)].date, "2026-04-28");
         assert_eq!(e.days[play(&e)].date, "2026-04-30");
         assert_eq!(w.tz_offset_secs, -12 * 3600);
-        assert!(week_csv(&w).contains("soniox,local,2026-04-27,2026-04-27T00:00:00-12:00,2026-04-28T00:00:00-12:00,"));
+        assert!(week_csv(&w).contains(
+            "soniox,local,2026-04-27,2026-04-27T00:00:00-12:00,2026-04-28T00:00:00-12:00,"
+        ));
         assert!(week_csv(&e).contains("2026-04-30T00:00:00+14:00"));
     }
 
@@ -630,15 +969,34 @@ mod tests {
         let (base, _) = fake(ok_status());
         let c = SonioxUsageClient::new(&base).unwrap();
         let st = store_with_local_usage();
-        let live = resolve_week(&st, &UsageCache::default(), &c, &secrets(true), NOW, 0, &utc0).unwrap();
+        let live = resolve_week(
+            &st,
+            &UsageCache::default(),
+            &c,
+            &secrets(true),
+            NOW,
+            0,
+            &utc0,
+        )
+        .unwrap();
         persist_fresh(&st, &live, NOW).unwrap();
         assert!(cached_week(&st, NOW + 5, 0, &utc0).unwrap().is_some());
         let tokyo = |_: i64| 9 * 3600;
-        assert!(cached_week(&st, NOW + 5, 0, &tokyo).unwrap().is_none(), "doi mui gio thi ranh gioi ngay khac, khong dung cache");
+        assert!(
+            cached_week(&st, NOW + 5, 0, &tokyo).unwrap().is_none(),
+            "doi mui gio thi ranh gioi ngay khac, khong dung cache"
+        );
         // ban cu ghi theo ngay UTC (basis = utc) bi bo
         let mut old = live.clone();
         old.basis = "utc".into();
-        usage_cache::put(&st, &old.week_start, &serde_json::to_string(&old).unwrap(), NOW, NOW).unwrap();
+        usage_cache::put(
+            &st,
+            &old.week_start,
+            &serde_json::to_string(&old).unwrap(),
+            NOW,
+            NOW,
+        )
+        .unwrap();
         assert!(cached_week(&st, NOW + 5, 0, &utc0).unwrap().is_none());
     }
 }

@@ -50,6 +50,16 @@ pub enum AiError {
     CliUnknown(i32),
     /// Mo hinh duoc chon khong nhan anh (Ollama khong co vision).
     VisionUnsupported,
+    /// Loi tai lieu (ADR-21 muc 5.4): `doc_unsupported`, `doc_too_large`, `doc_empty_text`, `doc_encrypted`,
+    /// `doc_corrupt`, `doc_timeout`, `doc_limit_reached`, `doc_missing`, `doc_consent_required`. Chi giu MA, khong
+    /// giu noi dung tai lieu.
+    Doc(&'static str),
+    /// Loi anh dan vao Hoi AI (ADR-22): `image_too_many`, `image_too_big`, `image_total_too_big`, `image_format`,
+    /// `image_read_failed`, `image_expired`, `image_consent_required`. Chi giu MA, khong giu noi dung anh.
+    Image(&'static str),
+    /// Loi session khac (ADR-24): `ses_limit_reached`, `ses_self`, `ses_missing`, `ses_empty`, `ses_consent_required`,
+    /// `invalid_date`, `date_order`, `context_too_long`. Chi giu MA, khong giu ten session hay noi dung.
+    Ses(&'static str),
 }
 
 impl AiError {
@@ -77,6 +87,7 @@ impl AiError {
             AiError::CliQuotaExhausted => "cli_quota_exhausted",
             AiError::CliTimeout => "cli_timeout",
             AiError::CliUnknown(_) => "cli_unknown",
+            AiError::Doc(code) | AiError::Image(code) | AiError::Ses(code) => code,
         }
     }
 }
@@ -103,6 +114,10 @@ impl From<rusqlite::Error> for AiError {
         let m = e.to_string();
         if m.contains("ai_turn_limit_reached") {
             AiError::InvalidInput("ai_turn_limit_reached".into())
+        } else if m.contains("ai_ses_limit_reached") {
+            AiError::Ses("ses_limit_reached")
+        } else if m.contains("ai_ses_self") {
+            AiError::Ses("ses_self")
         } else {
             AiError::Store(m)
         }
@@ -111,7 +126,11 @@ impl From<rusqlite::Error> for AiError {
 
 impl From<rlt_store::StoreError> for AiError {
     fn from(e: rlt_store::StoreError) -> Self {
-        AiError::Store(e.to_string())
+        match e {
+            rlt_store::StoreError::Doc(code) => AiError::Doc(code),
+            rlt_store::StoreError::Ses(code) => AiError::Ses(code),
+            other => AiError::Store(other.to_string()),
+        }
     }
 }
 

@@ -17,7 +17,11 @@ pub struct TranslateRequest {
 
 impl TranslateRequest {
     pub fn new(text: impl Into<String>, source_lang: Option<&str>, target_lang: &str) -> Self {
-        Self { text: text.into(), source_lang: source_lang.map(str::to_string), target_lang: target_lang.to_string() }
+        Self {
+            text: text.into(),
+            source_lang: source_lang.map(str::to_string),
+            target_lang: target_lang.to_string(),
+        }
     }
 
     /// Kiem dau vao truoc khi gui di bat cu dau (AC-31.3, AC-37.7: 0 yeu cau khi vuot gioi han).
@@ -52,7 +56,10 @@ pub struct Translation {
 
 impl fmt::Debug for Translation {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Translation").field("chars", &self.text.chars().count()).field("detected_lang", &self.detected_lang).finish()
+        f.debug_struct("Translation")
+            .field("chars", &self.text.chars().count())
+            .field("detected_lang", &self.detected_lang)
+            .finish()
     }
 }
 
@@ -69,7 +76,11 @@ pub enum TranslatorStatus {
 /// Dich chu thuan. Cai dat phai kiem `cancel` o cac diem cho (AC-31.9: Esc huy yeu cau dang chay) va tra
 /// `TranslateError::Cancelled` khi bi huy.
 pub trait TextTranslator: Send + Sync {
-    fn translate(&self, req: &TranslateRequest, cancel: &CancelToken) -> Result<Translation, TranslateError>;
+    fn translate(
+        &self,
+        req: &TranslateRequest,
+        cancel: &CancelToken,
+    ) -> Result<Translation, TranslateError>;
     fn status(&self) -> TranslatorStatus;
 }
 
@@ -115,7 +126,11 @@ impl SonioxWsTranslator {
 }
 
 impl TextTranslator for SonioxWsTranslator {
-    fn translate(&self, req: &TranslateRequest, cancel: &CancelToken) -> Result<Translation, TranslateError> {
+    fn translate(
+        &self,
+        req: &TranslateRequest,
+        cancel: &CancelToken,
+    ) -> Result<Translation, TranslateError> {
         req.validate()?;
         if cancel.is_cancelled() {
             return Err(TranslateError::Cancelled);
@@ -140,10 +155,20 @@ mod tests {
         let ok = TranslateRequest::new("a".repeat(MAX_CHARS), None, "pt-PT");
         assert!(ok.validate().is_ok());
         let over = TranslateRequest::new("a".repeat(MAX_CHARS + 1), None, "pt-PT");
-        assert_eq!(over.validate(), Err(TranslateError::TooLong { chars: MAX_CHARS + 1 }));
+        assert_eq!(
+            over.validate(),
+            Err(TranslateError::TooLong {
+                chars: MAX_CHARS + 1
+            })
+        );
         // 5.000 chu co dau (nhieu byte moi chu) van duoc.
-        assert!(TranslateRequest::new("ã".repeat(MAX_CHARS), None, "pt-PT").validate().is_ok());
-        assert_eq!(TranslateRequest::new("  \n ", None, "en").validate(), Err(TranslateError::Empty));
+        assert!(TranslateRequest::new("ã".repeat(MAX_CHARS), None, "pt-PT")
+            .validate()
+            .is_ok());
+        assert_eq!(
+            TranslateRequest::new("  \n ", None, "en").validate(),
+            Err(TranslateError::Empty)
+        );
     }
 
     #[test]
@@ -151,12 +176,21 @@ mod tests {
         let t = SonioxWsTranslator::planned(Some(ApiKey::new("khoa-gia-de-test")));
         assert_eq!(t.status(), TranslatorStatus::Planned);
         let r = TranslateRequest::new("hello", Some("en"), "pt-PT");
-        assert_eq!(t.translate(&r, &CancelToken::new()), Err(TranslateError::NotVerified));
+        assert_eq!(
+            t.translate(&r, &CancelToken::new()),
+            Err(TranslateError::NotVerified)
+        );
         // Dau vao sai bi chan truoc, thieu khoa bao Unauthorized.
         let big = TranslateRequest::new("x".repeat(MAX_CHARS + 1), None, "en");
-        assert!(matches!(t.translate(&big, &CancelToken::new()), Err(TranslateError::TooLong { .. })));
+        assert!(matches!(
+            t.translate(&big, &CancelToken::new()),
+            Err(TranslateError::TooLong { .. })
+        ));
         let nokey = SonioxWsTranslator::planned(None);
-        assert_eq!(nokey.translate(&r, &CancelToken::new()), Err(TranslateError::Unauthorized));
+        assert_eq!(
+            nokey.translate(&r, &CancelToken::new()),
+            Err(TranslateError::Unauthorized)
+        );
     }
 
     #[test]

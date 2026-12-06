@@ -37,7 +37,11 @@ impl WavWriter {
         }
         let mut f = File::create(path)?;
         f.write_all(&header(0))?;
-        Ok(Self { f, data_bytes: 0, done: false })
+        Ok(Self {
+            f,
+            data_bytes: 0,
+            done: false,
+        })
     }
 
     pub fn write(&mut self, samples: &[i16]) -> io::Result<()> {

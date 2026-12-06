@@ -8,6 +8,7 @@
   import { openWhatsNew } from "../lib/whats-new.svelte.ts";
   import UpdateCard from "./UpdateCard.svelte";
   import { openPermWelcome } from "../lib/perm-welcome.svelte.ts";
+  import { APP_AUTHOR } from "../lib/author.ts";
 
   let version = $state("");
   let mic = $state<string | null>(null);
@@ -62,6 +63,7 @@
 <div class="card">
   <h4>{$_("set.about.app")}</h4>
   <div class="rw"><b>{$_("set.about.version")}</b><div class="rr"><code>{version}</code></div></div>
+  <div class="rw"><b>{$_("set.about.author")}</b><div class="rr"><span data-testid="about-author">{APP_AUTHOR}</span></div></div>
   <div class="rw"><b>{$_("set.about.whatsnew")}</b><div class="rr"><button type="button" class="btn sm" data-testid="whatsnew-open" onclick={openWhatsNew}>{$_("wn.open")}</button></div></div>
 </div>
 

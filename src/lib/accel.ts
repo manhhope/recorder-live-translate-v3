@@ -60,3 +60,24 @@ export function displayAccel(accel: string, windows: boolean = isWindows()): str
   const k: Record<string, string> = { up: "↑", down: "↓", left: "←", right: "→", space: "Space", enter: "↩", escape: "⎋", tab: "⇥", backspace: "⌫", delete: "⌦" };
   return out + (k[key] ?? key.toUpperCase());
 }
+
+function partsOf(accel: string, windows: boolean): { mods: string[]; key: string } {
+  const c = canonicalAccel(accel, windows).split("+");
+  return { mods: c.slice(0, -1), key: c[c.length - 1] };
+}
+
+/** Luat cua Rust (AC-70.3): phim chu/so can >= 2 phim bo tro; phim chuc nang (F1..), mui ten... can >= 1. */
+export function needsTwoModifiers(accel: string, windows: boolean = isWindows()): boolean {
+  const { mods, key } = partsOf(accel, windows);
+  return /^[a-z0-9]$/.test(key) && mods.length < 2;
+}
+
+const RESERVED_MAC = new Set(["cmd+q", "cmd+w", "cmd+h", "cmd+m", "cmd+space", "cmd+tab", "cmd+shift+3", "cmd+shift+4", "cmd+shift+5"]);
+const RESERVED_WIN = new Set(["alt+tab", "alt+f4", "ctrl+shift+escape", "ctrl+alt+delete"]);
+
+/** To hop he dieu hanh giu rieng (AC-70.4): chan ngay o giao dien, khong thu dang ky. Windows: moi to hop co phim Windows bi chan. */
+export function isReservedAccel(accel: string, windows: boolean = isWindows()): boolean {
+  const { mods, key } = partsOf(accel, windows);
+  if (windows && mods.includes("cmd")) return true;
+  return (windows ? RESERVED_WIN : RESERVED_MAC).has([...mods, key].join("+"));
+}

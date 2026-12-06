@@ -14,6 +14,12 @@ export interface MockSeed {
   hasKey: boolean;
   consent: boolean;
   aiKeys: { gemini: boolean; openai: boolean; compat?: boolean };
+  // Nha cung cap da dong y gui TAI LIEU tu truoc (mac dinh khong ai: phai bam Dong y o hop dong y, giong ban that).
+  aiDocConsent?: Record<string, boolean>;
+  // Nha cung cap da dong y gui ANH tu truoc (rieng voi tai lieu, ADR-22 QD-9).
+  aiImageConsent?: Record<string, boolean>;
+  // Nha cung cap da dong y gui SESSION KHAC tu truoc (rieng voi tai lieu va anh, ADR-24).
+  aiSesConsent?: Record<string, boolean>;
   sessions: unknown[];
   details: Record<string, unknown>;
   // Lenh -> ma loi se bi tu choi (chuoi ngan nhu Rust). Doi duoc trong luc chay bang __rlt.fail.
@@ -24,6 +30,8 @@ export interface MockSeed {
   captures?: Record<string, unknown[]>;
   // So anh docx khong doc duoc ma session_export bao ve (mac dinh 0: khong canh bao).
   exportMissing?: number;
+  // Cong tac "Speaker labels (experimental)" luc dau (record_prefs_get); mac dinh tat.
+  speakerLabels?: boolean;
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
   // installNpmMissing = may khong co npm; installFail = lan cai gia thoat loi; installSteps = so lan poll truoc khi xong.
   cli?: Record<string, { path: string | null; version: string | null; status: string }>;
@@ -44,7 +52,12 @@ export interface MockSeed {
   permWelcomeOff?: boolean;
   // Ban cap nhat ma update_check bao (US-33). Khong dat = khong co ban moi.
   update?: { version: string; notes?: string } | null;
+  // Dong bo Javis (ADR-23): cau hinh ban dau (ghi de len mac dinh TAT, chua co token) va ket qua cua thu ket noi.
+  javis?: Record<string, any>;
+  javisTest?: { ok: boolean; code: string };
   driveSyncAll?: { total: number; synced: number; failed: number; waiting: number; oauthConnected: boolean };
+  // Doi tuong ban dau cua cua so Hoi AI noi (lenh ask_target): trang `ask-ai.html` doc cai nay. Khong dat = chua co phien nao.
+  askTarget?: { sessionId: string | null; summary?: boolean };
 }
 
 export function installTauriMock(seed: MockSeed): void {
@@ -74,7 +87,7 @@ export function installTauriMock(seed: MockSeed): void {
     captures: clone(seed.captures ?? {}) as Record<string, any[]>,
     aiKeys: { ...seed.aiKeys },
     ai: {
-      default_provider: null, context_max_chars: 60000, context_max_turns: 10,
+      default_provider: null, context_max_chars: 60000, doc_context_max_chars: 40000, ses_context_max_chars: 40000, send_speaker_names: false, context_max_turns: 10,
       models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b", compat: "", claude_cli: "", codex_cli: "", antigravity_cli: "" } as Record<string, string>,
       compatUrl: "http://localhost:1234/v1",
       compatModels: ["qwen2.5-7b-instruct", "llama-3.1-8b"] as string[],
@@ -97,18 +110,49 @@ export function installTauriMock(seed: MockSeed): void {
     installPolls: 0,
     usageCleared: false,
     aiConsent: {} as Record<string, boolean>,
+    // Tai lieu (ADR-21): thu vien gia, gan theo cuoc chat, dong y rieng cho tai lieu.
+    aiDocConsent: { ...(seed.aiDocConsent ?? {}) } as Record<string, boolean>,
+    // Anh dan vao (ADR-22 phan 3): kho RAM gia; anh chi o day, KHONG vao lich su (tin chi co `image_count`).
+    aiImageConsent: { ...(seed.aiImageConsent ?? {}) } as Record<string, boolean>,
+    // Session phu (ADR-24): dong y rieng, danh sach gan theo cuoc chat (thu tu gan = S2..S4).
+    aiSesConsent: { ...(seed.aiSesConsent ?? {}) } as Record<string, boolean>,
+    sesAttached: {} as Record<number, string[]>,
+    images: [] as { id: number; bytes: number }[],
+    nextImage: 1,
+    docs: [] as any[],
+    docAttached: {} as Record<number, number[]>,
+    nextDoc: 1,
     convs: [] as any[],
     msgs: {} as Record<number, any[]>,
     listeners: [] as { event: string; id: number; cb: number }[],
     nextConv: 1,
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
+    shortcuts: [
+      ["quick_translate", "CommandOrControl+Shift+T"], ["inline_translate", "CommandOrControl+Shift+I"], ["ask_ai", "CommandOrControl+Shift+A"],
+      ["region_capture", "CommandOrControl+Shift+S"], ["subtitle_toggle", "CommandOrControl+Alt+L"], ["record_toggle", "CommandOrControl+Alt+R"],
+      ["main_toggle", "CommandOrControl+Alt+O"], ["screenshot_translate", "CommandOrControl+Alt+T"],
+    ].map(([action, accelerator]) => ({ action, accelerator, enabled: true, registered: true, error_key: null, error_detail: null })) as any[],
+    askTarget: { sessionId: seed.askTarget?.sessionId ?? null, summary: !!seed.askTarget?.summary, seq: 1 } as { sessionId: string | null; summary: boolean; seq: number },
+    askPrefs: { shareScreen: false },
+    speakerLabels: seed.speakerLabels ?? false,
+    segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
+    liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
+    // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
+    javis: {
+      enabled: false, baseUrl: null, hookId: null, brainLabel: null, intervalSec: 15, blockMinutes: 30, sendTitle: true,
+      consentValid: false, consentVersion: "2026-12", hasToken: false, blocks: [],
+      status: { state: "off", pending: 0, failed: 0, waitingNetwork: 0, delivered: 0, lastDeliveredAt: null, lastErrorCode: null, backfillDone: 0, backfillTotal: 0 },
+      ...(seed.javis ?? {}),
+    } as any,
   };
   const rlt: any = { calls: [] as { cmd: string; args: any }[], unhandled: [] as string[], state, fail: { ...seed.fail }, delay: {} as Record<string, number> };
   w.__rlt = rlt;
   rlt.update = seed.update ?? null;
+  // Tai lieu da co san trong thu vien (khong gan vao cuoc chat nao), de test nut "Add" cua Saved documents.
+  rlt.addLibDoc = (name: string, format = "pdf") => { state.docs.push({ document_id: state.nextDoc++, display_name: name, format, page_count: 3, md_chars: 1200, est_tokens: 400, original_bytes: 900, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null }); };
   rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
@@ -121,6 +165,10 @@ export function installTauriMock(seed: MockSeed): void {
       // Backend that luu dong chot vao store: `session_lines` doc lai tu day.
       state.lines = (state.lines ?? []).filter((l: any) => l.captionLineId !== ev.line.captionLineId).concat([ev.line]);
     }
+    if (ev && ev.kind === "speaker") {
+      const l = (state.liveSpeakers["sess-live"] ??= []);
+      if (!l.some((x: any) => x.speakerKey === ev.speakerKey)) l.push({ speakerKey: ev.speakerKey, streamTag: ev.streamTag, ordinal: ev.ordinal, displayName: null });
+    }
     const cb = callbacks.get(state.channelId);
     if (!cb) throw new Error("khong co Channel dang mo");
     cb({ index: state.channelIndex++, message: event });
@@ -132,18 +180,37 @@ export function installTauriMock(seed: MockSeed): void {
   w.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() { /* khong can */ } };
   const emitState = (s: string) => { state.run = s; rlt.emit({ kind: "state", state: s }); };
 
+  // Giong `doc_needs_no_consent` cua Rust: Ollama / compat loopback khong can dong y gui session khac.
+  const sesConsentOf = (p: string) => !!state.aiSesConsent[p] || p === "ollama" || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl));
   const aiSettings = () => ({
     default_provider: state.ai.default_provider,
     context_max_chars: state.ai.context_max_chars,
+    doc_context_max_chars: state.ai.doc_context_max_chars,
+    ses_context_max_chars: state.ai.ses_context_max_chars,
+    send_speaker_names: state.ai.send_speaker_names,
     context_max_turns: state.ai.context_max_turns,
     providers: (["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"] as const).map(p => ({
       provider: p, model_name: state.ai.models[p], has_key: p === "claude_cli" || p === "codex_cli" || p === "antigravity_cli" ? true : p === "ollama" ? false : !!(state.aiKeys as any)[p],
       base_url: p === "ollama" ? "http://localhost:11434" : p === "compat" ? state.ai.compatUrl : null,
       // Loopback (LM Studio tren may nay) coi nhu da dong y (AC-57.10); dia chi khac can dong y.
+      // Ollama/compat o may nay (loopback) khong can dong y gui tai lieu; con lai can dong y rieng.
+      doc_consented: !!state.aiDocConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
+      // Loopback (Ollama/compat o may nay) khong can dong y gui anh; Ollama Cloud va moi CLI thi can. CLI Claude/Antigravity chua doc anh; Codex doc anh qua `exec -i` (cli::CODEX_IMAGES).
+      image_consented: !!state.aiImageConsent[p] || (p === "ollama") || (p === "compat" && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)),
+      ses_consented: sesConsentOf(p),
+      accepts_images: !(p === "claude_cli" || p === "antigravity_cli"),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
     chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
   });
+
+  // Giong `require_doc_consent` cua Rust: dinh kem tai lieu vao cuoc chat can nha cung cap CUA CUOC CHAT da dong y gui tai lieu (Ollama/compat loopback khong can).
+  const docConsentOk = (p: string) => aiSettings().providers.find((x: any) => x.provider === p)?.doc_consented === true;
+  const sesAttachedDto = (convId: number) => (state.sesAttached[convId] ?? []).map((id: string, i: number) => {
+    const r = state.sessions.find((x: any) => x.sessionId === id);
+    return { session_id: id, title: r?.title ?? id, started_at: r?.startedAt ?? "", duration_ms: r?.durationMs ?? null, target_lang: r?.targetLang ?? "", listen_langs: "en", has_text: (r?.lines ?? 0) > 0, live: r?.status === "recording", label: "S" + (i + 2) };
+  });
+  const convProvider = (id: number) => state.convs.find((c: any) => c.conversation_id === id)?.provider ?? "gemini";
 
   const lineText = (l: any) => `${l.sourceText ?? ""} ${l.translatedText ?? ""}`.toLowerCase();
 
@@ -167,7 +234,7 @@ export function installTauriMock(seed: MockSeed): void {
     };
   };
 
-  const handlers: Record<string, (a: any) => unknown> = {
+  const handlers: Record<string, (a: any, opt?: any) => unknown> = {
     consent_get: () => state.consent,
     consent_accept: () => { state.consent = true; },
     soniox_has_api_key: () => state.hasKey,
@@ -192,8 +259,32 @@ export function installTauriMock(seed: MockSeed): void {
     // settings.auto_update_enabled (cot DB that); mac dinh 1.
     update_auto_get: () => localStorage.getItem("__mock.autoUpdateDb") !== "0", // song qua reload nhu mot cot DB
     update_auto_set: (a) => { localStorage.setItem("__mock.autoUpdateDb", a.on ? "1" : "0"); },
-    record_prefs_get: () => ({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", uiLanguage: "pt-PT" }),
-    record_prefs_set: () => undefined,
+    // Hop dong: Rust `RecordPrefs` co `speakerLabels` (mac dinh false); `record_prefs_set` tra `recording_locked` neu dang ghi va cong tac doi (records::set_prefs_checked).
+    record_prefs_get: () => ({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", uiLanguage: "pt-PT", speakerLabels: state.speakerLabels }),
+    record_prefs_set: (a) => {
+      if (state.run !== "idle" && a.prefs.speakerLabels !== state.speakerLabels) throw "recording_locked";
+      state.speakerLabels = a.prefs.speakerLabels === true;
+    },
+    // Hop dong: Rust `SegmentPrefs` (settings.segment_*): mac dinh bat, nghi 10 s, 70 tu, 60 s; Rust tu choi ngoai khoang (prefs_invalid). Doi luc dang ghi van duoc.
+    segment_prefs_get: () => clone(state.segment),
+    segment_prefs_set: (a) => {
+      const p = a.prefs;
+      if (p.pauseSeconds < 1 || p.pauseSeconds > 30 || p.maxWords < 30 || p.maxWords > 120 || p.maxWords % 5 || p.maxDurationSeconds < 20 || p.maxDurationSeconds > 120 || p.maxDurationSeconds % 5) throw "prefs_invalid";
+      state.segment = clone(p);
+      (window as any).__segSaved = ((window as any).__segSaved ?? 0) + 1;
+    },
+    // Hop dong: Rust `speakers_list(session_id) -> Vec<SpeakerRow>` va `speaker_rename(session_id, speaker_key, display_name)`:
+    // cat/gop khoang trang, rong = xoa ten, > 24 ky tu = speaker_name_invalid, trung ten nguoi khac (khong phan biet hoa thuong) = speaker_name_duplicate.
+    speakers_list: (a) => clone(state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []),
+    speaker_rename: (a) => {
+      const list: any[] | undefined = state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId];
+      const sp = list?.find((x: any) => x.speakerKey === a.speakerKey);
+      if (!sp) throw "not_found";
+      const name = String(a.displayName).split(/\s+/).filter(Boolean).join(" ");
+      if ([...name].length > 24) throw "speaker_name_invalid";
+      if (name && list!.some((x: any) => x.speakerKey !== a.speakerKey && (x.displayName ?? "").toLowerCase() === name.toLowerCase())) throw "speaker_name_duplicate";
+      sp.displayName = name || null;
+    },
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
     session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
@@ -201,7 +292,7 @@ export function installTauriMock(seed: MockSeed): void {
       if (!state.consent) throw "consent_required";
       if (state.run !== "idle") throw "already_recording";
       state.channelId = Number(String(a.onEvent.id ?? a.onEvent));
-      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = [];
+      state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = []; state.liveSpeakers = {};
       // Rust phat su kien sau khi lenh tra ve; hoan lai de giong thu tu that.
       queueMicrotask(() => emitState("recording"));
       return "sess-live";
@@ -256,7 +347,7 @@ export function installTauriMock(seed: MockSeed): void {
       c.isAttached = a.attached;
       return a.attached;
     },
-    // Hop dong: Rust `session_export(session_id, format, content, ui_lang, dir) -> Result<Option<{path, missingImages, warning}>, String>`.
+    // Hop dong: Rust `session_export(session_id, format, content, ui_lang, dir, with_speakers?) -> Result<Option<{path, missingImages, warning}>, String>`.
     // `dir` = thu muc khoi dau cua hop thoai luu (null = Documents). Hop thoai luu gia: state.savePick = thu muc nguoi dung chon
     // (khong dat = giu thu muc khoi dau), null = nguoi dung huy -> lenh tra null (khong ghi). Mock ghi lai ten goi y trong state.lastSuggest.
     session_export: (a) => {
@@ -282,7 +373,30 @@ export function installTauriMock(seed: MockSeed): void {
     autostart_set: (a: any) => !!a.enabled,
     core_version: () => "0.1.0",
     quick_ax_status: () => state.perms.ax,
-    shortcuts_status: () => ["quick_translate", "inline_translate", "ask_ai", "region_capture"].map((action, i) => ({ action, accelerator: ["CmdOrCtrl+Shift+T", "CmdOrCtrl+Shift+I", "CmdOrCtrl+Shift+A", "CmdOrCtrl+Shift+R"][i], enabled: true, registered: true, error_key: null, error_detail: null })),
+    // Dung dang tra ve that cua Rust (shell/shortcuts.rs): 6 hanh dong, phim mac dinh that, co trang thai.
+    shortcuts_status: () => clone(state.shortcuts),
+    shortcut_rebind: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.accelerator = a.accelerator; s.registered = s.enabled; } return clone(state.shortcuts); },
+    shortcut_set_enabled: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.enabled = !!a.enabled; s.registered = !!a.enabled; } return clone(state.shortcuts); },
+    // ADR-22: xoa phim, khoi phuc tat ca, tam ngung/dang ky lai khi gan phim, hien cua so chinh.
+    shortcut_clear: (a: any) => { const s = state.shortcuts.find((x: any) => x.action === a.action); if (s) { s.accelerator = ""; s.registered = false; } return clone(state.shortcuts); },
+    shortcut_reset_all: () => {
+      const defs: Record<string, string> = { quick_translate: "CommandOrControl+Shift+T", inline_translate: "CommandOrControl+Shift+I", ask_ai: "CommandOrControl+Shift+A", region_capture: "CommandOrControl+Shift+S", subtitle_toggle: "CommandOrControl+Alt+L", record_toggle: "CommandOrControl+Alt+R", main_toggle: "CommandOrControl+Alt+O", screenshot_translate: "CommandOrControl+Alt+T" };
+      for (const s of state.shortcuts) { s.accelerator = defs[s.action]; s.enabled = true; s.registered = true; }
+      return clone(state.shortcuts);
+    },
+    shortcut_suspend: () => { state.scSuspended = true; },
+    shortcut_resume: () => { state.scSuspended = false; return clone(state.shortcuts); },
+    shell_show_main: () => undefined,
+    // Hoi AI noi (cua so rieng o Rust): mock chi ghi lai lenh va giu "doi tuong" nhu Rust (seq tang, co tom tat chi tra mot lan).
+    ask_ai_toggle: () => undefined,
+    ask_ai_open: (a: any) => { state.askTarget = { sessionId: a.sessionId ?? state.askTarget.sessionId, summary: !!a.summary, seq: state.askTarget.seq + 1 }; },
+    ask_ai_hide: () => undefined,
+    ask_ai_open_settings: () => undefined,
+    ask_target: () => { const t = clone(state.askTarget); state.askTarget.summary = false; return t; },
+    ask_target_set: (a: any) => { if (state.askTarget.sessionId !== a.sessionId) state.askTarget = { sessionId: a.sessionId ?? null, summary: false, seq: state.askTarget.seq + 1 }; },
+    ask_ai_prefs_get: () => clone(state.askPrefs),
+    ask_ai_prefs_set: (a: any) => { state.askPrefs.shareScreen = !!a.shareScreen; return clone(state.askPrefs); },
+    ask_ai_reset_position: () => undefined,
     subtitle_font_step: () => undefined,
     subtitle_set_color: () => undefined,
     subtitle_set_opacity: () => undefined,
@@ -302,6 +416,34 @@ export function installTauriMock(seed: MockSeed): void {
     drive_connect_cancel: () => { rlt.driveFinish?.("drive_auth_cancelled"); },
     drive_disconnect: () => { state.drive = { ...state.drive, state: "disconnected", email: null }; return { revoked: true }; },
     drive_sync_now: () => seed.driveSyncAll ?? { total: 2, synced: 2, failed: 0, waiting: 0, oauthConnected: true },
+    javis_get_config: () => clone(state.javis),
+    javis_save_config: (a: any) => {
+      const i = a.input ?? {}, j = state.javis;
+      if (i.baseUrl !== undefined) j.baseUrl = i.baseUrl;
+      if (i.hookId !== undefined) j.hookId = i.hookId;
+      if (i.intervalSec !== undefined) { if (i.intervalSec < 5 || i.intervalSec > 60) throw "javis.interval_invalid"; j.intervalSec = i.intervalSec; }
+      if (i.blockMinutes !== undefined) { if (i.blockMinutes < 10 || i.blockMinutes > 60) throw "javis.block_invalid"; j.blockMinutes = i.blockMinutes; }
+      if (i.sendTitle !== undefined) j.sendTitle = i.sendTitle;
+      if (i.clearToken) j.hasToken = false;
+      if (typeof i.token === "string" && i.token.trim()) j.hasToken = true;
+      if (i.acceptConsent) j.consentValid = true;
+      if (i.enabled === true) {
+        if (!j.hasToken) throw "javis.no_token";
+        if (!j.consentValid) throw "javis.consent_required";
+        j.enabled = true; j.status = { ...j.status, state: "idle" };
+      } else if (i.enabled === false) { j.enabled = false; j.status = { ...j.status, state: "off" }; }
+      return clone(j);
+    },
+    javis_action: (a: any) => {
+      const j = state.javis;
+      if (a.op === "disconnect") {
+        state.javis = { ...j, enabled: false, baseUrl: null, hookId: null, hasToken: false, consentValid: false, blocks: [], status: { ...j.status, state: "off", pending: 0 } };
+        return { ok: true, code: "javis.ok", config: clone(state.javis) };
+      }
+      if (a.op === "retry_now") return { ok: true, code: "javis.ok", config: clone(j) };
+      const r = seed.javisTest ?? { ok: true, code: "javis.ok" };
+      return { ok: r.ok, code: r.code, config: clone(j) };
+    },
     deepl_has_key: () => false,
     drive_sync: () => ({ status: "not_connected", attempts: 0, oauthConnected: false }),
     import_dotnet_pick: () => ({ totalRows: 12, tables: [["sessions", 12]] }),
@@ -336,7 +478,7 @@ export function installTauriMock(seed: MockSeed): void {
     ai_get_settings: () => aiSettings(),
     ai_save_settings: (a) => {
       const i = a.input;
-      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; state.ai.context_max_turns = i.context_max_turns;
+      state.ai.default_provider = i.default_provider; state.ai.context_max_chars = i.context_max_chars; if (i.doc_context_max_chars != null) state.ai.doc_context_max_chars = i.doc_context_max_chars; if (i.ses_context_max_chars != null) state.ai.ses_context_max_chars = i.ses_context_max_chars; if (i.send_speaker_names != null) state.ai.send_speaker_names = i.send_speaker_names; state.ai.context_max_turns = i.context_max_turns;
       for (const p of i.providers) {
         if (p.model_name) state.ai.models[p.provider] = p.model_name;
         if (p.provider === "compat" && p.base_url) state.ai.compatUrl = p.base_url;
@@ -392,8 +534,112 @@ export function installTauriMock(seed: MockSeed): void {
     "plugin:window|start_dragging": () => undefined,
     "plugin:event|unlisten": (a) => { state.listeners = state.listeners.filter((l: any) => !(l.event === a.event && l.id === a.eventId)); },
     ai_accept_consent: (a) => { state.aiConsent[a.provider] = true; },
+    // ---- Tai lieu (ADR-21). Nhan THAN NHI PHAN tho (Uint8Array) + header, giong lenh that. ----
+    ai_doc_import: (a, opt) => {
+      const bytes: Uint8Array = a;
+      const h = opt?.headers ?? {};
+      const name = decodeURIComponent(h["x-file-name"] ?? "");
+      const conv = h["x-conversation-id"] ? Number(h["x-conversation-id"]) : null;
+      const m = /\.(pdf|docx|pptx)$/i.exec(name);
+      if (!m) throw "doc_unsupported";
+      if (/scan/i.test(name)) throw "doc_empty_text";
+      if (/locked/i.test(name)) throw "doc_encrypted";
+      if (/broken/i.test(name)) throw "doc_corrupt";
+      const magic = Array.from(bytes.slice(0, 4)).map(b => String.fromCharCode(b)).join("");
+      let d = state.docs.find((x: any) => x.display_name === name && x.original_bytes === bytes.length);
+      const reused = !!d;
+      if (!d) {
+        const fmt = m[1].toLowerCase();
+        d = { document_id: state.nextDoc++, display_name: name, format: fmt, page_count: fmt === "docx" ? null : fmt === "pptx" ? 5 : 3, md_chars: 1200 + bytes.length % 500, est_tokens: 400, original_bytes: bytes.length, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null };
+        state.docs.push(d);
+      }
+      rlt.docImports = (rlt.docImports ?? []).concat([{ name, bytes: bytes.length, magic, conversation_id: conv }]);
+      if (conv !== null) {
+        // Rust: tai lieu da duoc luu vao thu vien, nhung gan vao cuoc chat bi tu choi neu chua dong y.
+        if (!docConsentOk(convProvider(conv))) throw "doc_consent_required";
+        const att = state.docAttached[conv] ?? (state.docAttached[conv] = []);
+        if (att.length >= 5 && !att.includes(d.document_id)) throw "doc_limit_reached";
+        if (!att.includes(d.document_id)) att.push(d.document_id);
+      }
+      return { ...clone(d), reused };
+    },
+    ai_doc_list: () => clone(state.docs),
+    ai_doc_list_attached: (a) => (state.docAttached[a.conversationId] ?? []).map((id: number) => clone(state.docs.find((d: any) => d.document_id === id))),
+    ai_doc_attach: (a) => { if (!docConsentOk(convProvider(a.conversationId))) throw "doc_consent_required"; const att = state.docAttached[a.conversationId] ?? (state.docAttached[a.conversationId] = []); if (!att.includes(a.documentId)) att.push(a.documentId); },
+    ai_doc_detach: (a) => { state.docAttached[a.conversationId] = (state.docAttached[a.conversationId] ?? []).filter((id: number) => id !== a.documentId); },
+    ai_doc_delete: (a) => {
+      state.docs = state.docs.filter((d: any) => d.document_id !== a.documentId);
+      let n = 0;
+      for (const k of Object.keys(state.docAttached)) { const b = state.docAttached[k as any].length; state.docAttached[k as any] = state.docAttached[k as any].filter((id: number) => id !== a.documentId); n += b - state.docAttached[k as any].length; }
+      return { deleted: true, detached_from: n };
+    },
+    ai_doc_preview: (a) => {
+      const d = state.docs.find((x: any) => x.document_id === a.documentId);
+      if (!d) throw "doc_missing";
+      const unit = d.format === "pptx" ? "slide" : "p";
+      const full = [1, 2, 3].map(i => `-- ${unit === "p" ? "p." + i : "slide " + i} --\nPREVIEW ${d.display_name} part ${i}\n`).join("");
+      const key = a.anchor as string | null;
+      const at = key ? full.indexOf(`-- ${key.startsWith("s:") ? "slide " + key.slice(2) : "p." + key.slice(2)} --`) : -1;
+      return { text: Array.from(full).slice(a.offset, a.offset + a.limit).join(""), total_chars: full.length, offset: a.offset, anchor_offset: at >= 0 ? at : null };
+    },
+    // ---- Anh dan vao (ADR-22 phan 3). Than nhi phan tho, kiem dinh dang bang byte dau (khong tin Content-Type). ----
+    ai_image_add: (a) => {
+      const bytes: Uint8Array = a;
+      const png = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+      const jpg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+      if (!png && !jpg) throw "image_format";
+      if (state.images.length >= 4) throw "image_too_many";
+      if (state.images.reduce((s: number, i: any) => s + i.bytes, 0) + bytes.length > 10 * 1024 * 1024) throw "image_total_too_big";
+      const id = state.nextImage++;
+      state.images.push({ id, bytes: bytes.length });
+      rlt.imageAdds = (rlt.imageAdds ?? []).concat([{ bytes: bytes.length, mime: png ? "image/png" : "image/jpeg" }]);
+      const big = bytes.length > 1_000_000;
+      return { image_id: id, mime: png ? "image/png" : "image/jpeg", width: big ? 2048 : 640, height: big ? 1152 : 480, bytes: bytes.length, resized: big,
+        thumb: png ? "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==" : null };
+    },
+    ai_image_remove: (a) => { const n = state.images.length; state.images = state.images.filter((i: any) => i.id !== a.imageId); return state.images.length < n; },
+    ai_image_accept_consent: (a) => { state.aiImageConsent[a.provider] = true; },
+    ai_image_revoke_consent: (a) => { state.aiImageConsent[a.provider] = false; },
+    ai_doc_accept_consent: (a) => { state.aiDocConsent[a.provider] = true; },
+    ai_doc_revoke_consent: (a) => { state.aiDocConsent[a.provider] = false; },
+    // ---- Session phu (ADR-24). Danh sach lay tu `state.sessions`; `__rlt.sesGone` = id da bi xoa (mo phong xoa sau khi da hoi). ----
+    ai_ses_list: (a) => {
+      const day = (v: string | null) => (v == null ? null : /^\d{4}-\d{2}-\d{2}$/.test(v) && v >= "2000-01-01" && v <= "2100-12-31" ? v : "bad");
+      const from = day(a.from), to = day(a.to);
+      if (from === "bad" || to === "bad") throw "invalid_date";
+      if (from && to && from > to) throw "date_order";
+      const nm = (a.name ?? "").toLowerCase();
+      return state.sessions
+        .filter((r: any) => r.sessionId !== a.excludeSessionId && !(rlt.sesGone ?? []).includes(r.sessionId))
+        .filter((r: any) => { const d = new Date(r.startedAt); const ld = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; return (!from || ld >= from) && (!to || ld <= to); })
+        .filter((r: any) => !nm || r.title.toLowerCase().includes(nm))
+        .map((r: any) => ({ session_id: r.sessionId, title: r.title, started_at: r.startedAt, duration_ms: r.durationMs, target_lang: r.targetLang, listen_langs: "en", has_text: r.lines > 0, live: r.status === "recording" }));
+    },
+    ai_ses_list_attached: (a) => sesAttachedDto(a.conversationId),
+    ai_ses_apply: (a) => {
+      const att = state.sesAttached[a.conversationId] ?? (state.sesAttached[a.conversationId] = []);
+      const conv = state.convs.find((c: any) => c.conversation_id === a.conversationId);
+      const results: any[] = [];
+      for (const id of a.remove) { const i = att.indexOf(id); if (i >= 0) att.splice(i, 1); results.push({ session_id: id, status: "ok" }); }
+      for (const id of a.add) {
+        const r = state.sessions.find((x: any) => x.sessionId === id);
+        const status = !sesConsentOf(conv?.provider ?? "gemini") ? "consent_required" : id === conv?.session_id ? "self" : !r || (rlt.sesGone ?? []).includes(id) ? "missing" : r.lines === 0 ? "empty" : att.includes(id) ? "ok" : att.length >= 3 ? "limit_reached" : "ok";
+        if (status === "ok" && !att.includes(id)) att.push(id);
+        results.push({ session_id: id, status });
+      }
+      return { results, attached: sesAttachedDto(a.conversationId) };
+    },
+    ai_ses_preview: (a) => {
+      const r = state.sessions.find((x: any) => x.sessionId === a.sessionId);
+      if (!r || !(state.sesAttached[a.conversationId] ?? []).includes(a.sessionId)) throw "ses_missing";
+      return { session_name: r.title, text: "[00:00:05] PREVIEW LINE ONE of " + r.title + "\n[00:01:05] PREVIEW LINE TWO\n", lines_shown: 2, lines_total: 2 };
+    },
+    ai_ses_accept_consent: (a) => { state.aiSesConsent[a.provider] = true; },
+    ai_ses_revoke_consent: (a) => { state.aiSesConsent[a.provider] = false; },
+    ai_doc_stats: () => ({ count: state.docs.length, total_md_chars: state.docs.reduce((n: number, d: any) => n + d.md_chars, 0), total_original_bytes: state.docs.reduce((n: number, d: any) => n + d.original_bytes, 0) }),
     ai_list_conversations: (a) => state.convs.filter((c: any) => c.session_id === a.sessionId).map(clone),
-    ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []),
+    // Session da bi xoa sau khi hoi: tin cu giu ten nhung `session_id` ve null (nhan thanh chu, khong bam duoc).
+    ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []).map((m: any) => m.sessions_used ? { ...m, sessions_used: m.sessions_used.map((u: any) => (rlt.sesGone ?? []).includes(u.session_id) ? { ...u, session_id: null } : u) } : m),
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
     ai_delete_conversation: (a) => { state.convs = state.convs.filter((c: any) => c.conversation_id !== a.conversationId); return true; },
     ai_cancel: () => { rlt.sum?.release?.(); },
@@ -419,7 +665,7 @@ export function installTauriMock(seed: MockSeed): void {
       if (a.translateTo) { send("translate", 1, 1); translated = cfg.translated ?? { summary: "TRANSLATED " + parts.summary, key_points: ["T1"], action_items: ["T2"] }; }
       return out("completed", parts, translated);
     },
-    ai_ask: (a) => {
+    ai_ask: async (a) => {
       const p = a.params;
       let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
       if (!conv) {
@@ -427,18 +673,69 @@ export function installTauriMock(seed: MockSeed): void {
         state.convs.push(conv); state.msgs[conv.conversation_id] = [];
       }
       const list = state.msgs[conv.conversation_id];
+      // Cong gui anh, dung thu tu cua Rust: anh con ton tai -> nha cung cap doc duoc anh -> da dong y gui anh. Khong bao gio gui chu khong.
+      const imgIds: number[] = p.attach_image_ids ?? [];
+      if (imgIds.length) {
+        const prov = aiSettings().providers.find((x: any) => x.provider === (p.provider ?? "gemini"));
+        if (!imgIds.every(id => state.images.some((i: any) => i.id === id))) throw "image_expired";
+        if (!prov?.accepts_images) throw "provider_no_vision";
+        if (!prov?.image_consented) throw "image_consent_required";
+      }
+      const attachIds: number[] = p.attach_document_ids ?? [];
+      if (attachIds.length || (state.docAttached[conv.conversation_id] ?? []).length) {
+        if (!docConsentOk(p.provider ?? "gemini")) throw "doc_consent_required";
+        const att = state.docAttached[conv.conversation_id] ?? (state.docAttached[conv.conversation_id] = []);
+        for (const id of attachIds) if (!att.includes(id)) att.push(id);
+      }
+      // Session phu (giong `prepare_ses`): can dong y cua nha cung cap, toi da 3, chi nhan session co that va co chu.
+      const sesIds: string[] = p.attach_session_ids ?? [];
+      if (sesIds.length || (state.sesAttached[conv.conversation_id] ?? []).length) {
+        if (!sesConsentOf(p.provider ?? "gemini")) throw "ses_consent_required";
+        const att = state.sesAttached[conv.conversation_id] ?? (state.sesAttached[conv.conversation_id] = []);
+        for (const id of sesIds) {
+          const r = state.sessions.find((x: any) => x.sessionId === id);
+          if (id === p.session_id) throw "ses_self";
+          if (!r || (rlt.sesGone ?? []).includes(id)) throw "ses_missing";
+          if (r.lines === 0) throw "ses_empty";
+          if (!att.includes(id)) { if (att.length >= 3) throw "ses_limit_reached"; att.push(id); }
+        }
+      }
       const mk = (role: string, content: string, chip: string | null, reply: number | null) => ({
         message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: chip,
-        content, status: "completed", model_name: null, error_code: null, context_truncated: null,
+        content, status: "completed", model_name: null, error_code: null, context_truncated: null, image_count: 0,
       });
       const u = mk("user", p.text ?? p.chip, p.chip, null);
-      const reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
-      const ai = mk("assistant", reply, null, u.message_id);
+      u.image_count = imgIds.length;
+      state.images = state.images.filter((i: any) => !imgIds.includes(i.id));
+      let reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
+      const used = (state.docAttached[conv.conversation_id] ?? []).map((id: number, i: number) => ({ d: state.docs.find((x: any) => x.document_id === id), label: "D" + (i + 1) }));
+      // Co tai lieu: tra loi co trich dan [D1 p.1] / [D2 slide 2] / [D3 §Intro]; "[D9 p.1]" la nhan khong co that nen KHONG thanh chip.
+      const refs: string[] = used.map((x: any) => x.d.format === "pptx" ? x.label + " slide 2" : x.d.format === "docx" ? x.label + " §Intro" : x.label + " p.1");
+      if (used.length) reply += " " + refs.map(r => "[" + r + "]").join(" ") + " [D9 p.1] [x](http://evil.example) ![i](http://evil.example/i.png)";
+      const ai: any = mk("assistant", reply, null, u.message_id);
+      if (used.length) {
+        ai.docs_used = used.map((x: any) => ({ label: x.label, document_id: x.d.document_id, document_name: x.d.display_name, chars_sent: x.d.md_chars, chunks_used: 2, chunks_total: 3 }));
+        ai.doc_refs = refs; ai.context_doc_truncated = true;
+      }
+      const sesUsed = (state.sesAttached[conv.conversation_id] ?? []).map((id: string, i: number) => ({ id, r: state.sessions.find((x: any) => x.sessionId === id), label: "S" + (i + 2) }));
+      // Co session phu: tra loi co trich dan [S2 00:01:05]; "[S4 00:00:01]" la nhan khong co that nen KHONG thanh chip.
+      const sesRefs: string[] = sesUsed.map((x: any) => x.label + " 00:01:05");
+      if (sesUsed.length) {
+        reply += " " + sesRefs.map(r => "[" + r + "]").join(" ") + " [S4 00:00:01]";
+        ai.content = reply;
+        ai.sessions_used = sesUsed.map((x: any, i: number) => ({ label: x.label, session_id: x.id, session_name: x.r?.title ?? x.id, chars_sent: 100, lines_used: i === 0 ? 1 : 2, lines_total: i === 0 ? 3 : 2, chunks_used: 1, chunks_total: 1 }));
+        ai.ses_refs = sesRefs; ai.context_ses_truncated = true;
+      }
       list.push(u, ai);
-      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id }]);
+      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds, attach_session_ids: p.attach_session_ids ?? [] }]);
       const ch = a.onUpdate?.id;
-      if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { assistant_message_id: ai.message_id, text: reply } });
-      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply };
+      // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
+      if (rlt.aiHold) {
+        if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { assistant_message_id: ai.message_id, text: "Partial answer" } });
+        await new Promise<void>(res => { rlt.aiRelease = () => { rlt.aiHold = false; res(); }; });
+      }
+      if (ch !== undefined) callbacks.get(ch)?.({ index: 1, message: { assistant_message_id: ai.message_id, text: reply } });
+      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status: "completed", error_code: null, text: reply, doc_refs: ai.doc_refs ?? [], context_doc_truncated: !!ai.context_doc_truncated, ses_refs: ai.ses_refs ?? [], context_ses_truncated: !!ai.context_ses_truncated };
     },
   };
 
@@ -446,8 +743,9 @@ export function installTauriMock(seed: MockSeed): void {
     metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } },
     transformCallback(cb: (m: unknown) => void) { const id = nextCb++; callbacks.set(id, cb); return id; },
     unregisterCallback(id: number) { callbacks.delete(id); },
-    async invoke(cmd: string, args: any = {}) {
-      rlt.calls.push({ cmd, args: clone(args ?? {}) });
+    async invoke(cmd: string, args: any = {}, options?: any) {
+      // Than nhi phan tho (ai_doc_import): chi ghi do dai, khong nhan ban sao ca tep vao nhat ky goi.
+      rlt.calls.push({ cmd, args: args instanceof Uint8Array ? { bytes: args.length, headers: options?.headers } : clone(args ?? {}) });
       const h = handlers[cmd];
       if (!h) { rlt.unhandled.push(cmd); throw "mock_unhandled:" + cmd; }
       // Mot nhip bat dong bo that, nhu mot lenh IPC.
@@ -458,7 +756,7 @@ export function installTauriMock(seed: MockSeed): void {
       else if (wait) await new Promise(r => setTimeout(r, wait));
       const code = rlt.fail[cmd];
       if (code) throw code;
-      return h(args);
+      return h(args, options);
     },
   };
   // Thu Hai dau tuan hien tai theo cung cong thuc voi giao dien (UTC), de tuan 0 co du lieu.
