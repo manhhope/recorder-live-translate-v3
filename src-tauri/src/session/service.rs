@@ -1353,6 +1353,17 @@ mod tests {
         assert_eq!(t.current(), Some(ErrKind::Quota));
     }
 
+    /// US-B21 / ADR-26: khoa tam het han (403 `temp_api_key_session_expired`) KHONG la "khoa sai" va khong thu lai.
+    #[test]
+    fn expired_temp_key_is_not_reported_as_a_wrong_key() {
+        let e = rlt_soniox::classify(403, Some("temp_api_key_session_expired"), "expired");
+        assert_eq!(classify_soniox(&e), ErrKind::Rejected);
+        assert_ne!(classify_soniox(&e), ErrKind::Auth);
+        // 403 khac van la khoa sai (BYOK khong doi).
+        assert_eq!(classify_soniox(&rlt_soniox::classify(403, None, "")), ErrKind::Auth);
+        assert_eq!(classify_soniox(&rlt_soniox::classify(401, None, "")), ErrKind::Auth);
+    }
+
     #[test]
     fn soniox_errors_map_to_codes() {
         assert_eq!(
