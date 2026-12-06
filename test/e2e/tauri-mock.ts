@@ -60,6 +60,15 @@ export interface MockSeed {
   askTarget?: { sessionId: string | null; summary?: boolean };
   // Hoi AI qua Javis (ADR-25): cau hinh ban dau cua mock 13 lenh `javis_ask_*` (KHONG phai Javis that, KHONG token that).
   // `token`: true = da luu mot token gia. Token chi vao mock qua javis_ask_set_token va khong bao gio duoc tra ra ngoai.
+  // Huong dan lan dau (hoan-thien-1): true = KHONG danh dau "da xong" truoc khi app chay (mac dinh danh dau, de cac test khac khong bi che).
+  firstRun?: boolean;
+  // Han muc Soniox gia: ngan sach (micro-USD, null = chua dat) va da dung trong thang. Tra qua quota_get; doi trong luc chay bang __rlt.setQuota.
+  quota?: { budgetMicros: number | null; usedMicros: number; stale?: boolean };
+  // Dia gia (disk_status): so byte trong. Doi bang __rlt.setDisk({freeBytes}).
+  disk?: { freeBytes: number | null };
+  // Du lieu va sao luu (data_info) va bao cao nang cap (upgrade_report).
+  dataInfo?: { dataDir: string; backups: { name: string; bytes: number; createdAt: string; keepUntil: string }[] };
+  upgrade?: { fromVersion: number; toVersion: number; backupName: string | null; backupBytes: number; keptUntil: string | null; at: string } | null;
   javisAsk?: { syncOverlap?: boolean; baseUrl?: string; token?: boolean; consent?: boolean; agent?: string | null; project?: string | null; brains?: { label: string; path: string; state?: string }[]; defaultIndex?: number };
 }
 
@@ -75,10 +84,16 @@ export function installTauriMock(seed: MockSeed): void {
     if (wn && localStorage.getItem("rlt.ui.whatsNewSeen") === null) localStorage.setItem("rlt.ui.whatsNewSeen", wn);
   } catch { /* bo qua */ }
 
+  try { if (!seed.firstRun && localStorage.getItem("rlt.ui.firstRunDone") === null) localStorage.setItem("rlt.ui.firstRunDone", "1"); } catch { /* bo qua */ }
+
   const callbacks = new Map<number, (m: unknown) => void>();
   let nextCb = 1;
   const state: any = {
     hasKey: seed.hasKey,
+    quota: { budgetMicros: null, usedMicros: 0, stale: false, ...(seed.quota ?? {}) } as { budgetMicros: number | null; usedMicros: number; stale: boolean },
+    disk: { freeBytes: 120_000_000_000, ...(seed.disk ?? {}) } as { freeBytes: number | null },
+    dataInfo: seed.dataInfo ?? { dataDir: "/Users/a/Library/Application Support/com.mmola.recorderlivetranslate", backups: [] as any[] },
+    upgrade: seed.upgrade ?? null,
     consent: seed.consent,
     run: "idle",
     channelId: null as number | null,
@@ -165,6 +180,8 @@ export function installTauriMock(seed: MockSeed): void {
   rlt.addLibDoc = (name: string, format = "pdf") => { state.docs.push({ document_id: state.nextDoc++, display_name: name, format, page_count: 3, md_chars: 1200, est_tokens: 400, original_bytes: 900, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null }); };
   rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
+  rlt.setQuota = (q: any) => { Object.assign(state.quota, q); };
+  rlt.setDisk = (d: any) => { Object.assign(state.disk, d); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
 
   rlt.usage = clone(seed.usage ?? {});
@@ -382,7 +399,6 @@ export function installTauriMock(seed: MockSeed): void {
       return "sess-live";
     },
     session_pause: () => { if (state.run !== "recording") throw "invalid_state"; queueMicrotask(() => emitState("paused")); },
-    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; queueMicrotask(() => emitState("recording")); },
     session_stop: () => {
       if (state.run === "idle") throw "not_recording";
       queueMicrotask(() => {
@@ -456,6 +472,25 @@ export function installTauriMock(seed: MockSeed): void {
     autostart_get: () => false,
     autostart_set: (a: any) => !!a.enabled,
     core_version: () => "0.1.0",
+    // hoan-thien-1: han muc Soniox (uoc tinh), dia, du lieu va sao luu, nhat ky, giay phep. Chi du lieu gia.
+    quota_get: () => {
+      const q = state.quota;
+      return { budgetMicros: q.budgetMicros, usedMicros: q.usedMicros, leftMicros: q.budgetMicros === null ? null : q.budgetMicros - q.usedMicros, source: "local", basis: "estimate", readAt: "2026-12-06T10:12:00Z", stale: !!q.stale, reason: null };
+    },
+    quota_budget_set: (a: any) => { state.quota.budgetMicros = a.micros ?? null; },
+    disk_status: () => {
+      const f = state.disk.freeBytes;
+      return { freeBytes: f, dir: "/Users/a/Library/Application Support/com.mmola.recorderlivetranslate", warnBelowBytes: 500_000_000, resumeAtBytes: 200_000_000, pauseBelowBytes: 50_000_000, low: f !== null && f < 500_000_000, canResume: f !== null && f >= 200_000_000 };
+    },
+    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; if (state.disk.freeBytes !== null && state.disk.freeBytes < 200_000_000) throw "disk_low"; queueMicrotask(() => emitState("recording")); },
+    upgrade_report: () => clone(state.upgrade),
+    data_info: () => clone(state.dataInfo),
+    data_delete_backups: () => { const n = state.dataInfo.backups.length; state.dataInfo.backups = []; return n; },
+    data_open_folder: () => undefined,
+    diag_export_logs: () => ({ path: "/Users/a/Downloads/rlt-logs-20261206.zip", name: "rlt-logs-20261206.zip" }),
+    diag_text: () => "Recorder Live Translate 0.1.0\nmacOS 15 arm64",
+    notice_text: () => "RUST\nanyhow 1.0.104 | Apache-2.0 OR MIT | https://github.com/dtolnay/anyhow\ntokio 1.40.0 | MIT | https://tokio.rs\nNPM\nsvelte@5.0.0 | MIT | https://svelte.dev\nFULL LICENCE TEXTS - RUST\n",
+    open_external: () => undefined,
     quick_ax_status: () => state.perms.ax,
     // Dung dang tra ve that cua Rust (shell/shortcuts.rs): 6 hanh dong, phim mac dinh that, co trang thai.
     shortcuts_status: () => clone(state.shortcuts),

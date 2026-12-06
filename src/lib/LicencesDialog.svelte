@@ -37,7 +37,8 @@
     <div class="wn-b ab-lic">
       <p class="hint">{t("lic.sub")}</p>
       <input type="search" bind:this={inp} bind:value={q} placeholder={t("lic.search")} aria-label={t("lic.search")} data-testid="lic-search" />
-      <div class="ab-lic-list" tabindex="0">
+      <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+      <div class="ab-lic-list" tabindex="0" role="region" aria-label={t("lic.title")}>
         {#if loading}<p class="hint" style="padding:8px">{t("lic.loading")}</p>
         {:else if failed}<p class="hint" role="alert" style="padding:8px">{t("lic.err")}</p>
         {:else if shown.length === 0}<p class="hint" style="padding:8px" data-testid="lic-none">{t("lic.none")}</p>

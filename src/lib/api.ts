@@ -309,7 +309,7 @@ export interface DiskPausedEvent { freeBytes: number | null; needBytes: number; 
 
 export interface BackupRow { name: string; bytes: number; createdAt: string; keepUntil: string }
 export interface DataInfo { dataDir: string; backups: BackupRow[] }
-export interface UpgradeReport { fromVersion: number; toVersion: number; backupName: string | null; backupBytes: number; keptUntil: string | null; at: string }
+export interface UpgradeReport { fromVersion: number; toVersion: number; backupName: string | null; backupBytes: number | null; keptUntil: string | null; at: string }
 export const upgradeReport = () => invoke<UpgradeReport | null>("upgrade_report");
 export const dataInfo = () => invoke<DataInfo>("data_info");
 export const dataDeleteBackups = () => invoke<number>("data_delete_backups");

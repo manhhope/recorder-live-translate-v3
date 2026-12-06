@@ -1,6 +1,6 @@
 <script lang="ts">
   import { platformize } from "../lib/platform.ts";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { _ } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
@@ -81,7 +81,7 @@
   $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
   $effect(() => { void pollDisk(); const id = setInterval(() => void pollDisk(), 10000); return () => clearInterval(id); });
   // Han muc Soniox: doc khi vao man hinh va sau moi phien ghi (muc dung vua tang).
-  $effect(() => { if (hasKey && state === "idle") void loadQuota(false); });
+  $effect(() => { if (hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
 
   onMount(() => {
     (async () => {

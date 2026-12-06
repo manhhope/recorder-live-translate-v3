@@ -274,3 +274,15 @@ button{font:inherit;color:inherit;cursor:default}
 .ab-inc label{display:flex;gap:8px;align-items:flex-start}
 .mg-b{display:grid;gap:6px;margin:8px 0}
 @media (prefers-reduced-motion:reduce){.qbar>i{transition:none}}
+
+/* Tab AI gon (hoan-thien-1 muc 3): mac dinh 1 danh sach chon + 1 the; "Nang cao" dong san */
+.aifs{border:1px solid var(--rlt-line);border-radius:var(--rlt-rc);margin:6px 0 0;padding:6px 10px 10px}
+.aifs legend{font-weight:600;padding:0 4px}
+.aifs>.hint{margin:0 0 4px}
+.aipick{display:flex;align-items:center;gap:8px;min-height:32px;padding:0 6px;border-radius:var(--rlt-rb)}
+.aipick.sel{background:var(--rlt-sel)}
+.aipick label{display:flex;align-items:center;gap:8px;flex:1;cursor:pointer}
+.aicard{border-top:1px solid var(--rlt-line);margin-top:4px;padding-top:8px}
+.aicard .card{margin:0;box-shadow:none;border:0;padding:0}
+.aiadv{margin-top:12px}
+.aiadv>summary{cursor:pointer;font-weight:600}
