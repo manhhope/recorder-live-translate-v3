@@ -295,7 +295,7 @@
   <div class="trw">
   <div class="trs" use:follow.action style={tpStyle}>
   <TermContext dstLang={app.dst}>
-  <div class="sr" role="log" aria-live="polite" aria-relevant="additions" data-testid="rec-latest">{#key latest?.captionLineId}{#if latestSaid}<p>{latestSaid}</p>{/if}{/key}</div>
+  <div class="sr-only" role="log" aria-live="polite" aria-relevant="additions" data-testid="rec-latest">{#key latest?.captionLineId}{#if latestSaid}<p>{latestSaid}</p>{/if}{/key}</div>
   <div class="tr">
     {#each lines as l (l.captionLineId)}
       <div class="ln {text(l) ? '' : 'prov'}" data-lang={l.sourceLang}>

@@ -41,6 +41,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await openPopup(page, rlt, loc);
       const tools = page.locator(".tools");
       const box0 = await tools.boundingBox();
+      await expect.poll(() => opacity(page)).toBe(0); // 3 giay dau thanh cong cu hien de gioi thieu
       expect(await opacity(page)).toBe(0);
       expect(await tools.evaluate(e => getComputedStyle(e).display)).not.toBe("none");
       expect(await tools.evaluate(e => getComputedStyle(e).visibility)).toBe("visible");
@@ -71,6 +72,7 @@ for (const loc of ["en", "pt-PT"] as const) {
 
     test(`thanh nut: Rust bao con tro (NSPanel khong nhan hover cua trang) cung hien/an thanh ${loc}`, async ({ page, rlt }) => {
       await openPopup(page, rlt, loc);
+      await expect.poll(() => opacity(page)).toBe(0); // 3 giay dau thanh cong cu hien de gioi thieu
       expect(await opacity(page)).toBe(0);
       await emitHover(page, true);
       await expect.poll(() => opacity(page)).toBe(1);
@@ -80,6 +82,7 @@ for (const loc of ["en", "pt-PT"] as const) {
 
     test(`thanh nut: Tab vao nut lam thanh hien, roi tieu diem ra ngoai thi an ${loc}`, async ({ page, rlt }) => {
       await openPopup(page, rlt, loc);
+      await expect.poll(() => opacity(page)).toBe(0); // 3 giay dau thanh cong cu hien de gioi thieu
       expect(await opacity(page)).toBe(0);
       await page.keyboard.press("Tab");
       await expect(page.locator(".tools :focus")).toHaveCount(1);
