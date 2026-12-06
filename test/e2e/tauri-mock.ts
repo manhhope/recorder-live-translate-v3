@@ -58,6 +58,9 @@ export interface MockSeed {
   driveSyncAll?: { total: number; synced: number; failed: number; waiting: number; oauthConnected: boolean };
   // Doi tuong ban dau cua cua so Hoi AI noi (lenh ask_target): trang `ask-ai.html` doc cai nay. Khong dat = chua co phien nao.
   askTarget?: { sessionId: string | null; summary?: boolean };
+  // Hoi AI qua Javis (ADR-25): cau hinh ban dau cua mock 13 lenh `javis_ask_*` (KHONG phai Javis that, KHONG token that).
+  // `token`: true = da luu mot token gia. Token chi vao mock qua javis_ask_set_token va khong bao gio duoc tra ra ngoai.
+  javisAsk?: { baseUrl?: string; token?: boolean; consent?: boolean; agent?: string | null; project?: string | null; brains?: { label: string; path: string; state?: string }[]; defaultIndex?: number };
 }
 
 export function installTauriMock(seed: MockSeed): void {
@@ -126,6 +129,11 @@ export function installTauriMock(seed: MockSeed): void {
     msgs: {} as Record<number, any[]>,
     listeners: [] as { event: string; id: number; cb: number }[],
     nextConv: 1,
+    jv: (() => {
+      const j = seed.javisAsk ?? {};
+      const brains = (j.brains ?? []).map((b, i) => ({ brain_id: i + 1, label: b.label, path: b.path, server_path: null, verify_state: b.state ?? "unverified", verified_at: null, is_default: i === (j.defaultIndex ?? 0) }));
+      return { base_url: j.baseUrl ?? null, lan_confirmed: false, agent: j.agent ?? null, project: j.project ?? null, token_saved: !!j.token, consent: !!j.consent, brains, nextBrain: brains.length + 1, lastCheck: null as string | null, lastVersion: null as string | null };
+    })(),
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
     shortcuts: [
@@ -234,6 +242,80 @@ export function installTauriMock(seed: MockSeed): void {
     };
   };
 
+
+  // ---- Hoi AI qua Javis (mock): KHONG Javis that, KHONG token that. Moi tra ve deu khong chua token. ----
+  rlt.jvTokens = [] as string[]; // cac token gia ma giao dien da gui di (de test kiem chung la chi di mot chieu)
+  rlt.jvTest = { ok: true, version: "0.686.7" } as { ok: boolean; version?: string | null; code?: string };
+  rlt.jvVerify = { state: "verified", reported: null } as { state: string; reported: string | null };
+  rlt.jvScenario = "ok" as string; // ok | mismatch | unconfirmed | hold | fail:<ma>
+  rlt.jvAsks = [] as any[];
+  const jvClass = (u: string) => {
+    if (/^https:\/\//i.test(u)) return "https";
+    if (/^http:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(u)) return "loopback";
+    if (/^http:\/\/(10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/.test(u)) return "lan";
+    if (/^http:\/\//i.test(u)) return "insecure";
+    return "invalid";
+  };
+  const jvDef = () => state.jv.brains.find((b: any) => b.is_default) ?? null;
+  const jvCfg = () => ({
+    base_url: state.jv.base_url, url_class: state.jv.base_url ? jvClass(state.jv.base_url) : null, lan_confirmed: state.jv.lan_confirmed,
+    agent: state.jv.agent, project: state.jv.project, default_brain_id: jvDef()?.brain_id ?? null,
+    token_saved: state.jv.token_saved, token_saved_at: state.jv.token_saved ? "2026-12-06T07:00:00Z" : null,
+    consent_version: state.jv.consent ? "1" : null, consent_current: state.jv.consent, doc_consent_current: false,
+    verify_consent_version: null, image_consent_version: null, last_check_at: state.jv.lastCheck, last_server_version: state.jv.lastVersion,
+    brains: clone(state.jv.brains),
+  });
+  const jvStatus = () => {
+    const b = jvDef();
+    const reason = !state.jv.base_url ? "javis_not_configured" : !b ? "javis_no_brain" : !state.jv.token_saved ? "no_key" : !state.jv.consent ? "consent_required" : null;
+    return { ready: reason === null, reason, token_saved: state.jv.token_saved, consent_current: state.jv.consent, doc_consent_current: false,
+      default_brain_id: b?.brain_id ?? null, default_brain_state: b?.verify_state ?? null, default_brain_label: b?.label ?? null, default_brain_path: b?.path ?? null, agent: state.jv.agent };
+  };
+  const jvSend = (ch: number | undefined, i: number, m: any) => { if (ch !== undefined) callbacks.get(ch)?.({ index: i, message: m }); };
+  const javisAsk = async (a: any) => {
+    const p = a.params;
+    const st = jvStatus();
+    if (!st.ready) throw st.reason === "consent_required" ? "consent_required" : "provider_not_configured";
+    if ((p.attach_image_ids ?? []).length) throw "javis_no_images";
+    if ((p.attach_session_ids ?? []).length) throw "javis_no_other_sessions";
+    let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
+    if (!conv) {
+      conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: "javis", model_name: "javis", title: p.text ?? p.chip, updated_at: "2026-12-06T08:00:00Z" };
+      state.convs.push(conv); state.msgs[conv.conversation_id] = [];
+    }
+    const list = state.msgs[conv.conversation_id];
+    const mk = (role: string, content: string, reply: number | null, model: string | null) => ({
+      message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: null,
+      content, status: "completed", model_name: model, error_code: null, context_truncated: null, image_count: 0,
+    });
+    const u = mk("user", p.text ?? p.chip, null, null);
+    const ai: any = mk("assistant", "", u.message_id, "javis");
+    list.push(u, ai);
+    rlt.jvAsks.push({ text: p.text, provider: p.provider, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: p.attach_image_ids ?? [], attach_session_ids: p.attach_session_ids ?? [] });
+    const ch = a.onUpdate?.id;
+    let k = 0;
+    const fin = (status: string, code: string | null, text = "") => {
+      ai.status = status; ai.error_code = code; ai.content = text;
+      return { conversation_id: conv.conversation_id, user_message_id: u.message_id, assistant_message_id: ai.message_id, status, error_code: code, text, doc_refs: [], context_doc_truncated: false, ses_refs: [], context_ses_truncated: false };
+    };
+    const sc: string = rlt.jvScenario;
+    if (sc === "hold") {
+      jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "Reading the brain", kind: "status" });
+      const how = await new Promise<string>(res => { rlt.jvRelease = (h: string) => { rlt.jvRelease = undefined; res(h); }; rlt.jvStill = () => jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "", kind: "still_working" }); });
+      if (how === "cancel") return fin("failed", "provider_cancelled");
+    }
+    if (sc.startsWith("fail:")) return fin("failed", sc.slice(5));
+    jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "Reading the brain", kind: "status" });
+    jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "Writing the answer", kind: "status" });
+    const reply = "Javis answer to: " + (p.text ?? p.chip);
+    if (sc === "mismatch") {
+      jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "mismatch", kind: "brain_check", detail: "/srv/javis/brains/Other" });
+      return fin("failed", "javis_wrong_brain");
+    }
+    jvSend(ch, k++, { assistant_message_id: ai.message_id, text: reply, kind: "text" });
+    jvSend(ch, k++, { assistant_message_id: ai.message_id, text: sc === "unconfirmed" ? "unconfirmed" : "match", kind: "brain_check" });
+    return fin("completed", null, reply);
+  };
   const handlers: Record<string, (a: any, opt?: any) => unknown> = {
     consent_get: () => state.consent,
     consent_accept: () => { state.consent = true; },
@@ -642,7 +724,65 @@ export function installTauriMock(seed: MockSeed): void {
     ai_list_messages: (a) => clone(state.msgs[a.conversationId] ?? []).map((m: any) => m.sessions_used ? { ...m, sessions_used: m.sessions_used.map((u: any) => (rlt.sesGone ?? []).includes(u.session_id) ? { ...u, session_id: null } : u) } : m),
     ai_clear_history: (a) => { const n = (state.msgs[a.conversationId] ?? []).length; state.msgs[a.conversationId] = []; return n; },
     ai_delete_conversation: (a) => { state.convs = state.convs.filter((c: any) => c.conversation_id !== a.conversationId); return true; },
-    ai_cancel: () => { rlt.sum?.release?.(); },
+    // Hoi AI qua Javis (13 lenh). Khong lenh nao tra token; set_token chi nhan.
+    javis_ask_get_config: () => jvCfg(),
+    javis_ask_save_config: (a) => {
+      const u = String(a.baseUrl ?? "").trim();
+      const c = jvClass(u);
+      if (c === "invalid") throw "javis_url_invalid";
+      if (c === "insecure") throw "javis_url_insecure";
+      if (c === "lan" && !a.lanAck && !(state.jv.lan_confirmed && state.jv.base_url === u)) throw "javis_lan_confirm_required";
+      state.jv.base_url = u; state.jv.lan_confirmed = c === "lan"; state.jv.agent = a.agent ?? null; state.jv.project = a.project ?? null;
+    },
+    javis_ask_set_token: (a) => {
+      if (!a.acknowledgedAllBrains) throw "javis_ack_required";
+      const t = String(a.token ?? "");
+      if (t.length < 8 || /\s/.test(t)) throw "javis_token_format";
+      if (t === "FAKE-SYNC-TOKEN-0000") throw "javis_token_same_as_sync";
+      rlt.jvTokens.push(t);
+      state.jv.token_saved = true;
+    },
+    javis_ask_clear_token: () => { state.jv.token_saved = false; },
+    javis_ask_brain_save: (a) => {
+      const path = String(a.path ?? "").trim();
+      if (!/^([a-zA-Z]:[\\/]|\/)/.test(path)) throw "javis_brain_path_invalid";
+      if (state.jv.brains.some((b: any) => b.path === path && b.brain_id !== a.brainId)) throw "javis_brain_duplicate";
+      if (a.brainId == null) {
+        if (state.jv.brains.length >= 10) throw "javis_brain_limit_reached";
+        const id = state.jv.nextBrain++;
+        state.jv.brains.push({ brain_id: id, label: a.label, path, server_path: null, verify_state: "unverified", verified_at: null, is_default: false });
+        return id;
+      }
+      const b = state.jv.brains.find((x: any) => x.brain_id === a.brainId);
+      if (b) { if (b.path !== path) { b.verify_state = "unverified"; b.server_path = null; } b.label = a.label; b.path = path; }
+      return a.brainId;
+    },
+    javis_ask_brain_remove: (a) => {
+      const was = state.jv.brains.find((b: any) => b.brain_id === a.brainId);
+      state.jv.brains = state.jv.brains.filter((b: any) => b.brain_id !== a.brainId);
+      if (was?.is_default && state.jv.brains[0]) state.jv.brains[0].is_default = true;
+    },
+    javis_ask_brain_set_default: (a) => { for (const b of state.jv.brains) b.is_default = b.brain_id === a.brainId; },
+    javis_ask_test_connection: () => {
+      if (!rlt.jvTest.ok) throw rlt.jvTest.code;
+      state.jv.lastCheck = "2026-12-06T08:00:00Z"; state.jv.lastVersion = rlt.jvTest.version ?? null;
+      return { ok: true, server_version: rlt.jvTest.version ?? null };
+    },
+    javis_ask_status: () => jvStatus(),
+    javis_ask_accept_consent: () => { state.jv.consent = true; },
+    javis_ask_revoke_consent: () => { state.jv.consent = false; },
+    javis_ask_verify_brain: (a) => {
+      if (!a.verifyConsentAck) throw "javis_ack_required";
+      const r = rlt.jvVerify;
+      const b = state.jv.brains.find((x: any) => x.brain_id === a.brainId);
+      if (b) b.verify_state = r.state;
+      return { state: r.state, selected: b?.path ?? "", reported: r.reported };
+    },
+    javis_ask_use_brain_anyway: (a) => {
+      const b = state.jv.brains.find((x: any) => x.brain_id === a.brainId);
+      if (b) { b.server_path = a.serverPath; b.verify_state = "verified"; }
+    },
+    ai_cancel: () => { rlt.sum?.release?.(); rlt.jvRelease?.("cancel"); },
     // Tom tat (US-63/64): ke hoach va ket qua do test cau hinh qua rlt.sum; huy giai phong lenh dang treo.
     ai_summary_plan: (a) => {
       const base = { total_chars: 12_000, sent_chars: 12_000, input_cut: false, dropped_head: false, cap_chars: 200_000, chunks: 1, calls: 1, ...(rlt.sum?.plan ?? {}) };
@@ -667,6 +807,7 @@ export function installTauriMock(seed: MockSeed): void {
     },
     ai_ask: async (a) => {
       const p = a.params;
+      if (p.provider === "javis" || state.convs.some((c: any) => c.conversation_id === p.conversation_id && c.provider === "javis")) return javisAsk(a);
       let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
       if (!conv) {
         conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: p.provider ?? "gemini", model_name: null, title: p.text ?? p.chip, updated_at: "2026-11-14T10:00:00Z" };

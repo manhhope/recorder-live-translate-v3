@@ -109,6 +109,9 @@ pub struct StreamUpdate {
     pub text: String,
     #[serde(default)]
     pub kind: StreamKind,
+    /// Chi `BrainCheck` voi `mismatch`: duong brain may chu bao (<= 500 ky tu), de giao dien hien va cho `javis_ask_use_brain_anyway`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -1130,6 +1133,7 @@ impl AiService {
                     assistant_message_id: assistant_id,
                     text: sanitize_model_output(&raw),
                     kind: StreamKind::Text,
+                    detail: None,
                 });
             };
             provider.stream_chat(&req, cancel, &mut on_delta).await

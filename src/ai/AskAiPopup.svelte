@@ -17,6 +17,8 @@
   import { anyPartial, contextIsBig, diffSelection, isLocalProvider, pendingLabel, sesOfLabel, sesSentList } from "./ses-ui.ts";
   import { splitCitations } from "./citations.ts";
   import { fmtMb, upsertDoc } from "./doc-ui.ts";
+  import JavisSheets from "./JavisSheets.svelte";
+  import { brainWarn, javisErrKey, javisRetryAllowed, jvConfigured, jvNeedsConsent, jvNeedsSetup, JV_LINE_START, nextLine, parseBrainCheck, verifyFirstNeeded, type BrainCheckInfo, type JvLine } from "./javis-ui.ts";
   import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
 
   // `summary` (nut Tom tat o man chi tiet, US-63): true thi hien the Tom tat thay cho cuoc chat.
@@ -44,6 +46,19 @@
   let msgs = $state<Message[]>([]);
   let provider = $state<Provider | null>(null);
   let input = $state("");
+  // Hoi AI qua Javis (ADR-25). Javis KHONG nam trong `settings.providers`: `useJv` = dang chon Javis; `provider` van la nha cung cap thuong de quay lai.
+  // Cua so nay chi goi 4 lenh Javis (D-4): javisStatus, javisAcceptConsent, javisVerifyBrain, javisUseBrainAnyway. Khong lenh nao tra token hay cau hinh.
+  let useJv = $state(false);
+  let jv = $state<api.JavisStatus | null>(null);
+  let jvLine = $state<JvLine | null>(null);
+  // Ket qua kiem brain cua tung cau tra loi: chi giu trong bo nho cua phien popup nay (khong luu vao lich su).
+  let jvChecks = $state<Record<number, BrainCheckInfo>>({});
+  let jvAdopted = $state<number[]>([]);
+  let jvDlg = $state(false);
+  let jvVerifying = $state(false);
+  let jvVerify = $state<{ state: "verified" | "mismatch" | "unconfirmed"; path: string | null } | null>(null);
+  let jvSendAnyway = $state(false);
+  let jvFirst = $state<ChipKind | "text" | null>(null);
   // Mot popover mo mot luc (bang doi chat, (i), danh sach tai lieu, menu kep giay); moi cai la mot lop Esc.
   type Pop = "hist" | "info" | "tray" | "attach" | "ses";
   let pop = $state<Pop | null>(null);
@@ -123,19 +138,19 @@
     else rootEl?.querySelector<HTMLElement>("button:not([disabled]), select:not([disabled])")?.focus();
   }
 
-  const pname = $derived(provider ? $_(api.providerLabelKey(provider)) : "");
-  const cli = $derived(api.isCli(provider));
+  const pname = $derived(useJv ? $_("ask.jv.name") : provider ? $_(api.providerLabelKey(provider)) : "");
+  const cli = $derived(!useJv && api.isCli(provider));
 
   const cur = $derived(settings?.providers.find(p => p.provider === provider) ?? null);
   // Endpoint tuong thich co khoa tuy chon: san sang khi da co ten model (AC-57.3, AC-57.5).
-  const ready = $derived(!!cur && (cur.has_key || (cur.provider === "compat" && !!cur.model_name.trim())));
-  const needConsent = $derived(ready && !!cur && !cur.consented);
+  const ready = $derived(useJv ? jvConfigured(jv) : !!cur && (cur.has_key || (cur.provider === "compat" && !!cur.model_name.trim())));
+  const needConsent = $derived(useJv ? jvNeedsConsent(jv) : ready && !!cur && !cur.consented);
   // Dong y gui TAI LIEU rieng theo nha cung cap (Ollama/compat tren may nay khong can). Chi hoi khi that su co tai lieu.
-  const needDocConsent = $derived(ready && !!cur && !cur.doc_consented && (docs.length > 0 || waitFiles.length > 0 || waitLib !== null || docAsk));
+  const needDocConsent = $derived(!useJv && ready && !!cur && !cur.doc_consented && (docs.length > 0 || waitFiles.length > 0 || waitLib !== null || docAsk));
   const waiting = $derived(waitFiles.length > 0 || waitLib !== null);
   // Dong y gui SESSION khac rieng theo nha cung cap (Ollama/compat loopback khong can). Hoi khi co session phu gan san hoac dang cho gan.
   const sesLocal = $derived(isLocalProvider(cur));
-  const needSesConsent = $derived(ready && !!cur && !cur.ses_consented && (ses.length > 0 || sesWait !== null));
+  const needSesConsent = $derived(!useJv && ready && !!cur && !cur.ses_consented && (ses.length > 0 || sesWait !== null));
   const sesNames = $derived(sesWait ? sesWait.sel.map(id => sesWait!.info[id]?.title ?? "").filter(Boolean) : ses.map(s => s.title));
   const sesStrip = $derived(sesLocal ? $_("ask.ses.strip.local") : $_("ask.ses.strip", { values: { provider: pname, list: sesSentList(ses) } }));
   /** Tong ky tu uoc tinh: phien chinh + phien phu + tai lieu theo NGAN SACH da cai (tran tren, khong do bang tay). */
@@ -145,18 +160,21 @@
   const converting = $derived(pend.some(p => !p.errKey));
   const docFull = $derived(docs.length + pend.filter(p => !p.errKey).length >= api.DOC_MAX_PER_CHAT);
   // Anh: nha cung cap khong doc duoc anh -> chan Gui va bao ro (khong bao gio bo anh roi gui chu); chua dong y gui anh -> hoi truoc khi gui.
-  const imgNoVision = $derived(imgs.length > 0 && !!cur && !cur.accepts_images);
+  const imgNoVision = $derived(imgs.length > 0 && (useJv || (!!cur && !cur.accepts_images)));
+  // Javis chi nhan chu: tai lieu va session phu dang nam trong khay thi chan Gui va noi ro (khong bao gio lang le bo di).
+  const jvAttachBlock = $derived(useJv && (docs.length > 0 || ses.length > 0));
   const imgFull = $derived(imgs.length + imgPrep >= api.IMG_MAX);
   const imgMsg = $derived<{ key: string; values?: Record<string, string | number>; info?: boolean } | null>(
-    imgNote ?? (imgNoVision ? { key: api.imgErrKey("provider_no_vision", provider), values: { provider: pname } }
+    imgNote ?? (useJv && imgs.length > 0 ? { key: "ask.jv.no_images" } : jvAttachBlock ? { key: "ask.jv.no_files" }
+      : imgNoVision ? { key: api.imgErrKey("provider_no_vision", provider), values: { provider: pname } }
       : imgs.length > 0 && !input.trim() ? { key: "ask.img.need_text" } : null));
   const imgConsentTitle = $derived($_("ask.img.consent_title", { values: { provider: pname } }));
   const imgConsentBody = $derived($_("ask.img.consent_body", { values: { provider: pname } }));
-  const blocked = $derived(busy || !ready || needConsent || needDocConsent || needSesConsent || converting || imgPrep > 0 || imgNoVision || imgAsk);
+  const blocked = $derived(busy || !ready || needConsent || needDocConsent || needSesConsent || converting || imgPrep > 0 || imgNoVision || imgAsk || jvAttachBlock);
   const canClear = $derived(!busy && convId !== null && msgs.length > 0);
-  const sname = $derived(!provider ? $_("ask.model.none") : provider === "codex_cli" ? $_("ask.model.short.codex") : provider === "claude_cli" ? $_("ask.model.short.claude") : $_(api.providerLabelKey(provider)));
+  const sname = $derived(useJv ? $_("ask.jv.name") : !provider ? $_("ask.model.none") : provider === "codex_cli" ? $_("ask.model.short.codex") : provider === "claude_cli" ? $_("ask.model.short.claude") : $_(api.providerLabelKey(provider)));
   // Chip nha cung cap: ho phach = dang nhap CLI, xanh = san sang, do = thieu khoa. Khong chi dung mau: ten day du nam trong tooltip va danh sach chon.
-  const dot = $derived(cli ? "warn" : ready ? "ok" : "err");
+  const dot = $derived(useJv ? (jvNeedsSetup(jv) || !jv ? "warn" : "ok") : cli ? "warn" : ready ? "ok" : "err");
   const infoTodo = $derived(cli && needConsent);
   const infoName = $derived($_("ask.info") + (infoTodo ? ": " + $_("ask.info.todo") : ""));
   const waitInfo = $derived<WaitingDoc | null>(waiting ? { name: waitFiles[0]?.name ?? waitLib?.display_name ?? "", n: waitFiles.length + (waitLib ? 1 : 0) } : null);
@@ -177,8 +195,59 @@
     return p.has_key ? n : n + " · " + $_("ask.model.nokey");
   }
 
+  const refreshJv = async () => { jv = await api.javisStatus().catch(() => null); };
+  /** Doi nha cung cap: Javis la mot nhom rieng. Doi nhom giua chung mot cuoc chat thi bat dau cuoc chat moi (cuoc chat thuoc ve mot nhom). */
+  function onProv(e: Event) {
+    const v = (e.currentTarget as HTMLSelectElement).value;
+    const toJv = v === "javis";
+    if (toJv !== useJv && convId !== null) newChat();
+    jvVerify = null; jvFirst = null; errCode = null;
+    if (toJv) { useJv = true; void refreshJv(); } else { useJv = false; provider = v as Provider; }
+  }
+  /** Huy hop dong y Javis: quay lai nha cung cap thuong (neu khong thi hop dong y se hien lai ngay). */
+  function leaveJv() { useJv = false; void tick().then(() => taEl?.focus()); }
+  async function agreeJv() {
+    try { await api.javisAcceptConsent("text"); } catch (e) { errCode = String(e); return; }
+    await refreshJv();
+    void tick().then(() => taEl?.focus());
+  }
+  async function doVerify() {
+    const id = jv?.default_brain_id;
+    if (id == null || jvVerifying) return;
+    jvVerifying = true;
+    try {
+      const r = await api.javisVerifyBrain(id, true);
+      jvDlg = false;
+      jvVerify = { state: r.state, path: r.reported };
+      await refreshJv();
+      const pending = jvFirst;
+      jvFirst = null;
+      if (r.state === "verified" && pending) startAsk(pending === "text" ? null : pending);
+    } catch (e) { jvDlg = false; jvFirst = null; errCode = String(e); }
+    finally { jvVerifying = false; }
+  }
+  /** "Dung brain nay": nhan duong may chu bao la brain that (luu lai, danh dau da xac minh). Chua gui lai gi. */
+  async function useBrain(path: string, msgId?: number) {
+    const id = jv?.default_brain_id;
+    if (id == null) return;
+    try {
+      await api.javisUseBrainAnyway(id, path);
+      if (msgId !== undefined) jvAdopted = [...jvAdopted, msgId];
+      jvVerify = null;
+      await refreshJv();
+    } catch (e) { errCode = String(e); }
+  }
+  function sendAnyway() {
+    const f = jvFirst;
+    jvSendAnyway = true; jvFirst = null;
+    if (f) startAsk(f === "text" ? null : f);
+  }
+  const jvWork = (m: Message) => useJv && m.role === "assistant" && m.status === "streaming";
+  const retryOk = (m: Message) => !useJv || javisRetryAllowed(m.error_code) || (m.error_code === "javis_wrong_brain" && jvAdopted.includes(m.message_id));
+
   async function reload() {
     settings = await api.getSettings();
+    void refreshJv();
     if (!provider) provider = settings.default_provider ?? settings.providers.find(p => p.has_key && !api.isCli(p.provider))?.provider ?? null;
     const sid = active;
     const list = await api.listConversations(sid);
@@ -194,6 +263,8 @@
   }
   $effect(() => { const want = sessionId; if (want !== untrack(() => active) && !busy) untrack(() => switchSession(want)); });
   async function open(id: number) {
+    useJv = convs.find(c => c.conversation_id === id)?.provider === "javis";
+    jvVerify = null; jvFirst = null;
     convId = id; pop = null; errCode = null; pend = []; preview = null;
     // B-2a: doi phien (hoac mo cuoc khac) giua cac lan await thi bo ket qua cu, khong ghi de khay cua phien moi.
     const sid = active;
@@ -217,17 +288,25 @@
   const loadSes = (id: number) => api.sesListAttached(id).then(l => l.map(toItem)).catch(() => []);
 
   function patch(u: api.StreamUpdate) {
+    // Javis (ADR-25): `status` THAY dong dang hien, `still_working` doi sang hop "Van dang xu ly", `brain_check` ghi ket qua kiem brain. Khong gi trong so nay noi them chu.
+    if (u.kind === "status" || u.kind === "still_working") { jvLine = nextLine(jvLine ?? JV_LINE_START, u); scrollDown(); return; }
+    const bc = parseBrainCheck(u);
+    if (bc) { jvChecks = { ...jvChecks, [u.assistant_message_id]: bc }; return; }
     const i = msgs.findIndex(m => m.message_id === u.assistant_message_id);
     if (i >= 0) msgs[i] = { ...msgs[i], content: u.text, status: "streaming" };
     scrollDown();
   }
 
   /** Chuoi loi co bien (nha cung cap, so anh toi da) de cac ma `image_*` / `provider_no_vision` khong hien `{provider}` tho. */
-  const errText = (code: string | null | undefined) => $_(api.imgErrKey(code, provider), { values: { provider: pname, max: api.IMG_MAX, size: "" } });
+  const errText = (code: string | null | undefined) => {
+    const jk = useJv ? javisErrKey(code) : null;
+    return jk ? $_(jk) : $_(api.imgErrKey(code, provider), { values: { provider: pname, max: api.IMG_MAX, size: "" } });
+  };
 
   async function run(job: (onUpdate: (u: api.StreamUpdate) => void) => Promise<api.AskOutcome>, optimistic: Message[], sentImgs: number[] = []) {
     if (busy) return;
     busy = true; errCode = null;
+    if (useJv) jvLine = JV_LINE_START;
     const before = msgs;
     msgs = [...msgs, ...optimistic];
     scrollDown();
@@ -254,17 +333,20 @@
         msgs = await api.listMessages(convId).catch(() => before);
         if (String(e).startsWith("doc_")) docs = await api.docListAttached(convId).catch(() => docs);
       }
-    } finally { busy = false; scrollDown(); }
+    } finally { busy = false; jvLine = null; scrollDown(); }
   }
 
   function startAsk(chip: ChipKind | null) {
     const text = chip ? null : input.trim();
     if (!chip && !text) return;
+    // Brain chua xac minh: hoi MOT lan "Xac minh truoc / Van gui" (khong gui gi cho den khi chon).
+    if (useJv && verifyFirstNeeded(jv?.default_brain_state, jvSendAnyway)) { jvFirst = chip ?? "text"; return; }
+    jvFirst = null; jvVerify = null;
     const ids = chip ? [] : imgs.map(i => i.image_id);
     if (ids.length && cur && !cur.image_consented) { imgAsk = true; return; }
     const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length, sessions_used: [], ses_refs: [] };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider: useJv ? "javis" : provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
     if (!chip) input = "";
     stubAi.message_id = -2;
     imgNote = null;
@@ -275,7 +357,7 @@
     const id = lastFailed.message_id;
     const i = msgs.findIndex(m => m.message_id === id);
     if (i >= 0) msgs[i] = { ...msgs[i], content: "", status: "streaming", error_code: null };
-    run(onUpdate => api.retry(id, provider, onUpdate), []);
+    run(onUpdate => api.retry(id, useJv ? "javis" : provider, onUpdate), []);
   }
   /** "Clear chat history" nam trong bang dong ho: hoi lai truoc khi xoa (chi xoa cuoc chat dang mo). */
   function askClear() {
@@ -388,6 +470,8 @@
   // ---- Anh dan vao: chi tu su kien `paste` cua o chat, khong quyen clipboard (ADR-22 QD-6) ----
   async function onPaste(e: ClipboardEvent) {
     const dt = e.clipboardData;
+    // Javis chi nhan chu: dan anh thi bao ro, khong luu anh nao.
+    if (useJv) { if (!dt?.getData("text/plain") && api.imagesFromClipboard(dt).length) { e.preventDefault(); imgNote = { key: "ask.jv.no_images" }; } return; }
     // Co chu thi giu hanh vi dan chu mac dinh (kem anh cung khong lam gi them); khong co anh PNG/JPEG hop le thi khong lam gi.
     if (dt?.getData("text/plain")) return;
     const files = api.imagesFromClipboard(dt);
@@ -473,6 +557,7 @@
   /** Kep giay: lan dau chua dong y thi hien tam dong y NGAY (khong mo menu hay hop chon tep truoc); da dong y thi mo menu. */
   function clipClick() {
     if (pop === "attach") { closePop(); return; }
+    if (useJv) { pop = "attach"; return; }
     if (docConsentMissing()) { pop = null; docAsk = true; return; }
     void openAttach();
   }
@@ -493,14 +578,15 @@
     else if (e.key === "Tab") pop = null;
   }
   function onClipKey(e: KeyboardEvent) {
-    if (e.key === "ArrowDown" && pop !== "attach" && !docConsentMissing() && ready) { e.preventDefault(); void openAttach(); }
+    if (e.key === "ArrowDown" && pop !== "attach" && !useJv && !docConsentMissing() && ready) { e.preventDefault(); void openAttach(); }
   }
   const hasFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
-  function onDragOver(e: DragEvent) { if (summary || !hasFiles(e)) return; e.preventDefault(); dragging = true; }
+  function onDragOver(e: DragEvent) { if (summary || useJv || !hasFiles(e)) return; e.preventDefault(); dragging = true; }
   function onDragLeave(e: DragEvent) { if (!rootEl?.contains(e.relatedTarget as Node | null)) dragging = false; }
   function onDrop(e: DragEvent) {
     if (!hasFiles(e)) return;
     e.preventDefault(); dragging = false;
+    if (useJv) { imgNote = { key: "ask.jv.no_files" }; return; }
     if (!summary) void addFiles(Array.from(e.dataTransfer?.files ?? []));
   }
   /** Bam chip `[D1 p.3]`: mo xem truoc o dung vi tri. `D<n>` la thu tu trong `docs_used` cua chinh tin nhan do. */
@@ -524,7 +610,9 @@
   }
 
   onDestroy(() => { clearTimeout(copiedTimer); clearTimeout(toastTimer); for (const i of imgs) void api.imageRemove(i.image_id).catch(() => {}); });
-  onMount(() => { reload().catch(e => (errCode = String(e))); });
+  // Cai dat Javis co the doi o cua so chinh trong luc popup dang mo: nap lai trang thai khi cua so duoc chu y.
+  const onFocus = () => { if (useJv) void refreshJv(); };
+  onMount(() => { reload().catch(e => (errCode = String(e))); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); });
 </script>
 
 {#snippet infoBtn()}
@@ -565,11 +653,12 @@
       <span class="dot {dot}" aria-hidden="true"></span>
       <span class="pn">{sname}</span>
       <Icon name="chev" />
-      <select aria-label={$_("ask.model.pick")} title={pname || sname} bind:value={provider} disabled={busy}>
-        {#if !provider}<option value={null}>{$_("ask.model.none")}</option>{/if}
+      <select aria-label={$_("ask.model.pick")} title={pname || sname} value={useJv ? "javis" : provider} onchange={onProv} disabled={busy} data-testid="ask-provider">
+        {#if !provider && !useJv}<option value={null}>{$_("ask.model.none")}</option>{/if}
         {#each settings?.providers ?? [] as p (p.provider)}
           <option value={p.provider}>{optLabel(p)}</option>
         {/each}
+        <option value="javis">{$_("ask.jv.name")} · {$_("ask.jv.runs_on")}</option>
       </select>
     </label>
     <span class="sp" data-tauri-drag-region={floating ? true : undefined}></span>
@@ -596,9 +685,15 @@
   {#if summary}
     <!-- Tom tat dung chung dong y nha cung cap: lan dau thi hien tam dong y ngay tren the (khong bi an trong che do Tom tat). -->
     {#if needConsent && provider}<div class="sumc">{@render provConsent()}</div>{/if}
-    <SummaryCard sessionId={active} {provider} {lang} canRun={ready && !needConsent} onBack={() => (summary = false)} />
+    <SummaryCard sessionId={active} {provider} {lang} canRun={ready && !needConsent && !useJv} onBack={() => (summary = false)} />
   {:else}
-  {#if settings && !ready}
+  {#if useJv && jvConfigured(jv)}
+    <div class="strip" data-testid="jv-strip">
+      <div class="r"><span>{$_("ask.jv.runs_on")}</span></div>
+      <div class="r"><span>{$_("ask.jv.slow")}</span>{#if jv?.default_brain_label}<span class="jchip mut" data-testid="jv-brain-chip"><Icon name="brain" />{$_("ask.jv.brain_chip", { values: { name: jv.default_brain_label } })}</span>{/if}</div>
+    </div>
+  {/if}
+  {#if settings && !ready && !useJv}
     <div class="banner" role="status">
       <div><b>{$_("ask.nocfg.title")}</b><div class="hint">{$_("ask.nocfg.hint")}</div></div>
       <button type="button" class="btn sm" onclick={onOpenSettings}>{$_("ask.open.ai")}</button>
@@ -608,9 +703,43 @@
   <div class="mid">
     <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
     <div class="log" role="log" tabindex="0" bind:this={scroller} aria-live="polite">
-      {#if msgs.length === 0}<p class="hint greet">{$_("ask.greet")}<br />{$_("ask.doc.greet.hint")}</p>{/if}
+      {#if msgs.length === 0}
+        {#if useJv}
+          <div class="jvgreet" data-testid="jv-greet">
+            <b>{$_("ask.jv.name")}</b>
+            {#if jvNeedsSetup(jv)}
+              <span>{$_("ask.jv.setup_needed")}</span>
+              <div><button type="button" class="btn sm primary" data-testid="jv-open-settings" onclick={onOpenSettings}><Icon name="gear" />{$_("ask.jv.open_settings")}</button></div>
+            {:else}
+              <span>{$_("ask.jv.text_only")}</span><span>{$_("ask.jv.no_streaming")}</span>
+            {/if}
+          </div>
+        {:else}<p class="hint greet">{$_("ask.greet")}<br />{$_("ask.doc.greet.hint")}</p>{/if}
+      {/if}
       {#each msgs as m (m.message_id)}
         <div class="msg {m.role} {m.status}">
+          {#if useJv && m.role === "assistant" && m.model_name === "javis" && m.status === "completed"}
+            {@const chk = jvChecks[m.message_id]}
+            <div class="meta" data-testid="jv-meta">
+              <b>{$_("ask.jv.brand")}</b>
+              {#if jv?.default_brain_label}<span>{jv.default_brain_label}</span>{/if}
+              {#if jv?.agent}<span class="jchip" data-testid="jv-agent">{$_("ask.jv.agent_tag", { values: { slug: jv.agent } })}</span>{/if}
+              {#if chk?.state === "match"}<span class="jchip ok" data-testid="jv-tag-ok"><Icon name="check" />{$_("ask.jv.brain_ok", { values: { name: jv?.default_brain_label ?? "" } })}</span>
+              {:else if chk?.state === "mismatch"}<span class="jchip err"><Icon name="warn" />{$_("ask.jv.wrong_brain_tag")}</span>
+              {:else if chk?.state === "unconfirmed"}<span class="jchip warn" data-testid="jv-tag-unconf"><Icon name="warn" />{$_("ask.jv.brain_unconfirmed_tag")}</span>{/if}
+            </div>
+          {/if}
+          {#if jvWork(m) && jvLine}
+            <div class="statbox" class:still={jvLine.phase === "still"} role="status" data-testid="jv-working">
+              <div class="sl"><Icon name="spinner" /><span>
+                {#if jvLine.phase === "sent"}{$_("ask.jv.sent")}
+                {:else if jvLine.phase === "still"}<b>{$_("ask.jv.still_working")}</b>{#if jvLine.content}. {$_("ask.jv.status_line", { values: { content: jvLine.content } })}{/if}
+                {:else}{$_("ask.jv.status_line", { values: { content: jvLine.content } })}{/if}
+              </span></div>
+              {#if jvLine.phase !== "sent"}<div class="cn">{$_("ask.jv.no_streaming")}</div>{/if}
+              {#if jvLine.phase === "still"}<div class="ba"><button type="button" class="btn sm danger" data-testid="jv-cancel-wait" onclick={() => api.cancelAsk()}><Icon name="stop" />{$_("ask.jv.cancel_wait")}</button></div>{/if}
+            </div>
+          {:else if !jvWork(m)}
           <div class="bw">
             <div class="bub">{#if m.role === "assistant" && (m.doc_refs?.length || m.ses_refs?.length)}{#each splitCitations(m.content, m.doc_refs, m.ses_refs) as part}{#if part.kind === "ses"}{@const su = sesOfLabel(m, part.ses)}{#if su?.session_id && convId !== null}<button type="button" class="cite" data-testid="ses-cite" title={$_("ask.ses.cite", { values: { label: part.label } })} aria-label={$_("ask.ses.cite", { values: { label: part.label } })} onclick={() => openSesCite(m, part.ses, part.time)}>{part.label}</button>{:else}<span class="cite dead" data-testid="ses-cite-dead" title={$_("ask.ses.deleted", { values: { name: su?.session_name ?? part.label } })}>{part.label}</span>{/if}{:else if part.kind === "chip"}<button type="button" class="cite" title={$_("ask.doc.cite", { values: { label: part.label } })} aria-label={$_("ask.doc.cite", { values: { label: part.label } })} onclick={() => openCite(m, part.doc, part.anchor)}>{part.label}</button>{:else}{part.text}{/if}{/each}{:else}{m.content}{/if}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
             {#if m.role === "assistant" && m.status === "completed"}
@@ -618,6 +747,16 @@
               <button type="button" class="cp" class:done={done} title={$_(done ? "ask.copied" : "ask.copy")} aria-label={$_(done ? "ask.copied" : "ask.copy")} onclick={() => copy(m.message_id, m.content)}><Icon name={done ? "check" : "copy"} /></button>
             {/if}
           </div>
+          {/if}
+          {#if useJv && m.role === "assistant" && m.model_name === "javis" && m.status === "completed"}
+            <div class="src">{$_("ask.jv.from_brain")}</div>
+            {#if brainWarn(jvChecks[m.message_id]) === "yellow"}
+              <div class="wb yel" role="alert" data-testid="jv-unconfirmed">
+                <span class="et"><Icon name="warn" /><span>{$_("ask.jv.brain_unconfirmed")}</span></span>
+                <div class="ba"><button type="button" class="btn sm" disabled={busy} onclick={() => (jvDlg = true)}><Icon name="brain" />{$_("ask.jv.verify_brain")}</button></div>
+              </div>
+            {/if}
+          {/if}
           {#if m.role === "user" && (m.image_count ?? 0) > 0}
             <div class="used" data-testid="img-chip">
               <span>{$_((m.image_count ?? 0) === 1 ? "ask.img.sent_one" : "ask.img.sent_many", { values: { n: m.image_count } })}</span>
@@ -638,19 +777,42 @@
               {#if anyPartial(m.sessions_used)}<span class="warn">{$_("ask.ses.trunc")}</span>{/if}
             </div>
           {/if}
-          {#if m.status === "failed"}
+          {#if m.status === "failed" && useJv && m.error_code === "javis_wrong_brain"}
+            {@const wb = jvChecks[m.message_id]}
+            <div class="wb red" role="alert" data-testid="jv-wrong-brain">
+              <span class="et"><Icon name="warn" /><span>{wb?.path ? $_("ask.jv.wrong_brain", { values: { path: wb.path } }) : $_("ai.err.javis_wrong_brain")}</span></span>
+              <div class="ba">
+                {#if wb?.path && !jvAdopted.includes(m.message_id)}<button type="button" class="btn sm" data-testid="jv-use-brain" disabled={busy} onclick={() => useBrain(wb.path!, m.message_id)}>{$_("ask.jv.use_brain")}</button>{/if}
+                {#if retryOk(m) && lastFailed && m.message_id === lastFailed.message_id}<button type="button" class="btn sm" disabled={busy} onclick={doRetry}><Icon name="refresh" />{$_("ask.jv.retry")}</button>{/if}
+              </div>
+            </div>
+          {:else if m.status === "failed" && useJv && m.error_code === "provider_cancelled"}
+            <div class="err" role="alert" data-testid="jv-cancelled">
+              <span class="et"><Icon name="info" /><span><b>{$_("ask.jv.cancelled")}</b>. {$_("ask.jv.cancel_note")}</span></span>
+              {#if lastFailed && m.message_id === lastFailed.message_id}<button type="button" class="btn sm" disabled={busy} onclick={doRetry}><Icon name="refresh" />{$_("ask.jv.retry")}</button>{/if}
+            </div>
+          {:else if m.status === "failed"}
             <div class="err" role="alert">
-              <span class="et"><Icon name="warn" /><span>{errText(m.error_code)} {$_("ask.err.keep")}</span></span>
-              {#if lastFailed && m.message_id === lastFailed.message_id}<button type="button" class="btn sm" disabled={busy} onclick={doRetry}><Icon name="refresh" />{$_("common.retry")}</button>{/if}
+              <span class="et"><Icon name="warn" /><span>{errText(m.error_code)}{#if !useJv} {$_("ask.err.keep")}{/if}</span></span>
+              {#if lastFailed && m.message_id === lastFailed.message_id && retryOk(m)}<button type="button" class="btn sm" disabled={busy} onclick={doRetry}><Icon name="refresh" />{$_(useJv ? "ask.jv.retry" : "common.retry")}</button>{/if}
             </div>
           {/if}
         </div>
       {/each}
+      {#if jvFirst}
+        <div class="wb yel" role="alert" data-testid="jv-verify-first">
+          <span class="et"><Icon name="warn" /><span>{$_("ask.jv.unverified_msg")}</span></span>
+          <div class="ba">
+            <button type="button" class="btn sm primary" onclick={() => (jvDlg = true)}><Icon name="brain" />{$_("ask.jv.verify_first")}</button>
+            <button type="button" class="btn sm" data-testid="jv-send-anyway" onclick={sendAnyway}>{$_("ask.jv.send_anyway")}</button>
+          </div>
+        </div>
+      {/if}
       {#if errCode && !lastFailed}<div class="err" role="alert"><span class="et"><Icon name="warn" /><span>{errText(errCode)}</span></span></div>{/if}
     </div>
 
     <!-- Tam dong y: nam sat day khung chat, ngay tren o nhap, phu len chat (khong day bo cuc). -->
-    {#if needConsent && provider}
+    {#if needConsent && provider && !useJv}
       {@render provConsent()}
     {:else if imgAsk && provider}
       <div class="sheet" role="alertdialog" aria-labelledby="ask-sheet-t" aria-describedby="ask-sheet-b" data-testid="img-consent" bind:this={consentEl}>
@@ -703,6 +865,16 @@
         {#if imgNote}<button type="button" class="btn icon sm ghost" aria-label={$_("common.close")} title={$_("common.close")} onclick={() => (imgNote = null)}><Icon name="close" /></button>{/if}
       </div>
     {/if}
+    {#if useJv && jvVerify}
+      {#if jvVerify.state === "verified"}
+        <div class="jok" role="status" data-testid="jv-verify-ok"><Icon name="check" /><span>{$_("ask.jv.brain_ok", { values: { name: jv?.default_brain_label ?? "" } })}</span></div>
+      {:else}
+        <div class="wb {jvVerify.state === "mismatch" ? "red" : "yel"}" role="alert" data-testid={jvVerify.state === "mismatch" ? "jv-verify-wrong" : "jv-verify-unconf"}>
+          <span class="et"><Icon name="warn" /><span>{jvVerify.state === "mismatch" && jvVerify.path ? $_("ask.jv.wrong_brain", { values: { path: jvVerify.path } }) : $_("ask.jv.brain_unconfirmed")}</span></span>
+          {#if jvVerify.state === "mismatch" && jvVerify.path}<div class="ba"><button type="button" class="btn sm" onclick={() => useBrain(jvVerify!.path!)}>{$_("ask.jv.use_brain")}</button></div>{/if}
+        </div>
+      {/if}
+    {/if}
     <ImageTray images={imgs} preparing={imgPrep} onRemove={removeImg} />
     <div class="chips" role="group" aria-label={$_("ai.chips")}>
       {#each CHIPS as c (c.kind)}
@@ -710,15 +882,22 @@
       {/each}
       {#if !lineShown}<span class="iwr">{@render infoBtn()}</span>{/if}
     </div>
+    {#if useJv}<p class="fh" data-testid="jv-text-only"><Icon name="text" /><span>{busy ? $_("ask.jv.one_at_a_time") : $_("ask.jv.text_only")}</span></p>{/if}
     <div class="inbox">
       <button type="button" class="btn icon ghost" bind:this={clipEl} data-pop-zone="attach" aria-haspopup="menu" aria-expanded={pop === "attach"} aria-label={$_("ask.doc.attach")} title={$_("ask.doc.attach")} disabled={!ready} onclick={clipClick} onkeydown={onClipKey}><Icon name="clip" /></button>
-      <textarea class="ta" rows="1" maxlength={MAX} placeholder={$_(settings && !ready ? "ask.pop.nokey.input" : "ask.input")} aria-label={$_("ask.input")} bind:this={taEl} bind:value={input} onkeydown={onKey} onpaste={onPaste} disabled={!ready || needConsent}></textarea>
+      <textarea class="ta" rows="1" maxlength={MAX} placeholder={$_(useJv ? (ready ? "ask.jv.ph" : "ask.jv.setup_needed") : settings && !ready ? "ask.pop.nokey.input" : "ask.input")} aria-label={$_("ask.input")} bind:this={taEl} bind:value={input} onkeydown={onKey} onpaste={onPaste} disabled={!ready || needConsent}></textarea>
       {#if busy}
-        <button type="button" class="sendb stop" aria-label={$_("ai.stop")} title={$_("ai.stop")} onclick={() => api.cancelAsk()}><Icon name="stop" /></button>
+        <button type="button" class="sendb stop" aria-label={$_(useJv ? "ask.jv.cancel_wait" : "ai.stop")} title={$_(useJv ? "ask.jv.cancel_wait" : "ai.stop")} data-testid="ask-stop" onclick={() => api.cancelAsk()}><Icon name="stop" /></button>
       {:else}
         <button type="button" class="sendb" aria-label={$_("common.send")} title={$_("common.send")} disabled={blocked || !input.trim()} onclick={() => startAsk(null)}><Icon name="arrow" /></button>
       {/if}
-      {#if pop === "attach"}
+      {#if pop === "attach" && useJv}
+        <div class="pop amenu" role="menu" tabindex="-1" data-pop-zone="attach" aria-label={$_("ask.doc.attach")} data-testid="jv-attach-menu">
+          <div class="mi" role="menuitem" aria-disabled="true"><Icon name="clip" />{$_("ask.doc.attach")}</div>
+          <div class="mi" role="menuitem" aria-disabled="true"><Icon name="clip" />{$_("ask.img.attach")}</div>
+          <p class="hint">{$_("ask.jv.no_files")}</p>
+        </div>
+      {:else if pop === "attach"}
         <div class="pop amenu" role="menu" tabindex="-1" bind:this={menuEl} data-pop-zone="attach" aria-label={$_("ask.doc.attach")} onkeydown={onMenuKey}>
           <button type="button" class="mi" role="menuitem" tabindex="-1" aria-disabled={docFull} onclick={() => { if (!docFull) fileEl?.click(); }}><Icon name="upload" />{$_("ask.doc.menu.upload")}</button>
           <button type="button" class="mi" role="menuitem" tabindex="-1" onclick={() => { pop = null; libOpen = true; }}><Icon name="book" />{$_("ask.doc.menu.saved", { values: { n: libCount } })}</button>
@@ -732,6 +911,13 @@
     </div>
   </div>
   <input bind:this={fileEl} type="file" class="vh" multiple accept={api.DOC_ACCEPT} tabindex="-1" aria-hidden="true" data-testid="doc-file-input" onchange={onPick} />
+  {/if}
+
+  {#if useJv && needConsent}
+    <JavisSheets kind="consent" brainPath={jv?.default_brain_path ?? null} onOk={agreeJv} onCancel={leaveJv} />
+  {/if}
+  {#if useJv && jvDlg}
+    <JavisSheets kind="verify" brainPath={jv?.default_brain_path ?? null} busy={jvVerifying} onOk={doVerify} onCancel={() => { jvDlg = false; jvFirst = null; }} />
   {/if}
 
   {#if confirmClear}
@@ -873,5 +1059,40 @@
   .drop{position:absolute;inset:0;z-index:40;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:28px;border:2px dashed var(--rlt-acc,var(--rlt-fill));border-radius:var(--rlt-rc);background:var(--rlt-card);color:var(--rlt-acc,var(--rlt-fill));pointer-events:none}
   .drop b{color:var(--rlt-text)}.drop span{color:var(--rlt-text2);font-size:12px}
   .pchip :global(.i),.hdr .logo :global(.i){flex:none}
+  /* Hoi AI qua Javis */
+  .strip{flex:none;display:flex;flex-direction:column;gap:3px;margin:0 0 6px;font-size:11px;color:var(--rlt-text2)}
+  .strip .r{display:flex;gap:6px 10px;align-items:center;flex-wrap:wrap;min-width:0}
+  .jchip{display:inline-flex;align-items:center;gap:4px;max-width:100%;padding:1px 8px;border-radius:99px;border:1px solid var(--rlt-line);font-size:11px;font-weight:500;color:var(--rlt-text);overflow-wrap:anywhere;line-height:1.5}
+  .jchip :global(.i){flex:none;width:12px;height:12px}
+  .jchip.mut{color:var(--rlt-text2)}
+  .jchip.ok{border-color:var(--rlt-ok);color:var(--rlt-ok)}
+  .jchip.err{border-color:var(--rlt-rec);color:var(--rlt-rec)}
+  .jchip.warn{border-color:var(--rlt-warn);color:var(--rlt-text)}
+  .jchip.warn :global(.i){color:var(--rlt-warn)}
+  .jvgreet{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:12px;line-height:1.45;color:var(--rlt-text2);text-align:left}
+  .jvgreet b{color:var(--rlt-text);font-size:13px}
+  .statbox{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border:1px solid var(--rlt-line);border-radius:var(--rlt-rb);font-size:12px;text-align:left;max-width:100%}
+  .statbox.still{border-color:var(--rlt-warn)}
+  .statbox .sl{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+  .statbox .sl :global(.i){flex:none;width:14px;height:14px;margin-top:2px;animation:jv-spin 1s linear infinite}
+  .statbox .cn{font-size:11px;color:var(--rlt-text2)}
+  .statbox .ba{display:flex;justify-content:flex-start;margin-top:2px}
+  @keyframes jv-spin{to{transform:rotate(360deg)}}
+  .meta{display:flex;gap:4px 8px;align-items:center;flex-wrap:wrap;margin-bottom:2px;font-size:11px;color:var(--rlt-text2)}
+  .meta b{color:var(--rlt-text)}
+  .src{margin-top:2px;font-size:11px;color:var(--rlt-text2)}
+  .wb{display:flex;flex-direction:column;gap:6px;margin-top:4px;padding:6px 8px;border:1px solid var(--rlt-warn);border-radius:var(--rlt-rb);font-size:12px;text-align:left;overflow-wrap:anywhere}
+  .wb.red{border-color:var(--rlt-rec)}
+  .wb.red :global(.i){color:var(--rlt-rec)}
+  .wb.yel :global(.i){color:var(--rlt-warn)}
+  .wb .et{display:flex;gap:6px;align-items:flex-start}
+  .wb .et :global(.i){flex:none;margin-top:1px}
+  .wb .ba{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-start}
+  .wb .btn,.statbox .btn,.jvgreet .btn{white-space:normal;height:auto;min-height:24px;padding-top:3px;padding-bottom:3px;text-align:center}
+  .jok{display:flex;gap:6px;align-items:flex-start;font-size:11px;color:var(--rlt-ok);text-align:left}
+  .jok :global(.i){flex:none;margin-top:1px}
+  .fh{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:11px;line-height:1.4;color:var(--rlt-text2);text-align:left}
+  .fh :global(.i){flex:none;width:13px;height:13px;margin-top:1px}
+  .btn.danger{color:var(--rlt-rec);border-color:var(--rlt-rec);background:transparent}
   @media (prefers-reduced-motion:reduce){*{animation:none!important}}
 </style>

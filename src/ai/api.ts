@@ -36,13 +36,18 @@ export interface Message {
 /** `session_id` rong khi session da bi xoa; `session_name` la ten chup lai luc gui. */
 export interface MessageSession { label: string; session_id: string | null; session_name: string; chars_sent: number; lines_used: number; lines_total: number; chunks_used: number; chunks_total: number }
 export interface MessageDocument { label: string; document_id: number | null; document_name: string; chars_sent: number; chunks_used: number; chunks_total: number }
-export interface StreamUpdate { assistant_message_id: number; text: string }
+// `kind` (ADR-25): `text` = ban chup TOAN BO cau tra loi (thay the, khong noi them), `status` = dong trang thai cua Javis, `still_working` = qua 60 giay,
+// `brain_check` = ket qua kiem brain (`match` | `mismatch` | `unconfirmed`; `detail` la duong may chu bao khi `mismatch`). Nha cung cap khac chi gui `text`.
+export type StreamKind = "text" | "status" | "still_working" | "brain_check";
+export interface StreamUpdate { assistant_message_id: number; text: string; kind?: StreamKind; detail?: string | null }
 export interface AskOutcome {
   conversation_id: number; user_message_id: number; assistant_message_id: number; status: "completed" | "failed"; error_code: string | null; text: string;
   doc_refs?: string[]; context_doc_truncated?: boolean;
   ses_refs?: string[]; context_ses_truncated?: boolean;
 }
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: Provider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[]; attach_session_ids?: string[] }
+/** `javis` = tro ly Javis cua nguoi dung (ADR-25): khong nam trong `AiSettings.providers`, cau hinh o muc Hoi Javis cua tab Javis. */
+export type AskProvider = Provider | "javis";
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: AskProvider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[]; attach_session_ids?: string[] }
 
 // Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
 // `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
@@ -92,7 +97,7 @@ export function ask(params: AskParams, onUpdate: (u: StreamUpdate) => void) {
   ch.onmessage = onUpdate;
   return invoke<AskOutcome>("ai_ask", { params, onUpdate: ch });
 }
-export function retry(assistantMessageId: number, provider: Provider | null, onUpdate: (u: StreamUpdate) => void) {
+export function retry(assistantMessageId: number, provider: AskProvider | null, onUpdate: (u: StreamUpdate) => void) {
   const ch = new Channel<StreamUpdate>();
   ch.onmessage = onUpdate;
   return invoke<AskOutcome>("ai_retry", { assistantMessageId, provider, onUpdate: ch });
@@ -310,3 +315,43 @@ export const sesApply = (conversationId: number, add: string[], remove: string[]
 export const sesPreview = (conversationId: number, sessionId: string) => invoke<SesPreview>("ai_ses_preview", { conversationId, sessionId });
 export const sesAcceptConsent = (provider: Provider) => invoke<void>("ai_ses_accept_consent", { provider });
 export const sesRevokeConsent = (provider: Provider) => invoke<void>("ai_ses_revoke_consent", { provider });
+
+// ---------- Hoi AI qua Javis (ADR-25, US-100..112) ----------
+// 13 lenh `javis_ask_*`. KHONG ham nao tra token ve giao dien: `setToken` chi gui di; moi DTO chi co `token_saved`. Cua so Hoi AI noi chi duoc
+// 4 lenh (D-4): `javisStatus`, `javisAcceptConsent`, `javisVerifyBrain`, `javisUseBrainAnyway`; con lai chi o cua so main (Cai dat).
+export type BrainState = "unverified" | "verified" | "mismatch" | "unconfirmed";
+export interface JavisBrain { brain_id: number; label: string; path: string; server_path: string | null; verify_state: BrainState; verified_at: string | null; is_default: boolean }
+export interface JavisSettings {
+  base_url: string | null; url_class: "https" | "loopback" | "lan" | "insecure" | "invalid" | null; lan_confirmed: boolean;
+  agent: string | null; project: string | null; default_brain_id: number | null;
+  token_saved: boolean; token_saved_at: string | null;
+  consent_version: string | null; consent_current: boolean; doc_consent_current: boolean;
+  verify_consent_version: string | null; image_consent_version: string | null;
+  last_check_at: string | null; last_server_version: string | null; brains: JavisBrain[];
+}
+/** `reason`: `javis_not_configured` | `javis_no_brain` | `no_key` | `consent_required` (chua san sang). Chi nhan hien thi, khong co token hay dia chi. */
+export interface JavisStatus {
+  ready: boolean; reason: string | null; token_saved: boolean; consent_current: boolean; doc_consent_current: boolean;
+  default_brain_id: number | null; default_brain_state: BrainState | null;
+  default_brain_label: string | null; default_brain_path: string | null; agent: string | null;
+}
+export interface JavisTest { ok: boolean; server_version: string | null }
+export interface JavisVerify { state: "verified" | "mismatch" | "unconfirmed"; selected: string; reported: string | null }
+export interface JavisConfigInput { baseUrl: string; agent: string | null; project: string | null; defaultBrainId: number | null; lanAck: boolean }
+export const JAVIS_CONSENT_VERSION = "1";
+
+export const javisGetConfig = () => invoke<JavisSettings>("javis_ask_get_config");
+export const javisSaveConfig = (i: JavisConfigInput) =>
+  invoke<void>("javis_ask_save_config", { baseUrl: i.baseUrl, agent: i.agent, project: i.project, defaultBrainId: i.defaultBrainId, lanAck: i.lanAck });
+/** Gui token di va KHONG nhan lai gi. `acknowledgedAllBrains` = da bam "Toi hieu" o hop "token mo moi brain". */
+export const javisSetToken = (token: string, acknowledgedAllBrains: boolean) => invoke<void>("javis_ask_set_token", { token, acknowledgedAllBrains });
+export const javisClearToken = () => invoke<void>("javis_ask_clear_token");
+export const javisBrainSave = (brainId: number | null, label: string, path: string) => invoke<number>("javis_ask_brain_save", { brainId, label, path });
+export const javisBrainRemove = (brainId: number) => invoke<void>("javis_ask_brain_remove", { brainId });
+export const javisBrainSetDefault = (brainId: number) => invoke<void>("javis_ask_brain_set_default", { brainId });
+export const javisTestConnection = () => invoke<JavisTest>("javis_ask_test_connection");
+export const javisStatus = () => invoke<JavisStatus>("javis_ask_status");
+export const javisAcceptConsent = (kind: "text" | "docs", version: string = JAVIS_CONSENT_VERSION) => invoke<void>("javis_ask_accept_consent", { kind, version });
+export const javisRevokeConsent = (kind: "text" | "docs") => invoke<void>("javis_ask_revoke_consent", { kind });
+export const javisVerifyBrain = (brainId: number, verifyConsentAck: boolean) => invoke<JavisVerify>("javis_ask_verify_brain", { brainId, verifyConsentAck });
+export const javisUseBrainAnyway = (brainId: number, serverPath: string) => invoke<void>("javis_ask_use_brain_anyway", { brainId, serverPath });

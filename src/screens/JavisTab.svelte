@@ -5,6 +5,7 @@
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import type { JavisConfig, JavisStatus } from "../lib/api.ts";
+  import AskJavisCard from "./AskJavisCard.svelte";
   import { loadShareSpeakerNames, saveShareSpeakerNames } from "../lib/drive-prefs.ts";
 
   // Dong bo truc tiep len Javis (ADR-23, US-83/85). Token chi di mot chieu: giao dien gui di roi quen, chi biet `hasToken`.
@@ -282,6 +283,8 @@
     </div>
   {/if}
 </div>
+
+<AskJavisCard />
 
 {#if consentOpen}
   <div class="javis-scrim">
