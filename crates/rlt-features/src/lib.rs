@@ -12,6 +12,7 @@ pub mod glossary;
 pub mod highlights;
 pub mod import_dotnet;
 pub mod javis_sync;
+pub mod meeting;
 pub mod minutes;
 pub mod minutes_export;
 pub mod search;
