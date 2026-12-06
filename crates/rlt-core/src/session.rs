@@ -123,6 +123,11 @@ pub enum CoreEvent {
         delay: Duration,
     },
     Device(DeviceEvent),
+    /// Soniox báo thuật ngữ quá dài; phiên được nối lại với `percent_kept`% danh sách (AC-N7.9.4).
+    ContextReduced {
+        percent_kept: u8,
+        terms_kept: usize,
+    },
     /// Lỗi không thể thử lại (hết quota, sai khoá...): phiên bị cắt (status `interrupted`).
     Failed(CoreError),
     /// Hết quota Soniox giữa phiên: từ đây không còn dịch, nhưng âm thanh vẫn được ghi vào file WAV cục bộ
@@ -617,6 +622,16 @@ impl Actor {
                     error,
                     failures,
                     delay,
+                })
+                .await;
+            }
+            Event::ContextReduced {
+                percent_kept,
+                terms_kept,
+            } => {
+                self.emit(CoreEvent::ContextReduced {
+                    percent_kept,
+                    terms_kept,
                 })
                 .await;
             }

@@ -4,6 +4,7 @@
 //! tra bool. Loi gui ra giao dien chi la ma chuoi on dinh.
 
 pub mod display_merge;
+pub mod glossary_api;
 pub mod javis;
 pub mod records;
 pub mod service;
@@ -12,6 +13,7 @@ pub mod usage_soniox;
 #[cfg(test)]
 mod integration_tests;
 
+use glossary_api::*;
 use records::*;
 use rlt_core::AudioSourceProvider;
 use service::{SessionService, StartParams, UiEvent, UiSink};
@@ -53,6 +55,23 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "glossary_add",
     "glossary_delete",
     "glossary_import_csv",
+    "glossary_terms",
+    "glossary_add_in",
+    "glossary_edit",
+    "glossary_promote",
+    "glossary_projects",
+    "glossary_project_create",
+    "glossary_project_update",
+    "glossary_project_flags",
+    "glossary_project_impact",
+    "glossary_project_delete",
+    "glossary_preview",
+    "glossary_import_csv_in",
+    "glossary_export_csv",
+    "glossary_check",
+    "glossary_check_lines",
+    "session_set_project",
+    "session_get_project",
     "usage_week",
     "usage_export_csv",
     "usage_clear",
@@ -520,6 +539,131 @@ pub fn glossary_import_csv(
     s.with_store(|st| import_terms_csv(st, &csv, &source_lang, &target_lang))
 }
 
+// ---------------------------------------------------------------- N-7: thuat ngu theo pham vi
+
+#[tauri::command]
+pub fn glossary_terms(s: State<'_, SessionState>, scope: ScopeArg) -> Res<Vec<ScopedTerm>> {
+    s.with_store(|st| glossary_api::list_in(st, &scope))
+}
+
+#[tauri::command]
+pub fn glossary_add_in(
+    s: State<'_, SessionState>,
+    scope: ScopeArg,
+    term: ScopedTermInput,
+) -> Res<i64> {
+    s.with_store(|st| glossary_api::add_in(st, &scope, &term))
+}
+
+#[tauri::command]
+pub fn glossary_edit(s: State<'_, SessionState>, id: i64, term: TermEditInput) -> Res<()> {
+    s.with_store(|st| glossary_api::edit(st, id, &term))
+}
+
+#[tauri::command]
+pub fn glossary_promote(
+    s: State<'_, SessionState>,
+    id: i64,
+    to: ScopeArg,
+    on_conflict: String,
+) -> Res<PromoteOut> {
+    s.with_store(|st| glossary_api::promote(st, id, &to, &on_conflict))
+}
+
+#[tauri::command]
+pub fn glossary_projects(s: State<'_, SessionState>) -> Res<Vec<ProjectRow>> {
+    s.with_store(glossary_api::projects)
+}
+
+#[tauri::command]
+pub fn glossary_project_create(
+    s: State<'_, SessionState>,
+    name: String,
+    note: Option<String>,
+) -> Res<i64> {
+    s.with_store(|st| glossary_api::project_create(st, &name, note.as_deref()))
+}
+
+#[tauri::command]
+pub fn glossary_project_update(
+    s: State<'_, SessionState>,
+    id: i64,
+    name: String,
+    note: Option<String>,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::project_update(st, id, &name, note.as_deref()))
+}
+
+#[tauri::command]
+pub fn glossary_project_flags(
+    s: State<'_, SessionState>,
+    id: i64,
+    use_global: bool,
+    send_to_soniox: bool,
+    send_to_ai: bool,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::project_flags(st, id, use_global, send_to_soniox, send_to_ai))
+}
+
+#[tauri::command]
+pub fn glossary_project_impact(s: State<'_, SessionState>, id: i64) -> Res<ImpactOut> {
+    s.with_store(|st| glossary_api::project_impact(st, id))
+}
+
+#[tauri::command]
+pub fn glossary_project_delete(s: State<'_, SessionState>, id: i64) -> Res<bool> {
+    s.with_store(|st| glossary_api::project_delete(st, id))
+}
+
+#[tauri::command]
+pub fn glossary_preview(s: State<'_, SessionState>, args: PreviewArgs) -> Res<PreviewOut> {
+    s.with_store(|st| glossary_api::preview(st, &args))
+}
+
+#[tauri::command]
+pub fn glossary_import_csv_in(
+    s: State<'_, SessionState>,
+    scope: ScopeArg,
+    csv: String,
+    source_lang: String,
+    target_lang: String,
+) -> Res<CsvOut> {
+    s.with_store(|st| glossary_api::import_csv(st, &scope, &csv, &source_lang, &target_lang))
+}
+
+#[tauri::command]
+pub fn glossary_export_csv(s: State<'_, SessionState>, scope: ScopeArg) -> Res<String> {
+    s.with_store(|st| glossary_api::export_csv(st, &scope))
+}
+
+#[tauri::command]
+pub fn glossary_check(s: State<'_, SessionState>, session_id: String) -> Res<Vec<CheckRowOut>> {
+    s.with_store(|st| glossary_api::check(st, &session_id))
+}
+
+#[tauri::command]
+pub fn glossary_check_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    term_id: i64,
+) -> Res<Vec<CheckLineOut>> {
+    s.with_store(|st| glossary_api::check_lines(st, &session_id, term_id))
+}
+
+#[tauri::command]
+pub fn session_set_project(
+    s: State<'_, SessionState>,
+    session_id: String,
+    project_id: Option<i64>,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::session_set_project(st, &session_id, project_id))
+}
+
+#[tauri::command]
+pub fn session_get_project(s: State<'_, SessionState>, session_id: String) -> Res<Option<i64>> {
+    s.with_store(|st| glossary_api::session_project(st, &session_id))
+}
+
 // ---------------------------------------------------------------- Usage Logs
 
 #[tauri::command]
@@ -786,20 +930,46 @@ mod tests {
     /// (status, accept-consent, verify-brain, use-brain-anyway), khong quyen javis nao khac; cac cua so phu con lai khong co quyen javis nao.
     #[test]
     fn javis_commands_are_main_window_only() {
-        for f in ["overlay", "quick-toolbar", "quick-translate", "capture-overlay", "region-capture"] {
-            let raw = std::fs::read_to_string(format!("{}/capabilities/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        for f in [
+            "overlay",
+            "quick-toolbar",
+            "quick-translate",
+            "capture-overlay",
+            "region-capture",
+        ] {
+            let raw = std::fs::read_to_string(format!(
+                "{}/capabilities/{f}.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap();
             assert!(!raw.contains("javis"), "{f}.json khong duoc co quyen javis");
         }
-        let ask: serde_json::Value = serde_json::from_str(include_str!("../../capabilities/ask-ai.json")).unwrap();
-        let mut got: Vec<&str> = ask["permissions"].as_array().unwrap().iter().filter_map(|v| v.as_str()).filter(|p| p.contains("javis")).collect();
+        let ask: serde_json::Value =
+            serde_json::from_str(include_str!("../../capabilities/ask-ai.json")).unwrap();
+        let mut got: Vec<&str> = ask["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .filter(|p| p.contains("javis"))
+            .collect();
         got.sort_unstable();
         assert_eq!(
             got,
-            ["allow-javis-ask-accept-consent", "allow-javis-ask-status", "allow-javis-ask-use-brain-anyway", "allow-javis-ask-verify-brain"],
+            [
+                "allow-javis-ask-accept-consent",
+                "allow-javis-ask-status",
+                "allow-javis-ask-use-brain-anyway",
+                "allow-javis-ask-verify-brain"
+            ],
             "ask-ai.json: dung 4 quyen javis-ask-*, khong them khong bot"
         );
         let main = include_str!("../../capabilities/main.json");
-        for c in ["allow-javis-get-config", "allow-javis-save-config", "allow-javis-action"] {
+        for c in [
+            "allow-javis-get-config",
+            "allow-javis-save-config",
+            "allow-javis-action",
+        ] {
             assert!(main.contains(c), "main.json thieu {c}");
         }
     }

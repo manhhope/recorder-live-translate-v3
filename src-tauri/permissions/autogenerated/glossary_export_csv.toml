@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-export-csv"
+description = "Enables the glossary_export_csv command without any pre-configured scope."
+commands.allow = ["glossary_export_csv"]
+
+[[permission]]
+identifier = "deny-glossary-export-csv"
+description = "Denies the glossary_export_csv command without any pre-configured scope."
+commands.deny = ["glossary_export_csv"]

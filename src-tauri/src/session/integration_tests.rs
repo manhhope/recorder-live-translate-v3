@@ -141,6 +141,7 @@ fn params(mode: RecordMode) -> StartParams {
         listen_langs: vec!["en".into()],
         mode,
         title: Some("Reuniao de teste".into()),
+        project_id: None,
     }
 }
 
@@ -569,6 +570,123 @@ async fn glossary_context_is_size_capped_and_absent_when_empty() {
         ctx["terms"].as_array().unwrap().len(),
         ctx["translation_terms"].as_array().unwrap().len()
     );
+}
+
+/// N-7: thuat ngu cua du an va muc nhap cua cuoc hop di vao `context`; phien nhan muc nhap, ghi du an va so luong.
+#[tokio::test]
+async fn n7_project_and_meeting_terms_reach_soniox_and_session_adopts_drafts() {
+    use rlt_features::glossary::{self as g, NewTerm, Scope};
+    let (url, cfgs) = fake_soniox_capture(false).await;
+    let svc = service(&url, true, true);
+    let (pid, draft_id);
+    {
+        let st = svc.store.lock().unwrap();
+        g::add_term(
+            &st,
+            &NewTerm::translated("latency", "latencia", "en", "pt-PT"),
+        )
+        .unwrap();
+        pid = g::create_project(&st, "Porto", None).unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Project(pid),
+            &NewTerm::translated("port", "porto", "en", "pt-PT"),
+        )
+        .unwrap();
+        draft_id = g::add_term_in(
+            &st,
+            &Scope::Meeting(None),
+            &NewTerm::translated("Costa", "Costa", "en", "pt-PT"),
+        )
+        .unwrap();
+    }
+    let mut p = params(RecordMode::Mic);
+    p.project_id = Some(pid);
+    let (sink, events) = collector();
+    let id = svc.start(p, sink).await.unwrap();
+    assert!(
+        wait_for(&events, |e| matches!(
+            e,
+            UiEvent::Vocabulary {
+                sent: 3,
+                skipped: 0
+            }
+        ))
+        .await,
+        "{:?}",
+        events.lock().unwrap()
+    );
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+    let ctx = cfgs.lock().unwrap()[0]["context"].clone();
+    let terms: Vec<&str> = ctx["terms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(terms.len(), 3, "{ctx}");
+    for want in ["latency", "port", "Costa"] {
+        assert!(terms.contains(&want), "{want} thieu: {ctx}");
+    }
+    let st = svc.store.lock().unwrap();
+    assert_eq!(g::session_project(&st, &id).unwrap(), Some(pid));
+    let t = g::get_term(&st, draft_id).unwrap().unwrap();
+    assert_eq!(
+        t.session_id.as_deref(),
+        Some(id.as_str()),
+        "muc nhap duoc phien nhan"
+    );
+    let (sent, skipped): (i64, i64) = st
+        .conn()
+        .query_row(
+            "SELECT vocabulary_sent_count, vocabulary_skipped_count FROM sessions WHERE session_id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((sent, skipped), (3, 0));
+}
+
+/// N-7: phien khong chon du an khong gui thuat ngu cua du an, va muc nhap da duoc nhan khong vao phien sau.
+#[tokio::test]
+async fn n7_no_project_means_global_only_and_adopted_draft_is_not_reused() {
+    use rlt_features::glossary::{self as g, NewTerm, Scope};
+    let (url, cfgs) = fake_soniox_capture(false).await;
+    let svc = service(&url, true, true);
+    {
+        let st = svc.store.lock().unwrap();
+        g::add_term(
+            &st,
+            &NewTerm::translated("latency", "latencia", "en", "pt-PT"),
+        )
+        .unwrap();
+        let pid = g::create_project(&st, "Porto", None).unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Project(pid),
+            &NewTerm::translated("port", "porto", "en", "pt-PT"),
+        )
+        .unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Meeting(None),
+            &NewTerm::translated("Costa", "Costa", "en", "pt-PT"),
+        )
+        .unwrap();
+    }
+    run_and_stop(&svc, params(RecordMode::Mic), 1).await;
+    run_and_stop(&svc, params(RecordMode::Mic), 1).await;
+    let cfgs = cfgs.lock().unwrap();
+    let t1: Vec<String> = serde_json::from_value(cfgs[0]["context"]["terms"].clone()).unwrap();
+    let t2: Vec<String> = serde_json::from_value(cfgs[1]["context"]["terms"].clone()).unwrap();
+    assert!(!t1.contains(&"port".to_string()));
+    assert!(t1.contains(&"Costa".to_string()), "muc nhap vao phien dau");
+    assert!(
+        !t2.contains(&"Costa".to_string()),
+        "phien sau khong dung lai muc da nhan"
+    );
+    assert_eq!(t2, vec!["latency".to_string()]);
 }
 
 // ---- che do tron: hai nguon gia, mot nguon noi nua dau, nguon kia noi nua sau
@@ -1269,6 +1387,7 @@ fn owner_params() -> StartParams {
         listen_langs: vec![],
         mode: RecordMode::System,
         title: None,
+        project_id: None,
     }
 }
 

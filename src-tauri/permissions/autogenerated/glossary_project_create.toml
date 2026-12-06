@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-project-create"
+description = "Enables the glossary_project_create command without any pre-configured scope."
+commands.allow = ["glossary_project_create"]
+
+[[permission]]
+identifier = "deny-glossary-project-create"
+description = "Denies the glossary_project_create command without any pre-configured scope."
+commands.deny = ["glossary_project_create"]
