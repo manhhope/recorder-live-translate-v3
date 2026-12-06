@@ -47,3 +47,14 @@ test("appName tra ten hien thi", () => {
   assert.equal(appName({ ...EMPTY_VIEW, apps: [{ id: "zoom", name: "Zoom", muted: false }] }, "zoom"), "Zoom");
   assert.equal(appName(EMPTY_VIEW, null), "");
 });
+
+test("ma nguon: chi nut Bat dau ghi o the moi tang recStartReq; su kien khong bao gio tu ghi", async () => {
+  const { readFileSync } = await import("node:fs");
+  const st = readFileSync(new URL("./meeting.svelte.ts", import.meta.url), "utf8");
+  assert.equal((st.match(/recStartReq/g) ?? []).length, 1);
+  const fn = st.slice(st.indexOf("export async function cardStart"), st.indexOf("export const cardSnooze"));
+  assert.ok(fn.includes("recStartReq++"));
+  const app = readFileSync(new URL("../App.svelte", import.meta.url), "utf8");
+  const listeners = app.slice(app.indexOf('"meeting://changed"'), app.indexOf('"shell://shortcut"'));
+  assert.ok(!listeners.includes("recStartReq") && !listeners.includes("sessionStart") && !listeners.includes("cardStart"));
+});

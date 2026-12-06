@@ -1,0 +1,42 @@
+# npm run test:unit
+✔ mergeNotes gop cac muc moi hon ban da xem, toi ban hien tai, ban moi truoc, theo nhom (0.462458ms)
+✔ mergeNotes: cung mot cau o nhieu ban chi hien mot lan (0.06475ms)
+✔ mergeNotes bo ban chua ra (> hien tai) va ban da xem; chon ngon ngu (0.07375ms)
+✔ decide: lan mo dau tien (chua co ban da xem) KHONG hien, chi ghi nho ban hien tai (nguoi moi khong thay lich su) (0.072083ms)
+✔ decide: sau lan mo dau da ghi nho, nang cap len ban moi van hien ghi chu cua ban moi (0.06375ms)
+✔ runWhenIdle: cho hop thoai khac dong roi moi chay; qua so lan thi van chay (0.081333ms)
+✔ decide: doi phien ban thi hien, nhay nhieu ban thi gop (0.065459ms)
+✔ decide: cung ban, ha cap hoac ban hien tai khong hop le thi khong hien va khong ghi (0.074584ms)
+✔ decide: ban moi nhung changelog khong co muc nao thi khong hien, chi ghi nho (0.04875ms)
+✔ manualNotes: ban hien tai; khong co thi ban gan nhat truoc do; khong co gi thi rong (0.082959ms)
+✔ loadSeen/saveSeen: luu ben, bo gia tri hong, khong nem loi khi storage hong (0.115292ms)
+✔ phien ban: tauri.conf.json (nguon duy nhat) khop package.json (0.110292ms)
+✔ changelog that: hop le, ban moi nhat khop phien ban ung dung (0.223583ms)
+✔ changelog gia: validateChangelog bat dung tung loai lech (0.132041ms)
+✔ changelog that: mergeNotes tu ban da xem 3.0.0 len 3.0.1 chi gop muc 3.0.1, du hai ngon ngu (0.1705ms)
+✔ bilingual shows source then translation (0.62025ms)
+✔ single modes show exactly one row (0.079542ms)
+✔ empty parts and missing line produce no rows (0.051625ms)
+✔ color error codes map to i18n keys (0.065416ms)
+✔ background alpha follows opacity and clamps to 0..28 so alpha never drops below 0.72 (0.567333ms)
+✔ the slider range (0..OPACITY_MAX step OPACITY_STEP) reaches the ceiling exactly (0.059958ms)
+✔ design token ghi 0,72 la nguong: OPACITY_MAX khop tokens-v3.css (0.418584ms)
+✔ modes list matches the three backend values (0.053916ms)
+✔ upsertLine replaces the same id in place and appends new ids (0.104875ms)
+✔ upsertLine keeps only the latest MAX_LINES (0.466333ms)
+✔ mergeSnapshot: snapshot replays old lines, live event wins for the same id, newer ids stay at the end (0.09325ms)
+✔ mergeSnapshot with empty sides (0.047666ms)
+✔ rowsForLines flattens every line by mode and drops empty parts (0.059042ms)
+✔ toolbarVisible is true when any of hover, rust hover, focus or open menu holds (0.038ms)
+✔ liveRows: interim text is flagged live, dim by flag, provisional translation ends with ... (0.1035ms)
+✔ moi lenh subtitle_* cua thanh cong cu co dieu khien tuong ung trong tab Cai dat (0.491542ms)
+✔ tab Cai dat > Phu de co ghi chu loi ban phim, khoa i18n co o ca en va pt-PT (1.22875ms)
+ℹ tests 246
+ℹ suites 0
+ℹ pass 246
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2002.087292
+exit=0
