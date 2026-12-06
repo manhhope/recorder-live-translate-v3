@@ -10,7 +10,7 @@ import type { JavisStatus, StreamUpdate } from "./api.ts";
 
 const st = (over: Partial<JavisStatus>): JavisStatus => ({
   ready: false, reason: null, token_saved: true, consent_current: true, doc_consent_current: false,
-  default_brain_id: 1, default_brain_state: "verified", default_brain_label: "EMBA", default_brain_path: "/b/EMBA", agent: null, ...over,
+  default_brain_id: 1, default_brain_state: "verified", default_brain_label: "EMBA", default_brain_path: "/b/EMBA", agent: null, sync_overlap: false, ...over,
 });
 const up = (kind: StreamUpdate["kind"], text: string, detail?: string): StreamUpdate => ({ assistant_message_id: 7, text, kind, detail });
 

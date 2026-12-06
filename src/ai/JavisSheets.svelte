@@ -6,8 +6,8 @@
   import Icon from "../lib/Icon.svelte";
   import { pushLayer } from "../lib/layers.svelte.ts";
 
-  let { kind, brainPath = null, busy = false, onOk, onCancel }: {
-    kind: "consent" | "verify"; brainPath?: string | null; busy?: boolean; onOk: () => void; onCancel: () => void;
+  let { kind, brainPath = null, overlap = false, busy = false, onOk, onCancel }: {
+    kind: "consent" | "verify"; brainPath?: string | null; overlap?: boolean; busy?: boolean; onOk: () => void; onCancel: () => void;
   } = $props();
 
   let root: HTMLElement | undefined = $state();
@@ -31,6 +31,7 @@
           <li><Icon name="warn" /><span>{$_("ask.jv.consent.full_access")}</span></li>
           <li><Icon name="info" /><span>{$_("ask.jv.leaves_trace")}</span></li>
           <li><Icon name="info" /><span>{$_("ask.jv.session_title")}</span></li>
+          {#if overlap}<li data-testid="jv-overlap"><Icon name="warn" /><span>{$_("ask.jv.consent.overlap")}</span></li>{/if}
         </ul>
       {:else}
         <b class="tt" id="jv-sheet-t">{$_("set.javis.ask.verify_title")}</b>
@@ -58,7 +59,7 @@
   h5{margin:12px 0 6px;font-size:11px;font-weight:600;color:var(--rlt-text2)}
   ul li{color:var(--rlt-text2);font-size:11px}
   ul li :global(.i){flex:none;width:14px;height:14px;margin-top:1px}
-  ul li:first-child :global(.i){color:var(--rlt-warn)}
+  ul li:first-child :global(.i), ul li[data-testid="jv-overlap"] :global(.i){color:var(--rlt-warn)}
   p{margin:0 0 8px;font-size:12px;line-height:1.4;color:var(--rlt-text2)}
   p.w{color:var(--rlt-text)}
   .sf{flex:none;display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:8px 12px 10px;border-top:1px solid var(--rlt-line)}

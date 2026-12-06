@@ -914,7 +914,7 @@
   {/if}
 
   {#if useJv && needConsent}
-    <JavisSheets kind="consent" brainPath={jv?.default_brain_path ?? null} onOk={agreeJv} onCancel={leaveJv} />
+    <JavisSheets kind="consent" brainPath={jv?.default_brain_path ?? null} overlap={jv?.sync_overlap ?? false} onOk={agreeJv} onCancel={leaveJv} />
   {/if}
   {#if useJv && jvDlg}
     <JavisSheets kind="verify" brainPath={jv?.default_brain_path ?? null} busy={jvVerifying} onOk={doVerify} onCancel={() => { jvDlg = false; jvFirst = null; }} />

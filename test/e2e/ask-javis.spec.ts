@@ -276,6 +276,21 @@ for (const locale of ["en", "pt-PT"] as const) {
       await expect(page.getByTestId("jv-brain-chip")).toContainText(rlt.t("ask.jv.brain_chip", { name: "EMBA" }));
     });
 
+    test("hop dong y: dong bo Javis bat va cung may chu thi hien canh bao trung noi dung (AC-110.1); khong trung thi khong hien", async ({ page, rlt }) => {
+      await openJavisAsk(rlt, locale, { javisAsk: { consent: false, syncOverlap: true } });
+      const sheet = page.getByTestId("jv-consent");
+      await expect(sheet.getByTestId("jv-overlap")).toContainText(rlt.t("ask.jv.consent.overlap"));
+      await expect(sheet.getByTestId("jv-overlap")).toBeVisible();
+    });
+
+    test("hop dong y: khong co canh bao trung dong bo khi dong bo tat hoac khac may chu", async ({ page, rlt }) => {
+      await openJavisAsk(rlt, locale, { javisAsk: { consent: false, syncOverlap: false } });
+      const sheet = page.getByTestId("jv-consent");
+      await expect(sheet).toBeVisible();
+      await expect(sheet.getByTestId("jv-overlap")).toHaveCount(0);
+      await expect(sheet).not.toContainText(rlt.t("ask.jv.consent.overlap"));
+    });
+
     test("tu choi dong y: quay lai nha cung cap thuong, khong gui gi", async ({ page, rlt }) => {
       await openJavisAsk(rlt, locale, { javisAsk: { consent: false } });
       await page.getByTestId("jv-consent").getByRole("button", { name: rlt.t("ask.jv.consent.cancel") }).click();

@@ -172,6 +172,8 @@ pub struct AskStatusDto {
     pub default_brain_label: Option<String>,
     pub default_brain_path: Option<String>,
     pub agent: Option<String>,
+    /// Dong bo Javis dang BAT va tro cung may chu voi Hoi AI (AC-110.1): hop dong y hien canh bao co the trung noi dung.
+    pub sync_overlap: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -416,6 +418,22 @@ fn consent_current(raw: &Raw, brain_norm: Option<&str>) -> bool {
         && raw.consent_dest_hash.as_deref() == Some(consent_dest_hash(base, norm).as_str())
 }
 
+/// Dong bo Javis (ADR-23) dang bat va cung dia chi may chu voi Hoi AI? Chi doc cot `javis_*` cua `settings`; khong cham token.
+fn sync_overlaps(st: &Store, ask_base: Option<&str>) -> bool {
+    let Some(ask) = ask_base.and_then(|b| normalized_base(b).ok()) else { return false };
+    let row = st.conn().query_row(
+        "SELECT javis_enabled, javis_base_url FROM settings WHERE settings_id = 1",
+        [],
+        |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)),
+    );
+    match row {
+        Ok((1, Some(sync))) => {
+            normalized_base(&sync).is_ok_and(|s| s.eq_ignore_ascii_case(&ask))
+        }
+        _ => false,
+    }
+}
+
 fn dto_of(st: &Store) -> Result<AskSettingsDto> {
     let raw = load_raw(st)?;
     let brains = load_brains(st)?;
@@ -516,6 +534,7 @@ impl AiService {
             default_brain_path: brain.as_ref().map(|b| b.path.clone()),
             default_brain_state: brain.map(|b| b.verify_state),
             agent: raw.agent.clone(),
+            sync_overlap: sync_overlaps(&st, raw.base_url.as_deref()),
         })
     }
 

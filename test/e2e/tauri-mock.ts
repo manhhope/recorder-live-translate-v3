@@ -60,7 +60,7 @@ export interface MockSeed {
   askTarget?: { sessionId: string | null; summary?: boolean };
   // Hoi AI qua Javis (ADR-25): cau hinh ban dau cua mock 13 lenh `javis_ask_*` (KHONG phai Javis that, KHONG token that).
   // `token`: true = da luu mot token gia. Token chi vao mock qua javis_ask_set_token va khong bao gio duoc tra ra ngoai.
-  javisAsk?: { baseUrl?: string; token?: boolean; consent?: boolean; agent?: string | null; project?: string | null; brains?: { label: string; path: string; state?: string }[]; defaultIndex?: number };
+  javisAsk?: { syncOverlap?: boolean; baseUrl?: string; token?: boolean; consent?: boolean; agent?: string | null; project?: string | null; brains?: { label: string; path: string; state?: string }[]; defaultIndex?: number };
 }
 
 export function installTauriMock(seed: MockSeed): void {
@@ -132,7 +132,7 @@ export function installTauriMock(seed: MockSeed): void {
     jv: (() => {
       const j = seed.javisAsk ?? {};
       const brains = (j.brains ?? []).map((b, i) => ({ brain_id: i + 1, label: b.label, path: b.path, server_path: null, verify_state: b.state ?? "unverified", verified_at: null, is_default: i === (j.defaultIndex ?? 0) }));
-      return { base_url: j.baseUrl ?? null, lan_confirmed: false, agent: j.agent ?? null, project: j.project ?? null, token_saved: !!j.token, consent: !!j.consent, brains, nextBrain: brains.length + 1, lastCheck: null as string | null, lastVersion: null as string | null };
+      return { base_url: j.baseUrl ?? null, lan_confirmed: false, agent: j.agent ?? null, project: j.project ?? null, token_saved: !!j.token, consent: !!j.consent, syncOverlap: !!j.syncOverlap, brains, nextBrain: brains.length + 1, lastCheck: null as string | null, lastVersion: null as string | null };
     })(),
     nextMsg: 1,
     exportMissing: seed.exportMissing ?? 0,
@@ -271,7 +271,7 @@ export function installTauriMock(seed: MockSeed): void {
     const b = jvDef();
     const reason = !state.jv.base_url ? "javis_not_configured" : !b ? "javis_no_brain" : !state.jv.token_saved ? "no_key" : !state.jv.consent ? "consent_required" : null;
     return { ready: reason === null, reason, token_saved: state.jv.token_saved, consent_current: state.jv.consent, doc_consent_current: false,
-      default_brain_id: b?.brain_id ?? null, default_brain_state: b?.verify_state ?? null, default_brain_label: b?.label ?? null, default_brain_path: b?.path ?? null, agent: state.jv.agent };
+      default_brain_id: b?.brain_id ?? null, default_brain_state: b?.verify_state ?? null, default_brain_label: b?.label ?? null, default_brain_path: b?.path ?? null, agent: state.jv.agent, sync_overlap: state.jv.syncOverlap };
   };
   const jvSend = (ch: number | undefined, i: number, m: any) => { if (ch !== undefined) callbacks.get(ch)?.({ index: i, message: m }); };
   const javisAsk = async (a: any) => {
