@@ -1,10 +1,4 @@
 {
-  "@esbuild/darwin-arm64@0.19.12": {
-    "licenses": "MIT",
-    "repository": "https://github.com/evanw/esbuild",
-    "path": "./node_modules/svelte-i18n/node_modules/@esbuild/darwin-arm64",
-    "licenseFile": "./node_modules/svelte-i18n/node_modules/@esbuild/darwin-arm64/README.md"
-  },
   "@formatjs/ecma402-abstract@2.3.6": {
     "licenses": "MIT",
     "repository": "https://github.com/formatjs/formatjs",
@@ -16,7 +10,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/formatjs/formatjs",
     "publisher": "Long Ho",
-    "email": "holevietlong@gmail.com",
     "path": "./node_modules/@formatjs/fast-memoize",
     "licenseFile": "./node_modules/@formatjs/fast-memoize/LICENSE.md"
   },
@@ -36,7 +29,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/formatjs/formatjs",
     "publisher": "Long Ho",
-    "email": "holevietlong@gmail.com",
     "path": "./node_modules/@formatjs/intl-localematcher",
     "licenseFile": "./node_modules/@formatjs/intl-localematcher/LICENSE.md"
   },
@@ -44,7 +36,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/jridgewell/sourcemaps",
     "publisher": "Justin Ridgewell",
-    "email": "justin@ridgewell.name",
     "path": "./node_modules/@jridgewell/gen-mapping",
     "licenseFile": "./node_modules/@jridgewell/gen-mapping/LICENSE"
   },
@@ -52,7 +43,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/jridgewell/sourcemaps",
     "publisher": "Justin Ridgewell",
-    "email": "justin@ridgewell.name",
     "path": "./node_modules/@jridgewell/remapping",
     "licenseFile": "./node_modules/@jridgewell/remapping/LICENSE"
   },
@@ -60,7 +50,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/jridgewell/resolve-uri",
     "publisher": "Justin Ridgewell",
-    "email": "justin@ridgewell.name",
     "path": "./node_modules/@jridgewell/resolve-uri",
     "licenseFile": "./node_modules/@jridgewell/resolve-uri/LICENSE"
   },
@@ -68,7 +57,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/jridgewell/sourcemaps",
     "publisher": "Justin Ridgewell",
-    "email": "justin@ridgewell.name",
     "path": "./node_modules/@jridgewell/sourcemap-codec",
     "licenseFile": "./node_modules/@jridgewell/sourcemap-codec/LICENSE"
   },
@@ -76,7 +64,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/jridgewell/sourcemaps",
     "publisher": "Justin Ridgewell",
-    "email": "justin@ridgewell.name",
     "path": "./node_modules/@jridgewell/trace-mapping",
     "licenseFile": "./node_modules/@jridgewell/trace-mapping/LICENSE"
   },
@@ -86,6 +73,12 @@
     "publisher": "tyrealhu and the Svelte team",
     "path": "./node_modules/@sveltejs/acorn-typescript",
     "licenseFile": "./node_modules/@sveltejs/acorn-typescript/LICENSE.md"
+  },
+  "@tauri-apps/api@2.12.4": {
+    "licenses": "Apache-2.0 OR MIT",
+    "repository": "https://github.com/tauri-apps/tauri",
+    "path": "./node_modules/@tauri-apps/api",
+    "licenseFile": "./node_modules/@tauri-apps/api/LICENSE-MIT"
   },
   "@types/estree@1.0.10": {
     "licenses": "MIT",
@@ -103,7 +96,6 @@
     "licenses": "Apache-2.0",
     "repository": "https://github.com/A11yance/aria-query",
     "publisher": "Jesse Beach",
-    "email": "splendidnoise@gmail.com",
     "path": "./node_modules/aria-query",
     "licenseFile": "./node_modules/aria-query/LICENSE"
   },
@@ -111,7 +103,6 @@
     "licenses": "Apache-2.0",
     "repository": "https://github.com/A11yance/axobject-query",
     "publisher": "Jesse Beach",
-    "email": "splendidnoise@gmail.com",
     "path": "./node_modules/axobject-query",
     "licenseFile": "./node_modules/axobject-query/LICENSE"
   },
@@ -119,8 +110,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/cli-color",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/cli-color",
     "licenseFile": "./node_modules/cli-color/LICENSE"
   },
@@ -128,8 +117,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/lukeed/clsx",
     "publisher": "Luke Edwards",
-    "email": "luke.edwards05@gmail.com",
-    "url": "https://lukeed.com",
     "path": "./node_modules/clsx",
     "licenseFile": "./node_modules/clsx/license"
   },
@@ -137,8 +124,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/d",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/d",
     "licenseFile": "./node_modules/d/LICENSE"
   },
@@ -146,7 +131,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/MikeMcl/decimal.js",
     "publisher": "Michael Mclaughlin",
-    "email": "M8ch88l@gmail.com",
     "path": "./node_modules/decimal.js",
     "licenseFile": "./node_modules/decimal.js/LICENCE.md"
   },
@@ -166,8 +150,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/es5-ext",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/es5-ext",
     "licenseFile": "./node_modules/es5-ext/LICENSE"
   },
@@ -175,8 +157,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/medikoo/es6-iterator",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/es6-iterator",
     "licenseFile": "./node_modules/es6-iterator/LICENSE"
   },
@@ -184,8 +164,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/es6-symbol",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/es6-symbol",
     "licenseFile": "./node_modules/es6-symbol/LICENSE"
   },
@@ -193,8 +171,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/es6-weak-map",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/es6-weak-map",
     "licenseFile": "./node_modules/es6-weak-map/LICENSE"
   },
@@ -208,7 +184,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/benmccann/esm-env",
     "publisher": "Ben McCann",
-    "url": "https://www.benmccann.com",
     "path": "./node_modules/esm-env",
     "licenseFile": "./node_modules/esm-env/LICENSE"
   },
@@ -216,8 +191,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/esniff",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/esniff",
     "licenseFile": "./node_modules/esniff/LICENSE"
   },
@@ -238,17 +211,13 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/event-emitter",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/event-emitter",
     "licenseFile": "./node_modules/event-emitter/LICENSE"
   },
   "ext@1.7.0": {
     "licenses": "ISC",
-    "repository": "https://github.com/medikoo/es5-ext.git#ext",
+    "repository": "https://github.com/medikoo/es5-ext#ext",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/ext",
     "licenseFile": "./node_modules/ext/LICENSE"
   },
@@ -270,7 +239,6 @@
     "licenses": "BSD-3-Clause",
     "repository": "https://github.com/formatjs/formatjs",
     "publisher": "Eric Ferraiuolo",
-    "email": "eferraiuolo@gmail.com",
     "path": "./node_modules/intl-messageformat",
     "licenseFile": "./node_modules/intl-messageformat/LICENSE.md"
   },
@@ -285,22 +253,18 @@
     "licenses": "MIT",
     "repository": "https://github.com/Rich-Harris/is-reference",
     "publisher": "Rich Harris",
-    "path": "./node_modules/is-reference",
-    "licenseFile": "./node_modules/is-reference/README.md"
+    "path": "./node_modules/is-reference"
   },
   "locate-character@3.0.0": {
     "licenses": "MIT",
-    "repository": "git+https://gitlab.com/Rich-Harris/locate-character",
+    "repository": "https://gitlab.com/Rich-Harris/locate-character",
     "publisher": "Rich Harris",
-    "path": "./node_modules/locate-character",
-    "licenseFile": "./node_modules/locate-character/README.md"
+    "path": "./node_modules/locate-character"
   },
   "lru-queue@0.1.0": {
     "licenses": "MIT",
     "repository": "https://github.com/medikoo/lru-queue",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/lru-queue",
     "licenseFile": "./node_modules/lru-queue/LICENCE"
   },
@@ -315,8 +279,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/memoizee",
     "publisher": "Mariusz Nowak",
-    "email": "medikoo@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/memoizee",
     "licenseFile": "./node_modules/memoizee/LICENSE"
   },
@@ -324,8 +286,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/lukeed/mri",
     "publisher": "Luke Edwards",
-    "email": "luke.edwards05@gmail.com",
-    "url": "https://lukeed.com",
     "path": "./node_modules/mri",
     "licenseFile": "./node_modules/mri/license.md"
   },
@@ -333,23 +293,13 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/next-tick",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/next-tick",
     "licenseFile": "./node_modules/next-tick/LICENSE"
-  },
-  "recorder-live-translate-v3@3.0.5": {
-    "licenses": "UNLICENSED",
-    "private": true,
-    "path": ".",
-    "licenseFile": "LICENSE"
   },
   "sade@1.8.1": {
     "licenses": "MIT",
     "repository": "https://github.com/lukeed/sade",
     "publisher": "Luke Edwards",
-    "email": "luke.edwards05@gmail.com",
-    "url": "https://lukeed.com",
     "path": "./node_modules/sade",
     "licenseFile": "./node_modules/sade/license"
   },
@@ -357,7 +307,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/kaisermann/svelte-i18n",
     "publisher": "Christian Kaisermann",
-    "email": "christian@kaisermann.me",
     "path": "./node_modules/svelte-i18n",
     "licenseFile": "./node_modules/svelte-i18n/LICENSE"
   },
@@ -371,8 +320,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/timers-ext",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "http://www.medikoo.com/",
     "path": "./node_modules/timers-ext",
     "licenseFile": "./node_modules/timers-ext/LICENSE"
   },
@@ -380,8 +327,6 @@
     "licenses": "MIT",
     "repository": "https://github.com/terkelg/tiny-glob",
     "publisher": "Terkel Gjervig",
-    "email": "terkel@terkel.com",
-    "url": "https://terkel.com",
     "path": "./node_modules/tiny-glob",
     "licenseFile": "./node_modules/tiny-glob/license"
   },
@@ -396,8 +341,6 @@
     "licenses": "ISC",
     "repository": "https://github.com/medikoo/type",
     "publisher": "Mariusz Nowak",
-    "email": "medyk@medikoo.com",
-    "url": "https://www.medikoo.com/",
     "path": "./node_modules/type",
     "licenseFile": "./node_modules/type/LICENSE"
   },
@@ -408,4 +351,3 @@
     "licenseFile": "./node_modules/zimmerframe/LICENSE"
   }
 }
-

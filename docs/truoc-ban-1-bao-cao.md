@@ -44,7 +44,7 @@ Phân bố giấy phép cargo (Windows): Apache-2.0 OR MIT 220, MIT 81, Unicode-
 1. **MPL-2.0 x5** (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`): copyleft theo tệp. Dùng nguyên bản không sửa, liên kết tĩnh thì chỉ cần giữ NOTICE và chỉ ra nơi lấy mã nguồn. Nếu cần chắc chắn thì hỏi luật sư.
 2. **CDLA-Permissive-2.0** (`webpki-roots` 0.26.11 và 1.0.12): dữ liệu gốc chứng chỉ Mozilla, cho phép nhưng cần giữ thông báo.
 3. **Unicode-3.0** (18 crate, kèm 3 crate "(Apache-2.0 OR MIT) AND Unicode-3.0"): yêu cầu kèm thông báo bản quyền, NOTICE đã gộp.
-4. **npm gốc `recorder-live-translate-v3@3.0.5` ghi `UNLICENSED`** trong `package.json` trong khi có tệp LICENSE ghi MIT: hai chỗ mâu thuẫn, chủ chốt một.
+4. ~~npm gốc ghi `UNLICENSED`~~: **ghi sai ở vòng 1**. `package.json:4` ghi `"license": "MIT"`; chuỗi `UNLICENSED` chỉ là nhãn license-checker gán cho gói `private` trong tệp thô. Đã sinh lại tệp thô không còn mục này (xem Vòng 2).
 5. Văn bản gốc giấy phép ICU4X trong NOTICE có chứa ký tự em dash. Giữ nguyên vì là văn bản pháp lý nguyên văn của bên thứ ba, ngoại lệ so với quy tắc không dùng em dash. Nếu chủ muốn bỏ hẳn thì phải sửa ở bước sinh tệp.
 
 ## Kết quả các cổng (đầu ra thật)
@@ -86,3 +86,36 @@ So chuoi cung tim thay: 0
 - Đường `retry_javis` có `ActiveGuard` nhưng chưa có test riêng, test chỉ phủ đường `ask`.
 - Hai lần đỏ ban đầu ở `known-bugs` P-02, P-06 tôi coi là chập chờn vì lần chạy cuối xanh và không đụng mã liên quan; chưa chạy lại trên `origin/main` để so.
 - Mục tiêu sau: chủ thử tay thanh công cụ phụ đề bằng bàn phím, xem NOTICE và quyết các giấy phép ở trên, duyệt merge.
+
+## Vòng 2 (sau review NO-GO, `docs/review-truoc-ban-1.md`)
+
+### 🔴-1 NOTICE thiếu `@tauri-apps/api`: đã sửa
+- Nguyên nhân: `license-checker --production` chỉ đọc `dependencies`; `@tauri-apps/api` nằm ở `devDependencies` nhưng Vite gói nó vào bundle.
+- Sửa: `scripts/npm-notice-data.mjs` thay cho `license-checker --production`. Nó (1) chạy `vite build --sourcemap` ra thư mục tạm và đọc các `node_modules/<gói>` trong sourcemap = gói thật sự vào bundle; (2) thêm mọi gói được `import` từ `src/` (bỏ tệp `*.test.*`); (3) lấy bao đóng theo `dependencies` của chúng để NOTICE là tập cha an toàn. Ghi `third-party/license-checker-npm-production.json` (tên giữ nguyên để `gen-notice.mjs` không đổi đường dẫn), rồi `node scripts/gen-notice.mjs` sinh NOTICE.
+- Gói thật sự trong bundle (đo bằng sourcemap): `@formatjs/fast-memoize`, `@formatjs/icu-messageformat-parser`, `@formatjs/icu-skeleton-parser`, `@tauri-apps/api`, `clsx`, `deepmerge`, `intl-messageformat`, `svelte`, `svelte-i18n`, `tslib`. Tất cả đều có trong NOTICE (52 gói npm: 51 cũ cộng `@tauri-apps/api`, trừ `@esbuild/darwin-arm64` là phụ thuộc tuỳ chọn của nền tảng, không vào bundle). Chuẩn hoá dòng kho mã về `https://`. Với gói "Apache-2.0 OR MIT" lấy văn bản MIT, không lấy `LICENSE.spdx`.
+- Test mới `src/lib/notice-npm.test.ts` (5 test, đã thêm vào `test:unit`): mọi gói `import` từ `src/` có trong NOTICE; mọi gói trong bundle thật (chạy `vite build`) có trong NOTICE; NOTICE khớp tệp thô; tệp thô không còn mục gói gốc/`UNLICENSED`; văn bản MIT của `@tauri-apps/api` có trong NOTICE. Đỏ trên NOTICE cũ (4/5 fail, "NOTICE thieu goi npm duoc import: @tauri-apps/api"), xanh trên NOTICE mới.
+
+### Mục vàng
+- 🟡-1 (đã sửa, tài liệu trong brain): AC-107.2 và AC-110.6 của `spec-hoi-ai-javis.md`, và `adr-hoi-ai-javis.md` mục khung dữ liệu, nay viết "tài liệu nằm trong cùng khối `<meeting-data>`, dưới dạng thẻ con `<documents>`", bỏ câu "không có khối `<documents>`".
+- 🟡-2 (đã sửa, tài liệu trong brain): ADR dòng 320 đổi thành "lượt vừa qua kiểm giới hạn (1 lượt chạy mỗi chat, 6/phút; vượt thì bị từ chối ngay `javis_busy`, không xếp hàng)"; dòng bảng thay đổi bản 5 của spec ghi thêm "`<transcript>` ở bản 5, đổi thành `<meeting-data>` ở bản 6".
+- 🟡-3 (đã sửa): báo cáo mục "Giấy phép cần chủ xem xét" số 4 nay nói đúng; tệp thô sinh lại, không còn `UNLICENSED`.
+- 💭 `esbuild` và `@esbuild/darwin-arm64` thừa: `@esbuild/darwin-arm64` đã hết khỏi NOTICE; `esbuild@0.19.12` còn vì là `dependencies` của `svelte-i18n` (bao đóng an toàn, vô hại). Không đổi thêm.
+- 💭 Thanh trượt độ trong bước 2 với giá trị cũ lẻ: không đổi, chỉ lệch hiển thị, alpha không ảnh hưởng (như reviewer ghi).
+- 💭 OPEN-DS-05 (ngưỡng 0,72) và em dash ICU4X: để chủ xác nhận, không đổi.
+- Các sửa tài liệu nằm trong brain (`projects/recorder-live-translate/docs`, `projects/recorder-live-translate-v3/docs`), không thuộc nhánh git.
+
+### Đầu ra thật vòng 2 (HEAD sau commit vòng 2, `/Volumes/Node/rlt-truoc-ban-1`)
+```
+grep -c "@tauri-apps" NOTICE        -> 2 (dòng danh sách và dòng văn bản giấy phép của @tauri-apps/api)
+    (các dòng khác trong NOTICE là crate Rust tauri-*)
+    436:@tauri-apps/api@2.12.4 | Apache-2.0 OR MIT | https://github.com/tauri-apps/tauri
+    11936:@tauri-apps/api@2.12.4 (Apache-2.0 OR MIT)
+cargo clippy --workspace -- -D warnings                 EXIT=0, 0 warning
+cargo clippy --workspace --all-targets -- -D warnings   Finished, 0 warning
+cargo test --workspace                                  EXIT=0, tổng: passed 1361 failed 0
+npm run test:unit                                       tests 199, pass 199, fail 0 (194 + 5 test mới)
+npx playwright test                                     EXIT=0, 204 skipped, 629 passed
+npm run check:caps                                      toàn OK (99 lệnh, 13 javis_ask_*)
+npm run scan:i18n                                       Quet 120 tep, So chuoi cung tim thay: 0
+```
+Chưa kiểm: bộ cài có thật chép `NOTICE.txt` (chưa build bộ cài). Chưa merge, chưa tag.
