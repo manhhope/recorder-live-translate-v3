@@ -1,0 +1,5 @@
+    Checking rlt-app v3.0.5 (/Volumes/Node/rlt-n3-nhan-nguoi-noi/src-tauri)
+    Checking rlt-features v3.0.5 (/Volumes/Node/rlt-n3-nhan-nguoi-noi/crates/rlt-features)
+    Checking rlt-store v3.0.5 (/Volumes/Node/rlt-n3-nhan-nguoi-noi/crates/rlt-store)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 1.34s
+exit=0
