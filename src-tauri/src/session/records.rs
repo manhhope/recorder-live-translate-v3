@@ -526,6 +526,7 @@ pub fn safe_name(title: &str) -> String {
 
 /// Xuat ra byte (van ban UTF-8 hoac goi .docx) + so anh docx khong doc duoc (ma `export_image_missing` o UI khi > 0).
 /// `data_dir` chi can cho docx (doc anh da dinh kem).
+#[allow(clippy::too_many_arguments)]
 pub fn export_bytes(
     store: &Store,
     id: &str,

@@ -37,7 +37,7 @@ fn with_two() -> Store {
 
 #[test]
 fn mac_dinh_tat_cho_cai_moi_va_hang_duy_nhat_la_false() {
-    assert!(!SPEAKER_LABELS_DEFAULT_ON, "chua do thi chua bat mac dinh (AC-N3-01.1)");
+    const { assert!(!SPEAKER_LABELS_DEFAULT_ON, "chua do thi chua bat mac dinh (AC-N3-01.1)") };
     let s = Store::open_in_memory().unwrap();
     assert!(!s.speaker_labels_default().unwrap());
 }
