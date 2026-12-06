@@ -9,6 +9,7 @@ pub mod mic;
 pub mod meeting_signal;
 pub mod mic_ring;
 pub mod mix;
+pub mod notify_permission;
 pub mod opener;
 pub mod panel;
 pub mod panel_geometry;

@@ -24,7 +24,7 @@ block2 = "0.6"
 # Process loopback loai tru chinh app (src/system_win.rs).
 wasapi = "0.27"
 # Phien am thanh theo tien trinh cho N-5 (src/meeting_signal.rs). Cung phien ban voi ban wasapi keo ve, khong them crate moi.
-windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Foundation", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_Variant"] }
+windows = { version = "0.62", features = ["Win32_Media_Audio", "Win32_Foundation", "Win32_Security", "Win32_System_Com", "Win32_System_Com_StructuredStorage", "Win32_System_Threading", "Win32_System_Variant"] }
 
 [[test]]
 name = "panel_real_window"
