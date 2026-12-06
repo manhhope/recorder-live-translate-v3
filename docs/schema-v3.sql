@@ -1896,3 +1896,28 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (21, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-7: thuật ngữ theo dự án và cuộc họp (glossary_projects, glossary_terms.scope/project_id/session_id/is_pinned, sessions.glossary_project_id)');
 PRAGMA user_version = 21;
 -- @@MIGRATION 21 END
+
+-- @@MIGRATION 22 BEGIN
+-- N-2: biên bản họp thành phẩm (US-120).
+-- Mỗi phiên có tối đa một biên bản cho mỗi ngôn ngữ (en, pt-PT). Tài liệu là JSON văn bản (schema do lớp trên giữ):
+--   doc_json   = bản đang sửa (người dùng sửa, tự lưu)
+--   ai_json    = bản AI gốc, KHÔNG BAO GIỜ đổi sau lần tạo (AC-120.2)
+--   prev_json  = đúng MỘT bản trước, giữ lại khi tạo lại hoặc khôi phục (AC-120.3)
+-- Xoá phiên thì xoá biên bản (AC-120.4, ON DELETE CASCADE). Nội dung là dữ liệu NHẠY CẢM: không vào nhật ký.
+-- Không có đồng bộ lên Drive hay Javis (Q2 = A), nên không có cột trạng thái đồng bộ.
+CREATE TABLE session_minutes (
+    session_id  TEXT    NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,
+    lang        TEXT    NOT NULL CHECK (lang IN ('en', 'pt-PT')),
+    doc_json    TEXT    NOT NULL,                                -- [NHẠY CẢM]
+    ai_json     TEXT,                                            -- [NHẠY CẢM] NULL khi soạn tay (AC-120.5)
+    prev_json   TEXT,                                            -- [NHẠY CẢM]
+    provider    TEXT,                                            -- nhà cung cấp AI đã tạo bản nháp, NULL khi soạn tay
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
+    PRIMARY KEY (session_id, lang)
+) WITHOUT ROWID;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (22, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-2: biên bản họp (session_minutes)');
+PRAGMA user_version = 22;
+-- @@MIGRATION 22 END

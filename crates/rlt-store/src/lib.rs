@@ -6,6 +6,7 @@
 mod documents;
 mod error;
 mod migrate;
+mod minutes;
 mod models;
 mod quick;
 mod session_links;
@@ -18,6 +19,7 @@ pub use documents::{
 };
 pub use error::{Result, StoreError};
 pub use migrate::{migrations, run_with as migrate_with_schema, SCHEMA_SQL};
+pub use minutes::MinutesRow;
 pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
 pub use session_links::{
