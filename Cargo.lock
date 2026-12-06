@@ -4022,6 +4022,7 @@ dependencies = [
  "screencapturekit",
  "tokio",
  "wasapi",
+ "windows",
 ]
 
 [[package]]
