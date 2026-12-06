@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-revoke-consent"
+description = "Enables the javis_ask_revoke_consent command without any pre-configured scope."
+commands.allow = ["javis_ask_revoke_consent"]
+
+[[permission]]
+identifier = "deny-javis-ask-revoke-consent"
+description = "Denies the javis_ask_revoke_consent command without any pre-configured scope."
+commands.deny = ["javis_ask_revoke_consent"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-brain-remove"
+description = "Enables the javis_ask_brain_remove command without any pre-configured scope."
+commands.allow = ["javis_ask_brain_remove"]
+
+[[permission]]
+identifier = "deny-javis-ask-brain-remove"
+description = "Denies the javis_ask_brain_remove command without any pre-configured scope."
+commands.deny = ["javis_ask_brain_remove"]

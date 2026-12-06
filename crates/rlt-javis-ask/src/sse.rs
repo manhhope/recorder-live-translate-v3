@@ -240,7 +240,7 @@ mod tests {
 
     #[test]
     fn utf8_split_inside_a_character() {
-        let s = format!("data: {{\"type\":\"status\",\"content\":\"Đang gọi: Bash \u{2699}\"}}\n\n");
+        let s = "data: {\"type\":\"status\",\"content\":\"Đang gọi: Bash \u{2699}\"}\n\n".to_string();
         let b = s.as_bytes();
         for cut in 1..b.len() {
             let got = feed_all(&[&b[..cut], &b[cut..]]).unwrap();

@@ -128,9 +128,11 @@ pub fn normalized_base(input: &str) -> Result<String, UrlError> {
 pub mod tests {
     use super::*;
 
+    pub type ClassResult = Result<UrlClass, UrlError>;
+
     /// Bang dung chung (A-11, AC-113.23): (dia chi, ket qua voi ASK, ket qua voi SYNC).
     /// Hai cot ket qua chi khac nhau o dong ghi ro ly do.
-    pub const TABLE: &[(&str, Result<UrlClass, UrlError>, Result<UrlClass, UrlError>)] = &[
+    pub const TABLE: &[(&str, ClassResult, ClassResult)] = &[
         // F-1: ten mien co tien to giong IP
         ("http://127.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
         ("http://127.0.0.1.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),

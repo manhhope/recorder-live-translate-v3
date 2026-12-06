@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-clear-token"
+description = "Enables the javis_ask_clear_token command without any pre-configured scope."
+commands.allow = ["javis_ask_clear_token"]
+
+[[permission]]
+identifier = "deny-javis-ask-clear-token"
+description = "Denies the javis_ask_clear_token command without any pre-configured scope."
+commands.deny = ["javis_ask_clear_token"]

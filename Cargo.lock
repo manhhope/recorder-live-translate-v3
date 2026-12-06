@@ -3900,6 +3900,7 @@ dependencies = [
  "async-trait",
  "reqwest",
  "rlt-docs",
+ "rlt-javis-ask",
  "rlt-secrets",
  "rlt-store",
  "rusqlite",

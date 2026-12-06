@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-brain-set-default"
+description = "Enables the javis_ask_brain_set_default command without any pre-configured scope."
+commands.allow = ["javis_ask_brain_set_default"]
+
+[[permission]]
+identifier = "deny-javis-ask-brain-set-default"
+description = "Denies the javis_ask_brain_set_default command without any pre-configured scope."
+commands.deny = ["javis_ask_brain_set_default"]

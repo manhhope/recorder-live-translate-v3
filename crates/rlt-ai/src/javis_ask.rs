@@ -855,7 +855,7 @@ impl AiService {
         key: &str,
         cancel: &CancelFlag,
         started: Instant,
-        on_ev: &mut dyn FnMut(Ev),
+        on_ev: &mut (dyn FnMut(Ev) + Send),
     ) -> StreamEnd {
         let t = self.javis.timings();
         let client = match make_client(&t) {
@@ -942,6 +942,7 @@ impl AiService {
     }
 
     /// Ghep phien (neu chua) roi doc brain may chu bao. Loi mang -> chua xac nhan.
+    #[allow(clippy::too_many_arguments)]
     async fn javis_brain_check(
         &self,
         c: &Conn,

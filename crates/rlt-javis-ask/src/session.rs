@@ -167,7 +167,7 @@ pub fn pair_session(rows: &[SessionRow], key: &str, agent: &str, sent_at_ms: i64
     let mut hits = rows.iter().filter(|r| {
         r.text.lines().any(|l| l.trim_start().starts_with(&mk))
             && channel_ok(&r.channel, agent)
-            && r.created_ms.map_or(true, |c| c >= sent_at_ms - CLOCK_SKEW_MS)
+            && r.created_ms.is_none_or(|c| c >= sent_at_ms - CLOCK_SKEW_MS)
             && is_session_id_hex(&r.id)
     });
     match (hits.next(), hits.next()) {

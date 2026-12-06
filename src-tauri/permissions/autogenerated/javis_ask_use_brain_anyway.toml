@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-use-brain-anyway"
+description = "Enables the javis_ask_use_brain_anyway command without any pre-configured scope."
+commands.allow = ["javis_ask_use_brain_anyway"]
+
+[[permission]]
+identifier = "deny-javis-ask-use-brain-anyway"
+description = "Denies the javis_ask_use_brain_anyway command without any pre-configured scope."
+commands.deny = ["javis_ask_use_brain_anyway"]

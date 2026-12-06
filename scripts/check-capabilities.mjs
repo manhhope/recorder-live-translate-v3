@@ -59,3 +59,28 @@ if (JSON.stringify([...actualSes].sort()) !== JSON.stringify([...expectedSes].so
 }
 if (!mainCap.permissions.includes("allow-ai-ses-revoke-consent")) { console.error("main.json thieu allow-ai-ses-revoke-consent"); process.exit(1); }
 console.log("OK: ask-ai chi co 5 quyen session phu; thu hoi dong y gui session chi o main");
+
+// ADR-25 (Hoi AI qua Javis): 13 lenh `javis_ask_*` CHI cap o capabilities/main.json (cua so main). Cua so phu khong duoc co
+// bat ky quyen `allow-javis-ask-*` nao (ke ca lenh doc nhu get_config/status): token, dong y, brain la viec cua Cai dat.
+// Kiem hai chieu: (1) THUA quyen o cua so phu, (2) lenh api.ts goi ma khong co trong manifest, (3) manifest du 13 lenh va du quyen o main.
+const JAVIS_ASK = ["get_config", "save_config", "set_token", "clear_token", "brain_save", "brain_remove", "brain_set_default", "test_connection", "status", "accept_consent", "revoke_consent", "verify_brain", "use_brain_anyway"].map(c => "javis_ask_" + c);
+const permName = p => (typeof p === "string" ? p : p.identifier);
+const kebabPerm = c => "allow-" + c.replace(/_/g, "-");
+const surplus = [];
+for (const f of fs.readdirSync("src-tauri/capabilities").filter(x => x.endsWith(".json") && x !== "main.json")) {
+  const cap = JSON.parse(fs.readFileSync("src-tauri/capabilities/" + f, "utf8"));
+  for (const p of cap.permissions.map(permName)) if (/^allow-javis-ask-/.test(p)) surplus.push(`${f}: ${p}`);
+}
+if (surplus.length) { console.error("THUA quyen javis_ask_* ngoai main.json:", surplus.join(" | ")); process.exit(1); }
+const javisCalled = [...called].filter(c => c.startsWith("javis_ask_"));
+const notInManifest = javisCalled.filter(c => !manifest.has(c));
+if (notInManifest.length) { console.error("api.ts goi lenh javis_ask_* khong co trong APP_COMMANDS:", notInManifest.join(", ")); process.exit(1); }
+const manifestJavis = [...manifest].filter(c => c.startsWith("javis_ask_"));
+if (JSON.stringify([...manifestJavis].sort()) !== JSON.stringify([...JAVIS_ASK].sort())) {
+  console.error("APP_COMMANDS phai co dung 13 lenh javis_ask_*, dang co:", manifestJavis.join(", "));
+  process.exit(1);
+}
+const mainPerms = mainCap.permissions.map(permName);
+const lacking = JAVIS_ASK.filter(c => !mainPerms.includes(kebabPerm(c)));
+if (lacking.length) { console.error("main.json thieu quyen:", lacking.map(kebabPerm).join(", ")); process.exit(1); }
+console.log(`OK: 13 lenh javis_ask_* co trong manifest, du quyen o main.json, khong quyen thua o cua so phu (api.ts goi ${javisCalled.length} lenh)`);

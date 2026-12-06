@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-javis-ask-verify-brain"
+description = "Enables the javis_ask_verify_brain command without any pre-configured scope."
+commands.allow = ["javis_ask_verify_brain"]
+
+[[permission]]
+identifier = "deny-javis-ask-verify-brain"
+description = "Denies the javis_ask_verify_brain command without any pre-configured scope."
+commands.deny = ["javis_ask_verify_brain"]
