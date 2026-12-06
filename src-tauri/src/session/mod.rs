@@ -124,9 +124,18 @@ pub fn session_pause(s: State<'_, SessionState>) -> Res<()> {
     s.svc.pause()
 }
 
+/// Tiep tuc phien. Neu dang tam dung ma o dia con it hon `RESUME_AT_BYTES` thi tu choi voi ma `disk_low`.
 #[tauri::command]
-pub fn session_resume(s: State<'_, SessionState>) -> Res<()> {
-    s.svc.resume()
+pub fn session_resume(
+    s: State<'_, SessionState>,
+    d: State<'_, crate::diskwatch::DiskState>,
+) -> Res<()> {
+    if s.svc.state() == rlt_core::SessionState::Paused {
+        d.check_resume()?;
+    }
+    s.svc.resume()?;
+    d.on_resumed();
+    Ok(())
 }
 
 #[tauri::command]

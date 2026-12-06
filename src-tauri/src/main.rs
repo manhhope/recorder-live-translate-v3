@@ -9,6 +9,7 @@ mod capture;
 mod crashlog;
 mod data_upgrade;
 mod diag;
+mod diskwatch;
 mod external;
 mod quick;
 mod session;
@@ -85,6 +86,9 @@ fn main() {
             session::service::recover_stuck_sessions(&sess_store);
             let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
             let javis_svc = sess_state.svc.clone();
+            // Canh dia day (D7): bo tham do 5 giay khi dang ghi; tam dung phien (khong dung) khi con < 50 MB.
+            app.manage(diskwatch::DiskState::new(dir_for_shell.clone()));
+            diskwatch::spawn_watcher(app.handle().clone(), javis_svc.clone());
             app.manage(sess_state);
             // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
             app.manage(session::javis::start(
@@ -121,6 +125,7 @@ fn main() {
             data_upgrade::data_info,
             data_upgrade::data_delete_backups,
             data_upgrade::data_open_folder,
+            diskwatch::disk_status,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,

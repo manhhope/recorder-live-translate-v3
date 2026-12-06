@@ -190,10 +190,35 @@ impl DiskGuard {
     }
 }
 
-/// Co the tiep tuc phien da bi bo canh tam dung hay khong: `Ok` neu bo canh khong giu, hoac con trong >= `RESUME_AT_BYTES`.
+/// Co the tiep tuc phien khong: chi khi con trong >= `RESUME_AT_BYTES` (du ai tam dung: bo canh hay nguoi dung).
 /// Khong do duoc (`None`) thi KHONG chan (khong nhot nguoi dung vi loi do).
-pub fn resume_allowed(guard: &DiskGuard, free: Option<u64>) -> bool {
-    !guard.holds_pause() || free.is_none_or(|f| f >= RESUME_AT_BYTES)
+pub fn resume_allowed(free: Option<u64>) -> bool {
+    free.is_none_or(|f| f >= RESUME_AT_BYTES)
+}
+
+// ---------------------------------------------------------------- loi ghi do het cho
+
+static WRITE_FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Thong diep loi (SQLite, he dieu hanh) co phai la "het cho tren dia" khong: SQLITE_FULL ("database or disk is full"),
+/// ENOSPC ("No space left on device", os error 28), ERROR_DISK_FULL ("There is not enough space on the disk", os error 112).
+pub fn is_disk_full_text(msg: &str) -> bool {
+    let m = msg.to_ascii_lowercase();
+    m.contains("disk is full")
+        || m.contains("no space left")
+        || m.contains("not enough space on the disk")
+        || m.contains("os error 28")
+        || m.contains("os error 112")
+}
+
+/// Noi ghi bao "vua gap loi ghi do het cho". Bo canh se coi nhu 0 byte con lai o lan tham do ke tiep.
+pub fn note_write_failed() {
+    WRITE_FAILED.store(true, std::sync::atomic::Ordering::SeqCst);
+}
+
+/// Lay va xoa co "vua gap loi ghi do het cho".
+pub fn take_write_failed() -> bool {
+    WRITE_FAILED.swap(false, std::sync::atomic::Ordering::SeqCst)
 }
 
 #[cfg(test)]
@@ -288,17 +313,37 @@ mod tests {
     }
 
     #[test]
-    fn resume_refused_only_when_guard_holds_and_space_is_low() {
-        let mut g = DiskGuard::new();
-        assert!(
-            resume_allowed(&g, Some(MIB)),
-            "tam dung do nguoi dung: khong chan"
-        );
-        g.observe(Phase::Recording, Some(MIB), false);
-        assert!(!resume_allowed(&g, Some(100 * MIB)));
-        assert!(!resume_allowed(&g, Some(RESUME_AT_BYTES - 1)));
-        assert!(resume_allowed(&g, Some(RESUME_AT_BYTES)));
-        assert!(resume_allowed(&g, None));
+    fn resume_refused_below_resume_threshold_whoever_paused() {
+        assert!(!resume_allowed(Some(MIB)));
+        assert!(!resume_allowed(Some(100 * MIB)));
+        assert!(!resume_allowed(Some(RESUME_AT_BYTES - 1)));
+        assert!(resume_allowed(Some(RESUME_AT_BYTES)));
+        assert!(resume_allowed(Some(10_000 * MIB)));
+        assert!(resume_allowed(None), "khong do duoc thi khong chan");
+    }
+
+    #[test]
+    fn disk_full_messages_are_recognised_and_others_are_not() {
+        for m in [
+            "sqlite: database or disk is full",
+            "io: No space left on device (os error 28)",
+            "There is not enough space on the disk. (os error 112)",
+            "write failed: os error 28",
+        ] {
+            assert!(is_disk_full_text(m), "{m}");
+        }
+        for m in ["sqlite: database is locked", "permission denied (os error 13)", ""] {
+            assert!(!is_disk_full_text(m), "{m}");
+        }
+    }
+
+    #[test]
+    fn write_failed_flag_is_taken_once() {
+        let _ = take_write_failed();
+        assert!(!take_write_failed());
+        note_write_failed();
+        assert!(take_write_failed());
+        assert!(!take_write_failed());
     }
 
     /// Mo phong dia day: free_bytes gia di qua chuoi gia tri, dung dung vong lap cua bo canh.

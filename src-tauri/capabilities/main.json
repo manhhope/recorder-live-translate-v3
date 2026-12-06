@@ -11,6 +11,7 @@
     "allow-core-version",
     "allow-diag-open-logs",
     "allow-open-external",
+    "allow-disk-status",
     "allow-upgrade-report",
     "allow-data-info",
     "allow-data-delete-backups",
