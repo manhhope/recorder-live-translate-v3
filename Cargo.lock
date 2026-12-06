@@ -4069,6 +4069,7 @@ name = "rlt-store"
 version = "3.0.5"
 dependencies = [
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
 ]
