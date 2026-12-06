@@ -1192,7 +1192,7 @@ impl AiService {
             return Err(AiError::Javis("javis_no_other_sessions"));
         }
         let lang = p.ui_lang.as_deref().unwrap_or("en");
-        let (conv, created, user_id, assistant_id, chat, question, data, dc) = {
+        let (conv, created, user_id, assistant_id, chat, question, data, dc, _guard) = {
             let st = self.db();
             if st.get_session(&p.session_id)?.is_none() {
                 return Err(AiError::InvalidInput("session_not_found".into()));
@@ -1299,6 +1299,8 @@ impl AiService {
                 undo(&st);
                 return Err(e);
             }
+            // Giu cho ngay sau khi lay: moi loi `?` ben duoi se tra cho lai khi guard roi di, khong ro ri.
+            let guard = ActiveGuard { rt: &self.javis, chat: conv };
             let mut data = ctx.text.clone();
             if dc.has_docs && !dc.block.is_empty() {
                 if !data.is_empty() {
@@ -1324,7 +1326,6 @@ impl AiService {
             ) {
                 Ok(id) => id,
                 Err(e) => {
-                    self.javis.limits.lock().unwrap_or_else(|e| e.into_inner()).finish(conv);
                     undo(&st);
                     return Err(e);
                 }
@@ -1334,10 +1335,9 @@ impl AiService {
                 history::insert_assistant_pending(&st, conv, &p.session_id, user_id, CHAT_MODEL)?;
             upsert_turn(&st, assistant_id, TurnState::Queued, "pending", None, None, 0)?;
             let data = if data.trim().is_empty() { None } else { Some(data) };
-            (conv, created, user_id, assistant_id, chat, content, data, dc)
+            (conv, created, user_id, assistant_id, chat, content, data, dc, guard)
         };
         let _ = created;
-        let _guard = ActiveGuard { rt: &self.javis, chat: conv };
         let input = TurnInput {
             conv,
             user_id,
@@ -1357,7 +1357,7 @@ impl AiService {
         cancel: &CancelFlag,
         sink: Sink<'_>,
     ) -> Result<AskOutcome> {
-        let (conv, user_id, session_id, chat, question, dc_trunc, data) = {
+        let (conv, user_id, session_id, chat, question, dc_trunc, data, _guard) = {
             let st = self.db();
             let m = history::get_message(&st, assistant_message_id)?
                 .filter(|m| m.role == "assistant" && m.status == "failed")
@@ -1395,6 +1395,8 @@ impl AiService {
             )?;
             let turns = count_user_turns(&st, m.conversation_id)?.saturating_sub(1);
             self.javis_start(m.conversation_id, turns)?;
+            // Giu cho ngay sau khi lay (xem ask_javis): loi `?` o duoi khong lam ro ri cho.
+            let guard = ActiveGuard { rt: &self.javis, chat: m.conversation_id };
             let mut data = ctx.text.clone();
             if dc.has_docs && !dc.block.is_empty() {
                 if !data.is_empty() {
@@ -1414,10 +1416,10 @@ impl AiService {
                 user.content,
                 if dc.has_docs { Some(dc.truncated) } else { None },
                 data,
+                guard,
             )
         };
         let _ = session_id;
-        let _guard = ActiveGuard { rt: &self.javis, chat: conv };
         let input = TurnInput {
             conv,
             user_id,
