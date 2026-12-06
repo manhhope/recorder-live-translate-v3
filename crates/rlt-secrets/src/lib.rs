@@ -36,10 +36,13 @@ pub enum SecretKind {
     /// Token chat Javis cho Hoi AI (ADR-25, `jvs_...`). KHAC token dong bo: hai khoa khong bao gio dung chung.
     /// Chi nam trong Keychain; KHONG bao gio ve giao dien, DB, log hay thong bao loi.
     JavisAskToken,
+    /// Token phien cua TAI KHOAN dich vu cua minh (US-B18, AC-B01.4). Khong phai token Google (khong giu token Google).
+    /// Chi nam trong kho bi mat he dieu hanh; KHONG bao gio ve giao dien, settings.json, log hay URL.
+    SessionToken,
 }
 
 impl SecretKind {
-    pub const ALL: [SecretKind; 11] = [
+    pub const ALL: [SecretKind; 12] = [
         SecretKind::Soniox,
         SecretKind::Gemini,
         SecretKind::OpenAi,
@@ -51,6 +54,7 @@ impl SecretKind {
         SecretKind::CompatAi,
         SecretKind::JavisToken,
         SecretKind::JavisAskToken,
+        SecretKind::SessionToken,
     ];
 
     /// Ten account trong Keychain.
@@ -67,6 +71,7 @@ impl SecretKind {
             SecretKind::CompatAi => "compat-ai-key",
             SecretKind::JavisToken => "javis-sync-token",
             SecretKind::JavisAskToken => "javis-ask-token",
+            SecretKind::SessionToken => "account-session-token",
         }
     }
 }
@@ -359,7 +364,7 @@ mod tests {
     fn accounts_are_unique_and_ask_token_has_its_own_account() {
         let set: std::collections::HashSet<_> = SecretKind::ALL.iter().map(|k| k.account()).collect();
         assert_eq!(set.len(), SecretKind::ALL.len());
-        assert_eq!(SecretKind::ALL.len(), 11);
+        assert_eq!(SecretKind::ALL.len(), 12);
         assert_eq!(SecretKind::JavisAskToken.account(), "javis-ask-token");
         assert_ne!(SecretKind::JavisAskToken.account(), SecretKind::JavisToken.account());
     }

@@ -290,7 +290,8 @@ pub fn rejected_detail(e: &SonioxError) -> Option<String> {
 pub fn classify_soniox(e: &SonioxError) -> ErrKind {
     match e {
         SonioxError::Auth { .. } => ErrKind::Auth,
-        SonioxError::Rejected { .. } => ErrKind::Rejected,
+        // Khoa tam het han khong phai khoa sai: khong duoc bao "khoa sai".
+        SonioxError::Rejected { .. } | SonioxError::TempKeySessionExpired => ErrKind::Rejected,
         SonioxError::QuotaExhausted { .. } => ErrKind::Quota,
         SonioxError::Timeout => ErrKind::Timeout,
         _ => ErrKind::Network,
