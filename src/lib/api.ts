@@ -147,7 +147,7 @@ export const usageClear = () => invoke<number>("usage_clear");
 export const driveStatus = (sessionId: string) => invoke<[string, string | null]>("drive_status", { sessionId });
 /** `shareSpeakerNames` (mac dinh tat) = co gui ten nguoi noi len Drive; thieu = tat (S-1). */
 export const driveSync = (sessionId: string, shareSpeakerNames = false) => invoke<DriveOut>("drive_sync", { sessionId, shareSpeakerNames });
-export type SettingsPane = "accessibility" | "microphone" | "screen_recording";
+export type SettingsPane = "accessibility" | "microphone" | "screen_recording" | "notifications";
 export const openSystemSettings = (pane: SettingsPane) => invoke<void>("open_system_settings", { pane });
 export const micPermissionRequest = () => invoke<string>("mic_permission_request");
 export const driveConnectionStatus = () => invoke<DriveConnOut>("drive_connection_status");
@@ -356,3 +356,22 @@ export const glossaryCheck = (sessionId: string) => invoke<CheckRowOut[]>("gloss
 export const glossaryCheckLines = (sessionId: string, termId: number) => invoke<CheckLineOut[]>("glossary_check_lines", { sessionId, termId });
 export const sessionSetProject = (sessionId: string, projectId: number | null) => invoke<void>("session_set_project", { sessionId, projectId });
 export const sessionGetProject = (sessionId: string) => invoke<number | null>("session_get_project", { sessionId });
+
+// N-5 G1: nhac ghi am khi co cuoc hop Zoom/Teams. Chi nhac, khong bao gio tu bat dau ghi. Bo tham do mac dinh TAT.
+export type MeetingAppId = "zoom" | "teams";
+export type MeetingView = {
+  enabled: boolean; legalAck: boolean; invite: "none" | "pending" | "done";
+  apps: { id: MeetingAppId; name: string; muted: boolean }[];
+  silent: boolean; snoozedUntilMs: number | null; pendingApp: MeetingAppId | null;
+  permission: "unknown" | "denied" | "granted" | "elevated";
+};
+export type MeetingRespondKind = "opened" | "snooze" | "dismiss" | "mute";
+export const meetingGet = () => invoke<MeetingView>("meeting_get");
+export const meetingSetEnabled = (on: boolean, legalAck: boolean) => invoke<MeetingView>("meeting_set_enabled", { on, legalAck });
+export const meetingDismissInvite = () => invoke<MeetingView>("meeting_dismiss_invite");
+export const meetingNoteRecordingSuccess = () => invoke<MeetingView>("meeting_note_recording_success");
+export const meetingSetAppMuted = (appId: MeetingAppId, muted: boolean) => invoke<MeetingView>("meeting_set_app_muted", { appId, muted });
+export const meetingRespond = (kind: MeetingRespondKind, appId: MeetingAppId | null = null) => invoke<MeetingView>("meeting_respond", { kind, appId });
+export const meetingClearData = () => invoke<MeetingView>("meeting_clear_data");
+export const meetingResetSilent = () => invoke<MeetingView>("meeting_reset_silent");
+export const meetingRequestPermission = () => invoke<MeetingView>("meeting_request_permission");

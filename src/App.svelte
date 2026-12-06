@@ -12,6 +12,8 @@
   import PermWelcome from "./lib/PermWelcome.svelte";
   import FirstRun from "./lib/FirstRun.svelte";
   import UpgradeDone from "./lib/UpgradeDone.svelte";
+  import MeetingDialogs from "./lib/MeetingDialogs.svelte";
+  import { refreshMeeting, onMeetingChanged, openLegal } from "./lib/meeting.svelte.ts";
   import { upgradeDone, evaluateUpgradeDone } from "./lib/upgrade-done.svelte.ts";
   import { firstRun, evaluateFirstRun } from "./lib/first-run.svelte.ts";
   import { permWelcome, evaluatePermWelcome } from "./lib/perm-welcome.svelte.ts";
@@ -43,6 +45,10 @@
       void evaluateUpgradeDone().then(up => up ? true : evaluateFirstRun().then(first => first ? true : evaluatePermWelcome()), () => false)
         .then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew());
     });
+    // N-5: Rust la nguon su that cua the nhac. Keo trang thai luc khoi dong va moi lan cua so lay lai tieu diem (bam toast khong co callback tren Windows).
+    void refreshMeeting();
+    const onFocus = () => { void refreshMeeting(); };
+    window.addEventListener("focus", onFocus);
     const stopDisk = startDiskWatch(); // het cho khi dang ghi: backend tu tam dung, man Ghi hien banner
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
     const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about"];
@@ -54,13 +60,16 @@
         app.settingsTab = tab; app.screen = "set";
       }),
       // record_toggle (ADR-22 QD-4): dang ghi thi dung; chua ghi thi sang man Ghi va yeu cau bat dau (man Ghi lo phan con lai).
+      listen<api.MeetingView>("meeting://changed", e => onMeetingChanged(e.payload)),
+      listen<string>("meeting://open-card", () => { void refreshMeeting(); }),
+      listen<null>("meeting://need-legal", () => openLegal()),
       listen<string>("shell://shortcut", e => { if (e.payload === "record_toggle") void recordToggle(); }),
       listen<NoticePayload>("shell://notice", e => {
         const p = e.payload;
         showToast(noticeText(p, k => { const v = tr(k); return v === k ? null : v; }, tr("notice.generic")), noticeDetail(p));
       }),
     ];
-    return () => { stopUpd(); stopDisk(); for (const u of unsub) void u.then(f => f()).catch(() => {}); };
+    return () => { window.removeEventListener("focus", onFocus); stopUpd(); stopDisk(); for (const u of unsub) void u.then(f => f()).catch(() => {}); };
   });
   async function recordToggle() {
     if (app.recording) { try { await api.sessionStop(); } catch (e) { showToast(tr("notice.generic"), api.errCode(e)); } return; }
@@ -112,3 +121,4 @@
 {#if firstRun.open}<FirstRun />{/if}
 {#if permWelcome.open}<PermWelcome />{/if}
 {#if whatsNew.open}<WhatsNew />{/if}
+<MeetingDialogs />
