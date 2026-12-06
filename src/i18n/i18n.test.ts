@@ -5,7 +5,7 @@ import path from "node:path";
 import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { get } from "svelte/store";
-import { setupI18n, setLocale, _, locale, DEFAULT_LOCALE, missingKeys, resolveInitialLocale, isValidKey } from "./index.ts";
+import { applyDocLocale, setupI18n, setLocale, _, locale, DEFAULT_LOCALE, missingKeys, resolveInitialLocale, isValidKey } from "./index.ts";
 import { formatDate, formatNumber, formatCurrency, formatTime } from "./format.ts";
 import { diffKeys, findFakeStrings, hasVietnamese } from "./checks.ts";
 
@@ -107,4 +107,30 @@ test("script quet chuoi cung bat duoc chuoi cung va cho qua ma dung i18n", () =>
   assert.equal(good.status, 0, good.stdout);
   assert.match(good.stdout, /So chuoi cung tim thay: 0/);
   fs.rmSync(tmp, { recursive: true });
+});
+
+test("applyDocLocale: lang theo ngon ngu dang dung, tieu de theo khoa data-title-key; ngon ngu la hoac khong co khoa thi giu nguyen", () => {
+  const mk = (key: string | null) => ({ documentElement: { lang: "pt-PT", getAttribute: (n: string) => (n === "data-title-key" ? key : null) }, title: "goc" });
+  const tr = (id: string) => `T:${id}`;
+  const a = mk("doc.title.quick");
+  applyDocLocale(a, "en", tr);
+  assert.equal(a.documentElement.lang, "en");
+  assert.equal(a.title, "T:doc.title.quick");
+  const b = mk(null);
+  applyDocLocale(b, "pt-PT", tr);
+  assert.equal(b.documentElement.lang, "pt-PT");
+  assert.equal(b.title, "goc");
+  const c = mk("doc.title.main");
+  applyDocLocale(c, "fr", tr); applyDocLocale(c, null, tr);
+  assert.equal(c.documentElement.lang, "pt-PT");
+  assert.equal(c.title, "goc");
+});
+
+test("moi tieu de trang html co khoa doc.title.* trong ca hai ngon ngu", () => {
+  const root = path.join(import.meta.dirname, "..", "..");
+  for (const f of ["index", "quick", "ask-ai", "capture", "subtitle"]) {
+    const m = /data-title-key="([^"]+)"/.exec(fs.readFileSync(path.join(root, f + ".html"), "utf8"));
+    assert.ok(m, f);
+    assert.ok(en[m![1]] && pt[m![1]], `${f}: ${m![1]}`);
+  }
 });

@@ -148,3 +148,27 @@ test.describe("UX-2 V11: Chua hoi khac Da tu choi, nho qua lan khoi dong", () =>
     await expect(rlt.btn("set.perm.opensys", scr)).toHaveCount(0);
   });
 });
+
+test.describe("UX-2 thap: lang va tieu de trang theo ngon ngu", () => {
+  for (const loc of ["en", "pt-PT"] as const) {
+    test(`lang cua tai lieu va tieu de theo ngon ngu giao dien ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc });
+      await expect(page.locator("html")).toHaveAttribute("lang", loc);
+      await expect(page).toHaveTitle(rlt.t("doc.title.main"));
+    });
+  }
+  test("doi ngon ngu trong luc dung: lang doi theo ngay", async ({ page, rlt }) => {
+    await rlt.open({ locale: "en" });
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    await page.getByRole("button", { name: rlt.t("ui.lang.to.pt", {}, "en") }).click();
+    await expect(page.locator("html")).toHaveAttribute("lang", "pt-PT");
+  });
+  test("trang phu de, Hoi AI, Tra nhanh, Chup: tieu de dich theo ngon ngu", async ({ page, rlt }) => {
+    await rlt.open({ locale: "en" });
+    for (const [file, key] of [["subtitle.html", "doc.title.subtitle"], ["quick.html", "doc.title.quick"], ["capture.html", "doc.title.capture"], ["ask-ai.html", "doc.title.ask"]] as const) {
+      await page.goto("/" + file); // lop Tauri gia (init script) van con sau khi doi trang
+      await expect(page).toHaveTitle(rlt.t(key, {}, "en"));
+      await expect(page.locator("html")).toHaveAttribute("lang", "en");
+    }
+  });
+});
