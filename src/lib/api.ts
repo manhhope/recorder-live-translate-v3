@@ -23,9 +23,11 @@ export type UiEvent =
   | { kind: "status"; code: StatusCode | null; detail?: string }
   | { kind: "stopped"; sessionId: string; lines: number; durationMs: number; drained: boolean }
   /** Thong bao ma phien van chay: che do tron ha xuong chi he thong (khong co micro), hoac het quota (ghi cuc bo, khong dich). */
-  | { kind: "notice"; code: "mixed_no_mic" | "translation_quota" };
+  | { kind: "notice"; code: "mixed_no_mic" | "translation_quota" | "context_reduced" }
+  /** N-7: so thuat ngu da gui Soniox luc mo phien va so khong gui duoc vi gioi han. Chi so, khong co chu. */
+  | { kind: "vocabulary"; sent: number; skipped: number };
 
-export interface StartParams { targetLang: string; listenLangs: string[]; mode: RecordMode; title?: string | null }
+export interface StartParams { targetLang: string; listenLangs: string[]; mode: RecordMode; title?: string | null; /** N-7: du an thuat ngu; null/bo trong = chi thuat ngu Chung. */ projectId?: number | null }
 /** `speakerLabels`: cong tac "Speaker labels (experimental)", mac dinh tat; bi khoa khi dang ghi (Rust tra `recording_locked`). */
 export interface RecordPrefs { targetLang: string; listenLangs: string[]; mode: RecordMode; uiLanguage: string; speakerLabels: boolean }
 /** `mic`: notDetermined | denied | restricted | authorized. */
@@ -321,3 +323,36 @@ export const diagText = () => invoke<string>("diag_text");
 export const noticeText = () => invoke<string>("notice_text");
 /** Mo link ngoai: backend chi nhan https toi soniox.com (hoac .soniox.com), loai khac tra `url_not_allowed`. */
 export const openExternal = (url: string) => invoke<void>("open_external", { url });
+
+// ---- N-7: thuat ngu theo du an va theo cuoc hop
+/** `global` = Chung; `project` can `projectId`; `meeting` can `sessionId` (bo trong = nhap cho phien sap ghi). */
+export interface ScopeArg { kind: "global" | "project" | "meeting"; projectId?: number | null; sessionId?: string | null }
+export type TermKind = "term" | "person" | "organization" | "product";
+export interface ScopedTerm { id: number; termSource: string; termTarget: string | null; keepOriginal: boolean; kind: TermKind; pinned: boolean; scope: string; projectId: number | null; addedFrom: string; sourceLang: string; targetLang: string }
+export interface ScopedTermInput { termSource: string; termTarget: string | null; keepOriginal: boolean; kind?: TermKind; pinned?: boolean; sourceLang: string; targetLang: string }
+export interface TermEditInput { termSource: string; termTarget: string | null; keepOriginal: boolean; kind: TermKind; pinned: boolean }
+export interface ProjectRow { id: number; name: string; note: string | null; useGlobal: boolean; sendToSoniox: boolean; sendToAi: boolean; termCount: number; sessionCount: number }
+export interface PreviewArgs { targetLang: string; listenLangs: string[]; projectId?: number | null; meetingDraft?: boolean; sessionId?: string | null }
+export interface PreviewOut { sent: number; skipped: number; total: number; global: number; project: number; meeting: number; chars: number; conflicts: { id: number; source: string; scope: string; winnerScope: string; langConflict: boolean }[] }
+export interface CsvOut { imported: number; duplicateLines: number[]; invalidLines: number[] }
+export interface CheckRowOut { id: number; termSource: string; termTarget: string | null; pinned: boolean; sourceLines: number; matchedLines: number }
+export interface CheckLineOut { captionLineId: number; seq: number; offsetMs: number; sourceText: string | null; translatedText: string | null }
+export type PromoteOut = { status: "copied" | "exists" | "replaced"; id: number };
+
+export const glossaryTerms = (scope: ScopeArg) => invoke<ScopedTerm[]>("glossary_terms", { scope });
+export const glossaryAddIn = (scope: ScopeArg, term: ScopedTermInput) => invoke<number>("glossary_add_in", { scope, term });
+export const glossaryEdit = (id: number, term: TermEditInput) => invoke<void>("glossary_edit", { id, term });
+export const glossaryPromote = (id: number, to: ScopeArg, onConflict: "ask" | "keep" | "replace") => invoke<PromoteOut>("glossary_promote", { id, to, onConflict });
+export const glossaryProjects = () => invoke<ProjectRow[]>("glossary_projects");
+export const glossaryProjectCreate = (name: string, note: string | null) => invoke<number>("glossary_project_create", { name, note });
+export const glossaryProjectUpdate = (id: number, name: string, note: string | null) => invoke<void>("glossary_project_update", { id, name, note });
+export const glossaryProjectFlags = (id: number, useGlobal: boolean, sendToSoniox: boolean, sendToAi: boolean) => invoke<void>("glossary_project_flags", { id, useGlobal, sendToSoniox, sendToAi });
+export const glossaryProjectImpact = (id: number) => invoke<{ terms: number; meetings: number }>("glossary_project_impact", { id });
+export const glossaryProjectDelete = (id: number) => invoke<boolean>("glossary_project_delete", { id });
+export const glossaryPreview = (args: PreviewArgs) => invoke<PreviewOut>("glossary_preview", { args });
+export const glossaryImportCsvIn = (scope: ScopeArg, csv: string, sourceLang: string, targetLang: string) => invoke<CsvOut>("glossary_import_csv_in", { scope, csv, sourceLang, targetLang });
+export const glossaryExportCsv = (scope: ScopeArg) => invoke<string>("glossary_export_csv", { scope });
+export const glossaryCheck = (sessionId: string) => invoke<CheckRowOut[]>("glossary_check", { sessionId });
+export const glossaryCheckLines = (sessionId: string, termId: number) => invoke<CheckLineOut[]>("glossary_check_lines", { sessionId, termId });
+export const sessionSetProject = (sessionId: string, projectId: number | null) => invoke<void>("session_set_project", { sessionId, projectId });
+export const sessionGetProject = (sessionId: string) => invoke<number | null>("session_get_project", { sessionId });
