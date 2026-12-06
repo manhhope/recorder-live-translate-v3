@@ -1,4 +1,4 @@
-# Recorder Live Translate
+# Sayboth
 
 Live speech transcription and translation for meetings and videos, on your Mac or Windows PC.
 
@@ -70,7 +70,7 @@ Updates are verified separately: the app only installs an update whose signature
 macOS (the welcome dialog opens on first launch; you can reopen the permission list from Settings > About and permissions):
 
 - **Microphone**: click **Allow** and accept the system prompt.
-- **Screen & System Audio Recording**: click **Open System Settings** and switch Recorder Live Translate on. This is how system audio is captured; the app does not record a screen video. It is also needed for Capture region. macOS may ask you to restart the app afterwards.
+- **Screen & System Audio Recording**: click **Open System Settings** and switch Sayboth on. This is how system audio is captured; the app does not record a screen video. It is also needed for Capture region. macOS may ask you to restart the app afterwards.
 - **Accessibility** (optional): only for the toolbar shown when you select text in another app.
 
 Windows: there is no welcome dialog. System audio is captured with WASAPI process loopback, and the app excludes its own sound. For the microphone, make sure Settings > Privacy & security > Microphone allows desktop apps.

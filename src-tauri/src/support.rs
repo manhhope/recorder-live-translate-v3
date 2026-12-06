@@ -334,7 +334,7 @@ pub fn diag_report(
     });
     let schema = schema_version.map_or("unknown".to_string(), |v| v.to_string());
     format!(
-        "Recorder Live Translate\n\
+        "Sayboth\n\
          app_version: {version}\n\
          os: {}\n\
          arch: {}\n\

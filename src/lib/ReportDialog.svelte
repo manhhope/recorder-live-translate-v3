@@ -38,7 +38,7 @@
     if (!canMail) return;
     busy = true; err = false;
     const body = await compose();
-    try { window.open(mailtoUrl(SUPPORT.email, "Recorder Live Translate", body)); } catch { err = true; }
+    try { window.open(mailtoUrl(SUPPORT.email, "Sayboth", body)); } catch { err = true; }
     busy = false;
   }
 </script>

@@ -54,7 +54,7 @@ test("bao loi: nhat ky KHONG duoc dinh kem mac dinh, chua co email ho tro thi kh
   await expect(tid(page, "rp-copy")).toContainText(rlt.t("h1.g.copied"));
   const text = await page.evaluate(() => navigator.clipboard.readText());
   expect(text).toContain("It crashed when I pressed stop.");
-  expect(text).toContain("Recorder Live Translate 0.1.0"); // thong tin he thong tu diag_text
+  expect(text).toContain("Sayboth 0.1.0"); // thong tin he thong tu diag_text
   // Khong co nhat ky nao duoc xuat khi chua bat o chon.
   expect((await rlt.calls("diag_export_logs")).length).toBe(0);
   await page.keyboard.press("Escape");
@@ -79,7 +79,7 @@ test("thong tin chan doan: sao chep bang mot lan bam", async ({ page, rlt, conte
   await tid(page, "diag-copy").click();
   await expect(tid(page, "diag-copy")).toContainText(rlt.t("h1.ab.diag.ok"));
   expect((await rlt.calls("diag_text")).length).toBe(1);
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Recorder Live Translate 0.1.0");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain("Sayboth 0.1.0");
 });
 
 test("the Du lieu va sao luu: hien thu muc, so ban sao luu, xoa can xac nhan hai buoc", async ({ page, rlt }) => {
