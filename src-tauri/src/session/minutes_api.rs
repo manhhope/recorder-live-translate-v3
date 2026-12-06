@@ -217,6 +217,13 @@ pub struct ExportArgs {
     pub content: String,
     pub attach_transcript: bool,
     pub with_speakers: bool,
+    /// Ngon ngu cua nhan co dinh trong file (AC-126.1); thieu thi theo ngon ngu cua chinh bien ban. Noi dung khong doi.
+    #[serde(default)]
+    pub label_lang: Option<String>,
+}
+
+fn label_lang(a: &ExportArgs, l: MinLang) -> Res<MinLang> {
+    a.label_lang.as_deref().map_or(Ok(l), lang_of)
 }
 
 fn min_opts(row: &rlt_store::MinutesRow, doc: &MinutesDoc, a: &ExportArgs, lang: MinLang) -> Res<MinOpts> {
@@ -241,7 +248,7 @@ fn load(store: &Store, sid: &str, lang: &str) -> Res<(rlt_store::MinutesRow, Min
 /// Xem truoc chu thuan cua mau da chon (AC-124.5). Khong ghi gi.
 pub fn preview(store: &Store, sid: &str, lang: &str, a: &ExportArgs) -> Res<String> {
     let (row, doc, l) = load(store, sid, lang)?;
-    mx::preview(store, sid, &doc, &min_opts(&row, &doc, a, l)?).map_err(err)
+    mx::preview(store, sid, &doc, &min_opts(&row, &doc, a, label_lang(a, l)?)?).map_err(err)
 }
 
 /// Ten file goi y: ten phien, nhan, ngay. Tra (ten, byte, so anh docx bi mat).
@@ -253,6 +260,7 @@ pub fn export_bytes(
     data_dir: &Path,
 ) -> Res<(String, Vec<u8>, usize)> {
     let (row, doc, l) = load(store, sid, lang)?;
+    let l = label_lang(a, l)?;
     let o = min_opts(&row, &doc, a, l)?;
     let attach = a.attach_transcript.then(|| Attach {
         mode: o.content,
@@ -261,7 +269,7 @@ pub fn export_bytes(
     });
     let s = st(store.get_session(sid))?.ok_or_else(|| "not_found".to_string())?;
     let date: String = s.started_at.chars().take(10).collect();
-    let stem = format!("{}-{}-{}", safe_name(&s.title), if lang == "en" { "minutes" } else { "ata" }, date);
+    let stem = format!("{}-{}-{}", safe_name(&s.title), if l == MinLang::En { "minutes" } else { "ata" }, date);
     match a.format.as_str() {
         "md" => {
             let t = mx::export_markdown(store, sid, &doc, &o, attach.as_ref()).map_err(err)?;
@@ -302,7 +310,7 @@ mod tests {
     }
 
     fn args(t: &str, f: &str) -> ExportArgs {
-        ExportArgs { template: t.into(), format: f.into(), footer: true, content: "both".into(), attach_transcript: false, with_speakers: false }
+        ExportArgs { template: t.into(), format: f.into(), footer: true, content: "both".into(), attach_transcript: false, with_speakers: false, label_lang: None }
     }
 
     #[test]
@@ -398,6 +406,23 @@ mod tests {
         assert_eq!(name, "Weekly-minutes-2026-11-14.md");
         assert_eq!(export_bytes(&s, SID, "en", &args("nope", "md"), &dir), Err("minutes_template_invalid".into()));
         assert_eq!(export_bytes(&s, SID, "en", &args("full", "pdf"), &dir), Err("format_invalid".into()));
+    }
+
+    #[test]
+    fn nhan_xuat_doi_theo_ngon_ngu_chon_noi_dung_giu_nguyen() {
+        let s = store();
+        store_draft(&s, SID, "en", &draft(), "claude").unwrap();
+        let mut a = args("full", "md");
+        let en = preview(&s, SID, "en", &a).unwrap();
+        a.label_lang = Some("pt-PT".into());
+        let pt = preview(&s, SID, "en", &a).unwrap();
+        assert!(en.contains("KEY POINTS") && !en.contains("PONTOS PRINCIPAIS"), "{en}");
+        assert!(pt.contains("PONTOS PRINCIPAIS") && !pt.contains("KEY POINTS"), "{pt}");
+        assert!(pt.contains("Sum") && pt.contains("Ana"), "noi dung khong doi");
+        let (name, _, _) = export_bytes(&s, SID, "en", &a, &std::env::temp_dir()).unwrap();
+        assert_eq!(name, "Weekly-ata-2026-11-14.md");
+        a.label_lang = Some("xx".into());
+        assert_eq!(preview(&s, SID, "en", &a), Err("minutes_lang_invalid".into()));
     }
 
     #[test]

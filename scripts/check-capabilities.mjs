@@ -4,7 +4,8 @@ import fs from "node:fs";
 const build = fs.readFileSync("src-tauri/build.rs", "utf8");
 const manifest = new Set([...build.slice(build.indexOf("APP_COMMANDS"), build.indexOf("];")).matchAll(/"([a-z0-9_]+)"/g)].map(m => m[1]));
 const sessionSrc = fs.readFileSync("src-tauri/src/session/mod.rs", "utf8");
-const api = fs.readFileSync("src/lib/api.ts", "utf8");
+// N-2: lenh bien ban nam o src/ai/minutes.ts (goi tu cua so Hoi AI va man Phien), cung phai co quyen.
+const api = fs.readFileSync("src/lib/api.ts", "utf8") + fs.readFileSync("src/ai/minutes.ts", "utf8");
 const called = new Set([...api.matchAll(/invoke(?:<[^>]*>)?\(\s*"([a-z0-9_]+)"/g)].map(m => m[1]));
 const main = fs.readdirSync("src-tauri/capabilities").filter(f => f.endsWith(".json"))
   .flatMap(f => JSON.parse(fs.readFileSync("src-tauri/capabilities/" + f, "utf8")).permissions);
