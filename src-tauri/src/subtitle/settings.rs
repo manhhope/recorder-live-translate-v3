@@ -17,7 +17,11 @@ pub const TRANSLATION_COLOR_DEFAULT: &str = "#FFFFFF";
 /// Nền cửa sổ phụ đề dùng để tính tương phản (AC-12.2).
 pub const BACKGROUND: &str = "#101418";
 pub const MIN_CONTRAST: f64 = 4.5;
-pub const OPACITY_MAX: u8 = 80;
+/// Trần của "độ trong suốt" nền: nền không được nhạt hơn alpha 0,72 (OPEN-DS-05 của design system, `--rlt-capbg` và ghi chú
+/// ở `tokens-v3.css`). alpha = 1 - opacity/100 nên trần là 28%. Giữ khớp `OPACITY_MAX` trong `src/subtitle/model.ts`.
+pub const OPACITY_MAX: u8 = 28;
+/// Trần cũ (80%, alpha 0,20): file đã lưu bởi bản trước có thể còn giá trị tới 80; kéo về `OPACITY_MAX` khi đọc.
+const OPACITY_LEGACY_MAX: i64 = 80;
 
 /// Giá trị trùng cột `overlay_settings.display_mode`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,7 +52,7 @@ pub struct SubtitleSettings {
     pub font_size_pt: u8,
     pub source_color: String,
     pub translation_color: String,
-    /// Độ trong suốt của nền, 0..=80 (AC-05.2).
+    /// Độ trong suốt của nền, 0..=28 (alpha nền không dưới 0,72; AC-05.2 cũ cho tới 80 đã bị siết lại).
     pub opacity_percent: u8,
     /// Ẩn khỏi chia sẻ màn hình (`sharingType = none`); mặc định bật.
     pub hidden_from_capture: bool,
@@ -173,8 +177,9 @@ impl SubtitleSettings {
         let mode = get("display_mode")
             .and_then(|v| serde_json::from_value::<DisplayMode>(v.clone()).ok())
             .unwrap_or(d.display_mode);
+        // Giá trị cũ 29..=80 (bản trước cho kéo tới 80) được kéo về trần, không bỏ về 0: người dùng vốn muốn nền trong.
         let opacity = match get("opacity_percent").and_then(Value::as_i64) {
-            Some(v) if (0..=OPACITY_MAX as i64).contains(&v) => v as u8,
+            Some(v) if (0..=OPACITY_LEGACY_MAX).contains(&v) => v.min(OPACITY_MAX as i64) as u8,
             _ => d.opacity_percent,
         };
         let hidden = get("hidden_from_capture")
@@ -316,14 +321,45 @@ mod tests {
     }
 
     #[test]
-    fn opacity_is_clamped_to_0_80() {
+    fn opacity_is_clamped_to_0_28_so_background_alpha_stays_at_least_0_72() {
+        assert_eq!(OPACITY_MAX, 28);
+        let alpha_at = |p: u8| 1.0 - f64::from(p) / 100.0;
+        assert!(alpha_at(OPACITY_MAX) >= 0.72 - 1e-9, "alpha nen phai >= 0,72 (OPEN-DS-05)");
         let mut s = SubtitleSettings::default();
         s.set_opacity(95);
-        assert_eq!(s.opacity_percent, 80);
+        assert_eq!(s.opacity_percent, 28);
+        s.set_opacity(80);
+        assert_eq!(s.opacity_percent, 28, "trần cũ 80 không còn được phép");
         s.set_opacity(-3);
         assert_eq!(s.opacity_percent, 0);
-        s.set_opacity(40);
-        assert_eq!(s.opacity_percent, 40);
+        s.set_opacity(20);
+        assert_eq!(s.opacity_percent, 20);
+        assert!(alpha_at(s.opacity_percent) >= 0.72);
+    }
+
+    #[test]
+    fn saved_opacity_above_the_new_ceiling_is_pulled_down_not_dropped() {
+        for (saved, want) in [(80, 28), (60, 28), (29, 28), (28, 28), (10, 10), (0, 0)] {
+            let s = SubtitleSettings::sanitize(&json!({ "opacity_percent": saved }));
+            assert_eq!(s.opacity_percent, want, "gia tri da luu {saved}");
+        }
+        // Ngoài khoảng cũ 0..=80 hoặc không phải số: vẫn rơi về mặc định như trước (AC-14.5).
+        for bad in [json!(81), json!(-1), json!("60"), json!(null)] {
+            let s = SubtitleSettings::sanitize(&json!({ "opacity_percent": bad }));
+            assert_eq!(s.opacity_percent, 0, "{bad}");
+        }
+    }
+
+    #[test]
+    fn old_settings_file_with_opacity_60_loads_clamped_from_disk() {
+        let dir = std::env::temp_dir().join(format!("rlt-sub-op-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("subtitle-settings.json");
+        std::fs::write(&path, r##"{"display_mode":"bilingual","font_size_pt":18,"source_color":"#D0D6DC","translation_color":"#FFFFFF","opacity_percent":60,"hidden_from_capture":true}"##).unwrap();
+        let s = SubtitleSettings::load(&path);
+        assert_eq!(s.opacity_percent, 28);
+        assert_eq!(s.font_size_pt, 18, "gia tri hop le khac giu nguyen");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

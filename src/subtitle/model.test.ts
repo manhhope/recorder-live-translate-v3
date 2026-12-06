@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { backgroundCss, colorError, MAX_LINES, mergeSnapshot, MODES, rowsFor, rowsForLines, toolbarVisible, upsertLine } from "./model.ts";
+import { OPACITY_MAX, OPACITY_STEP, backgroundCss, colorError, MAX_LINES, mergeSnapshot, MODES, rowsFor, rowsForLines, toolbarVisible, upsertLine } from "./model.ts";
 
 const line = { source: "Hello", translation: "Ola" };
 
@@ -23,11 +23,30 @@ test("color error codes map to i18n keys", () => {
   assert.deepEqual(colorError("low_contrast:2.3"), { key: "sub.color.err.contrast", values: { ratio: "2.3" } });
 });
 
-test("background alpha follows opacity and clamps to 0..80", () => {
+test("background alpha follows opacity and clamps to 0..28 so alpha never drops below 0.72", () => {
+  assert.equal(OPACITY_MAX, 28);
   assert.equal(backgroundCss(0), "rgba(16, 20, 24, 1.00)");
-  assert.equal(backgroundCss(80), "rgba(16, 20, 24, 0.20)");
-  assert.equal(backgroundCss(150), "rgba(16, 20, 24, 0.20)");
+  assert.equal(backgroundCss(20), "rgba(16, 20, 24, 0.80)");
+  assert.equal(backgroundCss(28), "rgba(16, 20, 24, 0.72)");
+  // Gia tri cu da luu (toi 80) hoac rac: van khong nhat hon 0,72.
+  for (const v of [29, 40, 80, 150]) assert.equal(backgroundCss(v), "rgba(16, 20, 24, 0.72)", String(v));
   assert.equal(backgroundCss(-5), "rgba(16, 20, 24, 1.00)");
+  for (let v = -10; v <= 200; v++) {
+    const a = Number(backgroundCss(v).match(/, ([\d.]+)\)$/)![1]);
+    assert.ok(a >= 0.72 && a <= 1, `alpha ${a} @ ${v}`);
+  }
+});
+
+test("the slider range (0..OPACITY_MAX step OPACITY_STEP) reaches the ceiling exactly", () => {
+  assert.equal(OPACITY_MAX % OPACITY_STEP, 0);
+});
+
+test("design token ghi 0,72 la nguong: OPACITY_MAX khop tokens-v3.css", async () => {
+  const { readFileSync } = await import("node:fs");
+  const css = readFileSync(new URL("../styles/tokens-v3.css", import.meta.url), "utf8");
+  assert.match(css, /Khong ha alpha nen duoi 0,72/);
+  assert.match(css, /--rlt-capbg: rgba\(16, 16, 18, 0\.72\)/);
+  assert.equal(1 - OPACITY_MAX / 100, 0.72);
 });
 
 test("modes list matches the three backend values", () => {

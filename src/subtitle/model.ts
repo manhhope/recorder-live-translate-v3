@@ -75,8 +75,12 @@ export const MODES: { mode: DisplayMode; key: string }[] = [
   { mode: "source_only", key: "sub.mode.source" },
 ];
 
-/** Nen cua so: den 0..80% trong suot -> alpha = 1 - opacity. */
+/** Tran "do trong suot" cua nen: alpha nen khong duoi 0,72 (OPEN-DS-05, tokens-v3.css) nen toi da 28%. Khop OPACITY_MAX o src-tauri/src/subtitle/settings.rs. */
+export const OPACITY_MAX = 28;
+export const OPACITY_STEP = 2;
+
+/** Nen cua so: den 0..28% trong suot -> alpha = 1 - opacity, khong bao gio duoi 0,72 (ke ca gia tri cu 29..80 da luu). */
 export function backgroundCss(opacityPercent: number): string {
-  const p = Math.min(80, Math.max(0, Math.round(opacityPercent)));
+  const p = Math.min(OPACITY_MAX, Math.max(0, Math.round(opacityPercent)));
   return `rgba(16, 20, 24, ${((100 - p) / 100).toFixed(2)})`;
 }

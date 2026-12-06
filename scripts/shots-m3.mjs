@@ -22,7 +22,7 @@ function mock(locale) {
   const shortcuts = [
     ["quick_translate", "CommandOrControl+Shift+T"], ["inline_translate", "CommandOrControl+Shift+I"], ["ask_ai", "CommandOrControl+Shift+A"], ["region_capture", "CommandOrControl+Shift+C"],
   ].map(([action, accelerator]) => ({ action, accelerator, enabled: true, registered: true, error_key: null }));
-  const sub = { display_mode: "bilingual", font_size_pt: 28, opacity_percent: 40, source_color: "#FFFFFF", translation_color: "#FFD60A", hidden_from_capture: true };
+  const sub = { display_mode: "bilingual", font_size_pt: 28, opacity_percent: 28, source_color: "#FFFFFF", translation_color: "#FFD60A", hidden_from_capture: true };
   const terms = [
     { id: 1, termSource: "Soniox", termTarget: null, keepOriginal: true, sourceLang: "en", targetLang: "pt-PT" },
     { id: 2, termSource: "latency", termTarget: "latencia", keepOriginal: false, sourceLang: "en", targetLang: "pt-PT" },
