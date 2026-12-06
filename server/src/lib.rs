@@ -9,6 +9,7 @@ pub mod db;
 pub mod fake_google;
 pub mod http;
 pub mod idtoken;
+pub mod jwks;
 pub mod lease;
 pub mod service;
 pub mod util;

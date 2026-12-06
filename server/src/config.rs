@@ -17,7 +17,7 @@ pub struct Config {
     pub lease_backend: LeaseBackend,
     /// Muoi cho HMAC token phien va ban bam so cai (bi mat cua may chu).
     pub pepper: Vec<u8>,
-    /// OAuth client ID cua client Desktop (V-6). Rong thi may chu tu choi bat dau dang nhap.
+    /// OAuth client ID. Mac dinh `GOOGLE_DESKTOP_CLIENT_ID`; rong thi may chu tu choi bat dau dang nhap.
     pub google_client_id: String,
     /// Chi hieu luc o ban debug; ban release bo qua (khong the doi huong dang nhap).
     pub fake_provider: bool,
@@ -36,6 +36,13 @@ pub struct Config {
     pub bind: String,
 }
 
+/// OAuth client ID loai Desktop (V-6). Khong bi mat: nam trong URL dang nhap ma nguoi dung thay.
+/// DUY NHAT mot noi khai bao; may chu tra no cho app qua `/v1/auth/nonce`, app khong tu giu ban sao.
+pub const GOOGLE_DESKTOP_CLIENT_ID: &str = "982827538530-8lisee646evfr7bee1j6m5jnt21avsn8.apps.googleusercontent.com";
+
+/// Bo khoa cong khai Google dung de kiem chu ky RS256 cua ID token (JWKS).
+pub const GOOGLE_JWKS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
+
 pub const GOOGLE_ISSUERS: [&str; 2] = ["https://accounts.google.com", "accounts.google.com"];
 
 impl Default for Config {
@@ -44,7 +51,7 @@ impl Default for Config {
             blocked_v1: true,
             lease_backend: LeaseBackend::Simulated,
             pepper: b"dev-pepper-chi-dung-khi-kiem-thu".to_vec(),
-            google_client_id: String::new(),
+            google_client_id: GOOGLE_DESKTOP_CLIENT_ID.into(),
             fake_provider: false,
             fake_secret: b"dev-fake-idp-secret".to_vec(),
             terms_version: "2026-12".into(),
@@ -86,7 +93,9 @@ impl Config {
             _ if cfg!(debug_assertions) => {}
             _ => return Err("RLT_ACCOUNT_PEPPER (>= 16 ky tu) la bat buoc o ban release".into()),
         }
-        c.google_client_id = env::var("RLT_GOOGLE_CLIENT_ID").unwrap_or_default();
+        if let Ok(id) = env::var("RLT_GOOGLE_CLIENT_ID") {
+            c.google_client_id = id;
+        }
         c.fake_provider = flag("RLT_ACCOUNT_FAKE_IDP", false) && cfg!(debug_assertions);
         if c.fake_provider && c.google_client_id.is_empty() {
             c.google_client_id = "fake-client-id.apps.invalid".into();

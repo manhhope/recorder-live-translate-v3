@@ -8,7 +8,6 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-pub const ENV_CLIENT_SECRET: &str = "RLT_GOOGLE_CLIENT_SECRET";
 const GOOGLE_AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
 const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// Hang doi dang xuat chua gui duoc: thu lai toi da 7 ngay.
@@ -99,6 +98,17 @@ pub struct AccountClient {
     opener: Opener,
     http: Client,
     inner: Mutex<Inner>,
+}
+
+/// Loi tu diem doi `code` cua Google. Google doi `client_secret` thi tra 400 `invalid_request`
+/// "client_secret is missing.": day la DIEM DUNG: ta khong co va khong tu doan bi mat, chu du an phai quyet.
+fn classify_token_error(v: &Value) -> AccountError {
+    let desc = v["error_description"].as_str().unwrap_or("").to_ascii_lowercase();
+    if desc.contains("client_secret") {
+        AccountError::ClientSecretRequired
+    } else {
+        AccountError::Denied
+    }
 }
 
 fn transport(e: &reqwest::Error) -> AccountError {
@@ -257,17 +267,14 @@ impl AccountClient {
         let code = wait_for_code(&flow.listener, &flow.state, self.cfg.login_timeout, cancel)?;
         let LoginFlow { listener, verifier, nonce, redirect_uri, client_id, token_endpoint, .. } = flow;
         drop(listener);
-        let mut pairs = vec![
+        // KHONG co client_secret: ban phat hanh khong giu bi mat nao. Neu Google doi thi dung o day (xem `classify_token_error`).
+        let pairs = [
             ("grant_type", "authorization_code"),
             ("code", code.as_str()),
             ("client_id", client_id.as_str()),
             ("redirect_uri", redirect_uri.as_str()),
             ("code_verifier", verifier.as_str()),
         ];
-        let secret = std::env::var(ENV_CLIENT_SECRET).ok().filter(|s| !s.is_empty());
-        if let Some(s) = secret.as_deref() {
-            pairs.push(("client_secret", s));
-        }
         let resp = self
             .http
             .post(&token_endpoint)
@@ -278,7 +285,7 @@ impl AccountClient {
         let status = resp.status().as_u16();
         let v: Value = resp.text().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
         if status != 200 {
-            return Err(AccountError::Denied);
+            return Err(classify_token_error(&v));
         }
         let id = v["id_token"].as_str().filter(|s| !s.is_empty()).ok_or(AccountError::Denied)?;
         Ok((id.to_string(), nonce))
@@ -423,5 +430,23 @@ impl AccountClient {
         let _ = self.secrets.delete(SecretKind::SessionToken);
         self.set(AccountState::SignedOut, None);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn google_demanding_client_secret_is_its_own_error() {
+        let v = json!({"error": "invalid_request", "error_description": "client_secret is missing."});
+        assert_eq!(classify_token_error(&v), AccountError::ClientSecretRequired);
+        assert_eq!(classify_token_error(&v).code(), "client_secret_required");
+    }
+
+    #[test]
+    fn other_token_errors_stay_denied() {
+        assert_eq!(classify_token_error(&json!({"error": "invalid_grant", "error_description": "Bad Request"})), AccountError::Denied);
+        assert_eq!(classify_token_error(&Value::Null), AccountError::Denied);
     }
 }
