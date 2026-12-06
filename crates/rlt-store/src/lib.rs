@@ -10,6 +10,7 @@ mod minutes;
 mod models;
 mod quick;
 mod session_links;
+mod speakers;
 mod store;
 pub mod upgrade;
 
@@ -24,5 +25,8 @@ pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
 pub use session_links::{
     AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS,
+};
+pub use speakers::{
+    line_is_guess, SpeakerCounters, SpeakerResolver, SPEAKER_LABELS_DEFAULT_ON,
 };
 pub use store::{fts_query, Store};

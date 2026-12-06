@@ -297,7 +297,7 @@ fn nang_cap_tu_15_len_16_giu_du_lieu_cu_va_them_cot_moi() {
         conn.execute("UPDATE ai_provider_settings SET consent_version = '1', consent_accepted_at = 'x' WHERE provider = 'gemini'", []).unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_conversations"), 1);

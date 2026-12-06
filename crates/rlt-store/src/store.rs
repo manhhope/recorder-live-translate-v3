@@ -73,6 +73,8 @@ fn line_from(r: &Row) -> rusqlite::Result<CaptionLine> {
         translation_status: r.get("translation_status")?,
         speaker_key: r.get("speaker_key")?,
         speaker_spans_json: r.get("speaker_spans_json")?,
+        speaker_key_manual: r.get("speaker_key_manual")?,
+        speaker_guess: r.get::<_, i64>("speaker_guess")? as u8,
     })
 }
 
@@ -85,6 +87,7 @@ fn speaker_from(r: &Row) -> rusqlite::Result<SessionSpeaker> {
         soniox_label: r.get("soniox_label")?,
         ordinal: r.get("ordinal")?,
         display_name: r.get("display_name")?,
+        merged_into_key: r.get("merged_into_key")?,
     })
 }
 
@@ -116,17 +119,27 @@ fn highlight_from(r: &Row) -> rusqlite::Result<Highlight> {
 impl Store {
     /// Mo (hoac tao) file DB, bat WAL + foreign_keys, chay migration.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
-        Self::init(Connection::open(path)?)
+        Self::init(Connection::open(path)?, crate::speakers::SPEAKER_LABELS_DEFAULT_ON)
     }
 
     pub fn open_in_memory() -> Result<Self> {
-        Self::init(Connection::open_in_memory()?)
+        Self::init(Connection::open_in_memory()?, crate::speakers::SPEAKER_LABELS_DEFAULT_ON)
     }
 
-    fn init(mut conn: Connection) -> Result<Self> {
+    /// Nhu `open_in_memory` nhung chon gia tri khoi tao cua cong tat nhan nguoi noi cho CAI MOI (test cho ca hai nhanh cua
+    /// `SPEAKER_LABELS_DEFAULT_ON`, AC-N3-01.1).
+    pub fn open_in_memory_with_speaker_default(default_on: bool) -> Result<Self> {
+        Self::init(Connection::open_in_memory()?, default_on)
+    }
+
+    fn init(mut conn: Connection, speaker_default_on: bool) -> Result<Self> {
         configure(&conn)?;
+        let fresh: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
         migrate::run(&mut conn)?;
-        Ok(Self { conn })
+        let store = Self { conn };
+        // Chi cai moi (DB chua co phien ban nao) moi nhan gia tri khoi tao; may cu giu nguyen gia tri da luu (AC-N3-01.2).
+        store.seed_speaker_defaults(fresh == 0, speaker_default_on)?;
+        Ok(store)
     }
 
     /// Ket noi tho cho truy van dac biet va test.
@@ -327,13 +340,13 @@ impl Store {
             &format!(
                 "INSERT INTO caption_lines (session_id, seq, line_type, source, offset_ms, end_offset_ms,
                     source_lang, source_text, translated_text, target_lang, line_group_seq,
-                    speaker_key, speaker_spans_json, created_at)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, {NOW})"
+                    speaker_key, speaker_spans_json, speaker_guess, created_at)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, {NOW})"
             ),
             params![
                 l.session_id, l.seq, l.line_type, l.source, l.offset_ms, l.end_offset_ms,
                 l.source_lang, l.source_text, l.translated_text, l.target_lang, l.line_group_seq,
-                l.speaker_key, l.speaker_spans_json
+                l.speaker_key, l.speaker_spans_json, l.speaker_guess as i64
             ],
         )?;
         Ok(self.conn.last_insert_rowid())

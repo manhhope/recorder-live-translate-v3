@@ -1921,3 +1921,54 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (22, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-2: biên bản họp (session_minutes)');
 PRAGMA user_version = 22;
 -- @@MIGRATION 22 END
+
+-- @@MIGRATION 23 BEGIN
+-- N-3: nhãn người nói thành phẩm (spec-n3-nhan-nguoi-noi.md mục 11, US-N3-04..06).
+-- Khối CHỈ THÊM. Nhãn gốc của Soniox (caption_lines.speaker_key, speaker_spans_json) KHÔNG BAO GIỜ bị sửa (AC-N3-04.2).
+-- Cài mới và máy cũ đều giữ speaker_labels_default = 0 (AC-N3-01.1, AC-N3-01.2): khối này không đổi giá trị cờ nào.
+--
+-- 1) Nhãn do người dùng chọn cho TỪNG DÒNG, tách khỏi nhãn gốc. NULL = chưa sửa. Luôn thắng khi hiển thị, xuất, gửi đi.
+ALTER TABLE caption_lines ADD COLUMN speaker_key_manual TEXT
+    CHECK (speaker_key_manual IS NULL OR length(speaker_key_manual) BETWEEN 1 AND 64);
+-- 2) Cờ "đoán" tính lúc chốt nhãn (AC-N3-06.1): bit 1 = dòng ngắn đổi nhãn, bit 2 = nhãn kế thừa, bit 4 = thiểu số >= 30%.
+ALTER TABLE caption_lines ADD COLUMN speaker_guess INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_guess BETWEEN 0 AND 7);
+-- 3) Gộp nhãn (AC-N3-05): A gộp vào B thì merged_into_key của A = khoá của B. NULL = không gộp. Cùng phiên, khác chính nó.
+ALTER TABLE session_speakers ADD COLUMN merged_into_key TEXT
+    CHECK (merged_into_key IS NULL OR length(merged_into_key) BETWEEN 1 AND 64);
+-- 4) Cặp đã bấm "No" ở gợi ý gộp (AC-N3-05.3). Lưu theo thứ tự (key_a < key_b) để cặp không phụ thuộc chiều.
+CREATE TABLE speaker_merge_declined (
+    session_id  TEXT NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,
+    key_a       TEXT NOT NULL CHECK (length(key_a) BETWEEN 1 AND 64),
+    key_b       TEXT NOT NULL CHECK (length(key_b) BETWEEN 1 AND 64),
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (session_id, key_a, key_b),
+    CHECK (key_a < key_b)
+) WITHOUT ROWID;
+-- 5) Cờ "đã xem thông báo nâng cấp" (AC-N3-01.2). Cục bộ, mặc định 0.
+ALTER TABLE settings ADD COLUMN speaker_notice_seen INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_notice_seen IN (0, 1));
+
+-- Toàn vẹn: khoá do người dùng chọn và khoá gộp phải là người nói CÓ THẬT của cùng phiên (cùng cách ADR-20 dòng 7).
+CREATE TRIGGER trg_caption_lines_speaker_manual_bu
+BEFORE UPDATE OF speaker_key_manual ON caption_lines
+WHEN new.speaker_key_manual IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key_manual);
+END;
+CREATE TRIGGER trg_session_speakers_merge_bu
+BEFORE UPDATE OF merged_into_key ON session_speakers
+WHEN new.merged_into_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_merge_invalid')
+    WHERE new.merged_into_key = new.speaker_key
+       OR NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.merged_into_key);
+END;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (23, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-3: nhãn người nói (sửa tay, gộp, đoán, cặp từ chối, cờ thông báo)');
+PRAGMA user_version = 23;
+-- @@MIGRATION 23 END

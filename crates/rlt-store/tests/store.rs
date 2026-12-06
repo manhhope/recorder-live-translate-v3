@@ -22,7 +22,7 @@ fn line(seq: i64, src: &str, tr: Option<&str>) -> NewCaptionLine {
 #[test]
 fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
     let s = Store::open_in_memory().unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let n: i64 = s
         .conn()
         .query_row(
@@ -33,7 +33,7 @@ fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
         .unwrap();
     assert_eq!(n, 5);
     let m = migrations(SCHEMA_SQL).unwrap();
-    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23]);
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -105,13 +105,13 @@ fn file_db_bat_wal_va_foreign_keys_va_mo_lai_khong_chay_lai_migration() {
         .unwrap();
     }
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     assert!(s.get_session(SID).unwrap().is_some());
     let n: i64 = s
         .conn()
         .query_row("SELECT count(*) FROM schema_migrations", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(n, 13, "moi migration (10 den 22) ghi dung mot dong, mo lai khong chay lai");
+    assert_eq!(n, 14, "moi migration (10 den 23) ghi dung mot dong, mo lai khong chay lai");
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -587,7 +587,7 @@ fn nang_cap_tu_v11_len_v12_giu_nguyen_chat_cu_va_cho_phep_compat() {
         .unwrap();
     }
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(
@@ -726,7 +726,7 @@ fn nang_cap_tu_user_version_13_giu_du_lieu_cu_va_nhan_antigravity_cli() {
         conn.execute("INSERT INTO ai_provider_settings (provider, updated_at) VALUES ('antigravity_cli', 'x')", []).unwrap_err();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
@@ -843,7 +843,7 @@ fn nang_cap_tu_user_version_14_len_16_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat(
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     assert!(!s.speaker_labels_default().unwrap(), "mac dinh TAT");
     let ses = s.get_session(SID).unwrap().unwrap();
     assert!(!ses.speaker_labels, "phien cu khong co nhan");
@@ -985,7 +985,7 @@ fn nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, Option<String>>(0)).unwrap();
@@ -1096,7 +1096,7 @@ fn nang_cap_tu_user_version_18_len_19_giu_du_lieu_cu_tran_3_va_cam_chinh_phien()
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     // du lieu cu con nguyen
@@ -1231,7 +1231,7 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
         }
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
 
@@ -1241,11 +1241,19 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
         if t == "schema_migrations" {
             assert!(after.starts_with(d.as_str()), "cac dong migration cu doi");
             assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 20 AND note LIKE 'ADR-25%'"), 1);
-            assert_eq!(n("SELECT count(*) FROM schema_migrations"), 13);
+            assert_eq!(n("SELECT count(*) FROM schema_migrations"), 14);
         } else if t == "sessions" {
             // V21 (N-7) them dung mot cot cuoi, glossary_project_id, NULL voi phien cu: bo no roi so tung dong.
             let stripped = after.lines().map(|l| l.strip_suffix("Null|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
             assert_eq!(&stripped, d, "bang sessions bi doi boi V20");
+        } else if t == "caption_lines" {
+            // V23 (N-3) them dung hai cot cuoi: speaker_key_manual (NULL) va speaker_guess (0) cho dong cu.
+            let stripped = after.lines().map(|l| l.strip_suffix("Null|Integer(0)|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            assert_eq!(&stripped, d, "bang caption_lines bi doi boi V20");
+        } else if t == "settings" {
+            // V23 (N-3) them cot cuoi speaker_notice_seen (0) cho may cu.
+            let stripped = after.lines().map(|l| l.strip_suffix("Integer(0)|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            assert_eq!(&stripped, d, "bang settings bi doi boi V20");
         } else {
             assert_eq!(&after, d, "bang {t} bi doi boi V20");
         }
@@ -1442,7 +1450,7 @@ fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_du
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 22);
+    assert_eq!(s.user_version().unwrap(), 23);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     // 3 muc cu: con du, thanh Chung, khong ghim, khong du an, khong phien; cac cot cu giu nguyen
@@ -1518,7 +1526,7 @@ fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_du
     drop(s);
     // mo lai khong chay lai migration, khong nhan doi
     let s2 = Store::open(&db).unwrap();
-    assert_eq!(s2.user_version().unwrap(), 22);
+    assert_eq!(s2.user_version().unwrap(), 23);
     let total: i64 = s2.conn().query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0)).unwrap();
     assert_eq!(total, 4);
     let mig: i64 = s2.conn().query_row("SELECT count(*) FROM schema_migrations WHERE version = 21", [], |r| r.get(0)).unwrap();
