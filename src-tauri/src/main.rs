@@ -8,6 +8,7 @@ mod ask_ai;
 mod capture;
 mod crashlog;
 mod diag;
+mod external;
 mod quick;
 mod session;
 mod shell;
@@ -114,6 +115,7 @@ fn main() {
             core_version,
             diag::diag_open_logs,
             diag::diag_js,
+            external::open_external,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,

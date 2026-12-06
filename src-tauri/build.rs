@@ -10,6 +10,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "core_version",
     "diag_open_logs",
     "diag_js",
+    "open_external",
     "quick_translate",
     "quick_cancel",
     "quick_history",
