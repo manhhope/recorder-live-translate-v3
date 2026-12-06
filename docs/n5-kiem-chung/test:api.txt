@@ -3,13 +3,13 @@
 > recorder-live-translate-v3@3.0.5 test:api
 > node --test src/lib/api.test.ts
 
-✔ ma loi cua Rust deu co khoa i18n, ma la thi roi ve err.generic (0.371083ms)
-✔ trang thai Drive co khoa i18n (0.078125ms)
-✔ errCode lay chuoi ma tu loi Tauri (0.068209ms)
-✔ mondayOf lui theo tuan (UTC) va usd doi micro (0.617125ms)
-✔ phim tat: su kien ban phim -> chuoi Tauri, ky hieu hien thi, so trung (0.312541ms)
-✔ moi hanh dong phim tat co mac dinh va khoa i18n (0.057084ms)
-✔ phim tat: hanh dong va phim mac dinh khop voi Rust (shell/shortcuts.rs), khong lech nhu luc Rust them 2 hanh dong (0.808167ms)
+✔ ma loi cua Rust deu co khoa i18n, ma la thi roi ve err.generic (0.384667ms)
+✔ trang thai Drive co khoa i18n (0.08075ms)
+✔ errCode lay chuoi ma tu loi Tauri (0.072334ms)
+✔ mondayOf lui theo tuan (UTC) va usd doi micro (0.94875ms)
+✔ phim tat: su kien ban phim -> chuoi Tauri, ky hieu hien thi, so trung (0.67975ms)
+✔ moi hanh dong phim tat co mac dinh va khoa i18n (0.133333ms)
+✔ phim tat: hanh dong va phim mac dinh khop voi Rust (shell/shortcuts.rs), khong lech nhu luc Rust them 2 hanh dong (0.914959ms)
 ℹ tests 7
 ℹ suites 0
 ℹ pass 7
@@ -17,5 +17,5 @@
 ℹ cancelled 0
 ℹ skipped 0
 ℹ todo 0
-ℹ duration_ms 136.425458
+ℹ duration_ms 148.991083
 exit=0

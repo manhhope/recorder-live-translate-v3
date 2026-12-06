@@ -1,18 +1,18 @@
 # npm run build
+94:       <button type="button" class="btn icon ghost" aria-label={t("g.close")} title={t("g.close")} data-testid="fr-close" onclick={closeFirstRun}><Icon name="close" /></button>
+95:     </header>
+96:     <div class="wn-b" tabindex="0">
+              ^
+97:       <p class="hint fr-sub">{t("fr.sub")}</p>
+98:       <ol class="fr-steps" aria-label={t("fr.step", { n: step + 1, m: 3 })}>
+9:16:56 pm [vite-plugin-svelte] src/lib/WhatsNew.svelte:35:4 noninteractive element cannot have nonnegative tabIndex value
+https://svelte.dev/e/a11y_no_noninteractive_tabindex
 33:       <button type="button" class="btn icon ghost" bind:this={xBtn} aria-label={$_("wn.close")} title={$_("wn.close")} onclick={closeWhatsNew}><Icon name="close" /></button>
 34:     </header>
 35:     <div class="wn-b" tabindex="0">
               ^
 36:       {#each whatsNew.notes as g (g.group)}
 37:         <h4 class="wn-g">{$_("wn.group." + g.group)}</h4>
-9:11:19 pm [vite-plugin-svelte] src/lib/PermWelcome.svelte:53:4 noninteractive element cannot have nonnegative tabIndex value
-https://svelte.dev/e/a11y_no_noninteractive_tabindex
-51:       <button type="button" class="btn icon ghost" aria-label={$_("pw.close")} title={$_("pw.close")} onclick={closePermWelcome}><Icon name="close" /></button>
-52:     </header>
-53:     <div class="wn-b" tabindex="0">
-              ^
-54:       <p class="hint pw-intro">{$_("pw.intro")}</p>
-55:       {#each permWelcome.keys as k (k)}
 ✓ 279 modules transformed.
 rendering chunks...
 computing gzip size...
@@ -38,5 +38,5 @@ dist/assets/ask-ai-CX_Q5-q1.js        107.63 kB │ gzip: 30.45 kB
 dist/assets/main-CnNS7CMJ.js          298.42 kB │ gzip: 85.67 kB
 dist/assets/core-2GNBzf5k.js          318.33 kB │ gzip: 98.90 kB
 
-✓ built in 548ms
+✓ built in 763ms
 exit=0
