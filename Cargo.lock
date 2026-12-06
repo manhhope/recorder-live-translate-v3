@@ -4011,6 +4011,7 @@ version = "3.0.5"
 dependencies = [
  "block2",
  "cpal",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
