@@ -87,11 +87,28 @@ pub struct AskParams {
     pub attach_session_ids: Vec<String>,
 }
 
+/// Loai cap nhat tren kenh `on_update` (ADR-25). `Text` la hanh vi cu cua moi nha cung cap khac.
+#[derive(Debug, Clone, Copy, Default, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum StreamKind {
+    /// Ban chup toan bo chu tra loi (mac dinh).
+    #[default]
+    Text,
+    /// Dong trang thai tu Javis (da lam sach, <= 200 ky tu).
+    Status,
+    /// Javis chua tra loi sau 60 giay.
+    StillWorking,
+    /// Ket qua kiem brain sau luot: `match` | `mismatch` | `unconfirmed`.
+    BrainCheck,
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct StreamUpdate {
     pub assistant_message_id: i64,
-    /// Ban chup TOAN BO chu da qua sanitizer (thay the, khong noi them).
+    /// `Text`: ban chup TOAN BO chu da qua sanitizer (thay the, khong noi them). Loai khac: chuoi ngan nhu mo ta o `StreamKind`.
     pub text: String,
+    #[serde(default)]
+    pub kind: StreamKind,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -119,8 +136,10 @@ pub type Sink<'a> = &'a mut (dyn FnMut(StreamUpdate) + Send);
 
 pub struct AiService {
     store: Mutex<Store>,
-    secrets: Arc<dyn SecretStore>,
+    pub(crate) secrets: Arc<dyn SecretStore>,
     endpoints: Endpoints,
+    /// Hoi AI qua Javis (ADR-25): gioi han luot, khoa 429, dong ho. Khong co trang thai nhay cam.
+    pub(crate) javis: crate::javis_ask::JavisRuntime,
     /// Thu muc tep `.md` cua tai lieu; `None` khi chua dat `with_docs_dir` (cac lenh tai lieu bao loi).
     pub(crate) docs: Option<DocFiles>,
     /// Mot lan chi chuyen doi MOT tai lieu (ADR-21): ghim CPU va bo nho, tranh nhieu PDF nang cung luc.
@@ -135,7 +154,8 @@ pub struct AiService {
 /// Codex nhan anh qua `exec -i` (tep tam, xem `cli.rs`) qua cong `cli::CODEX_IMAGES` (spike S4 dat tren macOS; Windows chua kiem).
 pub fn accepts_images(k: ProviderKind) -> bool {
     match k {
-        ProviderKind::ClaudeCli | ProviderKind::AntigravityCli => false,
+        // Javis v1 chi gui chu (ADR-25 D8): khong bao gio gui anh.
+        ProviderKind::ClaudeCli | ProviderKind::AntigravityCli | ProviderKind::Javis => false,
         ProviderKind::CodexCli => crate::cli::CODEX_IMAGES,
         _ => true,
     }
@@ -149,16 +169,18 @@ fn secret_kind(k: ProviderKind) -> Option<SecretKind> {
         ProviderKind::Compat => Some(SecretKind::CompatAi),
         // CLI dung dang nhap san co cua CLI: app khong giu va khong doc token.
         ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => None,
+        // Token Javis o `SecretKind::JavisAskToken`, chi doc trong `javis_ask.rs`.
+        ProviderKind::Javis => None,
     }
 }
 
-struct Context {
-    text: String,
-    from_ms: Option<i64>,
-    until_ms: Option<i64>,
-    used: i64,
-    total: i64,
-    truncated: bool,
+pub(crate) struct Context {
+    pub(crate) text: String,
+    pub(crate) from_ms: Option<i64>,
+    pub(crate) until_ms: Option<i64>,
+    pub(crate) used: i64,
+    pub(crate) total: i64,
+    pub(crate) truncated: bool,
 }
 
 fn clock(ms: i64) -> String {
@@ -166,7 +188,7 @@ fn clock(ms: i64) -> String {
     format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
 }
 
-fn build_context(st: &Store, session_id: &str, max_chars: usize, names: bool) -> Result<Context> {
+pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, names: bool) -> Result<Context> {
     // Ten nguoi noi CHI vao ngu canh khi cong tac bat; tat thi van ban giu nguyen tung byte (AC-68.20).
     let speakers: std::collections::HashMap<String, (i64, Option<String>)> = if names {
         st.list_session_speakers(session_id)?
@@ -302,6 +324,7 @@ impl AiService {
             store: Mutex::new(store),
             secrets,
             endpoints,
+            javis: crate::javis_ask::JavisRuntime::new(),
             docs: None,
             doc_import: tokio::sync::Mutex::new(()),
             doc_converter: crate::doc_service::DocConverter::Unset,
@@ -441,6 +464,7 @@ impl AiService {
             ProviderKind::ClaudeCli | ProviderKind::CodexCli | ProviderKind::AntigravityCli => {
                 ollama_url
             }
+            ProviderKind::Javis => None,
         }
         .unwrap_or_else(|| kind.default_base_url().to_string())
     }
@@ -653,7 +677,7 @@ impl AiService {
 
     /// Gan tai lieu moi (neu co), kiem dong y gui tai lieu, roi dung ngu canh tai lieu cua cuoc chat.
     #[allow(clippy::too_many_arguments)]
-    fn prepare_docs(
+    pub(crate) fn prepare_docs(
         &self,
         st: &Store,
         kind: ProviderKind,
@@ -692,6 +716,13 @@ impl AiService {
         cancel: &CancelFlag,
         sink: Sink<'_>,
     ) -> Result<AskOutcome> {
+        // Hoi AI qua Javis (ADR-25): nhanh rieng, khong dung `resolve_provider`/`provider_for`.
+        if p.provider == Some(ProviderKind::Javis)
+            || p.conversation_id
+                .is_some_and(|id| crate::javis_ask::is_javis_chat(&self.db(), id))
+        {
+            return self.ask_javis(p, cancel, sink).await;
+        }
         let kind = self.resolve_provider(p.provider)?;
         let (provider, model) = self.provider_for(kind)?;
         let lang = p.ui_lang.as_deref().unwrap_or("en");
@@ -860,6 +891,15 @@ impl AiService {
         cancel: &CancelFlag,
         sink: Sink<'_>,
     ) -> Result<AskOutcome> {
+        if provider == Some(ProviderKind::Javis) || {
+            let st = self.db();
+            history::get_message(&st, assistant_message_id)
+                .ok()
+                .flatten()
+                .is_some_and(|m| crate::javis_ask::is_javis_chat(&st, m.conversation_id))
+        } {
+            return self.retry_javis(assistant_message_id, cancel, sink).await;
+        }
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
         // Doc tin, cuoc chat va tin goc trong mot lan khoa; khoa duoc tha truoc khi lay anh/dong y (check_image_gate tu khoa lai).
@@ -1089,6 +1129,7 @@ impl AiService {
                 sink(StreamUpdate {
                     assistant_message_id: assistant_id,
                     text: sanitize_model_output(&raw),
+                    kind: StreamKind::Text,
                 });
             };
             provider.stream_chat(&req, cancel, &mut on_delta).await

@@ -15,6 +15,7 @@ pub mod gemini;
 pub mod history;
 mod http;
 pub mod images;
+pub mod javis_ask;
 pub mod install;
 pub mod login;
 pub mod ollama;
@@ -36,5 +37,5 @@ pub use provider::{
     ProviderKind, Role, Usage,
 };
 pub use sanitize::sanitize_model_output;
-pub use service::{AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamUpdate};
+pub use service::{AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamKind, StreamUpdate};
 pub use settings::{AiSettings, AiSettingsInput, Chip};

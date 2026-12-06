@@ -393,6 +393,9 @@ impl AiService {
     }
 
     pub(crate) fn require_doc_consent(st: &Store, kind: ProviderKind) -> Result<()> {
+        if kind == ProviderKind::Javis {
+            return crate::javis_ask::require_doc_consent(st);
+        }
         let s = settings::load(st, |_| true)?;
         match s.providers.iter().find(|p| p.provider == kind) {
             Some(p) if p.doc_consented => Ok(()),

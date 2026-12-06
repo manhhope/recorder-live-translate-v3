@@ -60,6 +60,10 @@ pub enum AiError {
     /// Loi session khac (ADR-24): `ses_limit_reached`, `ses_self`, `ses_missing`, `ses_empty`, `ses_consent_required`,
     /// `invalid_date`, `date_order`, `context_too_long`. Chi giu MA, khong giu ten session hay noi dung.
     Ses(&'static str),
+    /// Loi Hoi AI qua Javis (ADR-25): `javis_busy`, `javis_turn_limit`, `javis_wrong_brain`, `javis_timeout`,
+    /// `javis_connection_lost`, `javis_server_error`, `javis_forbidden`, `javis_agent_not_found`, `javis_no_images`...
+    /// Chi giu MA, khong giu noi dung may chu, token hay duong brain.
+    Javis(&'static str),
 }
 
 impl AiError {
@@ -87,7 +91,7 @@ impl AiError {
             AiError::CliQuotaExhausted => "cli_quota_exhausted",
             AiError::CliTimeout => "cli_timeout",
             AiError::CliUnknown(_) => "cli_unknown",
-            AiError::Doc(code) | AiError::Image(code) | AiError::Ses(code) => code,
+            AiError::Doc(code) | AiError::Image(code) | AiError::Ses(code) | AiError::Javis(code) => code,
         }
     }
 }
