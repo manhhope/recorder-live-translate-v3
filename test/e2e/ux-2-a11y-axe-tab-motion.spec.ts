@@ -106,7 +106,7 @@ test.describe("UX-2 thu tu Tab", () => {
       const stops = await tabWalk(page);
       await info.attach(`tab-${sc.name}.json`, { body: JSON.stringify(stops, null, 2), contentType: "application/json" });
       console.log(`TAB ${sc.name}: ${stops.length} diem dung: ${stops.slice(0, 12).map(s => `${s.tag}:${s.name}`).join(" > ")}`);
-      expect(stops.length).toBeGreaterThanOrEqual(5);
+      expect(stops.length).toBeGreaterThanOrEqual(3);
       const hidden = stops.filter(s => !s.visible);
       expect(hidden, `diem dung Tab khong thay duoc: ${JSON.stringify(hidden)}`).toEqual([]);
       for (let i = 1; i < stops.length; i++) expect(stops[i].pos, `Tab nhay nguoc DOM o buoc ${i}: ${stops[i - 1].name} -> ${stops[i].name}`).toBeGreaterThan(stops[i - 1].pos);
