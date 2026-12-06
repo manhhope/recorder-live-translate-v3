@@ -6,6 +6,7 @@ import type { LineDto, SessionStateName, StatusCode } from "./api.ts";
 import { app } from "./app.svelte.ts";
 import { afterLine, fromPartial, type LiveText } from "./live.ts";
 import { normalizeName, type SpeakerInfo } from "./speakers.ts";
+import { makeSpeakerActions } from "./speaker-actions.svelte.ts";
 
 export const rec = $state({
   state: "idle" as SessionStateName,
@@ -21,6 +22,10 @@ export const rec = $state({
   sessionId: null as string | null,
   /** Nguoi noi cua phien dang hien tren man hinh (ADR-20), theo khoa. Rong khi khong bat nhan. */
   speakers: {} as Record<string, SpeakerInfo>,
+  /** N-3: cap nhan co the la cung mot nguoi (sau khi noi lai), chua bam "Khong". */
+  suggestions: [] as api.MergeSuggestion[],
+  /** N-3: nguoi dung da dong hint "nhieu giong" / "khong co nhan" trong phien nay. */
+  hintsClosed: { unavailable: false } as { unavailable: boolean },
   /** Phien cua cac dong dang hien: giu lai sau khi Dung de van doi ten duoc nguoi noi. */
   shownSessionId: null as string | null,
 });
@@ -41,7 +46,7 @@ export function setState(s: SessionStateName) {
 /** Xoa man hinh phien cu va dat lai cac gia tri theo phien (nut Bat dau, Phien moi). */
 export function resetForNewSession() {
   rec.lines = []; rec.live = null; rec.level = 0; rec.status = null; rec.statusDetail = null; rec.notices = []; rec.vocab = null; rec.lastStop = null;
-  rec.speakers = {}; rec.shownSessionId = null;
+  rec.speakers = {}; rec.shownSessionId = null; rec.suggestions = []; rec.hintsClosed = { unavailable: false };
 }
 
 export function upsertLine(l: LineDto) {
@@ -60,7 +65,10 @@ export function onEvent(e: api.UiEvent) {
     upsertLine(e.line);
     rec.live = afterLine(rec.live, e.line);
   } else if (e.kind === "speaker") {
-    if (!rec.speakers[e.speakerKey]) rec.speakers[e.speakerKey] = { speakerKey: e.speakerKey, streamTag: e.streamTag, ordinal: e.ordinal, displayName: null };
+    if (!rec.speakers[e.speakerKey]) {
+      rec.speakers[e.speakerKey] = { speakerKey: e.speakerKey, streamTag: e.streamTag, ordinal: e.ordinal, displayName: null, mergedIntoKey: null };
+      void loadSuggestions(); // nhan moi sau khi Soniox noi lai co the la nguoi cu (AC-N3-05.3)
+    }
   } else if (e.kind === "level") rec.level = e.level;
   else if (e.kind === "status") { rec.status = e.code; rec.statusDetail = e.code === "rejected" || e.code === "network" ? (e.detail ?? null) : null; }
   else if (e.kind === "vocabulary") rec.vocab = { sent: e.sent, skipped: e.skipped };
@@ -70,8 +78,47 @@ export function onEvent(e: api.UiEvent) {
 
 /** Nap lai nguoi noi (va ten da dat) tu backend; giu nguoi noi vua den chua kip luu. */
 export async function loadSpeakers(sessionId: string) {
-  for (const r of await api.speakersList(sessionId)) rec.speakers[r.speakerKey] = { speakerKey: r.speakerKey, streamTag: r.streamTag, ordinal: r.ordinal, displayName: r.displayName };
+  for (const r of await api.speakersList(sessionId)) rec.speakers[r.speakerKey] = { speakerKey: r.speakerKey, streamTag: r.streamTag, ordinal: r.ordinal, displayName: r.displayName, mergedIntoKey: r.mergedIntoKey ?? null };
 }
+
+/** Nap goi y gop cua phien dang hien (khong goi mang). */
+export async function loadSuggestions() {
+  const sid = rec.shownSessionId ?? rec.sessionId;
+  if (!sid) return;
+  try { rec.suggestions = await api.speakerMergeSuggestions(sid); } catch { rec.suggestions = []; }
+}
+
+export async function declineSuggestion(s: api.MergeSuggestion) {
+  const sid = rec.shownSessionId ?? rec.sessionId;
+  if (!sid) return;
+  await api.speakerMergeDecline(sid, s.fromKey, s.intoKey);
+  rec.suggestions = rec.suggestions.filter(x => x !== s);
+}
+
+/**
+ * Nap lai nhan hieu luc (sua tay, gop, dau doan) tu kho cho cac dong dang hien. Dong hien thi co the gom nhieu cau:
+ * lay nhan cua cau dau; coi la "da sua" neu cau nao bi sua. Dung ca khi phien da dung (khi do khong con dong "dang chay").
+ */
+export async function refreshSpeakerLines() {
+  const sid = rec.shownSessionId ?? rec.sessionId;
+  if (!sid) return;
+  const d = await api.sessionGet(sid);
+  const by = new Map(d.lines.map(l => [l.captionLineId, l] as const));
+  for (const l of rec.lines) {
+    const ids = l.fragmentIds?.length ? l.fragmentIds : [l.captionLineId];
+    const first = by.get(ids[0]);
+    if (!first) continue;
+    const edited = ids.some(i => by.get(i)?.speakerEdited);
+    l.speakerKey = first.speakerKey ?? l.speakerKey;
+    l.speakerEdited = edited;
+    l.speakerGuess = edited ? 0 : first.speakerGuess ?? l.speakerGuess ?? 0;
+  }
+  await loadSpeakers(sid);
+  await loadSuggestions();
+}
+
+/** Thao tac sua nhan cho chip trong man Ghi. */
+export const recSpeakerActions = makeSpeakerActions(() => rec.shownSessionId ?? rec.sessionId, refreshSpeakerLines);
 
 /** Doi ten nguoi noi cua phien dang hien; ten rong = ve ten mac dinh. Loi cua backend duoc nem lai de hop doi ten hien. */
 export async function renameSpeaker(speakerKey: string, name: string) {
@@ -103,5 +150,5 @@ export async function sync() {
   }
   if (rec.state !== name) setState(name as SessionStateName);
   else if (name === "recording" && timer === undefined) setState("recording");
-  try { for (const l of await api.sessionLines()) upsertLine(l); rec.lines.sort((a, b) => a.seq - b.seq); if (id) await loadSpeakers(id); } catch { /* backend cu: giu nguyen nhung gi da co */ }
+  try { for (const l of await api.sessionLines()) upsertLine(l); rec.lines.sort((a, b) => a.seq - b.seq); if (id) { await loadSpeakers(id); await loadSuggestions(); } } catch { /* backend cu: giu nguyen nhung gi da co */ }
 }

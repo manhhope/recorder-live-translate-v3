@@ -13,7 +13,9 @@ export interface LineDto { captionLineId: number; seq: number; offsetMs: number;
   /** N-3: id cac cau (caption_lines) tao nen dong hien thi nay; dung de sua nhan tung dong. Vang = chi chinh dong nay. */
   fragmentIds?: number[];
   /** N-3: bit 1 = cau ngan, 2 = ke thua nguoi truoc, 4 = thieu so. 0/vang = chac chan. */
-  speakerGuess?: number }
+  speakerGuess?: number;
+  /** N-3: nguoi dung da sua nhan tay (backend chi gui khi nap lai giua phien; man Ghi cap nhat tai cho). */
+  speakerEdited?: boolean }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
 export type UiEvent =

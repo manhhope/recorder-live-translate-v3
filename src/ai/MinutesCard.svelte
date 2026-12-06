@@ -6,6 +6,7 @@
   import { _ } from "svelte-i18n";
   import { formatNumber } from "../i18n/format.ts";
   import { rememberDir } from "../lib/export-dir.ts";
+  import { speakersList } from "../lib/api.ts";
   import * as api from "./api.ts";
   import * as sm from "./summary.ts";
   import * as mn from "./minutes.ts";
@@ -42,6 +43,8 @@
   let expBusy = $state(false);
   let expErr = $state<string | null>(null);
   let expDone = $state<string | null>(null);
+  // N-3: phien co nhan nguoi noi => nhac kiem ten truoc khi chia se (AC-N3-08.4).
+  let spkCount = $state(0);
 
   const doc = $derived(h?.present ?? null);
   const num = (n: number) => formatNumber(n, lang);
@@ -154,6 +157,7 @@
   };
 
   onMount(async () => {
+    speakersList(sessionId).then(r => (spkCount = r.length)).catch(() => {});
     try {
       langs = await mn.minutesLangs(sessionId);
       const first = langs.includes(lang) ? lang : langs[0];
@@ -174,6 +178,13 @@
   </header>
 
   {#if saveState === "error"}<div class="err" role="alert" data-testid="min-save-err">{$_("min.err.save")}</div>{/if}
+  {#if spkCount > 0}<p class="hint" role="note" data-testid="min-spk-warn">{$_("spk.minutes.warn")}</p>{/if}
+  {#if mo?.speakersStale && !busy}
+    <div class="conf" role="status" data-testid="min-spk-stale">
+      <span>{$_("spk.minutes.stale")}</span>
+      <button type="button" class="btn sm" disabled={!canRun} onclick={runDraft} data-testid="min-spk-regen">{$_("spk.minutes.regen")}</button>
+    </div>
+  {/if}
   {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_("min.draft.offline")}</p>{/if}
 
   {#if loading}

@@ -78,3 +78,13 @@ test("goi y gop: bo cap co nhan da gop hoac khong con", () => {
   const sug = [{ fromKey: "A", intoKey: "B" }, { fromKey: "C", intoKey: "B" }, { fromKey: "X", intoKey: "B" }];
   assert.deepEqual(visibleSuggestions(sug, all), [{ fromKey: "A", intoKey: "B" }]);
 });
+
+import { speakerErrKey } from "./speakers.ts";
+test("speakerErrKey: ma loi backend sang khoa chuoi", () => {
+  assert.equal(speakerErrKey("speaker_merge_cycle"), "spk.merge.cycle");
+  assert.equal(speakerErrKey("speaker_merge_self"), "spk.merge.cycle");
+  assert.equal(speakerErrKey("speaker_name_duplicate"), "spk.rename.dup");
+  assert.equal(speakerErrKey({ message: "speaker_name_invalid" }), "spk.rename.long");
+  assert.equal(speakerErrKey("store_error"), "err.generic");
+  assert.equal(speakerErrKey(undefined), "err.generic");
+});

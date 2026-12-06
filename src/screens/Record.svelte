@@ -6,6 +6,8 @@
   import LangSelect from "../lib/LangSelect.svelte";
   import SourceButton from "../lib/SourceButton.svelte";
   import SpeakerChip from "../lib/SpeakerChip.svelte";
+  import SpeakerHints from "../lib/SpeakerHints.svelte";
+  import SpeakerUndoBar from "../lib/SpeakerUndoBar.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import TranscriptPrefs from "../lib/TranscriptPrefs.svelte";
   import { cssVars, loadPrefs, savePrefs } from "../lib/transcript-prefs.ts";
@@ -21,7 +23,8 @@
   import { loadQuota } from "../lib/quota.svelte.ts";
   import { disk, pollDisk, continueAfterDisk, clearDiskPause } from "../lib/disk.svelte.ts";
   import { bytesShort, canContinue, diskBanner, formatBytes } from "../lib/disk.ts";
-  import { rec, resetForNewSession, openChannel, sync, renameSpeaker } from "../lib/rec.svelte.ts";
+  import { rec, resetForNewSession, openChannel, sync, renameSpeaker, recSpeakerActions, refreshSpeakerLines } from "../lib/rec.svelte.ts";
+  import { lineMark, resolveMerged } from "../lib/speakers.ts";
   import { scopeArg } from "../lib/glossary-ui.ts";
   import { DEFAULT_SRC } from "../lib/langs.ts";
 
@@ -335,6 +338,8 @@
 {/if}
 
 {#if active || lines.length}
+  <SpeakerHints enabled={spkOn || speakers.length > 0} />
+  <SpeakerUndoBar refresh={refreshSpeakerLines} />
   <div class="rowx">
     <span class="seg" role="group" aria-label={$_("rec.view.group")}>
       {#each views as [v, key] (v)}
@@ -352,7 +357,11 @@
         <span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span>
         <div class="tx">
           <div class="meta"><b>{$_(mode === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang}</span>
-            {#if l.speakerKey && rec.speakers[l.speakerKey]}<SpeakerChip speaker={rec.speakers[l.speakerKey]} all={speakers} onSave={renameSpeaker} />{/if}
+            {#if l.speakerKey}
+              {@const ek = resolveMerged(l.speakerKey, speakers)}
+              {#if rec.speakers[ek]}<SpeakerChip speaker={rec.speakers[ek]} all={speakers} onSave={renameSpeaker} actions={recSpeakerActions}
+                line={{ captionLineIds: l.fragmentIds?.length ? l.fragmentIds : [l.captionLineId], edited: lineMark(l) === "edited", guess: lineMark(l) === "guess" }} />{/if}
+            {/if}
             {#if !text(l)}<span class="pv">{$_("ln.provisional")}</span>{/if}</div>
           {#if app.view !== "dst"}<div class="src">{l.sourceText}</div>{/if}
           {#if app.view !== "src" && text(l)}<div class="dst">{text(l)}</div>{/if}

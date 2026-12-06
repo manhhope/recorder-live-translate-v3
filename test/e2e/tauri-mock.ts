@@ -163,6 +163,7 @@ export function installTauriMock(seed: MockSeed): void {
     speakerLabels: seed.speakerLabels ?? false,
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
+    n3: {} as Record<string, { manual: Record<number, string>; merged: Record<string, string> }>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
     // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
@@ -386,6 +387,51 @@ export function installTauriMock(seed: MockSeed): void {
       if (name && list!.some((x: any) => x.speakerKey !== a.speakerKey && (x.displayName ?? "").toLowerCase() === name.toLowerCase())) throw "speaker_name_duplicate";
       sp.displayName = name || null;
     },
+    // N-3: sua / gop nhan nguoi noi. Du lieu gia: nhan sua tay theo dong va quan he gop theo nguoi noi, session_get tinh nhan hieu luc.
+    speaker_notice_get: () => false,
+    speaker_notice_seen: () => undefined,
+    speaker_merge_suggestions: () => [],
+    speaker_counters_get: (a) => {
+      const n3 = state.n3[a.sessionId] ?? { manual: {}, merged: {} };
+      return { labeledLines: 0, editedLines: Object.keys(n3.manual).length, speakers: (state.details[a.sessionId]?.speakers ?? []).length, merged: Object.keys(n3.merged).length };
+    },
+    speaker_merge_decline: () => undefined,
+    speaker_following_lines: (a) => {
+      const lines: any[] = state.details[a.sessionId]?.lines ?? [];
+      const at = lines.findIndex((l: any) => l.captionLineId === a.captionLineId);
+      return at < 0 ? [] : lines.slice(at + 1).filter((l: any) => l.lineType !== "gap").map((l: any) => l.captionLineId);
+    },
+    speaker_fix_lines: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      const prev = (a.captionLineIds as number[]).map((id) => ({ captionLineId: id, speakerKeyManual: n3.manual[id] ?? null }));
+      for (const id of a.captionLineIds as number[]) { if (a.speakerKey) n3.manual[id] = a.speakerKey; else delete n3.manual[id]; }
+      return prev;
+    },
+    speaker_fix_undo: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      for (const p of a.prev as any[]) { if (p.speakerKeyManual) n3.manual[p.captionLineId] = p.speakerKeyManual; else delete n3.manual[p.captionLineId]; }
+    },
+    speaker_create: (a) => {
+      const list: any[] = state.details[a.sessionId]?.speakers ?? (state.liveSpeakers[a.sessionId] ??= []);
+      const ordinal = Math.max(0, ...list.map((x: any) => x.ordinal)) + 1;
+      const key = `manual:${ordinal}`;
+      list.push({ speakerKey: key, streamTag: "mix", ordinal, displayName: null });
+      return key;
+    },
+    speaker_merge: (a) => {
+      if (a.fromKey === a.intoKey) throw "speaker_merge_self";
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      for (let k: string | undefined = a.intoKey; k; k = n3.merged[k]) if (k === a.fromKey) throw "speaker_merge_cycle";
+      n3.merged[a.fromKey] = a.intoKey;
+      const sp = (state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []).find((x: any) => x.speakerKey === a.fromKey);
+      if (sp) sp.mergedIntoKey = a.intoKey;
+    },
+    speaker_unmerge: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      delete n3.merged[a.speakerKey];
+      const sp = (state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []).find((x: any) => x.speakerKey === a.speakerKey);
+      if (sp) sp.mergedIntoKey = null;
+    },
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
     session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
@@ -416,6 +462,19 @@ export function installTauriMock(seed: MockSeed): void {
       if (!d) throw "not_found";
       const out: any = clone(d);
       out.session.attachedImages = (state.captures[a.sessionId] ?? []).filter((c: any) => c.isAttached).length;
+      // N-3: nhan hieu luc = nhan sua tay neu co, khong thi nhan goc; roi theo chuoi gop (khong vong).
+      const n3 = state.n3[a.sessionId];
+      if (n3) {
+        for (const l of out.lines) {
+          if (l.lineType === "gap") continue;
+          const raw = l.rawSpeakerKey ?? l.speakerKey ?? null;
+          let key = n3.manual[l.captionLineId] ?? raw;
+          for (let i = 0; key && n3.merged[key] && i < 20; i++) key = n3.merged[key];
+          l.rawSpeakerKey = raw;
+          l.speakerKey = key;
+          l.speakerEdited = n3.manual[l.captionLineId] != null;
+        }
+      }
       return out;
     },
     session_rename: (a) => {
@@ -465,6 +524,14 @@ export function installTauriMock(seed: MockSeed): void {
       return l.highlighted;
     },
     glossary_list: () => [],
+    // N-7 (da co o nhanh nen): man Ghi va Lich su hoi du an thuat ngu va ban xem truoc; mock tra rong.
+    glossary_projects: () => [],
+    glossary_preview: () => ({ sent: 0, skipped: 0, total: 0, global: 0, project: 0, meeting: 0, chars: 0, conflicts: [] }),
+    session_get_project: () => null,
+    // N-2: the Lich su co the bien ban; mock chua co bien ban nao.
+    minutes_langs: () => [],
+    minutes_get: () => null,
+    minutes_sessions: () => [],
     drive_status: () => ["not_connected", null],
     shell_set_locale: () => undefined,
     shell_set_recording: () => undefined,

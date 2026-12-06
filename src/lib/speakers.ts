@@ -1,7 +1,9 @@
 // Nhan nguoi noi (ADR-20, thiet ke popup-ask-ai-speaker-labels muc 3): ham thuan cho chip va hop doi ten.
 // Khong dung rune/DOM de test duoc bang `node --test`.
 
-export interface SpeakerInfo { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null }
+export interface SpeakerInfo { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null;
+  /** N-3: nhan nay dang duoc gop vao nhan khac. */
+  mergedIntoKey?: string | null }
 
 /** Ten toi da (thiet ke SP-09); Rust cung chan o `rename_speaker`. */
 export const MAX_NAME = 24;
@@ -148,4 +150,31 @@ export interface Suggestion { fromKey: string; intoKey: string }
 export function visibleSuggestions(sug: readonly Suggestion[], all: readonly MergeInfo[]): Suggestion[] {
   const alive = new Map(all.map(s => [s.speakerKey, s.mergedIntoKey ?? null] as const));
   return sug.filter(s => alive.has(s.fromKey) && alive.has(s.intoKey) && !alive.get(s.fromKey) && !alive.get(s.intoKey));
+}
+
+/** Dong ma mot chip dang sua (N-3). */
+export interface LineCtx {
+  /** Id cac cau da luu tao nen dong hien thi nay (thuong 1; dong gop dong co nhieu). */
+  captionLineIds: number[];
+  edited: boolean;
+  guess: boolean;
+}
+
+/** Cac thao tac sua nhan ma chip goi; man hinh ghi va man phien tu cung cap. Loi duoc nem lai de chip hien. */
+export interface SpeakerActions {
+  /** `speakerKey` null = ve nhan goc. `following`: kem cac dong sau cung nhan goc. `doneName`: ten hien tren thanh hoan tac. */
+  fixLines(line: LineCtx, speakerKey: string | null, following: boolean, doneName: string): Promise<void>;
+  /** Tao nguoi noi moi va gan dong cho nguoi do. */
+  fixToNew(line: LineCtx, following: boolean, doneName: (ordinal: number) => string): Promise<void>;
+  merge(from: string, into: string): Promise<void>;
+  unmerge(key: string): Promise<void>;
+}
+
+/** Ma loi cua backend -> khoa chuoi giao dien. */
+export function speakerErrKey(e: unknown): string {
+  const c = typeof e === "string" ? e : (e as { message?: string })?.message ?? "";
+  if (c.startsWith("speaker_merge_cycle") || c.startsWith("speaker_merge_self")) return "spk.merge.cycle";
+  if (c.startsWith("speaker_name_duplicate")) return "spk.rename.dup";
+  if (c.startsWith("speaker_name_invalid")) return "spk.rename.long";
+  return "err.generic";
 }
