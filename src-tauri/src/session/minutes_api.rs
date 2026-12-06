@@ -262,7 +262,7 @@ pub fn export_bytes(
     let (row, doc, l) = load(store, sid, lang)?;
     let l = label_lang(a, l)?;
     let o = min_opts(&row, &doc, a, l)?;
-    let attach = a.attach_transcript.then(|| Attach {
+    let attach = a.attach_transcript.then_some(Attach {
         mode: o.content,
         with_speakers: a.with_speakers,
         data_dir,

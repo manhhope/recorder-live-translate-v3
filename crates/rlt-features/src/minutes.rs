@@ -366,7 +366,7 @@ const NUMBER_WORDS: &[(&str, u32)] = &[
     ("cinco", 5), ("seis", 6), ("sete", 7), ("oito", 8), ("nove", 9), ("dez", 10),
 ];
 
-fn lookup<'a, T: Copy>(table: &'a [(&str, T)], w: &str) -> Option<T> {
+fn lookup<T: Copy>(table: &[(&str, T)], w: &str) -> Option<T> {
     table.iter().find(|(k, _)| *k == w).map(|(_, v)| *v)
 }
 
@@ -394,7 +394,7 @@ fn time_exprs(text: &str) -> BTreeSet<String> {
                     cur.push(c);
                     j += 1;
                 } else if matches!(c, '/' | '-' | '.' | ':')
-                    && sep.map_or(true, |s| s == c)
+                    && sep.is_none_or(|s| s == c)
                     && !cur.is_empty()
                     && chars.get(j + 1).is_some_and(|n| n.is_ascii_digit())
                 {
@@ -717,7 +717,7 @@ mod tests {
     /// AC-123.4, AC-123.5: nhan nguoi noi va dai tu khong phai ten, du co mat trong nguon.
     #[test]
     fn nhan_nguoi_noi_va_dai_tu_bi_loai() {
-        let ls = vec![l(1000, "Speaker 2 said I will do it, eu trato disso, we agree")];
+        let ls = [l(1000, "Speaker 2 said I will do it, eu trato disso, we agree")];
         let src: Vec<&SrcLine> = ls.iter().collect();
         for bad in ["Speaker 2", "Participante 2", "I", "eu", "We", "Orador 1", "someone", ""] {
             assert!(!owner_in_source(bad, &src), "{bad}");

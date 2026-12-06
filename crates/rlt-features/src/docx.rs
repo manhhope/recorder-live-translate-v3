@@ -190,6 +190,9 @@ pub fn export_docx_opts(
 }
 
 /// Phan than van ban cua file xuat ban ghi: (doan XML, anh (ten trong goi, byte), so anh mat).
+/// Phan than tai lieu, cac file anh kem va so anh khong doc duoc.
+pub(crate) type TranscriptParts = (String, Vec<(String, Vec<u8>)>, usize);
+
 /// Tach ra de bien ban N-2 co the dinh kem NGUYEN VAN phan ban ghi sau bien ban (AC-125.3).
 pub(crate) fn transcript_parts(
     store: &Store,
@@ -198,7 +201,7 @@ pub(crate) fn transcript_parts(
     mode: ContentMode,
     data_dir: &Path,
     with_speakers: bool,
-) -> Result<(String, Vec<(String, Vec<u8>)>, usize)> {
+) -> Result<TranscriptParts> {
     let mut missing = 0usize;
     let d = load(store, session_id, with_speakers)?;
     let mut body = String::new();

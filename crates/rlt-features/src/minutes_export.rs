@@ -698,10 +698,8 @@ mod tests {
         assert!(!render_text(&build_blocks(&d, &lines(), &meeting(), &o)).contains("Drafted"));
         o.translated = true;
         assert!(render_text(&build_blocks(&d, &lines(), &meeting(), &o)).contains("Translated by AI."));
-        for t in [&plain] {
-            let low = t.to_lowercase();
-            assert!(!low.contains("verified") && !low.contains("kiem chung"), "AC-123.10");
-        }
+        let low = plain.to_lowercase();
+        assert!(!low.contains("verified") && !low.contains("kiem chung"), "AC-123.10");
     }
 
     #[test]
