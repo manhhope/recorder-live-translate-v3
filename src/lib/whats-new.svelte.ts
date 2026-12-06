@@ -17,7 +17,7 @@ function evaluateNow(): void {
   if (d.show) { whatsNew.notes = d.notes; whatsNew.version = APP_VERSION; whatsNew.open = true; }
 }
 
-/** Goi mot lan khi giao dien da san sang. Lan mo dau tien hoac khi doi phien ban thi hien modal; xep hang sau hop thoai khac dang mo (dong y, xin quyen). */
+/** Goi mot lan khi giao dien da san sang. Chi hien modal khi doi phien ban (lan mo dau tien cua nguoi moi: khong hien, chi ghi nho phien ban); xep hang sau hop thoai khac dang mo (dong y, xin quyen). */
 export function evaluateWhatsNew(): void {
   const otherDialog = () => !!document.querySelector('[role="dialog"][aria-modal="true"]');
   runWhenIdle(evaluateNow, otherDialog, (f, ms) => setTimeout(f, ms));

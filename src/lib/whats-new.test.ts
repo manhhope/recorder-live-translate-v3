@@ -37,14 +37,19 @@ test("mergeNotes bo ban chua ra (> hien tai) va ban da xem; chon ngon ngu", () =
   assert.deepEqual(mergeNotes(LOG, "0.3.0", "0.3.0", "en"), []);
 });
 
-test("decide: lan mo dau tien (chua co ban da xem) hien ghi chu cua CHI ban hien tai, chua ghi nho (Got it moi ghi)", () => {
-  assert.deepEqual(decide(LOG, null, "0.3.0", "en"), { show: true, remember: null, notes: [{ group: "new", items: ["c"] }] });
-  assert.equal(decide(LOG, "rac", "0.3.0", "en").show, true); // gia tri da xem hong = nhu chua co
+test("decide: lan mo dau tien (chua co ban da xem) KHONG hien, chi ghi nho ban hien tai (nguoi moi khong thay lich su)", () => {
+  assert.deepEqual(decide(LOG, null, "0.3.0", "en"), { show: false, remember: "0.3.0", notes: [] });
+  assert.deepEqual(decide(LOG, "rac", "0.3.0", "en"), { show: false, remember: "0.3.0", notes: [] }); // gia tri da xem hong = nhu chua co
+  assert.deepEqual(decide(LOG, null, "0.0.1", "en"), { show: false, remember: "0.0.1", notes: [] });
+  assert.deepEqual(decide(LOG, null, "oops", "en"), { show: false, remember: null, notes: [] }); // phien ban hien tai hong: khong ghi gi
 });
 
-test("decide: lan mo dau nhung changelog khong co muc cho ban hien tai thi khong hien, chi ghi nho", () => {
-  assert.deepEqual(decide(LOG, null, "0.2.5", "en"), { show: true, remember: null, notes: [{ group: "new", items: ["b"] }, { group: "fixed", items: ["fx2"] }] });
-  assert.deepEqual(decide(LOG, null, "0.0.1", "en"), { show: false, remember: "0.0.1", notes: [] });
+test("decide: sau lan mo dau da ghi nho, nang cap len ban moi van hien ghi chu cua ban moi", () => {
+  const first = decide(LOG, null, "0.2.0", "en");
+  assert.equal(first.show, false);
+  const next = decide(LOG, first.remember, "0.3.0", "en");
+  assert.equal(next.show, true);
+  assert.deepEqual(next.notes, [{ group: "new", items: ["c"] }]);
 });
 
 test("runWhenIdle: cho hop thoai khac dong roi moi chay; qua so lan thi van chay", () => {
@@ -136,6 +141,7 @@ test("changelog that: mergeNotes tu ban da xem 3.0.0 len 3.0.1 chi gop muc 3.0.1
     assert.deepEqual(d.notes, n);
     assert.equal(decide(log, "3.0.1", "3.0.1", lang).show, false);
   }
-  // lan mo dau tien: chi ghi chu cua 3.0.1
-  assert.equal(decide(log, null, "3.0.1", "en").show, true);
+  // lan mo dau tien: khong hien (ghi nho 3.0.1); mo thu cong tu About van co ghi chu cua 3.0.1
+  assert.equal(decide(log, null, "3.0.1", "en").show, false);
+  assert.ok(manualNotes(log, "3.0.1", "en").length >= 2);
 });

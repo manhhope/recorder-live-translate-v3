@@ -1,4 +1,4 @@
-// What's New: hien mot lan sau khi doi phien ban va o lan mo dau tien, dong bang Got it/X/Esc, mo lai tu Cai dat > About, en va pt-PT, cua so nho.
+// What's New: hien mot lan sau khi doi phien ban (KHONG hien o lan mo dau tien cua nguoi moi), dong bang Got it/X/Esc, mo lai tu Cai dat > About, en va pt-PT, cua so nho.
 import { test, expect } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -59,28 +59,39 @@ test("bam ra ngoai khong dong; Tab xoay vong trong hop thoai", async ({ page, rl
 });
 
 for (const loc of ["en", "pt-PT"] as const) {
-  test(`lan mo dau tien (chua co phien ban da xem): hien What's New cua ban hien tai, Got it ghi nho, mo lai khong hien ${loc}`, async ({ page, rlt }) => {
+  test(`lan mo dau tien (chua co phien ban da xem): KHONG hien What's New, chi ghi nho phien ban, mo thu cong tu About van co ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc, whatsNewSeen: null });
-    expect(await seen(page)).toBeNull();
-    const d = dlg(page);
-    await expect(d).toBeVisible();
-    await expect(d).toContainText("v" + VERSION);
-    await expect(d.locator("li").first()).toBeVisible();
-    await rlt.btn("wn.gotit", d).click();
-    await expect(d).toHaveCount(0);
+    await expect(rlt.nav("nav.record")).toBeVisible();
+    await page.waitForTimeout(1200); // du lau de hop thoai (neu co) kip hien
+    await expect(dlg(page)).toHaveCount(0);
     expect(await seen(page)).toBe(VERSION);
     await page.reload();
     await expect(rlt.nav("nav.record")).toBeVisible();
-    await page.waitForTimeout(1200);
+    await page.waitForTimeout(600);
     await expect(dlg(page)).toHaveCount(0);
+    // Mo thu cong tu Cai dat > Gioi thieu van hien ghi chu cua ban hien tai.
+    await rlt.nav("nav.settings").click();
+    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+    await page.getByTestId("whatsnew-open").click();
+    await expect(dlg(page)).toContainText("v" + VERSION);
+    await expect(dlg(page).locator("li").first()).toBeVisible();
   });
 }
 
-test("lan mo dau tien: dong bang Esc cung ghi nho; dong y/xin quyen dang mo thi doi xong moi hien", async ({ page, rlt }) => {
+test("nguoi moi: hop Welcome (cap quyen) xong cung khong co What's New noi tiep", async ({ page, rlt }) => {
+  await rlt.open({ whatsNewSeen: null, perms: { mic: "notDetermined", screen: "denied", ax: false } });
+  await expect(dlg(page)).toHaveCount(1);
+  await rlt.btn("pw.skip", dlg(page)).click();
+  await page.waitForTimeout(1200);
+  await expect(dlg(page)).toHaveCount(0);
+  expect(await seen(page)).toBe(VERSION);
+});
+
+test("Esc dong What's New; dong y/xin quyen dang mo thi doi xong moi hien", async ({ page, rlt }) => {
   await rlt.open({ whatsNewSeen: "0.0.1" });
   await page.keyboard.press("Escape");
   await expect(dlg(page)).toHaveCount(0);
-  await page.evaluate(() => localStorage.removeItem("rlt.ui.whatsNewSeen"));
+  await page.evaluate(() => localStorage.setItem("rlt.ui.whatsNewSeen", "0.0.1"));
   // Gia lap hop thoai khac dang mo luc khoi dong: What's New phai doi.
   await page.addInitScript(() => {
     const d = document.createElement("div"); d.id = "other"; d.setAttribute("role", "dialog"); d.setAttribute("aria-modal", "true");
