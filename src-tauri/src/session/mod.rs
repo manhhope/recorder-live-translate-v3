@@ -206,7 +206,15 @@ pub fn session_state(s: State<'_, SessionState>) -> (String, Option<String>) {
 /// Cac dong da chot cua phien dang chay (xem `SessionService::active_lines`).
 #[tauri::command]
 pub fn session_lines(s: State<'_, SessionState>) -> Vec<service::LineDto> {
-    s.svc.active_lines()
+    let mut lines = s.svc.active_lines();
+    // N-3: nhan sua tay va gop sau khi dong duoc phat ra (anh chup `shown` khong biet) phai hien ngay khi nap lai.
+    if let Some(id) = s.svc.active_session_id() {
+        let _ = s.with_store(|st| {
+            overlay_live_speakers(st, &id, &mut lines);
+            Ok(())
+        });
+    }
+    lines
 }
 
 // ---------------------------------------------------------------- dong y, khoa, quyen

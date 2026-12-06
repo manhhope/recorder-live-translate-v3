@@ -153,6 +153,36 @@ pub struct LinePrevSpeaker {
     pub speaker_key_manual: Option<String>,
 }
 
+/// Phu nhan hieu luc (tay > goc, theo chuoi gop) len cac dong dang hien cua phien dang ghi. Dong hien thi co the gom
+/// nhieu cau: lay nhan cua cau dau, dong coi la "da sua" neu cau nao bi sua; dong da sua bo dau "doan".
+pub fn overlay_live_speakers(store: &Store, session_id: &str, lines: &mut [super::service::LineDto]) {
+    let (Ok(eff), Ok(raw)) = (
+        store.list_caption_lines_effective(session_id),
+        store.list_caption_lines(session_id),
+    ) else {
+        return;
+    };
+    let eff: std::collections::HashMap<i64, Option<String>> =
+        eff.into_iter().map(|l| (l.caption_line_id, l.speaker_key)).collect();
+    let edited: std::collections::HashSet<i64> = raw
+        .iter()
+        .filter(|l| l.speaker_key_manual.is_some())
+        .map(|l| l.caption_line_id)
+        .collect();
+    for l in lines {
+        let ids: Vec<i64> = if l.fragment_ids.is_empty() { vec![l.caption_line_id] } else { l.fragment_ids.clone() };
+        if let Some(k) = ids.first().and_then(|i| eff.get(i)) {
+            if k.is_some() {
+                l.speaker_key = k.clone();
+            }
+        }
+        if ids.iter().any(|i| edited.contains(i)) {
+            l.speaker_edited = true;
+            l.speaker_guess = 0;
+        }
+    }
+}
+
 /// Cap nhan co the gop (goi y, AC-N3-05.3).
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
