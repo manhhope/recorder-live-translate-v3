@@ -6,6 +6,7 @@
 pub mod docs;
 pub mod images;
 pub mod javis;
+pub mod minutes;
 pub mod sessions;
 
 use rlt_ai::history::{Conversation, Message};
@@ -34,6 +35,8 @@ pub const AI_COMMANDS: &[&str] = &[
     "ai_cancel",
     "ai_summary_plan",
     "ai_summarize",
+    "ai_minutes_draft",
+    "ai_minutes_translate",
     "ai_clear_history",
     "ai_delete_conversation",
     "ai_login_start",

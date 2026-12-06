@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-minutes-translate"
+description = "Enables the ai_minutes_translate command without any pre-configured scope."
+commands.allow = ["ai_minutes_translate"]
+
+[[permission]]
+identifier = "deny-ai-minutes-translate"
+description = "Denies the ai_minutes_translate command without any pre-configured scope."
+commands.deny = ["ai_minutes_translate"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-sources"
+description = "Enables the minutes_sources command without any pre-configured scope."
+commands.allow = ["minutes_sources"]
+
+[[permission]]
+identifier = "deny-minutes-sources"
+description = "Denies the minutes_sources command without any pre-configured scope."
+commands.deny = ["minutes_sources"]

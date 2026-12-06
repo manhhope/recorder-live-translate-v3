@@ -109,6 +109,9 @@ pub struct MinutesDoc {
     /// So goi y nguoi / han bi xoa luc kiem (hien tren dau bien ban, AC-123.8).
     #[serde(default)]
     pub removed_count: u32,
+    /// Bien ban nay la ban dich bang AI cua ban ngon ngu kia (AC-126.3): chan trang va nhan dich suy ra tu day.
+    #[serde(default)]
+    pub translated: bool,
 }
 
 impl Default for MinutesDoc {
@@ -132,6 +135,7 @@ impl MinutesDoc {
             actions: Vec::new(),
             notes: user(),
             removed_count: 0,
+            translated: false,
         }
     }
 
@@ -614,6 +618,7 @@ pub fn build_doc(draft: &DraftIn, lines: &[SrcLine]) -> MinutesDoc {
             excluded: false,
         },
         removed_count: removed,
+        translated: false,
     }
 }
 

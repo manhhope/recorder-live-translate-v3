@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-sessions"
+description = "Enables the minutes_sessions command without any pre-configured scope."
+commands.allow = ["minutes_sessions"]
+
+[[permission]]
+identifier = "deny-minutes-sessions"
+description = "Denies the minutes_sessions command without any pre-configured scope."
+commands.deny = ["minutes_sessions"]
