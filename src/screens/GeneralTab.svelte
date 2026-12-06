@@ -1,14 +1,12 @@
 <script lang="ts">
   // Tab "Chung": ngon ngu giao dien (doi ngay, bao ca khay he thong), tu khoi dong, giu may thuc.
-  // Thong bao ghi am chua co lenh o backend nen khoa kem chu thich.
+  // Cong tat "Thong bao ghi am" da go (U-19): chua co o backend, khong hien dieu khien vo hieu cho den khi lam xong.
   import { onMount } from "svelte";
   import { _, locale, setLocale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import { withTimeout } from "../lib/ipc.ts";
   import { app, setAskFabHidden } from "../lib/app.svelte.ts";
-
-  const lockNote = $derived($_("set.locked.backend", { values: { cmd: "recording_notify_set" } }));
 
   let autostart = $state<boolean | null>(null);
   let keepAwake = $state(false);
@@ -96,13 +94,6 @@
     <div><b>{$_("set.gen.askpos")}</b><small>{$_("set.gen.askpos.hint")}</small></div>
     <div class="rr">
       <button type="button" class="btn sm" data-testid="ask-reset-pos" onclick={resetAskPos}><Icon name="refresh" />{posReset ? $_("set.gen.askpos.done") : $_("set.gen.askpos.btn")}</button>
-    </div>
-  </div>
-  <div class="rw lockrow">
-    <div><b>{$_("set.gen.notify")}</b><small>{$_("set.gen.notify.hint")}</small>
-      <small><Icon name="lock" /> {$_("set.gen.notify.na")}</small></div>
-    <div class="rr">
-      <input type="checkbox" class="chk" role="switch" aria-label={$_("set.gen.notify")} disabled title={$_("set.gen.notify.na")} />
     </div>
   </div>
   {#if err}<div class="hint" role="alert"><span class="bd rec"><Icon name="warn" />{$_(err)}</span>

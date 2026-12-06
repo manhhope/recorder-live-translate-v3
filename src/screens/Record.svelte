@@ -22,6 +22,7 @@
   import { disk, pollDisk, continueAfterDisk, clearDiskPause } from "../lib/disk.svelte.ts";
   import { bytesShort, canContinue, diskBanner, formatBytes } from "../lib/disk.ts";
   import { rec, resetForNewSession, openChannel, sync, renameSpeaker } from "../lib/rec.svelte.ts";
+  import { modal } from "../lib/modal.ts";
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
@@ -174,6 +175,9 @@
   function toggle() { if (active) void stop(); else void start(); }
   const stoppedLbl = (n: number) => $_("rec.stopped", { values: { n } });
   const text = (l: LineDto) => l.translatedText?.trim() ?? "";
+  // V2: chi dong moi nhat duoc doc len (vung aria-live rieng), khong phai ca danh sach.
+  const latest = $derived(lines.length ? lines[lines.length - 1] : null);
+  const latestSaid = $derived(!latest ? "" : app.view === "src" ? latest.sourceText : text(latest) || latest.sourceText);
 </script>
 
 <div class="tool">
@@ -257,7 +261,7 @@
 {/if}
 
 {#if askConsent}
-  <div class="card" role="dialog" aria-modal="true" aria-labelledby="consent-t" style="margin:8px 18px">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="consent-t" style="margin:8px 18px" use:modal={{ id: "rec-consent", onClose: () => (askConsent = false) }}>
     <h4 id="consent-t">{$_("rec.consent.title")}</h4>
     <p>{$_("rec.consent.body")}</p>
     <div class="tl2">
@@ -268,7 +272,7 @@
 {/if}
 
 {#if askKey}
-  <div class="card" role="dialog" aria-modal="true" aria-labelledby="key-t" style="margin:8px 18px">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="key-t" style="margin:8px 18px" use:modal={{ id: "rec-key", onClose: () => (askKey = false) }}>
     <h4 id="key-t">{$_("rec.key.title")}</h4>
     <p>{$_("rec.key.body")}</p>
     <div class="tl2">
@@ -291,7 +295,8 @@
   <div class="trw">
   <div class="trs" use:follow.action style={tpStyle}>
   <TermContext dstLang={app.dst}>
-  <div class="tr" aria-live="polite">
+  <div class="sr" role="log" aria-live="polite" aria-relevant="additions" data-testid="rec-latest">{#key latest?.captionLineId}{#if latestSaid}<p>{latestSaid}</p>{/if}{/key}</div>
+  <div class="tr">
     {#each lines as l (l.captionLineId)}
       <div class="ln {text(l) ? '' : 'prov'}" data-lang={l.sourceLang}>
         <span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span>
