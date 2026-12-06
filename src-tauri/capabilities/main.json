@@ -11,6 +11,8 @@
     "allow-core-version",
     "allow-diag-open-logs",
     "allow-open-external",
+    "allow-quota-get",
+    "allow-quota-budget-set",
     "allow-disk-status",
     "allow-upgrade-report",
     "allow-data-info",

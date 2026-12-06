@@ -12,6 +12,7 @@ mod diag;
 mod diskwatch;
 mod external;
 mod quick;
+mod quota;
 mod session;
 mod shell;
 mod subtitle;
@@ -88,6 +89,7 @@ fn main() {
             let javis_svc = sess_state.svc.clone();
             // Canh dia day (D7): bo tham do 5 giay khi dang ghi; tam dung phien (khong dung) khi con < 50 MB.
             app.manage(diskwatch::DiskState::new(dir_for_shell.clone()));
+            app.manage(quota::QuotaState::new(dir_for_shell.clone()));
             diskwatch::spawn_watcher(app.handle().clone(), javis_svc.clone());
             app.manage(sess_state);
             // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
@@ -126,6 +128,8 @@ fn main() {
             data_upgrade::data_delete_backups,
             data_upgrade::data_open_folder,
             diskwatch::disk_status,
+            quota::quota_get,
+            quota::quota_budget_set,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,

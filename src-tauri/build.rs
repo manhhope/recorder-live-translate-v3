@@ -11,6 +11,8 @@ pub const APP_COMMANDS: &[&str] = &[
     "diag_open_logs",
     "diag_js",
     "open_external",
+    "quota_get",
+    "quota_budget_set",
     "disk_status",
     "upgrade_report",
     "data_info",
