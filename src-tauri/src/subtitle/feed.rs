@@ -58,6 +58,8 @@ mod tests {
             source_text: text.into(),
             translated_text: None,
             speaker_key: None,
+            fragment_ids: Vec::new(),
+            speaker_guess: 0,
             fragment_source: None,
             fragment_translation: None,
         }
