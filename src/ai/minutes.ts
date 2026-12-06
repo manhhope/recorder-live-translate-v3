@@ -18,6 +18,8 @@ export interface MinutesDoc {
 }
 export interface MinutesOut {
   lang: TargetLang; doc: MinutesDoc; hasAi: boolean; hasPrev: boolean; provider: string | null; updatedAt: string; unreviewed: number;
+  /** N-3: nhan nguoi noi da doi sau khi bien ban luu; chi nhac, khong tu tao lai. */
+  speakersStale?: boolean;
 }
 export interface MinutesDraftOut {
   status: "completed" | "failed" | "cancelled"; errorCode: string | null; failedAt: number | null; plan: SummaryPlan; minutes: MinutesOut | null;

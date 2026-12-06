@@ -9,7 +9,11 @@ export type StatusCode = "permission" | "audio_device" | "auth" | "rejected" | "
 /** `speakerKey`: khoa nguoi noi (ADR-20) khi phien bat "nhan nguoi noi", nguoc lai `null`/vang. Ten doc qua `speakersList`. */
 export interface LineDto { captionLineId: number; seq: number; offsetMs: number; sourceLang: string; sourceText: string; translatedText: string | null; speakerKey?: string | null;
   /** Chu cua CHINH cau vua chot: dong hien thi co the gom nhieu cau (cai dat gop dong), nen cat chu tam theo phan nay. */
-  fragmentSource?: string; fragmentTranslation?: string }
+  fragmentSource?: string; fragmentTranslation?: string;
+  /** N-3: id cac cau (caption_lines) tao nen dong hien thi nay; dung de sua nhan tung dong. Vang = chi chinh dong nay. */
+  fragmentIds?: number[];
+  /** N-3: bit 1 = cau ngan, 2 = ke thua nguoi truoc, 4 = thieu so. 0/vang = chac chan. */
+  speakerGuess?: number }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
 export type UiEvent =
@@ -47,9 +51,13 @@ export interface LineRow {
   captionLineId: number; seq: number; lineType: string; source: string; offsetMs: number;
   sourceLang: string | null; sourceText: string | null; translatedText: string | null; highlighted: boolean; note: string | null;
   speakerKey?: string | null;
+  /** N-3: khoa goc Soniox (khong doi khi sua tay), da sua tay, cac bit doan (xem `LineDto.speakerGuess`). */
+  rawSpeakerKey?: string | null; speakerEdited?: boolean; speakerGuess?: number;
 }
 /** `displayName` = ten do chu dat (du lieu ca nhan, chi nam trong phien); `null` = hien `Speaker N`. */
-export interface SpeakerRow { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null }
+export interface SpeakerRow { speakerKey: string; streamTag: string; ordinal: number; displayName: string | null;
+  /** N-3: nhan nay dang duoc gop vao nhan khac; `null`/vang = dung rieng. */
+  mergedIntoKey?: string | null }
 export interface SessionDetail { session: SessionRow; lines: LineRow[]; syncLastAt: string | null; speakers?: SpeakerRow[] }
 export interface HitRow { captionLineId: number; sessionId: string; offsetMs: number; snippet: string }
 export interface NoteRow { sessionId: string; captionLineId: number | null; note: string | null }
@@ -115,6 +123,27 @@ export const speakersList = (sessionId: string) => invoke<SpeakerRow[]>("speaker
 export const speakerRename = (sessionId: string, speakerKey: string, displayName: string) =>
   invoke<void>("speaker_rename", { sessionId, speakerKey, displayName });
 
+/** N-3: sua / gop nhan nguoi noi. Loi: `speaker_merge_cycle`, `speaker_merge_self`, `speaker_unknown`, `speaker_key_unknown`, `speaker_name_*`. */
+export interface LinePrevSpeaker { captionLineId: number; speakerKeyManual: string | null }
+export interface MergeSuggestion { fromKey: string; intoKey: string }
+export interface SpeakerCounters { labeledLines: number; editedLines: number; speakers: number; merged: number }
+/** Id cac dong tu `captionLineId` den het phien co cung nhan hieu luc voi no (de sua "ca cac dong sau"). */
+export const speakerFollowingLines = (sessionId: string, captionLineId: number) => invoke<number[]>("speaker_following_lines", { sessionId, captionLineId });
+/** Gan `speakerKey` cho cac dong (null = bo sua tay, ve nhan goc). Tra ve gia tri cu de hoan tac. */
+export const speakerFixLines = (sessionId: string, captionLineIds: number[], speakerKey: string | null) =>
+  invoke<LinePrevSpeaker[]>("speaker_fix_lines", { sessionId, captionLineIds, speakerKey });
+export const speakerFixUndo = (sessionId: string, prev: LinePrevSpeaker[]) => invoke<void>("speaker_fix_undo", { sessionId, prev });
+/** Tao nguoi noi moi (chua co ten) va tra khoa. */
+export const speakerCreate = (sessionId: string) => invoke<string>("speaker_create", { sessionId });
+export const speakerMerge = (sessionId: string, fromKey: string, intoKey: string) => invoke<void>("speaker_merge", { sessionId, fromKey, intoKey });
+export const speakerUnmerge = (sessionId: string, speakerKey: string) => invoke<void>("speaker_unmerge", { sessionId, speakerKey });
+export const speakerMergeDecline = (sessionId: string, keyA: string, keyB: string) => invoke<void>("speaker_merge_decline", { sessionId, keyA, keyB });
+export const speakerMergeSuggestions = (sessionId: string) => invoke<MergeSuggestion[]>("speaker_merge_suggestions", { sessionId });
+export const speakerCountersGet = (sessionId: string) => invoke<SpeakerCounters>("speaker_counters_get", { sessionId });
+/** Thong bao nang cap cho nguoi dung cu: chi `true` khi hang so mac dinh bat, cong tac dang tat va chua xem. */
+export const speakerNoticeGet = () => invoke<boolean>("speaker_notice_get");
+export const speakerNoticeSeen = () => invoke<void>("speaker_notice_seen");
+
 export const sessionsList = (limit = 100, offset = 0) => invoke<SessionRow[]>("sessions_list", { limit, offset });
 export const sessionGet = (sessionId: string) => invoke<SessionDetail>("session_get", { sessionId });
 export const sessionRename = (sessionId: string, title: string) => invoke<void>("session_rename", { sessionId, title });
@@ -124,8 +153,8 @@ export type ExportFormat = "md" | "txt" | "srt" | "docx";
 export type ExportContent = "both" | "translation" | "source";
 export interface ExportOut { path: string; missingImages: number; warning: string | null }
 /** Mo hop thoai luu cua macOS (ten goi y theo phien, thu muc khoi dau = `dir` da nho hoac Documents) roi ghi file. `null` = nguoi dung huy (khong ghi, khong loi). `warning` = `export_image_missing`. */
-export const sessionExport = (sessionId: string, format: ExportFormat, content: ExportContent, uiLang: string, dir: string | null, withSpeakers = true) =>
-  invoke<ExportOut | null>("session_export", { sessionId, format, content, uiLang, dir, withSpeakers });
+export const sessionExport = (sessionId: string, format: ExportFormat, content: ExportContent, uiLang: string, dir: string | null, withSpeakers = true, speakerNote = true) =>
+  invoke<ExportOut | null>("session_export", { sessionId, format, content, uiLang, dir, withSpeakers, speakerNote });
 export const highlightToggle = (sessionId: string, captionLineId: number, note: string | null = null) =>
   invoke<boolean>("highlight_toggle", { sessionId, captionLineId, note });
 export const glossaryList = () => invoke<TermRow[]>("glossary_list");
