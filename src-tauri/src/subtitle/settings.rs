@@ -383,9 +383,11 @@ mod tests {
         assert!(!d.position_locked && !d.click_through);
         let dir = tmp("lock");
         let path = dir.join("subtitle-settings.json");
-        let mut s = SubtitleSettings::default();
-        s.position_locked = true;
-        s.click_through = true;
+        let s = SubtitleSettings {
+            position_locked: true,
+            click_through: true,
+            ..SubtitleSettings::default()
+        };
         s.save(&path).unwrap();
         let back = SubtitleSettings::load(&path);
         assert!(back.position_locked && back.click_through);
