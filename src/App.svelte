@@ -10,6 +10,10 @@
   import Toast from "./lib/Toast.svelte";
   import WhatsNew from "./lib/WhatsNew.svelte";
   import PermWelcome from "./lib/PermWelcome.svelte";
+  import FirstRun from "./lib/FirstRun.svelte";
+  import UpgradeDone from "./lib/UpgradeDone.svelte";
+  import { upgradeDone, evaluateUpgradeDone } from "./lib/upgrade-done.svelte.ts";
+  import { firstRun, evaluateFirstRun } from "./lib/first-run.svelte.ts";
   import { permWelcome, evaluatePermWelcome } from "./lib/perm-welcome.svelte.ts";
   import { whatsNew, evaluateWhatsNew } from "./lib/whats-new.svelte.ts";
   import { listen } from "@tauri-apps/api/event";
@@ -19,6 +23,7 @@
   import { app, applyTheme, syncAskTarget, type Screen, type SettingsTabId } from "./lib/app.svelte.ts";
   import { noticeDetail, noticeText, type NoticePayload } from "./lib/notice.ts";
   import { showToast } from "./lib/toast.svelte.ts";
+  import { startDiskWatch } from "./lib/disk.svelte.ts";
 
   const tr = (k: string): string => get(_)(k);
   const items: { id: Screen; icon: string; key: string }[] = [
@@ -33,7 +38,12 @@
     if (localStorage.getItem(api.KEEP_AWAKE_KEY) === "1") void api.shellSetKeepAwake(true).catch(() => {});
     // What's New: sau khi giao dien da ve xong (khung hinh ke tiep), hien mot lan neu phien ban doi so voi lan xem truoc.
     // Thu tu: Welcome cap quyen truoc (chi khi con quyen bat buoc chua cap), What's New sau; Welcome dong xong thi tu goi What's New.
-    requestAnimationFrame(() => { void evaluatePermWelcome().then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew()); });
+    // Lan chay dau (chua co khoa Soniox): huong dan 3 buoc di truoc, no da gom buoc cap quyen nen Welcome cap quyen nhuong cho no.
+    requestAnimationFrame(() => {
+      void evaluateUpgradeDone().then(up => up ? true : evaluateFirstRun().then(first => first ? true : evaluatePermWelcome()), () => false)
+        .then(shown => { if (!shown) evaluateWhatsNew(); }, () => evaluateWhatsNew());
+    });
+    const stopDisk = startDiskWatch(); // het cho khi dang ghi: backend tu tam dung, man Ghi hien banner
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
     const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about"];
     const unsub = [
@@ -50,7 +60,7 @@
         showToast(noticeText(p, k => { const v = tr(k); return v === k ? null : v; }, tr("notice.generic")), noticeDetail(p));
       }),
     ];
-    return () => { stopUpd(); for (const u of unsub) void u.then(f => f()).catch(() => {}); };
+    return () => { stopUpd(); stopDisk(); for (const u of unsub) void u.then(f => f()).catch(() => {}); };
   });
   async function recordToggle() {
     if (app.recording) { try { await api.sessionStop(); } catch (e) { showToast(tr("notice.generic"), api.errCode(e)); } return; }
@@ -98,5 +108,7 @@
 {/if}
 <AskFab />
 <Toast />
+{#if upgradeDone.open}<UpgradeDone />{/if}
+{#if firstRun.open}<FirstRun />{/if}
 {#if permWelcome.open}<PermWelcome />{/if}
 {#if whatsNew.open}<WhatsNew />{/if}

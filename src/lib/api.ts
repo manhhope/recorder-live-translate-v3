@@ -295,3 +295,29 @@ export async function setUiLocale(apply: (l: "en" | "pt-PT") => Promise<unknown>
 }
 
 export const KEEP_AWAKE_KEY = "rlt.ui.keepAwake";
+
+// ===== hoan-thien-1: han muc, dia day, nang cap du lieu, nhat ky =====
+export type { QuotaDto } from "./quota.ts";
+import type { QuotaDto } from "./quota.ts";
+export const quotaGet = (refresh: boolean) => invoke<QuotaDto>("quota_get", { refresh });
+export const quotaBudgetSet = (micros: number | null) => invoke<void>("quota_budget_set", { micros });
+
+export interface DiskStatus { freeBytes: number | null; dir: string; warnBelowBytes: number; resumeAtBytes: number; pauseBelowBytes: number; low: boolean; canResume: boolean }
+export const diskStatus = () => invoke<DiskStatus>("disk_status");
+/** Su kien `disk://paused`: phien tu tam dung vi het cho. */
+export interface DiskPausedEvent { freeBytes: number | null; needBytes: number; audioMs?: number | null }
+
+export interface BackupRow { name: string; bytes: number; createdAt: string; keepUntil: string }
+export interface DataInfo { dataDir: string; backups: BackupRow[] }
+export interface UpgradeReport { fromVersion: number; toVersion: number; backupName: string | null; backupBytes: number; keptUntil: string | null; at: string }
+export const upgradeReport = () => invoke<UpgradeReport | null>("upgrade_report");
+export const dataInfo = () => invoke<DataInfo>("data_info");
+export const dataDeleteBackups = () => invoke<number>("data_delete_backups");
+export const dataOpenFolder = () => invoke<void>("data_open_folder");
+
+export interface LogsExport { path: string; name: string }
+export const diagExportLogs = () => invoke<LogsExport>("diag_export_logs");
+export const diagText = () => invoke<string>("diag_text");
+export const noticeText = () => invoke<string>("notice_text");
+/** Mo link ngoai: backend chi nhan https toi soniox.com (hoac .soniox.com), loai khac tra `url_not_allowed`. */
+export const openExternal = (url: string) => invoke<void>("open_external", { url });

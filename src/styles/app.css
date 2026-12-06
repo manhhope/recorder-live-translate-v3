@@ -220,3 +220,57 @@ button{font:inherit;color:inherit;cursor:default}
 
 .cl{list-style:none;margin:10px 0 4px;padding:0;display:grid;gap:6px;text-align:left}.cl li{display:flex;align-items:center;gap:8px}.cl li .i{width:14px;height:14px;color:var(--rlt-text2)}.cl li.done .i{color:var(--rlt-ok)}
 .errbox{border:1px solid var(--rlt-rec);border-radius:var(--rlt-rb);padding:6px 8px;color:var(--rlt-rec)}.errbox pre{color:var(--rlt-text2)}
+
+/* hoan-thien-1: huong dan lan chay dau, han muc Soniox, canh bao dia, Gioi thieu. Nen chua chu dung mau dac (khong trong suot). */
+.fr .fr-sub{margin:8px 0 4px}
+.fr-lang{display:inline-flex;gap:4px;margin-left:auto;margin-right:6px}
+.fr-steps{display:flex;gap:6px;list-style:none;margin:10px 0 14px;padding:0;flex-wrap:wrap}
+.fr-steps li{display:inline-flex;align-items:center;gap:6px;padding:3px 10px 3px 4px;border:1px solid var(--rlt-line);border-radius:99px;font-size:12px;color:var(--rlt-text2)}
+.fr-steps li.on{border-color:var(--rlt-acc);color:var(--rlt-text);font-weight:600}
+.fr-steps li.done{color:var(--rlt-ok)}
+.fr-n{display:inline-flex;align-items:center;justify-content:center;width:18px;height:18px;border-radius:50%;background:var(--rlt-ctl);border:1px solid var(--rlt-line);font-size:11px}
+.fr-n .i{width:11px;height:11px}
+.fr h4{margin:4px 0 4px;font-size:14px}
+.fr-seg{display:flex;gap:6px;margin:8px 0}
+.fr-how{margin:8px 0;padding:8px 10px;border:1px solid var(--rlt-line);border-radius:8px;background:var(--rlt-card)}
+.fr-how summary{cursor:pointer;font-weight:600}
+.fr-how ol{margin:8px 0 8px;padding-left:20px;line-height:1.5}
+.fr-skip .i{width:12px;height:12px;vertical-align:-2px}
+.fr-audio{display:grid;gap:4px;margin:6px 0 10px}
+.fr-audio .pw-row{margin:0;cursor:pointer}
+.fr .fld{display:flex;width:100%;margin:6px 0 0}
+.fr .fld input{flex:1;min-width:0}
+
+.qbar{display:inline-block;width:44px;height:6px;border-radius:99px;background:var(--rlt-line);overflow:hidden;vertical-align:middle}
+.qbar>i{display:block;height:100%;background:var(--rlt-ok);border-radius:99px}
+.qbar.warn>i{background:var(--rlt-warn)}.qbar.crit>i{background:var(--rlt-rec)}
+.qbar.big{display:block;width:100%;height:10px;margin:8px 0}
+.qbar.stale>i{opacity:.55}
+.qpill{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 10px;border:1px solid var(--rlt-line);border-radius:99px;background:var(--rlt-card);color:var(--rlt-text);font-size:12px;white-space:nowrap}
+.qpill .i{width:12px;height:12px}
+.qpill.warn{border-color:var(--rlt-warn)}.qpill.warn .i{color:var(--rlt-warn)}
+.qpill.crit{border-color:var(--rlt-rec)}.qpill.crit .i{color:var(--rlt-rec)}
+.qcard h4{display:flex;align-items:center;gap:8px}
+.qhead{display:flex;gap:10px;align-items:flex-start}
+.qhead .i{width:18px;height:18px;flex:none;margin-top:1px}
+.qhead.ok .i{color:var(--rlt-ok)}.qhead.warn .i{color:var(--rlt-warn)}.qhead.crit .i{color:var(--rlt-rec)}
+.qt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.qt .hint{margin:0}
+
+.dkbn{flex-wrap:wrap}
+.dkbn.crit{border-color:var(--rlt-rec)}.dkbn.crit>.i{color:var(--rlt-rec)}
+.dkbn .grow{flex:1 1 220px;min-width:0}
+.dkbn .hint{display:block;margin:2px 0 0}
+
+.ab-sec{margin:0 0 14px}
+.ab-ph{display:inline-block;padding:0 6px;border:1px dashed var(--rlt-text2);border-radius:4px;color:var(--rlt-text2)}
+.ab-lic{display:flex;flex-direction:column;gap:8px;min-height:0}
+.ab-lic-list{flex:1;min-height:120px;max-height:300px;overflow:auto;border:1px solid var(--rlt-line);border-radius:8px}
+.ab-lic-list table{width:100%;border-collapse:collapse;font-size:12px}
+.ab-lic-list th,.ab-lic-list td{padding:5px 8px;text-align:left;border-bottom:1px solid var(--rlt-line);overflow-wrap:anywhere}
+.ab-lic-list th{position:sticky;top:0;background:var(--rlt-card)}
+.ab-rp textarea{width:100%;min-height:80px;resize:vertical;padding:8px;border:1px solid var(--rlt-line);border-radius:8px;background:var(--rlt-card);color:var(--rlt-text);font:inherit}
+.ab-inc{margin:6px 0;display:grid;gap:4px}
+.ab-inc label{display:flex;gap:8px;align-items:flex-start}
+.mg-b{display:grid;gap:6px;margin:8px 0}
+@media (prefers-reduced-motion:reduce){.qbar>i{transition:none}}
