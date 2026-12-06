@@ -16,6 +16,7 @@ mod quota;
 mod session;
 mod shell;
 mod subtitle;
+mod support;
 mod update;
 
 #[tauri::command]
@@ -130,6 +131,9 @@ fn main() {
             diskwatch::disk_status,
             quota::quota_get,
             quota::quota_budget_set,
+            support::diag_export_logs,
+            support::diag_text,
+            support::notice_text,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,
