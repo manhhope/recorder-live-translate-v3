@@ -61,3 +61,90 @@ test.describe("UX-2 V2: vung aria-live chi chua dong moi nhat", () => {
     await expect(page.locator(".ln:not(.live)")).toHaveCount(2);
   });
 });
+
+// ---------------------------------------------------------------------------------------------------------------------
+// UX-2 V10: About / Permissions / Updates la ba tab rieng. V11: "Chua hoi" khac "Da tu choi", nho qua lan khoi dong.
+import type { Page } from "@playwright/test";
+
+const goTab = async (page: Page, rlt: any, key: string) => {
+  await rlt.nav("nav.settings").click();
+  await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t(key) }).click();
+};
+
+test.describe("UX-2 V10: tach tab Gioi thieu / Quyen / Cap nhat", () => {
+  for (const loc of ["en", "pt-PT"] as const) {
+    test(`moi tab giu dung noi dung cua no ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
+      await goTab(page, rlt, "set.tab.about");
+      await expect(page.getByRole("heading", { level: 3, name: rlt.t("set.tab.about") })).toBeVisible();
+      await expect(page.getByTestId("about-author")).toBeVisible();
+      await expect(page.getByTestId("lic-open")).toBeVisible();
+      await expect(page.getByTestId("update-check")).toHaveCount(0);
+      await expect(page.getByTestId("perm-card")).toHaveCount(0);
+      await expect(page.getByTestId("data-card")).toHaveCount(0);
+
+      await goTab(page, rlt, "set.tab.permissions");
+      await expect(page.getByTestId("perm-card")).toBeVisible();
+      await expect(page.getByTestId("about-author")).toHaveCount(0);
+      await expect(page.getByTestId("update-check")).toHaveCount(0);
+
+      await goTab(page, rlt, "set.tab.updates");
+      await expect(page.getByTestId("update-check")).toBeVisible();
+      await expect(page.getByTestId("data-card")).toBeVisible();
+      await expect(page.getByTestId("perm-card")).toHaveCount(0);
+      await expect(page.getByTestId("lic-open")).toHaveCount(0);
+    });
+
+    test(`nhan tab Cai dat khong xuong dong, ke ca pt-PT ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
+      await rlt.nav("nav.settings").click();
+      const tabs = page.getByRole("navigation", { name: rlt.t("nav.settings") }).locator("button.sn");
+      expect(await tabs.count()).toBe(11);
+      for (const b of await tabs.all()) {
+        const box = (await b.boundingBox())!;
+        expect(box.height, await b.innerText()).toBeLessThanOrEqual(34);
+        // chu khong tran ra khoi nut
+        expect(await b.evaluate(el => el.scrollWidth <= el.clientWidth + 1), await b.innerText()).toBe(true);
+      }
+    });
+  }
+});
+
+test.describe("UX-2 V11: Chua hoi khac Da tu choi, nho qua lan khoi dong", () => {
+  test("Ghi man hinh chua hoi: huong dan 'chua hoi'; mo Cai dat He thong xong van thieu thi la 'Da tu choi', va nho sau khi tai lai", async ({ page, rlt }) => {
+    await page.addInitScript(() => localStorage.setItem("rlt.ui.permWelcomeOff", "1")); // khong hien hop Welcome luc mo app
+    await rlt.open({ perms: { mic: "authorized", screen: "denied", ax: false }, whatsNewSeen: "999.0.0" });
+    await goTab(page, rlt, "set.tab.permissions");
+    const scr = page.getByTestId("perm-screen");
+    await expect(scr).toHaveAttribute("data-state", "notasked");
+    await expect(scr).toContainText(rlt.t("pw.s.notasked"));
+    await expect(scr).toContainText(rlt.t("set.perm.hint.screen.notasked"));
+    await expect(scr).not.toContainText(rlt.t("pw.s.denied"));
+    await rlt.btn("set.perm.opensys", scr).click();
+    expect(await page.evaluate(() => (window as any).__rlt.calls.filter((c: any) => c.cmd === "open_system_settings").map((c: any) => c.args.pane))).toEqual(["screen_recording"]);
+    await rlt.btn("set.perm.recheck").click();
+    await expect(scr).toHaveAttribute("data-state", "denied");
+    await expect(scr).toContainText(rlt.t("set.perm.hint.screen.denied"));
+    // Khoi dong lai (tai trang): app nho da hoi, nen khong quay ve "Chua hoi".
+    await page.reload();
+    await expect(rlt.btn("tool.start")).toBeEnabled();
+    await goTab(page, rlt, "set.tab.permissions");
+    await expect(page.getByTestId("perm-screen")).toHaveAttribute("data-state", "denied");
+    await expect(page.getByTestId("perm-ax")).toHaveAttribute("data-state", "notasked"); // Accessibility chua mo lan nao
+    await expect(page.getByTestId("perm-ax")).toContainText(rlt.t("set.perm.hint.ax.notasked"));
+  });
+
+  test("micro chua hoi co nut Hoi quyen; da cap thi khong con huong dan", async ({ page, rlt }) => {
+    await page.addInitScript(() => localStorage.setItem("rlt.ui.permWelcomeOff", "1"));
+    await rlt.open({ perms: { mic: "notDetermined", screen: "granted", ax: true }, whatsNewSeen: "999.0.0" });
+    await goTab(page, rlt, "set.tab.permissions");
+    const mic = page.getByTestId("perm-mic");
+    await expect(mic).toHaveAttribute("data-state", "notasked");
+    await expect(mic).toContainText(rlt.t("set.perm.hint.mic.notasked"));
+    await expect(rlt.btn("set.perm.request", mic)).toBeVisible();
+    const scr = page.getByTestId("perm-screen");
+    await expect(scr).toHaveAttribute("data-state", "allowed");
+    await expect(scr.locator("small")).toHaveCount(0);
+    await expect(rlt.btn("set.perm.opensys", scr)).toHaveCount(0);
+  });
+});

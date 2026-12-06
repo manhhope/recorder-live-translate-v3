@@ -10,6 +10,8 @@
   import DriveTab from "./DriveTab.svelte";
   import JavisTab from "./JavisTab.svelte";
   import AboutTab from "./AboutTab.svelte";
+  import PermissionsTab from "./PermissionsTab.svelte";
+  import UpdatesTab from "./UpdatesTab.svelte";
   import type { SettingsTabId } from "../lib/app.svelte.ts";
 
   type TabId = SettingsTabId;
@@ -23,7 +25,9 @@
     { id: "usage", key: "set.tab.sonioxusage", icon: "list", group: "set.tab.advanced" },
     { id: "drive", key: "set.tab.drive", icon: "link", group: "set.tab.advanced" },
     { id: "javis", key: "set.tab.javis", icon: "refresh", group: "set.tab.advanced" },
-    { id: "about", key: "set.tab.permissions", icon: "info", group: "set.tab.more" },
+    { id: "about", key: "set.tab.about", icon: "info", group: "set.tab.more" },
+    { id: "permissions", key: "set.tab.permissions", icon: "shield", group: "set.tab.more" },
+    { id: "updates", key: "set.tab.updates", icon: "download", group: "set.tab.more" },
   ];
 </script>
 
@@ -45,6 +49,8 @@
     {:else if tab === "usage"}<UsageLogsTab />
     {:else if tab === "drive"}<DriveTab />
     {:else if tab === "javis"}<JavisTab />
+    {:else if tab === "permissions"}<PermissionsTab />
+    {:else if tab === "updates"}<UpdatesTab />
     {:else}<AboutTab />{/if}
   </div>
 </div>

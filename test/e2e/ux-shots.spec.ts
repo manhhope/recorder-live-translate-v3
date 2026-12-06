@@ -188,11 +188,11 @@ for (const c of COMBOS) for (const sz of SIZES) {
     test("cap-nhat", async ({ page, rlt }) => {
       await rlt.open({ locale: c.loc, update: { version: "9.9.9", notes: "Faster export and fixes." } });
       await step("banner", dir, async () => { await page.waitForTimeout(400); await shot(page, dir, "60-cap-nhat-banner"); });
-      await step("card", dir, async () => { await settingsTab(page, rlt, "set.tab.permissions"); await page.getByTestId("update-check").click(); await page.waitForTimeout(500); await shot(page, dir, "61-cap-nhat-co-ban-moi"); await page.getByTestId("update-download").click(); await page.waitForTimeout(800); await shot(page, dir, "62-cap-nhat-da-tai"); });
+      await step("card", dir, async () => { await settingsTab(page, rlt, "set.tab.updates"); await page.getByTestId("update-check").click(); await page.waitForTimeout(500); await shot(page, dir, "61-cap-nhat-co-ban-moi"); await page.getByTestId("update-download").click(); await page.waitForTimeout(800); await shot(page, dir, "62-cap-nhat-da-tai"); });
     });
     test("cap-nhat-loi", async ({ page, rlt }) => {
       await rlt.open({ locale: c.loc, fail: { update_check: "network" } });
-      await step("err", dir, async () => { await settingsTab(page, rlt, "set.tab.permissions"); await page.getByTestId("update-check").click(); await page.waitForTimeout(500); await shot(page, dir, "63-cap-nhat-loi-mang"); });
+      await step("err", dir, async () => { await settingsTab(page, rlt, "set.tab.updates"); await page.getByTestId("update-check").click(); await page.waitForTimeout(500); await shot(page, dir, "63-cap-nhat-loi-mang"); });
     });
     test("usage-loi", async ({ page, rlt }) => {
       await rlt.open({ locale: c.loc, usage: { liveFail: "network" } });

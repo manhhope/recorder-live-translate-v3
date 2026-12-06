@@ -47,6 +47,23 @@ export function saveOff(s: Store, off: boolean): void {
   try { if (off) s.setItem(OFF_KEY, "1"); else s.removeItem(OFF_KEY); } catch { /* bo qua: lan sau hien lai */ }
 }
 
+/**
+ * V11: "da hoi" duoc nho qua lan khoi dong. He thong khong cho biet Ghi man hinh / Accessibility da bi tu choi hay chua tung hoi, nen
+ * ung dung tu nho "nguoi dung da mo Cai dat He thong cho quyen nay" (khoa nay) de lan sau van hien "Da tu choi" thay vi "Chua hoi".
+ */
+export const ASKED_KEY = "rlt.ui.permAsked";
+export function loadAsked(s: Pick<Storage, "getItem">): Record<PermKey, boolean> {
+  const out: Record<PermKey, boolean> = { mic: false, screen: false, ax: false };
+  try {
+    const raw = JSON.parse(s.getItem(ASKED_KEY) ?? "{}");
+    if (raw && typeof raw === "object") for (const k of PERM_ORDER) out[k] = (raw as Record<string, unknown>)[k] === true;
+  } catch { /* du lieu hong: coi nhu chua hoi */ }
+  return out;
+}
+export function saveAsked(s: Pick<Storage, "setItem">, a: Record<PermKey, boolean>): void {
+  try { s.setItem(ASKED_KEY, JSON.stringify(a)); } catch { /* bo qua: lan sau hien "Chua hoi" */ }
+}
+
 /** Lan mo app: hien tu dong khi con quyen bat buoc chua cap va nguoi dung chua chon "Dung hien lai". */
 export function shouldAutoShow(st: PermStates, off: boolean): boolean {
   return !off && missingRequired(st).length > 0;

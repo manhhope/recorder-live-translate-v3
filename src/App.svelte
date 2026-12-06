@@ -45,7 +45,7 @@
     });
     const stopDisk = startDiskWatch(); // het cho khi dang ghi: backend tu tam dung, man Ghi hien banner
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about"];
+    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "about", "permissions", "updates"];
     const unsub = [
       // Phim tat Hoi AI mo cua so rieng o Rust; man chinh chi con nhan lenh "mo Cai dat" tu cua so do (the Chua cau hinh).
       listen<{ action?: string; tab?: string }>("shell://deeplink", e => {

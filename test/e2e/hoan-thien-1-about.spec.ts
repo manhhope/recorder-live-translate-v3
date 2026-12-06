@@ -3,10 +3,12 @@
 import { test, expect } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
-const openAbout = async (page: Page, rlt: any) => {
+const openTab = async (page: Page, rlt: any, key: string) => {
   await rlt.nav("nav.settings").click();
-  await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+  await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t(key) }).click();
 };
+const openAbout = (page: Page, rlt: any) => openTab(page, rlt, "set.tab.about");
+const openUpdates = (page: Page, rlt: any) => openTab(page, rlt, "set.tab.updates"); // the Du lieu va sao luu card lives with Updates (UX-2, V10)
 const tid = (page: Page, id: string) => page.getByTestId(id);
 
 for (const loc of ["en", "pt-PT"] as const) {
@@ -87,7 +89,7 @@ test("the Du lieu va sao luu: hien thu muc, so ban sao luu, xoa can xac nhan hai
     whatsNewSeen: "999.0.0",
     dataInfo: { dataDir: "/Users/a/Library/Application Support/rlt", backups: [{ name: "rlt-before-v20.sqlite", bytes: 48_000_000, createdAt: "2026-12-01T09:00:00Z", keepUntil: "2967-12-31T09:00:00Z" }] },
   });
-  await openAbout(page, rlt);
+  await openUpdates(page, rlt);
   await expect(tid(page, "data-dir")).toContainText("/Users/a/Library/Application Support/rlt");
   await expect(tid(page, "data-bk")).not.toContainText(rlt.t("h1.ab.data.none"));
   await tid(page, "data-open").click();
@@ -102,7 +104,7 @@ test("the Du lieu va sao luu: hien thu muc, so ban sao luu, xoa can xac nhan hai
 
 test("khong co ban sao luu: the noi ro, khong co nut xoa", async ({ page, rlt }) => {
   await rlt.open({ whatsNewSeen: "999.0.0" });
-  await openAbout(page, rlt);
+  await openUpdates(page, rlt);
   await expect(tid(page, "data-bk")).toContainText(rlt.t("h1.ab.data.none"));
   await expect(tid(page, "data-del")).toHaveCount(0);
 });

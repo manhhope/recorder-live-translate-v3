@@ -8,7 +8,7 @@ export const ASK_FAB_HIDDEN_KEY = "rlt.ask.fab.hidden";
 const readFabHidden = () => { try { return globalThis.localStorage?.getItem(ASK_FAB_HIDDEN_KEY) === "1"; } catch { return false; } };
 
 export type Screen = "rec" | "ses" | "ask" | "set";
-export type SettingsTabId = "general" | "translate" | "shortcuts" | "glossary" | "subtitle" | "usage" | "drive" | "javis" | "about";
+export type SettingsTabId = "general" | "translate" | "shortcuts" | "glossary" | "subtitle" | "usage" | "drive" | "javis" | "about" | "permissions" | "updates";
 export type Level = "idle" | "quiet" | "talk" | "clip" | "none";
 
 export const app = $state({
