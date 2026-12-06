@@ -51,6 +51,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "ai_install_poll",
     "ai_install_cancel",
     "ai_install_open_page",
+    "ai_help_open_link",
     "ai_doc_import",
     "ai_doc_list",
     "ai_doc_list_attached",

@@ -578,6 +578,8 @@ export function installTauriMock(seed: MockSeed): void {
     ai_set_api_key: (a) => { state.aiKeys[a.provider] = true; },
     ai_clear_api_key: (a) => { state.aiKeys[a.provider] = false; },
     ai_test_connection: () => undefined,
+    // Mo trinh duyet gia: KHONG mo gi that; lan goi (chi co `topic`) nam trong rlt.calls; gia lap loi bang rlt.fail.ai_help_open_link.
+    ai_help_open_link: () => undefined,
     ai_cli_status: (a) => clone(state.cli[a.provider] ?? { path: null, version: null, status: "unknown" }),
     ai_login_start: (a) => {
       state.loginCalls.push("start:" + a.provider); state.loginPolls = 0;

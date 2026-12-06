@@ -127,8 +127,10 @@ for (const loc of ["en", "pt-PT"] as const) {
     test("co mat o danh sach mo hinh mac dinh, hien that Hoi AI dung nhan", async ({ page, rlt }) => {
       await rlt.open({ locale: loc });
       await openTab(page, rlt);
-      const options = page.getByRole("combobox", { name: rlt.t("ask.model.pick") }).locator("option");
-      await expect(options.filter({ hasText: rlt.t("ai.provider.compat") })).toHaveCount(1);
+      // Muc Default model la nhom nut radio (moi dong co nut "?"), khong con o chon.
+      const radios = page.getByRole("radiogroup", { name: rlt.t("ask.model.pick") });
+      await expect(radios.locator('input[value="compat"]')).toHaveCount(1);
+      await expect(radios.locator("label", { hasText: rlt.t("ai.provider.compat") })).toHaveCount(1);
     });
   });
 }

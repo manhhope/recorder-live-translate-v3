@@ -1,13 +1,16 @@
 <script lang="ts">
   // Tab "Tro ly AI" trong Cai dat (phuong an A, US-47). Khoa API chi NHAP VAO: o nhap la mat khau, bi xoa ngay sau khi
   // luu, va giao dien chi biet "da co khoa / chua co" (`has_key`). Khong co duong nao doc khoa tu Keychain ve day.
-  import { onMount, onDestroy } from "svelte";
+  import { onMount, onDestroy, tick } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
   import LoadError from "../lib/LoadError.svelte";
   import { withTimeout } from "../lib/ipc.ts";
   import * as api from "./api.ts";
   import type { AiSettings, ChipKind, Provider } from "./api.ts";
+  import ModelHelpDialog from "./ModelHelpDialog.svelte";
+  import { HELP, TOPIC_PROVIDER, providerTopic } from "./model-help.ts";
+  import type { HelpTopic } from "./model-help.ts";
 
   const CHIPS: { kind: ChipKind; label: string; def: string }[] = [
     { kind: "summary", label: "ask.chip.summary", def: "set.ai.p1" },
@@ -236,6 +239,19 @@
   // Doi ngon ngu thi prompt mac dinh (chua sua) doi theo.
   $effect(() => { void $locale; if (s) for (const c of s.chip_prompts) if (c.prompt === null) prompts[c.chip] = defPrompt(c.chip); });
 
+  // Huong dan cai dat tung model (nut "?"): hop thoai dung ngan xep lop Esc; dong thi tra tieu diem ve dung nut "?" da mo no (AC-HM-05).
+  let helpTopic_ = $state<HelpTopic | null>(null);
+  let helpOpener: HTMLElement | null = null;
+  const helpTopic = (p: Provider): HelpTopic | null => providerTopic(p);
+  const kindOf = (p: Provider) => HELP[providerTopic(p) ?? "gemini"].kind;
+  function openHelp(t: HelpTopic, el: HTMLElement) { helpOpener = el; helpTopic_ = t; }
+  function closeHelp() { helpTopic_ = null; const el = helpOpener; helpOpener = null; void tick().then(() => el?.focus()); }
+  function goKeyField(t: HelpTopic) {
+    const p = TOPIC_PROVIDER[t];
+    helpTopic_ = null; helpOpener = null;
+    void tick().then(() => { const f = document.querySelector<HTMLInputElement>(`[data-keyfield="${p}"]`); f?.scrollIntoView({ block: "center" }); f?.focus(); });
+  }
+
   onMount(() => { void firstLoad().then(() => { for (const p of cliProvs) void recheck(p); }); });
 </script>
 
@@ -244,14 +260,24 @@
   <h4>{$_("set.ai.default")}</h4>
   <div class="rw">
     <div><b>{$_("set.ai.default.hint")}</b><small>{$_("set.ai.default.note")}</small></div>
-    <div class="rr">
-      <select class="sel" aria-label={$_("ask.model.pick")} bind:value={defaultProvider}>
-        <option value={null}>{$_("ask.model.none")}</option>
-        {#each provs as p (p)}<option value={p}>{$_(api.providerLabelKey(p))}</option>{/each}
-      </select>
-    </div>
   </div>
-
+  <div class="mrows" role="radiogroup" aria-label={$_("ask.model.pick")} data-testid="model-radiogroup">
+    <div class="mrow" class:on={defaultProvider === null}>
+      <label><input type="radio" name="default-model" value="" checked={defaultProvider === null} onchange={() => (defaultProvider = null)} /><span class="nm">{$_("ask.model.none")}</span></label>
+      <span class="ph"></span>
+    </div>
+    {#each provs as p (p)}
+      {@const t = helpTopic(p)}
+      <div class="mrow" class:on={defaultProvider === p}>
+        <label><input type="radio" name="default-model" value={p} checked={defaultProvider === p} onchange={() => (defaultProvider = p)} />
+          <span class="nm">{$_(api.providerLabelKey(p))}</span><span class="tp">{$_("help.model.kind." + kindOf(p))}</span></label>
+        {#if t}
+          {@const lab = $_("help.model.btn", { values: { provider: $_(api.providerLabelKey(p)) } })}
+          <button type="button" class="qbtn" data-testid="model-help-{t}" aria-haspopup="dialog" aria-label={lab} title={lab} onclick={(e) => openHelp(t, e.currentTarget)}><Icon name="help" /></button>
+        {/if}
+      </div>
+    {/each}
+  </div>
   <div class="two" style="margin-top:6px">
     {#each KEYED as p (p)}
       <div class="card">
@@ -259,7 +285,7 @@
         <div class="rw"><b>{$_("set.apikey")}</b>
           <div class="rr">
             <label class="fld {hasKey(p) ? '' : 'err'}"><Icon name="key" />
-              <input type={show[p] ? "text" : "password"} autocomplete="off" spellcheck="false" aria-label={$_("set.apikey")}
+              <input type={show[p] ? "text" : "password"} data-keyfield={p} autocomplete="off" spellcheck="false" aria-label={$_("set.apikey")}
                 placeholder={hasKey(p) ? $_("ai.key.saved") : $_("set.key.none")} bind:value={keyInput[p]} />
               <button type="button" class="btn icon sm ghost" aria-label={$_("set.key.show")} onclick={() => (show[p] = !show[p])}><Icon name="eye" /></button>
             </label>
@@ -296,7 +322,7 @@
     <div class="rw"><b>{$_("set.compat.key")}</b>
       <div class="rr">
         <label class="fld"><Icon name="key" />
-          <input type={show.compat ? "text" : "password"} autocomplete="off" spellcheck="false" aria-label={$_("set.compat.key")}
+          <input data-keyfield="compat" type={show.compat ? "text" : "password"} autocomplete="off" spellcheck="false" aria-label={$_("set.compat.key")}
             placeholder={hasKey("compat") ? $_("ai.key.saved") : $_("set.compat.key.none")} bind:value={keyInput.compat} />
           <button type="button" class="btn icon sm ghost" aria-label={$_("set.key.show")} onclick={() => (show.compat = !show.compat)}><Icon name="eye" /></button>
         </label>
@@ -508,3 +534,22 @@
 {:else}
   <p class="hint" role="status">{$_("common.loading")}</p>
 {/if}
+
+{#if helpTopic_}
+  <ModelHelpDialog topic={helpTopic_} onClose={closeHelp} onGoField={() => goKeyField(helpTopic_!)} />
+{/if}
+
+<style>
+  .mrows { border: 1px solid var(--rlt-line); border-radius: var(--rlt-rc); background: var(--rlt-card); padding: 6px; margin: 4px 0 8px; }
+  .mrow { display: flex; align-items: center; gap: 6px; min-height: 34px; border-radius: var(--rlt-rb); padding: 0 4px 0 8px; }
+  .mrow:hover { background: var(--rlt-ctl); }
+  .mrow.on { background: var(--rlt-sel); }
+  .mrow label { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; }
+  .mrow input { margin: 0; accent-color: var(--rlt-fill); }
+  .mrow .nm { overflow-wrap: anywhere; }
+  .mrow .ph { width: 28px; flex: none; }
+  .tp { font: 600 10px var(--rlt-font); padding: 1px 7px; border-radius: 99px; border: 1px solid var(--rlt-line); color: var(--rlt-text2); white-space: nowrap; }
+  .qbtn { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 50%; background: transparent; color: var(--rlt-text2); display: grid; place-items: center; cursor: pointer; }
+  .qbtn:hover { color: var(--rlt-acc); background: var(--rlt-card); }
+  .qbtn :global(.i) { width: 20px; height: 20px; }
+</style>

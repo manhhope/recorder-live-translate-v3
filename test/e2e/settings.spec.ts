@@ -148,7 +148,7 @@ test.describe("Cai dat: AI Assistant", () => {
   test("luu cai dat: chon mo hinh mac dinh, doi nguong ngu canh, bao Da luu", async ({ page, rlt }) => {
     await rlt.open();
     await openTab(page, rlt, "set.tab.translate");
-    await page.getByRole("combobox", { name: rlt.t("ask.model.pick") }).selectOption("openai");
+    await page.getByRole("radiogroup", { name: rlt.t("ask.model.pick") }).locator('input[value="openai"]').check();
     await page.getByLabel(rlt.t("set.ai.turns")).fill("5");
     await page.getByRole("button", { name: rlt.t("ai.settings.save"), exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: rlt.t("ai.settings.saved") })).toBeVisible();

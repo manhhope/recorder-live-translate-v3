@@ -141,6 +141,7 @@ fn main() {
             ai::ai_install_poll,
             ai::ai_install_cancel,
             ai::ai_install_open_page,
+            ai::ai_help_open_link,
             ai::docs::ai_doc_import,
             ai::docs::ai_doc_list,
             ai::docs::ai_doc_list_attached,

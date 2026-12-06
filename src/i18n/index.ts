@@ -28,7 +28,8 @@ function readStored(): string | null {
 
 export function setupI18n(initial?: string | null, messages: { en: Record<string, string>; "pt-PT": Record<string, string> } = { en, "pt-PT": ptPT }) {
   if (isWindows()) {
-    const fix = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "string" ? platformize(v, true) : v]));
+    // `help.model.*` (huong dan cai dat model) da tach rieng macOS/Windows theo tung tab; platformize se lam hong cau Keychain va "macOS 14".
+    const fix = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "string" && !k.startsWith("help.model.") ? platformize(v, true) : v]));
     messages = { en: fix(messages.en), "pt-PT": fix(messages["pt-PT"]) };
   }
   dictionary.set({}); // addMessages gop sau, nen xoa de lan khoi tao sau thay the han

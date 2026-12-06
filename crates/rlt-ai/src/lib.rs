@@ -12,6 +12,7 @@ pub mod doc_service;
 pub mod docs;
 pub mod error;
 pub mod gemini;
+pub mod help;
 pub mod history;
 mod http;
 pub mod images;
