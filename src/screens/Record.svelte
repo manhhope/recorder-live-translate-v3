@@ -192,6 +192,7 @@
   <div class="tr2">
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
+    {#if hasKey}<QuotaPill />{/if}
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
   </div>
 </div>
@@ -339,7 +340,5 @@
 
 <div class="foot">
   <span class="sb {state === 'recording' && !status ? 'ok' : ''}"><Icon name={active ? "mic" : "dot"} /><b>{$_(statusKey)}</b></span>
-  <span class="grow"></span>
-  {#if hasKey}<QuotaPill />{/if}
   <TranscriptPrefs bind:prefs={tp} bind:view={app.view} {dark} />
 </div>

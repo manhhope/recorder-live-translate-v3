@@ -30,6 +30,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       await expect(page.getByTestId("cli-card-claude_cli")).toBeVisible();
       await expect(page.getByTestId("cli-card-codex_cli")).toBeVisible();
       const sel = page.getByRole("combobox", { name: rlt.t("ask.model.pick") }).first();
@@ -41,6 +42,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const c = page.getByTestId("cli-card-claude_cli");
       await expect(c.getByTestId("cli-st-claude_cli")).toHaveText(rlt.t("set.cli.st.notloggedin"));
       await expect(c.getByTestId("cli-found-claude_cli")).toContainText("/opt/homebrew/bin/claude");
@@ -60,6 +62,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const c = page.getByTestId("cli-card-claude_cli");
       await expect(page.getByTestId("cli-risk")).toHaveText(rlt.t("set.cli.risk"));
       await c.getByText(rlt.t("set.cli.adv")).click();
@@ -79,6 +82,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const c = page.getByTestId("cli-card-claude_cli");
       await c.getByRole("button", { name: rlt.t("set.login.btn"), exact: true }).click();
       await expect(c.getByTestId("login-url")).toHaveText("https://claude.ai/oauth/authorize?fake=1");
@@ -107,6 +111,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const c = page.getByTestId("cli-card-codex_cli");
       await expect(c.getByTestId("cli-found-codex_cli")).toContainText("codex-cli 0.166.0");
       await c.getByRole("button", { name: rlt.t("set.login.btn"), exact: true }).click();
@@ -125,6 +130,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await rlt.open({ locale: loc });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const c = page.getByTestId("cli-card-antigravity_cli");
       await expect(c).toBeVisible();
       await expect(c.getByRole("button", { name: rlt.t("set.login.btn") })).toHaveCount(0);
@@ -152,6 +158,7 @@ async function openAiSettings(page: Page, rlt: Rlt, over: Record<string, unknown
   await rlt.open({ cli: missing, ...over } as never);
   await rlt.nav("nav.settings").click();
   await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+  await rlt.aiAdv();
 }
 
 for (const loc of ["en", "pt-PT"] as const) {

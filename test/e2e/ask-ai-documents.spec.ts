@@ -200,6 +200,7 @@ test.describe("Hoi AI kem tai lieu", () => {
     await rlt.open(withAi);
     await rlt.nav("nav.settings").click();
     await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+    await rlt.aiAdv();
     const card = page.getByTestId("doc-settings");
     await expect(card).toBeVisible();
     await expect(card).toContainText(rlt.t("set.doc.title"));

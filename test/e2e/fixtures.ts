@@ -72,6 +72,14 @@ export class Rlt {
     return this.page.getByRole("navigation", { name: this.t("nav.tools") }).getByRole("button", { name: new RegExp("^" + esc(this.t(key))) });
   }
 
+  /** Tab Tro ly AI gon (hoan-thien-1): mo muc "Nang cao" (CLI, prompt, gioi han, dong y) neu dang dong. */
+  async aiAdv() {
+    const d = this.page.getByTestId("ai-adv");
+    if (!(await d.evaluate(e => (e as HTMLDetailsElement).open))) await d.locator(":scope > summary").click();
+  }
+  /** Tab Tro ly AI gon: chon mo hinh de hien the cua no (gemini, openai, ollama, compat). */
+  async aiPick(p: "gemini" | "openai" | "ollama" | "compat") { await this.page.getByTestId("ai-prov-" + p).check(); }
+
   calls(cmd: string): Promise<{ cmd: string; args: any }[]> {
     return this.page.evaluate(c => (window as any).__rlt.calls.filter((x: any) => x.cmd === c), cmd);
   }

@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Vien thuoc han muc Soniox o thanh duoi man Ghi (hoan-thien-1 muc 2). Bam vao mo tab Soniox.
+  // Vien thuoc han muc Soniox o thanh cong cu tren man Ghi (hoan-thien-1 muc 2). Bam vao mo tab Soniox.
   import { _, formatCurrency, locale, currentLocale } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte.ts";

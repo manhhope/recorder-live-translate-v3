@@ -209,6 +209,7 @@ for (const locale of ["en", "pt-PT"] as const) {
       await rlt.open({ locale, ...seed, aiSesConsent: { gemini: true } });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const budget = page.getByTestId("ses-budget");
       await expect(budget).toHaveValue("40000");
       await budget.fill("50000");

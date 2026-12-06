@@ -259,7 +259,7 @@
     {#each simpleProvs as p (p)}
       {@const st = keyedState(p)}
       <div class="aipick {card === p ? 'sel' : ''}">
-        <label><input type="radio" name="ai-prov" value={p} checked={card === p} data-testid="ai-prov-{p}" onchange={() => pickProv(p)} /><span>{$_("h1.ai.p." + p)}</span></label>
+        <label><input type="radio" name="ai-prov" value={p} checked={defaultProvider === p} data-testid="ai-prov-{p}" onchange={() => pickProv(p)} /><span>{$_("h1.ai.p." + p)}</span></label>
         <span class="bd {st[0]}">{$_(st[1])}</span>
       </div>
     {/each}
@@ -350,6 +350,15 @@
 
 <details class="card aiadv" data-testid="ai-adv" bind:open={advOpen}>
   <summary>{$_("h1.ai.adv")} <span class="hint" style="margin:0 0 0 8px;font-weight:400">{$_("h1.ai.adv.hint")}</span></summary>
+  <div class="rw" style="margin-top:10px" data-testid="ai-default-full">
+    <div><b>{$_("set.ai.default.hint")}</b><small>{$_("set.ai.default.note")}</small></div>
+    <div class="rr">
+      <select class="sel" aria-label={$_("ask.model.pick")} bind:value={defaultProvider} onchange={() => { if (defaultProvider && SIMPLE.includes(defaultProvider)) shownProv = defaultProvider; }}>
+        <option value={null}>{$_("ask.model.none")}</option>
+        {#each provs as p (p)}<option value={p}>{$_(api.providerLabelKey(p))}</option>{/each}
+      </select>
+    </div>
+  </div>
   {#if cliProvs.length}<p class="hint risk" data-testid="cli-risk" style="margin-top:14px"><Icon name="warn" /> {$_("set.cli.risk")}</p>{/if}
   {#each cliProvs as p (p)}
   <div class="card" style="margin-top:8px" data-testid="cli-card-{p}">

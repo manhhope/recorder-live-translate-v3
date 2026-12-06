@@ -216,12 +216,14 @@ test("T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho
       await rlt.open({ locale, ...withAi });
       await rlt.nav("nav.settings").click();
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       const row = page.getByTestId("img-consent-row").filter({ hasText: rlt.t("ai.provider.gemini") });
       await expect(row).toContainText(rlt.t("set.img.consent.off"));
       await rlt.setFail("ai_image_revoke_consent", null);
       await page.evaluate(() => (window as any).__TAURI_INTERNALS__.invoke("ai_image_accept_consent", { provider: "gemini" }));
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.general") }).click().catch(() => {});
       await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+      await rlt.aiAdv();
       await expect(row).toContainText(rlt.t("set.img.consent.on"));
       await page.getByTestId("img-revoke-gemini").click();
       await expect(row).toContainText(rlt.t("set.img.consent.off"));

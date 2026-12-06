@@ -5,6 +5,7 @@ import type { Page } from "@playwright/test";
 async function openTab(page: Page, rlt: any) {
   await rlt.nav("nav.settings").click();
   await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+  await rlt.aiPick("compat");
 }
 const card = (page: Page, rlt: any) => page.getByTestId("compat-card").filter({ has: page.getByRole("heading", { name: rlt.t("set.compat.title") }) });
 
@@ -120,6 +121,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await c.getByLabel(rlt.t("set.compat.url")).fill("https://api.example.com/v1");
       await c.getByLabel(rlt.t("set.model.name")).fill("x");
       await page.getByRole("button", { name: rlt.t("set.reset.tab") }).click();
+      await rlt.aiPick("compat"); // tab gon: sau Dat lai khong con mo hinh mac dinh, the compat chi hien khi chon lai
       await expect(c.getByLabel(rlt.t("set.compat.url"))).toHaveValue("http://localhost:1234/v1");
       await expect(c.getByLabel(rlt.t("set.model.name"))).toHaveValue("");
     });
@@ -127,6 +129,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     test("co mat o danh sach mo hinh mac dinh, hien that Hoi AI dung nhan", async ({ page, rlt }) => {
       await rlt.open({ locale: loc });
       await openTab(page, rlt);
+      await rlt.aiAdv();
       const options = page.getByRole("combobox", { name: rlt.t("ask.model.pick") }).locator("option");
       await expect(options.filter({ hasText: rlt.t("ai.provider.compat") })).toHaveCount(1);
     });
