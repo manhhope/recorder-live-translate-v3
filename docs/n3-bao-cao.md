@@ -9,6 +9,18 @@ Spec: `projects/recorder-live-translate/docs/spec-n3-nhan-nguoi-noi.md`. Tinh na
 
 | Hash | Noi dung |
 |---|---|
+| `7b16bdc` | migration V23 va tang luu tru nhan nguoi noi (sua tay, gop, cap tu choi, co thong bao, mac dinh TAT) |
+| `2c92cb2` | co 'doan' o bo chot nhan, luong core va dong hien thi mang id dong da luu |
+| `9bce138` | nhan hieu luc dung chung (xuat, dong bo Javis, Hoi AI) va lenh Tauri sua nhan, gop, thong bao |
+| `9245378` | danh dau bien ban N-2 la cu khi nhan nguoi noi doi, test nhan hieu luc o xuat/dong bo |
+| `06047bd` | test ngu canh Hoi AI dung nhan hieu luc va khong lo ten |
+| `c27c0d6` | chu thich nhan do may doan o dau file xuat (TXT, MD, DOCX), mac dinh tat trong thu vien |
+| `de6c37a` | kieu api.ts, chuoi en va pt-PT, ham thuan nhan hieu luc, dau doan, goi y, hoan tac (kem test) |
+| `5389815` | dong dang ghi nap lai mang nhan hieu luc va dau da sua, test sua/gop/tach qua Soniox gia |
+| `8743799` | giao dien sua nhan tung dong, hoan tac, gop va tach, goi y, ghi chu khi xuat, rieng tu va bien ban cu (kem test e2e voi lop Tauri gia) |
+| `bdccf84` | test khoi phuc migration hong kiem bang moi nhat la speaker_merge_declined |
+| `40bf629` | sua hai canh bao clippy (khang dinh hang so, so doi so export_bytes) |
+| (commit cuoi) | Bao cao developer va ket qua kiem chung tho |
 
 ## Da lam
 
