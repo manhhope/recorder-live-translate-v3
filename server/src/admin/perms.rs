@@ -167,6 +167,7 @@ pub struct RouteDef {
 pub fn admin_routes() -> Vec<RouteDef> {
     use super::handlers as h;
     use super::read as r;
+    use super::write as w;
     vec![
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
@@ -197,6 +198,23 @@ pub fn admin_routes() -> Vec<RouteDef> {
         RouteDef { code: "R92", method: "GET", pattern: "/features", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::features },
         RouteDef { code: "R95", method: "GET", pattern: "/secrets/status", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::secrets_status },
         RouteDef { code: "R97", method: "GET", pattern: "/admins", perm: PermSpec::Perm(Perm::AdminList), kind: Kind::Read, audit: None, handler: r::admins },
+        RouteDef { code: "R14", method: "POST", pattern: "/accounts/:account_ref/lock", perm: PermSpec::Perm(Perm::AcctLock), kind: Kind::Write, audit: Some(AuditAction::AccountLock), handler: w::account_lock },
+        RouteDef { code: "R15", method: "POST", pattern: "/accounts/:account_ref/unlock", perm: PermSpec::Perm(Perm::AcctLock), kind: Kind::Write, audit: Some(AuditAction::AccountUnlock), handler: w::account_unlock },
+        RouteDef { code: "R16", method: "POST", pattern: "/accounts/:account_ref/sessions/revoke", perm: PermSpec::Perm(Perm::SessionRevokeAccount), kind: Kind::Write, audit: Some(AuditAction::SessionRevokeAccount), handler: w::sessions_revoke },
+        RouteDef { code: "R17", method: "POST", pattern: "/sessions/revoke-all", perm: PermSpec::Perm(Perm::SessionRevokeAll), kind: Kind::Write, audit: Some(AuditAction::SessionRevokeAll), handler: w::sessions_revoke_all },
+        RouteDef { code: "R18", method: "PUT", pattern: "/accounts/:account_ref/quota-override", perm: PermSpec::Perm(Perm::QuotaOverride), kind: Kind::Write, audit: Some(AuditAction::QuotaOverrideSet), handler: w::quota_override_set },
+        RouteDef { code: "R18b", method: "DELETE", pattern: "/accounts/:account_ref/quota-override", perm: PermSpec::Perm(Perm::QuotaOverride), kind: Kind::Write, audit: Some(AuditAction::QuotaOverrideClear), handler: w::quota_override_clear },
+        RouteDef { code: "R21", method: "POST", pattern: "/leases/:lease_id/terminate", perm: PermSpec::Perm(Perm::LeaseTerminate), kind: Kind::Write, audit: Some(AuditAction::LeaseTerminate), handler: w::lease_terminate },
+        RouteDef { code: "R32", method: "POST", pattern: "/service/pause", perm: PermSpec::Perm(Perm::ServicePauseSoft), kind: Kind::Write, audit: Some(AuditAction::ServicePause), handler: w::service_pause },
+        RouteDef { code: "R33", method: "POST", pattern: "/service/resume", perm: PermSpec::Perm(Perm::ServiceResume), kind: Kind::Write, audit: Some(AuditAction::ServiceResume), handler: w::service_resume },
+        RouteDef { code: "R34b", method: "PUT", pattern: "/budget", perm: PermSpec::Perm(Perm::BudgetWrite), kind: Kind::Write, audit: Some(AuditAction::BudgetUpdate), handler: w::budget_put },
+        RouteDef { code: "R35", method: "PUT", pattern: "/pricing", perm: PermSpec::Perm(Perm::BudgetWrite), kind: Kind::Write, audit: Some(AuditAction::PricingUpdate), handler: w::pricing_put },
+        RouteDef { code: "R36", method: "PUT", pattern: "/balance-note", perm: PermSpec::Perm(Perm::BudgetWrite), kind: Kind::Write, audit: Some(AuditAction::BalanceNote), handler: w::balance_note_put },
+        RouteDef { code: "R51", method: "POST", pattern: "/allowlist", perm: PermSpec::Perm(Perm::AllowlistWrite), kind: Kind::Write, audit: Some(AuditAction::AllowlistAdd), handler: w::allowlist_add },
+        RouteDef { code: "R52", method: "POST", pattern: "/allowlist/remove", perm: PermSpec::Perm(Perm::AllowlistWrite), kind: Kind::Write, audit: Some(AuditAction::AllowlistRemove), handler: w::allowlist_remove },
+        RouteDef { code: "R54", method: "POST", pattern: "/blocked-v1/enable", perm: PermSpec::Perm(Perm::BlockedEnable), kind: Kind::Write, audit: Some(AuditAction::BlockedV1Enable), handler: w::blocked_v1_enable },
+        RouteDef { code: "R55", method: "POST", pattern: "/blocked-v1/disable", perm: PermSpec::Perm(Perm::BlockedDisable), kind: Kind::Write, audit: Some(AuditAction::BlockedV1Disable), handler: w::blocked_v1_disable },
+        RouteDef { code: "R71", method: "POST", pattern: "/audit/export", perm: PermSpec::Perm(Perm::ViewAudit), kind: Kind::Write, audit: Some(AuditAction::AuditExport), handler: w::audit_export },
     ]
 }
 

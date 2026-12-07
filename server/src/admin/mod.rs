@@ -11,6 +11,7 @@ pub mod perms;
 pub mod read;
 pub mod server;
 pub mod ui;
+pub mod write;
 
 use crate::config::Secret;
 use crate::service::{ApiError, ApiResult, Service};
@@ -408,6 +409,8 @@ impl AdminService {
             let _ = c.execute("DELETE FROM admin_session WHERE absolute_expires_at < ?1 OR (revoked_at IS NOT NULL AND revoked_at < ?1)", params![now - 86400]);
             let _ = c.execute("DELETE FROM admin_login_throttle WHERE window_start < ?1 AND (locked_until IS NULL OR locked_until < ?2)", params![now - 86400, now]);
         });
+        // M3: cham tran chi 100% thi dat M1 (chan lease moi, khong cat phien dang chay).
+        let _ = write::evaluate_budget(&self.svc);
     }
 
     // ---------- gioi han thu dang nhap (SEC-10): theo EMAIL, khong theo IP ----------

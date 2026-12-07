@@ -234,10 +234,13 @@ fn co_dung_25_route_doc_cua_m2() {
     ];
     want.sort();
     assert_eq!(codes, want);
-    // Moi route M2 chi doc: khong co route ghi nao ngoai R01b va R02 cua M1.
+    // Route ghi: R01b, R02 (M1) va 17 route ghi cua M3; moi route doc cua M2 khong bi doi thanh ghi.
+    let m3 = ["R14", "R15", "R16", "R17", "R18", "R18b", "R21", "R32", "R33", "R34b", "R35", "R36", "R51", "R52", "R54", "R55", "R71"];
     for r in admin_routes() {
         if r.kind == Kind::Write {
-            assert!(["R01b", "R02"].contains(&r.code), "route ghi ngoai M1: {}", r.code);
+            assert!(["R01b", "R02"].contains(&r.code) || m3.contains(&r.code), "route ghi la: {}", r.code);
+        } else {
+            assert!(want.contains(&r.code) || ["R01", "R03"].contains(&r.code), "route doc la: {}", r.code);
         }
     }
 }
@@ -264,7 +267,12 @@ fn ma_tran_quyen_3_vai_tren_tung_route_doc() {
 #[test]
 fn route_doc_tu_choi_phuong_thuc_ghi() {
     let (rig, o, _, _) = seeded();
+    // `/allowlist` va `/budget`... co ca phuong thuc ghi o M3: chi kiem duong dan chua co route ghi cung ten.
+    let write_paths: Vec<&str> = admin_routes().into_iter().filter(|r| r.kind == Kind::Write && r.method == "POST").map(|r| r.pattern).collect();
     for (_, path, _) in read_routes() {
+        if write_paths.contains(&path.as_str()) {
+            continue;
+        }
         let mut r = AdminRequest::new("POST", &format!("{API_PREFIX}{path}"));
         r.origin = Some(ORIGIN.into());
         r.sec_fetch_site = Some("same-origin".into());
@@ -409,7 +417,7 @@ fn hop_dong_json_cau_hinh_va_the_con_lai() {
     let bl = ok(&rig, &o, "/blocked-v1");
     assert_eq!(bl["effective"], true);
     assert_eq!(bl["real_effect"], false);
-    assert_eq!(bl["file"], Value::Null);
+    assert_eq!(bl["file"], false);
     let ev = ok(&rig, &o, "/alerts/events?active=true");
     assert_eq!(ev["total"], 2);
     assert_eq!(ev["items"][0]["event_id"], "ev2");

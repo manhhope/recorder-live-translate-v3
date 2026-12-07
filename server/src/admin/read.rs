@@ -64,7 +64,7 @@ pub fn strip_revenue(v: &mut Value) {
 }
 
 /// micro-USD -> so thap phan USD (toi da 6 chu so le) qua `money`.
-fn usd(micro: i64) -> Value {
+pub(super) fn usd(micro: i64) -> Value {
     num_from_text(&micro_to_usd(micro))
 }
 
@@ -185,20 +185,20 @@ fn backend_name(a: &AdminService) -> &'static str {
 }
 
 /// Giay hieu luc cua cac lease BAT DAU trong `[from, to)`.
-fn usage_between(c: &Connection, from: i64, to: i64) -> ApiResult<i64> {
+pub(super) fn usage_between(c: &Connection, from: i64, to: i64) -> ApiResult<i64> {
     Ok(c.query_row("SELECT COALESCE(SUM(eff_s), 0) FROM v_lease_eff WHERE started_at >= ?1 AND started_at < ?2", params![from, to], |r| r.get(0))?)
 }
 
-struct Spend {
-    budget_day: i64,
-    budget_month: i64,
-    low: i64,
-    high: i64,
-    balance: Option<(i64, i64)>,
-    version: i64,
+pub(super) struct Spend {
+    pub budget_day: i64,
+    pub budget_month: i64,
+    pub low: i64,
+    pub high: i64,
+    pub balance: Option<(i64, i64)>,
+    pub version: i64,
 }
 
-fn spend_row(c: &Connection) -> ApiResult<Spend> {
+pub(super) fn spend_row(c: &Connection) -> ApiResult<Spend> {
     Ok(c.query_row(
         "SELECT budget_day_micro_usd, budget_month_micro_usd, price_low_micro_usd_per_hour, price_high_micro_usd_per_hour, balance_note_micro_usd, balance_noted_at, version FROM spend_cap WHERE id = 1",
         [],
@@ -269,15 +269,18 @@ pub fn overview(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse
             json!((secs[secs.len() / 2 - 1] + secs[secs.len() / 2]) / 2)
         };
         let sessions_today = count("SELECT COUNT(*) FROM lease WHERE started_at >= ?1 AND started_at < ?2", &[&w.day0, &w.day1])?;
-        let blocked_effective = cfg.blocked_v1 || st_blocked != 0;
+        let bv = crate::switches::blocked_v1(c, cfg);
+        let _ = st_blocked;
+        let blocked_effective = bv.effective();
+        let level_effective = crate::switches::pause_level(c, cfg);
         let (today_c, month_c) = (cost_pair(usage_today, &sp), cost_pair(usage_month, &sp));
         let hi_day = cost_micro(usage_today, sp.high);
         let hi_month = cost_micro(usage_month, sp.high);
         Ok(json!({
             "backend": backend_name(a),
             "simulated": cfg.lease_backend != LeaseBackend::Real,
-            "blocked_v1": {"effective": blocked_effective, "env": cfg.blocked_v1, "db": st_blocked != 0, "file": Value::Null},
-            "service": {"level": st_level, "source": st_reason, "auto": st_auto != 0, "since": opt_iso(st_at)},
+            "blocked_v1": {"effective": blocked_effective, "env": bv.env, "db": bv.db, "file": bv.file},
+            "service": {"level": level_effective, "db_level": st_level, "source": st_reason, "auto": st_auto != 0, "since": opt_iso(st_at)},
             "accounts": {"total": accounts_total, "locked": locked, "deleted": deleted},
             "leases_active": leases_active,
             "leases_capacity": cfg.stream_cap,
@@ -677,7 +680,8 @@ pub fn service(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse>
         )?;
         Ok(json!({
             "level": r.0, "source": r.1, "reason": r.2, "since": opt_iso(r.3), "set_by": r.4, "auto": r.5 != 0,
-            "flags": {"pause_m1": Value::Null, "pause_m2": Value::Null, "blocked_v1_force": a.svc.cfg.blocked_v1},
+            "db_level": r.0, "effective_level": crate::switches::pause_level(c, &a.svc.cfg),
+            "flags": {"pause_m1": crate::switches::flag_pause_level(&a.svc.cfg) >= 1, "pause_m2": crate::switches::flag_pause_level(&a.svc.cfg) >= 2, "blocked_v1_force": a.svc.cfg.blocked_v1 || crate::switches::flag_blocked_force(&a.svc.cfg)},
         }))
     })?;
     reply(req, v)
@@ -721,15 +725,15 @@ pub fn account_quota(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
 pub fn blocked_v1(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let cfg = &a.svc.cfg;
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
-        let db: i64 = c.query_row("SELECT blocked_v1 FROM service_state WHERE id = 1", [], |r| r.get(0))?;
-        let effective = cfg.blocked_v1 || db != 0;
+        let bv = crate::switches::blocked_v1(c, cfg);
+        let effective = bv.effective();
         let real = cfg.lease_backend == LeaseBackend::Real;
         let banner = match (effective, real) {
             (true, _) => "Dang chan: khong cap lease that.",
             (false, false) => "Da mo chan nhung backend dang gia lap: chua co lease that.",
             (false, true) => "DANG MO: lease that co the duoc cap va ton tien Soniox.",
         };
-        Ok(json!({"effective": effective, "env": cfg.blocked_v1, "db": db != 0, "file": Value::Null, "backend": backend_name(a), "real_effect": real && !effective, "banner": banner}))
+        Ok(json!({"effective": effective, "env": bv.env, "db": bv.db, "file": bv.file, "backend": backend_name(a), "real_effect": real && !effective, "banner": banner}))
     })?;
     reply(req, v)
 }
