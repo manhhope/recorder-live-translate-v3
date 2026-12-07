@@ -2042,6 +2042,8 @@
   "set.ai.chips.add_template": "Add \"What now\"",
   "set.ai.chips.restore": "Restore the 3 default actions",
   "set.ai.chips.restore_blocked": "Delete or rename an action first: restoring the 3 defaults would go over the limit.",
+  "set.ai.chip.prompt.note": "The prompt is sent word for word to your AI provider. Writing it in English works best, whatever the app language.",
+  "set.ai.chip.warn.secret": "Do not put passwords or keys here. The prompt is sent to your AI provider.",
   "set.ai.chips.full": "The limit of {max} actions is reached. Delete one to add another.",
   "set.ai.chips.empty": "No quick actions. The row under the Ask AI box is hidden. Add one or restore the defaults.",
   "set.ai.chip.window_tag": "last {n} min",

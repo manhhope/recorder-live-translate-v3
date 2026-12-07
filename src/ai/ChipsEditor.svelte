@@ -180,6 +180,8 @@
         <label class="lab2" for="chip-prompt-in">{$_("set.ai.chip.prompt")}</label>
         <textarea id="chip-prompt-in" class="ta" rows="5" bind:this={promptEl} bind:value={draft.prompt}></textarea>
         <div class="cnt" data-testid="chip-prompt-count">{[...draft.prompt.trim()].length} / {api.CHIP_PROMPT_MAX}</div>
+        <p class="hint" data-testid="chip-prompt-note">{$_("set.ai.chip.prompt.note")}</p>
+        <p class="hint warn" data-testid="chip-warn-secret">{$_("set.ai.chip.warn.secret")}</p>
 
         <div class="line">
           <label class="lab2" for="chip-var">{$_("set.ai.chip.insert_var")}</label>
@@ -257,4 +259,5 @@
   .rd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
   .errs { margin: 6px 0 0; padding-left: 18px; color: var(--rlt-rec); font-size: 12px; }
   .err { color: var(--rlt-rec); }
+  .warn { color: var(--rlt-rec); }
 </style>

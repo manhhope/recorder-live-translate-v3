@@ -2042,6 +2042,8 @@
   "set.ai.chips.add_template": "Adicionar \"E agora?\"",
   "set.ai.chips.restore": "Repor as 3 ações predefinidas",
   "set.ai.chips.restore_blocked": "Elimine ou renomeie primeiro uma ação: repor as 3 predefinidas excederia o limite.",
+  "set.ai.chip.prompt.note": "O prompt é enviado palavra por palavra ao seu fornecedor de IA. Escrevê-lo em inglês funciona melhor, seja qual for o idioma da app.",
+  "set.ai.chip.warn.secret": "Não coloque palavras-passe nem chaves aqui. O prompt é enviado ao seu fornecedor de IA.",
   "set.ai.chips.full": "Atingiu o limite de {max} ações. Elimine uma para adicionar outra.",
   "set.ai.chips.empty": "Sem ações rápidas. A linha por baixo da caixa Perguntar à IA fica oculta. Adicione uma ou reponha as predefinidas.",
   "set.ai.chip.window_tag": "últimos {n} min",
