@@ -51,7 +51,7 @@ cargo test -p rlt-app    -> 361 passed; 0 failed; 1 ignored (test moi accepts_on
 cargo clippy -p rlt-app --all-targets -- -D warnings -> Finished, 0 canh bao
 ```
 
-205 test bị bỏ qua là các test có điều kiện theo nền tảng sẵn có của bộ test, không do thay đổi này. Chưa chạy `cargo test --workspace` đầy đủ (chỉ gói `rlt-app` có đổi mã Rust).
+205 test bị bỏ qua: tôi chưa tra từng lý do, nhưng không có test nào hỏng. Chưa chạy `cargo test --workspace` đầy đủ (chỉ gói `rlt-app` có đổi mã Rust).
 
 ## Giả định
 
