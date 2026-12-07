@@ -8,6 +8,7 @@
   import { DEFAULT_DST } from "../lib/langs.ts";
   import { app, fmtClock } from "../lib/app.svelte.ts";
   import * as api from "../lib/api.ts";
+  import { minutesLangs } from "../ai/minutes.ts";
   import { loadShareSpeakerNames } from "../lib/drive-prefs.ts";
   import { sessionSubline, linesLabel } from "../lib/session-meta.ts";
   import type { SessionRow, SessionDetail, SearchOut } from "../lib/api.ts";
@@ -27,6 +28,16 @@
   // Cua so Hoi AI noi (ADR-22) uu tien phien dang xem o day; roi man hinh thi tra ve null.
   $effect(() => { app.viewingSession = detail?.session.sessionId ?? null; return () => { app.viewingSession = null; }; });
   let exportOpen = $state(false);
+  // N-2: phien da co bien ban thi nut "Tom tat" doi nhan thanh "Bien ban" va mo bien ban da luu (AC-127.1).
+  let hasMinutes = $state(false);
+  $effect(() => {
+    const id = detail?.session.sessionId;
+    if (!id) { hasMinutes = false; return; }
+    const check = () => { void minutesLangs(id).then(l => { if (detail?.session.sessionId === id) hasMinutes = l.length > 0; }).catch(() => { hasMinutes = false; }); };
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  });
   // N-7: du an cua phien va bao cao "Kiem tra thuat ngu" (uoc luong, khong phai cam ket).
   let projects = $state<api.ProjectRow[]>([]);
   let sesProject = $state<number | null>(null);
@@ -151,7 +162,7 @@
     </div>
     <div class="tr2">
       <button type="button" class="btn sm" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}><Icon name="download" />{$_("exp.open")}</button>
-      <button type="button" class="btn sm" onclick={() => void api.askAiOpen(d.session.sessionId, true).catch(() => {})}><Icon name="list" />{$_("ses.summarize")}</button>
+      <button type="button" class="btn sm" onclick={() => void api.askAiOpen(d.session.sessionId, true).catch(() => {})}><Icon name="list" />{$_(hasMinutes ? "min.open" : "ses.summarize")}</button>
       <button type="button" class="btn sm" onclick={runCheck}><Icon name="check" />{$_("n7.check.open")}</button>
       <button type="button" class="btn sm" onclick={sync}><Icon name="refresh" />{$_("ses.drive.sync")}</button>
     </div>

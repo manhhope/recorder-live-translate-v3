@@ -4020,8 +4020,10 @@ dependencies = [
  "rlt-secrets",
  "rlt-store",
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
+ "unicode-normalization",
  "url",
 ]
 

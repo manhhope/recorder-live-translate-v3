@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-blank"
+description = "Enables the minutes_blank command without any pre-configured scope."
+commands.allow = ["minutes_blank"]
+
+[[permission]]
+identifier = "deny-minutes-blank"
+description = "Denies the minutes_blank command without any pre-configured scope."
+commands.deny = ["minutes_blank"]

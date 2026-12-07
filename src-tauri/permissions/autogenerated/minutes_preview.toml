@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-preview"
+description = "Enables the minutes_preview command without any pre-configured scope."
+commands.allow = ["minutes_preview"]
+
+[[permission]]
+identifier = "deny-minutes-preview"
+description = "Denies the minutes_preview command without any pre-configured scope."
+commands.deny = ["minutes_preview"]

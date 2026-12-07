@@ -16,7 +16,7 @@ const MAX_W_EMU: i64 = 15 * 360_000; // 15 cm
 const MAX_H_EMU: i64 = 12 * 360_000; // 12 cm
 
 /// Bo ky tu dieu khien XML 1.0 (khong hop le) roi escape.
-fn esc(s: &str) -> String {
+pub(crate) fn esc(s: &str) -> String {
     let mut o = String::with_capacity(s.len());
     for c in s.chars() {
         match c {
@@ -33,36 +33,36 @@ fn esc(s: &str) -> String {
 }
 
 /// Tham so dinh dang mot doan: (mau hex, co chu nua-diem, dam, nghieng, thut le trai twips).
-struct Style {
-    color: &'static str,
-    size: u32,
-    bold: bool,
-    italic: bool,
-    indent: u32,
+pub(crate) struct Style {
+    pub(crate) color: &'static str,
+    pub(crate) size: u32,
+    pub(crate) bold: bool,
+    pub(crate) italic: bool,
+    pub(crate) indent: u32,
 }
 
-const BODY: Style = Style {
+pub(crate) const BODY: Style = Style {
     color: "000000",
     size: 22,
     bold: false,
     italic: false,
     indent: 0,
 };
-const META: Style = Style {
+pub(crate) const META: Style = Style {
     color: "666666",
     size: 18,
     bold: false,
     italic: false,
     indent: 0,
 };
-const TRANS: Style = Style {
+pub(crate) const TRANS: Style = Style {
     color: "1F4E79",
     size: 22,
     bold: false,
     italic: true,
     indent: 360,
 };
-const TITLE: Style = Style {
+pub(crate) const TITLE: Style = Style {
     color: "000000",
     size: 36,
     bold: true,
@@ -70,7 +70,7 @@ const TITLE: Style = Style {
     indent: 0,
 };
 
-fn para(st: &Style, text: &str) -> String {
+pub(crate) fn para(st: &Style, text: &str) -> String {
     let mut rpr = format!(
         "<w:color w:val=\"{}\"/><w:sz w:val=\"{}\"/>",
         st.color, st.size
@@ -184,6 +184,24 @@ pub fn export_docx_opts(
     data_dir: &Path,
     with_speakers: bool,
 ) -> Result<(Vec<u8>, usize)> {
+    let (doc, media, missing) =
+        transcript_parts(store, session_id, labels, mode, data_dir, with_speakers)?;
+    Ok((package(&doc, &media), missing))
+}
+
+/// Phan than van ban cua file xuat ban ghi: (doan XML, anh (ten trong goi, byte), so anh mat).
+/// Phan than tai lieu, cac file anh kem va so anh khong doc duoc.
+pub(crate) type TranscriptParts = (String, Vec<(String, Vec<u8>)>, usize);
+
+/// Tach ra de bien ban N-2 co the dinh kem NGUYEN VAN phan ban ghi sau bien ban (AC-125.3).
+pub(crate) fn transcript_parts(
+    store: &Store,
+    session_id: &str,
+    labels: &Labels,
+    mode: ContentMode,
+    data_dir: &Path,
+    with_speakers: bool,
+) -> Result<TranscriptParts> {
     let mut missing = 0usize;
     let d = load(store, session_id, with_speakers)?;
     let mut body = String::new();
@@ -293,6 +311,11 @@ pub fn export_docx_opts(
     }
     doc.push_str(&body);
 
+    Ok((doc, media, missing))
+}
+
+/// Dong goi cac doan XML (va anh) thanh file .docx.
+pub(crate) fn package(doc: &str, media: &[(String, Vec<u8>)]) -> Vec<u8> {
     let document = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\" \
@@ -323,10 +346,10 @@ xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\"><w:body>{
     );
     z.add("word/document.xml", document.as_bytes());
     z.add("word/_rels/document.xml.rels", rels.as_bytes());
-    for (name, bytes) in &media {
+    for (name, bytes) in media {
         z.add(&format!("word/media/{name}"), bytes);
     }
-    Ok((z.finish(), missing))
+    z.finish()
 }
 
 #[cfg(test)]

@@ -1,0 +1,11 @@
+
+> recorder-live-translate-v3@3.0.5 check:caps
+> node scripts/check-capabilities.mjs
+
+OK: 140 lenh goi tu api.ts, 140 nam trong manifest va deu duoc cap quyen
+OK: quyen cap nhat chi o capabilities/main.json (cua so main), khong cap updater:* / process:*
+OK: ask-ai chi co 7 quyen tai lieu can cho upload/xem/gan, khong co quyen thong ke/xoa/thu hoi
+OK: ask-ai chi co 3 quyen anh (them, go, dong y gui anh), khong clipboard/fs/shell/dialog/http; thu hoi dong y gui anh chi o main
+OK: ask-ai chi co 5 quyen session phu; thu hoi dong y gui session chi o main
+OK: 13 lenh javis_ask_* co trong manifest, du quyen o main.json; ask-ai co dung 4 (status, accept_consent, verify_brain, use_brain_anyway); khong quyen thua o cua so phu (giao dien goi 13 lenh)
+exit=0

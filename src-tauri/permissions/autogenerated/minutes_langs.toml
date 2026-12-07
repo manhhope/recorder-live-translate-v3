@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-langs"
+description = "Enables the minutes_langs command without any pre-configured scope."
+commands.allow = ["minutes_langs"]
+
+[[permission]]
+identifier = "deny-minutes-langs"
+description = "Denies the minutes_langs command without any pre-configured scope."
+commands.deny = ["minutes_langs"]

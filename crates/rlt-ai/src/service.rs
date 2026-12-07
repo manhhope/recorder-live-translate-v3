@@ -631,6 +631,54 @@ impl AiService {
         .await)
     }
 
+    // ---------- bien ban hop (N-2) ----------
+
+    /// Soan ban nhap bien ban co cau truc bang nha cung cap da chon (can da dong y). Khong ghi gi vao kho: viec
+    /// kiem co hoc va luu la cua tang tren. Tra ve ca nha cung cap da dung de ghi chan trang.
+    pub async fn draft_minutes(
+        &self,
+        session_id: &str,
+        provider: Option<ProviderKind>,
+        out_lang: &str,
+        cancel: &CancelFlag,
+        progress: &mut (dyn FnMut(SummaryProgress) + Send),
+    ) -> Result<(crate::minutes::MinutesOutcome, ProviderKind)> {
+        if out_lang != "en" && out_lang != "pt-PT" {
+            return Err(AiError::InvalidInput("bad_target_lang".into()));
+        }
+        let kind = self.resolve_provider(provider)?;
+        let (prov, model) = self.provider_for(kind)?;
+        let (plan, chunks) = self.summary_inputs(session_id, false)?;
+        let out = crate::minutes::run_minutes(
+            prov.as_ref(),
+            &model,
+            out_lang,
+            plan,
+            &chunks,
+            cancel,
+            progress,
+        )
+        .await;
+        Ok((out, kind))
+    }
+
+    /// Dich cac van ban cua bien ban sang `target`. Chi gui van ban, khong gui ban ghi (AC-126.3).
+    pub async fn translate_minutes(
+        &self,
+        provider: Option<ProviderKind>,
+        target: &str,
+        texts: &[String],
+        cancel: &CancelFlag,
+    ) -> Result<(Vec<String>, ProviderKind)> {
+        if target != "en" && target != "pt-PT" {
+            return Err(AiError::InvalidInput("bad_target_lang".into()));
+        }
+        let kind = self.resolve_provider(provider)?;
+        let (prov, model) = self.provider_for(kind)?;
+        let out = crate::minutes::translate_texts(prov.as_ref(), &model, target, texts, cancel).await?;
+        Ok((out, kind))
+    }
+
     // ---------- chat ----------
 
     pub fn list_conversations(&self, session_id: &str) -> Result<Vec<Conversation>> {

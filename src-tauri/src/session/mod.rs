@@ -6,6 +6,7 @@
 pub mod display_merge;
 pub mod glossary_api;
 pub mod javis;
+pub mod minutes_api;
 pub mod records;
 pub mod service;
 pub mod usage_soniox;
@@ -72,6 +73,17 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "glossary_check_lines",
     "session_set_project",
     "session_get_project",
+    "minutes_get",
+    "minutes_langs",
+    "minutes_sessions",
+    "minutes_blank",
+    "minutes_save",
+    "minutes_restore_ai",
+    "minutes_restore_prev",
+    "minutes_delete",
+    "minutes_sources",
+    "minutes_preview",
+    "minutes_export",
     "usage_week",
     "usage_export_csv",
     "usage_clear",
@@ -495,6 +507,106 @@ pub async fn session_export(
         &ext,
     );
     write_export_to(&path, &bytes)?;
+    Ok(Some(ExportOut {
+        path: path.to_string_lossy().into_owned(),
+        missing_images: missing,
+        warning: (missing > 0).then(|| "export_image_missing".to_string()),
+    }))
+}
+
+// ---------------------------------------------------------------- N-2: bien ban hop
+
+#[tauri::command]
+pub fn minutes_get(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<Option<minutes_api::MinutesOut>> {
+    s.with_store(|st| minutes_api::get(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_langs(s: State<'_, SessionState>, session_id: String) -> Res<Vec<String>> {
+    s.with_store(|st| minutes_api::langs(st, &session_id))
+}
+
+#[tauri::command]
+pub fn minutes_sessions(s: State<'_, SessionState>) -> Res<Vec<String>> {
+    s.with_store(minutes_api::sessions)
+}
+
+#[tauri::command]
+pub fn minutes_blank(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::blank(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_save(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    doc: rlt_features::minutes::MinutesDoc,
+) -> Res<()> {
+    s.with_store(|st| minutes_api::save(st, &session_id, &lang, &doc))
+}
+
+#[tauri::command]
+pub fn minutes_restore_ai(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::restore_ai(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_restore_prev(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::restore_prev(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_delete(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<bool> {
+    s.with_store(|st| minutes_api::delete(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_sources(s: State<'_, SessionState>, session_id: String, refs: Vec<String>) -> Res<Vec<minutes_api::SourceOut>> {
+    s.with_store(|st| minutes_api::sources(st, &session_id, &refs))
+}
+
+#[tauri::command]
+pub fn minutes_preview(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    args: minutes_api::ExportArgs,
+) -> Res<String> {
+    s.with_store(|st| minutes_api::preview(st, &session_id, &lang, &args))
+}
+
+/// Xuat bien ban ra .docx/.md qua hop thoai luu (cung cach `session_export`). `Ok(None)` neu nguoi dung huy.
+#[tauri::command]
+pub async fn minutes_export(
+    app: tauri::AppHandle,
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    args: minutes_api::ExportArgs,
+    dir: Option<String>,
+) -> Res<Option<ExportOut>> {
+    use tauri::Manager;
+    let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
+    let (name, bytes, missing) =
+        s.with_store(|st| minutes_api::export_bytes(st, &session_id, &lang, &args, &data_dir))?;
+    let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
+    let mut dlg = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    if let Some(d) = start_dir(dir.as_deref(), app.path().document_dir().ok()) {
+        dlg = dlg.set_directory(d);
+    }
+    let Some(picked) = dlg.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = with_extension(
+        picked.into_path().map_err(|_| "min_export_failed".to_string())?,
+        &ext,
+    );
+    write_export_to(&path, &bytes).map_err(|_| "min_export_failed".to_string())?;
     Ok(Some(ExportOut {
         path: path.to_string_lossy().into_owned(),
         missing_images: missing,
