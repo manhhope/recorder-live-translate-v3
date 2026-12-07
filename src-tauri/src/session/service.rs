@@ -187,6 +187,15 @@ type BuiltSource = (
     SourceMask,
 );
 
+/// Cac nguon da mo theo che do: (he thong, micro, loai ghi vao dong chu, nhan che do tron, thong bao ha cap).
+type OpenedSources = (
+    Option<Box<dyn AudioSource>>,
+    Option<Box<dyn AudioSource>>,
+    AudioSourceKind,
+    Option<&'static str>,
+    Option<&'static str>,
+);
+
 /// Ket qua chan doan WebSocket (`soniox_diag_realtime`). `detail` la ly do ky thuat da che khoa.
 #[derive(Debug, Clone, serde::Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -832,13 +841,7 @@ impl SessionService {
     /// Dung nguon theo che do luc bat dau. LUON la `SwitchableSource` (du chi mot nguon) de cong tac Micro / Am thanh he
     /// thong doi duoc giua phien; nguon tat luc bat dau chi la chua mo, bat giua phien thi mo qua `provider`.
     fn build_source(&self, mode: RecordMode, on_level: LevelFn) -> Result<BuiltSource, AudioError> {
-        let (sys, mic, kind, label, notice): (
-            Option<Box<dyn AudioSource>>,
-            Option<Box<dyn AudioSource>>,
-            AudioSourceKind,
-            Option<&'static str>,
-            Option<&'static str>,
-        ) = match mode {
+        let (sys, mic, kind, label, notice): OpenedSources = match mode {
             RecordMode::Mic => (
                 None,
                 Some(self.provider.open(AudioSourceKind::Microphone)?),
