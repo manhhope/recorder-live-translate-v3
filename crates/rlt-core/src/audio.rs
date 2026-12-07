@@ -63,6 +63,12 @@ pub trait AudioSource: Send {
     fn start(&mut self, sink: AudioSink) -> Result<(), AudioError>;
     /// Dừng bắt và nhả thiết bị. Gọi nhiều lần vô hại.
     fn stop(&mut self);
+    /// Bật/tắt MỘT nguồn con giữa phiên (công tắc Micro / Âm thanh hệ thống). Mặc định: nguồn không đổi được giữa phiên.
+    fn set_enabled(&mut self, _kind: AudioSourceKind, _on: bool) -> Result<(), AudioError> {
+        Err(AudioError::Unsupported(
+            "nguon nay khong doi duoc giua phien".into(),
+        ))
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -1034,6 +1034,11 @@ impl SessionService {
             .flatten()
     }
 
+    /// Bat/tat mot nguon (micro / am thanh he thong) giua phien.
+    pub async fn set_source(&self, _kind: AudioSourceKind, _on: bool) -> Result<(), String> {
+        Err("not_supported".into())
+    }
+
     pub fn pause(&self) -> Result<(), String> {
         self.with_handle(|h| h.pause())
     }

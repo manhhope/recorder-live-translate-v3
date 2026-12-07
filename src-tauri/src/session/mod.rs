@@ -13,6 +13,8 @@ pub mod usage_soniox;
 
 #[cfg(test)]
 mod integration_tests;
+#[cfg(test)]
+mod source_toggle_tests;
 
 use glossary_api::*;
 use records::*;
