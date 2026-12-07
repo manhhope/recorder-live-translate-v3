@@ -4,10 +4,15 @@
 //!   `drive.file` (chi cham file do chinh app tao).
 //! - Refresh token chi nam trong kho bi mat (`rlt-secrets`, Keychain tren macOS): khong ghi file thuong, khong log,
 //!   khong dua vao thong bao loi. Loi chi mang MA on dinh.
-//! - Client ID la cua chu va khong nhung trong ma: doc tu kho (`SecretKind::DriveClientId`) hoac bien moi truong
-//!   `RLT_DRIVE_CLIENT_ID`. Thieu thi bao `drive_client_config_missing`. Google van doi client secret cho loai
-//!   "Desktop app"; nguoi dung tu nhap luc chay (`SecretKind::DriveClientSecret` / `RLT_DRIVE_CLIENT_SECRET`),
-//!   KHONG co gia tri nao nhung trong ma.
+//! - Hai duong, KHAC NHAU ro rang:
+//!   1. Client DUNG SAN cua chu (chi co Client ID cong khai nap luc build): Google van doi `client_secret` o diem token
+//!      cho loai "Desktop app", nen app KHONG giu secret nao. Viec doi `code` va lam moi token duoc gui cho may chu
+//!      Sayboth (`/v1/drive/exchange`, `/v1/drive/refresh`), may chu moi gan secret roi goi Google. Xem `with_exchange_server`.
+//!   2. Client RIENG cua nguoi dung (`SecretKind::DriveClientId` / `RLT_DRIVE_CLIENT_ID`, kem secret tuy chon
+//!      `SecretKind::DriveClientSecret` / `RLT_DRIVE_CLIENT_SECRET` do CHINH nguoi dung dan): goi THANG Google, KHONG qua
+//!      may chu, secret cua nguoi dung khong bao gio roi may ho.
+//!
+//!   Khong co gia tri bi mat nao nhung trong ma hoac bien build.
 //! - Upload resumable mot khoi; sau loi truyen giua chung co hoi trang thai phien de nhan tiep thay vi gui lai.
 //! - Dich vu duoc doi dia chi qua `Endpoints` de test chay voi may chu gia, khong goi Google that.
 //! - Lich thu lai (1 lan gui dau + 5 lan thu lai) nam o `drive::run_job`; o day chi phan loai loi.
@@ -115,7 +120,8 @@ pub struct GoogleDrive {
     ep: Endpoints,
     /// Client ID dung san luc build (rong = khong co). Chi dung khi nguoi dung/moi truong khong cap Client ID nao.
     builtin_client_id: Option<String>,
-    builtin_client_secret: Option<String>,
+    /// Goc may chu doi code/lam moi token cho client dung san (vd `https://api.sayboth.com`). None = khong co may chu.
+    exchange_base: Option<String>,
     /// Tao muon (lan goi mang dau tien): Client blocking khong duoc tao/huy trong ngu canh async cua tokio.
     http_cell: std::sync::OnceLock<Client>,
     access: Mutex<Option<String>>,
@@ -149,6 +155,17 @@ fn random_token(n: usize) -> Result<String, ConnectError> {
 /// `code_challenge` = BASE64URL(SHA256(verifier)) (RFC 7636, S256).
 pub fn pkce_challenge(verifier: &str) -> String {
     b64url(&Sha256::digest(verifier.as_bytes()))
+}
+
+/// Goc may chu hop le: `https://...` (khong tai khoan, khong query) hoac `http://` toi loopback.
+fn exchange_base_ok(v: &str) -> Option<String> {
+    let v = v.trim().trim_end_matches('/');
+    let u = url::Url::parse(v).ok()?;
+    let host = u.host_str()?;
+    let loopback = host == "127.0.0.1" || host == "localhost" || host == "[::1]";
+    let scheme_ok = u.scheme() == "https" || (u.scheme() == "http" && loopback);
+    let plain = u.username().is_empty() && u.password().is_none() && u.query().is_none() && u.fragment().is_none();
+    (scheme_ok && plain).then(|| v.to_string())
 }
 
 fn form(pairs: &[(&str, &str)]) -> String {
@@ -195,7 +212,7 @@ impl GoogleDrive {
             secrets,
             ep,
             builtin_client_id: None,
-            builtin_client_secret: None,
+            exchange_base: None,
             http_cell: std::sync::OnceLock::new(),
             access: Mutex::new(None),
         }
@@ -210,12 +227,10 @@ impl GoogleDrive {
         self
     }
 
-    /// Client secret dung san (nap luc build), chi dung kem Client ID dung san.
-    pub fn with_builtin_client_secret(mut self, secret: Option<&str>) -> Self {
-        self.builtin_client_secret = secret
-            .map(str::trim)
-            .filter(|v| !v.is_empty())
-            .map(str::to_string);
+    /// May chu lo viec doi code/lam moi token cho client dung san (secret nam o may chu, khong o app). Chi nhan `https`
+    /// (hoac `http` toi loopback de test); gia tri khac, rong = khong co may chu.
+    pub fn with_exchange_server(mut self, base: Option<&str>) -> Self {
+        self.exchange_base = base.and_then(exchange_base_ok);
         self
     }
 
@@ -251,19 +266,55 @@ impl GoogleDrive {
             .or_else(|| self.builtin_client_id.clone())
     }
 
+    /// Secret do CHINH nguoi dung dan (kho hoac bien moi truong). App khong co secret nao khac.
     fn client_secret(&self) -> Option<String> {
-        if let Some(v) = self.secret_or_env(SecretKind::DriveClientSecret, ENV_CLIENT_SECRET) {
-            return Some(v);
+        self.secret_or_env(SecretKind::DriveClientSecret, ENV_CLIENT_SECRET)
+    }
+
+    /// true khi dang dung client DUNG SAN: nguoi dung khong dan Client ID lan secret nao cua minh.
+    fn is_builtin_client(&self) -> bool {
+        self.builtin_client_id.is_some()
+            && self
+                .secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID)
+                .is_none()
+            && self
+                .secret_or_env(SecretKind::DriveClientSecret, ENV_CLIENT_SECRET)
+                .is_none()
+    }
+
+    /// Goi diem token. Client dung san -> may chu Sayboth (JSON, khong secret); client rieng -> thang Google (form,
+    /// kem secret cua nguoi dung neu co). `route` la `exchange` hoac `refresh`. `Err(())` = client dung san nhung chua
+    /// co may chu (app khong co cach doi token an toan).
+    fn token_post(
+        &self,
+        route: &str,
+        pairs: &[(&str, &str)],
+    ) -> Result<reqwest::Result<Response>, ()> {
+        if self.is_builtin_client() {
+            let base = self.exchange_base.as_deref().ok_or(())?;
+            let obj: serde_json::Map<String, serde_json::Value> = pairs
+                .iter()
+                .filter(|(k, _)| *k != "grant_type")
+                .map(|(k, v)| (k.to_string(), serde_json::Value::String(v.to_string())))
+                .collect();
+            return Ok(self
+                .http()
+                .post(format!("{base}/v1/drive/{route}"))
+                .header("Content-Type", "application/json")
+                .body(serde_json::Value::Object(obj).to_string())
+                .send());
         }
-        // Secret dung san chi hop le khi Client ID cung la ban dung san (khong tron cap cua nguoi dung).
-        let own_id = self
-            .secret_or_env(SecretKind::DriveClientId, ENV_CLIENT_ID)
-            .is_some();
-        if own_id {
-            None
-        } else {
-            self.builtin_client_secret.clone()
+        let mut all: Vec<(&str, &str)> = pairs.to_vec();
+        let secret = self.client_secret();
+        if let Some(s) = &secret {
+            all.push(("client_secret", s));
         }
+        Ok(self
+            .http()
+            .post(&self.ep.token)
+            .header("Content-Type", "application/x-www-form-urlencoded")
+            .body(form(&all))
+            .send())
     }
 
     /// Luu Client ID (va client secret tuy chon) do nguoi dung nhap. Rong = xoa.
@@ -389,23 +440,16 @@ impl GoogleDrive {
     /// Doi `code` lay refresh token va cat vao kho bi mat.
     pub fn complete_auth(&self, req: AuthRequest, code: &str) -> Result<(), ConnectError> {
         let client_id = self.client_id().ok_or(ConnectError::ClientConfigMissing)?;
-        let mut pairs = vec![
+        let pairs = [
             ("grant_type", "authorization_code"),
             ("code", code),
             ("code_verifier", req.verifier.as_str()),
             ("client_id", client_id.as_str()),
             ("redirect_uri", req.redirect_uri.as_str()),
         ];
-        let secret = self.client_secret();
-        if let Some(s) = &secret {
-            pairs.push(("client_secret", s));
-        }
         let resp = self
-            .http()
-            .post(&self.ep.token)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(form(&pairs))
-            .send()
+            .token_post("exchange", &pairs)
+            .map_err(|_| ConnectError::Token("drive_exchange_server_missing".into()))?
             .map_err(|_| ConnectError::Network)?;
         let status = resp.status().as_u16();
         let body = json_body(resp);
@@ -521,21 +565,14 @@ impl GoogleDrive {
             Ok(Some(v)) if !v.is_empty() => v,
             _ => return Err(DriveError::NotConnected),
         };
-        let mut pairs = vec![
+        let pairs = [
             ("grant_type", "refresh_token"),
             ("refresh_token", refresh.expose()),
             ("client_id", client_id.as_str()),
         ];
-        let secret = self.client_secret();
-        if let Some(s) = &secret {
-            pairs.push(("client_secret", s));
-        }
         let resp = self
-            .http()
-            .post(&self.ep.token)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(form(&pairs))
-            .send()
+            .token_post("refresh", &pairs)
+            .map_err(|_| DriveError::Transient("drive_exchange_server_missing".into()))?
             .map_err(transport_err)?;
         let status = resp.status().as_u16();
         let body = json_body(resp);

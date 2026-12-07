@@ -17,5 +17,9 @@ sha2 = "0.10"
 getrandom = "0.3"
 url = "2"
 
+[dev-dependencies]
+# Test e2e: app that -> may chu that -> Google gia (khong mang that).
+rlt-account-server = { path = "../../server" }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

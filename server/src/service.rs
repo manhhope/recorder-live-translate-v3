@@ -51,6 +51,9 @@ pub struct Service {
     pub(crate) exchange_attempts: Mutex<crate::limits::ExchangeTracker>,
     /// Gioi han tan suat cap nonce theo IP va toan cuc.
     pub(crate) nonce_limiter: Mutex<crate::limits::NonceLimiter>,
+    /// Gioi han tan suat `/v1/drive/exchange` va `/v1/drive/refresh` (rieng tung duong), theo IP va toan cuc.
+    pub(crate) drive_exchange_limiter: Mutex<crate::limits::NonceLimiter>,
+    pub(crate) drive_refresh_limiter: Mutex<crate::limits::NonceLimiter>,
 }
 
 /// `Debug` thu cong: khong in CSDL, bo dem hay khoa; `cfg` da tu che pepper va fake_secret.
@@ -104,7 +107,7 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default(), drive_exchange_limiter: Default::default(), drive_refresh_limiter: Default::default() }
     }
 
     /// Thay nguon JWKS (kiem thu dung nguon gia, khong cham mang).
