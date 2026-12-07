@@ -47,6 +47,8 @@ pub struct Service {
     pub fake: crate::fake_google::FakeProvider,
     /// Bo khoa Google de kiem chu ky ID token (RS256). Mac dinh la JWKS that.
     pub jwks: crate::jwks::JwksCache,
+    /// So lan doi code da thu theo nonce (google_exchange).
+    pub(crate) exchange_attempts: Mutex<std::collections::HashMap<String, u8>>,
 }
 
 #[derive(Debug, Clone)]
@@ -93,7 +95,7 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default() }
     }
 
     /// Thay nguon JWKS (kiem thu dung nguon gia, khong cham mang).
@@ -128,6 +130,10 @@ impl Service {
     pub fn new_nonce(&self) -> ApiResult<Value> {
         if self.cfg.google_client_id.is_empty() {
             return Err(ApiError::new(503, "idp_not_configured", "chua cau hinh OAuth client (V-6)"));
+        }
+        // Thieu bi mat OAuth o may chu: tu choi ngay tu buoc dau, khong cap nonce.
+        if !self.cfg.google_login_ready() {
+            return Err(ApiError::new(503, "idp_not_configured", "dang nhap Google chua duoc cau hinh o may chu"));
         }
         let now = self.clock.now();
         let nonce = random_hex::<16>();

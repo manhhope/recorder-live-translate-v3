@@ -2,6 +2,32 @@
 
 use std::env;
 
+/// Bi mat chi nam trong bo nho may chu: `Debug` khong bao gio in gia tri, khong co `Display`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(v: impl Into<String>) -> Option<Secret> {
+        let v: String = v.into();
+        let v = v.trim().to_string();
+        if v.is_empty() {
+            None
+        } else {
+            Some(Secret(v))
+        }
+    }
+    /// Chi dung de gui cho Google va de che trong thong bao loi.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for Secret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Secret(***)")
+    }
+}
+
 /// Noi cap lease. Chi `Simulated` duoc cai dat: khong co ma goi nha cung cap that.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum LeaseBackend {
@@ -19,6 +45,12 @@ pub struct Config {
     pub pepper: Vec<u8>,
     /// OAuth client ID. Mac dinh `GOOGLE_DESKTOP_CLIENT_ID`; rong thi may chu tu choi bat dau dang nhap.
     pub google_client_id: String,
+    /// Bi mat OAuth cua client Desktop. CHI nam o may chu (`RLT_GOOGLE_CLIENT_SECRET` hoac `RLT_GOOGLE_CLIENT_SECRET_FILE`),
+    /// app khong bao gio giu. Thieu thi duong dang nhap Google bi tu choi (503 `idp_not_configured`).
+    pub google_client_secret: Option<Secret>,
+    /// Diem doi `code` cua Google. Mac dinh `GOOGLE_TOKEN_URL`; KHONG doc tu bien moi truong (de khong ai chuyen
+    /// huong bi mat sang may khac). Chi kiem thu dat lai duoc, va chi voi dia chi loopback.
+    pub google_token_url: String,
     /// Chi hieu luc o ban debug; ban release bo qua (khong the doi huong dang nhap).
     pub fake_provider: bool,
     pub fake_secret: Vec<u8>,
@@ -40,6 +72,9 @@ pub struct Config {
 /// DUY NHAT mot noi khai bao; may chu tra no cho app qua `/v1/auth/nonce`, app khong tu giu ban sao.
 pub const GOOGLE_DESKTOP_CLIENT_ID: &str = "982827538530-8lisee646evfr7bee1j6m5jnt21avsn8.apps.googleusercontent.com";
 
+/// Diem doi authorization code lay token cua Google.
+pub const GOOGLE_TOKEN_URL: &str = "https://oauth2.googleapis.com/token";
+
 /// Bo khoa cong khai Google dung de kiem chu ky RS256 cua ID token (JWKS).
 pub const GOOGLE_JWKS_URL: &str = "https://www.googleapis.com/oauth2/v3/certs";
 
@@ -52,6 +87,8 @@ impl Default for Config {
             lease_backend: LeaseBackend::Simulated,
             pepper: b"dev-pepper-chi-dung-khi-kiem-thu".to_vec(),
             google_client_id: GOOGLE_DESKTOP_CLIENT_ID.into(),
+            google_client_secret: None,
+            google_token_url: GOOGLE_TOKEN_URL.into(),
             fake_provider: false,
             fake_secret: b"dev-fake-idp-secret".to_vec(),
             terms_version: "2026-12".into(),
@@ -77,7 +114,41 @@ fn flag(name: &str, default: bool) -> bool {
     }
 }
 
+/// Bi mat Google: `RLT_GOOGLE_CLIENT_SECRET` truoc, roi `RLT_GOOGLE_CLIENT_SECRET_FILE` (duong dan file).
+/// Khong dat gi: `Ok(None)` (may chu van chay, chi duong dang nhap Google bi tu choi). Dat file ma doc khong duoc,
+/// rong, hoac (unix) nhom/nguoi khac doc duoc: loi cau hinh. Thong bao loi KHONG chua gia tri bi mat.
+fn read_google_secret() -> Result<Option<Secret>, String> {
+    if let Some(s) = env::var("RLT_GOOGLE_CLIENT_SECRET").ok().and_then(Secret::new) {
+        return Ok(Some(s));
+    }
+    let Some(path) = env::var("RLT_GOOGLE_CLIENT_SECRET_FILE").ok().filter(|p| !p.trim().is_empty()) else {
+        return Ok(None);
+    };
+    read_secret_file(std::path::Path::new(path.trim())).map(Some)
+}
+
+pub fn read_secret_file(path: &std::path::Path) -> Result<Secret, String> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(path)
+            .map_err(|_| "RLT_GOOGLE_CLIENT_SECRET_FILE: khong doc duoc file".to_string())?
+            .permissions()
+            .mode();
+        if mode & 0o077 != 0 {
+            return Err("RLT_GOOGLE_CLIENT_SECRET_FILE: quyen file qua rong, hay chmod 600".into());
+        }
+    }
+    let raw = std::fs::read_to_string(path).map_err(|_| "RLT_GOOGLE_CLIENT_SECRET_FILE: khong doc duoc file".to_string())?;
+    Secret::new(raw).ok_or_else(|| "RLT_GOOGLE_CLIENT_SECRET_FILE: file rong".to_string())
+}
+
 impl Config {
+    /// Co the dang nhap Google that khong (can bi mat). Nha cung cap gia (ban debug) khong can.
+    pub fn google_login_ready(&self) -> bool {
+        self.fake_idp_active() || self.google_client_secret.is_some()
+    }
+
     /// Doc tu bien moi truong. Ban release bat buoc co `RLT_ACCOUNT_PEPPER`.
     pub fn from_env() -> Result<Config, String> {
         let mut c = Config {
@@ -96,6 +167,7 @@ impl Config {
         if let Ok(id) = env::var("RLT_GOOGLE_CLIENT_ID") {
             c.google_client_id = id;
         }
+        c.google_client_secret = read_google_secret()?;
         c.fake_provider = flag("RLT_ACCOUNT_FAKE_IDP", false) && cfg!(debug_assertions);
         if c.fake_provider && c.google_client_id.is_empty() {
             c.google_client_id = "fake-client-id.apps.invalid".into();

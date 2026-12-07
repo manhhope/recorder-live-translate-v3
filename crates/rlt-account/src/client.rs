@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 const GOOGLE_AUTH: &str = "https://accounts.google.com/o/oauth2/v2/auth";
-const GOOGLE_TOKEN: &str = "https://oauth2.googleapis.com/token";
 /// Hang doi dang xuat chua gui duoc: thu lai toi da 7 ngay.
 const SIGNOUT_RETRY_WINDOW: Duration = Duration::from_secs(7 * 24 * 3600);
 
@@ -48,8 +47,6 @@ pub struct LoginFlow {
     state: String,
     nonce: String,
     redirect_uri: String,
-    client_id: String,
-    token_endpoint: String,
 }
 
 impl LoginFlow {
@@ -100,14 +97,18 @@ pub struct AccountClient {
     inner: Mutex<Inner>,
 }
 
-/// Loi tu diem doi `code` cua Google. Google doi `client_secret` thi tra 400 `invalid_request`
-/// "client_secret is missing.": day la DIEM DUNG: ta khong co va khong tu doan bi mat, chu du an phai quyet.
-fn classify_token_error(v: &Value) -> AccountError {
-    let desc = v["error_description"].as_str().unwrap_or("").to_ascii_lowercase();
-    if desc.contains("client_secret") {
-        AccountError::ClientSecretRequired
-    } else {
-        AccountError::Denied
+/// Ban phat hanh chi noi chuyen voi dich vu tai khoan qua HTTPS; HTTP thuong chi cho ban debug (kiem thu, may cuc bo).
+fn api_base_allowed(base: &str, debug: bool) -> bool {
+    base.starts_with("https://") || (debug && base.starts_with("http://"))
+}
+
+/// Loi tu `/v1/auth/google/exchange`. May chu khong chua bi mat trong thong bao; ta chi doc ma on dinh.
+fn exchange_error(status: u16, v: &Value) -> AccountError {
+    match (status, v["error"].as_str().unwrap_or("")) {
+        (400, "invalid_grant") | (400, "invalid_request") => AccountError::Denied,
+        (503, "idp_not_configured") | (502, "idp_client_rejected") => AccountError::Config,
+        (503, _) => AccountError::ServiceDown,
+        (s, _) => AccountClient::server_err(s, v),
     }
 }
 
@@ -221,6 +222,9 @@ impl AccountClient {
 
     /// Buoc 1: xin nonce (kiem tra co mang, AC-B22.1), dung URL Google, bind loopback, mo trinh duyet.
     pub fn start_login(&self) -> Result<LoginFlow, AccountError> {
+        if !api_base_allowed(&self.cfg.api_base, cfg!(debug_assertions)) {
+            return Err(AccountError::Config);
+        }
         let (status, n) = self.call("POST", "/v1/auth/nonce", None, None)?;
         if status != 200 {
             return Err(if status == 503 { AccountError::Config } else { Self::server_err(status, &n) });
@@ -229,11 +233,7 @@ impl AccountClient {
         let client_id = n["client_id"].as_str().filter(|s| !s.is_empty()).ok_or(AccountError::Config)?.to_string();
         // Dia chi IdP gia chi duoc theo khi ban debug VA may chu bao `fake_idp`: ban phat hanh luon dung Google that.
         let fake = cfg!(debug_assertions) && n["fake_idp"].as_bool() == Some(true);
-        let (auth_ep, token_ep) = if fake {
-            (format!("{}/fake-google/authorize", self.cfg.api_base), format!("{}/fake-google/token", self.cfg.api_base))
-        } else {
-            (GOOGLE_AUTH.to_string(), GOOGLE_TOKEN.to_string())
-        };
+        let auth_ep = if fake { format!("{}/fake-google/authorize", self.cfg.api_base) } else { GOOGLE_AUTH.to_string() };
         let listener = TcpListener::bind(("127.0.0.1", 0)).map_err(|_| AccountError::Config)?;
         let port = listener.local_addr().map_err(|_| AccountError::Config)?.port();
         let redirect_uri = format!("http://127.0.0.1:{port}/callback");
@@ -254,7 +254,7 @@ impl AccountClient {
         if !(self.opener)(&auth_url) {
             return Err(AccountError::BrowserFailed);
         }
-        Ok(LoginFlow { auth_url, listener, verifier, state, nonce, redirect_uri, client_id, token_endpoint: token_ep })
+        Ok(LoginFlow { auth_url, listener, verifier, state, nonce, redirect_uri })
     }
 
     /// Mo lai trang dang nhap (nut `auth.google.reopen`).
@@ -262,30 +262,16 @@ impl AccountClient {
         (self.opener)(&flow.auth_url)
     }
 
-    /// Cho Google goi lai roi doi `code` lay ID token. Dong cong loopback ngay khi xong.
+    /// Cho Google goi lai, roi nho MAY CHU doi `code` lay ID token (app khong goi diem token cua Google va khong giu bi mat nao).
+    /// Dong cong loopback ngay khi co `code`. Khong thu lai: `code` chi dung duoc mot lan.
     fn id_token_from(&self, flow: LoginFlow, cancel: &AtomicBool) -> Result<(String, String), AccountError> {
         let code = wait_for_code(&flow.listener, &flow.state, self.cfg.login_timeout, cancel)?;
-        let LoginFlow { listener, verifier, nonce, redirect_uri, client_id, token_endpoint, .. } = flow;
+        let LoginFlow { listener, verifier, nonce, redirect_uri, .. } = flow;
         drop(listener);
-        // KHONG co client_secret: ban phat hanh khong giu bi mat nao. Neu Google doi thi dung o day (xem `classify_token_error`).
-        let pairs = [
-            ("grant_type", "authorization_code"),
-            ("code", code.as_str()),
-            ("client_id", client_id.as_str()),
-            ("redirect_uri", redirect_uri.as_str()),
-            ("code_verifier", verifier.as_str()),
-        ];
-        let resp = self
-            .http
-            .post(&token_endpoint)
-            .header("Content-Type", "application/x-www-form-urlencoded")
-            .body(form(&pairs))
-            .send()
-            .map_err(|e| transport(&e))?;
-        let status = resp.status().as_u16();
-        let v: Value = resp.text().ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or(Value::Null);
+        let body = json!({"code": code, "code_verifier": verifier, "redirect_uri": redirect_uri, "nonce": nonce});
+        let (status, v) = self.call("POST", "/v1/auth/google/exchange", None, Some(body))?;
         if status != 200 {
-            return Err(classify_token_error(&v));
+            return Err(exchange_error(status, &v));
         }
         let id = v["id_token"].as_str().filter(|s| !s.is_empty()).ok_or(AccountError::Denied)?;
         Ok((id.to_string(), nonce))
@@ -438,15 +424,21 @@ mod tests {
     use super::*;
 
     #[test]
-    fn google_demanding_client_secret_is_its_own_error() {
-        let v = json!({"error": "invalid_request", "error_description": "client_secret is missing."});
-        assert_eq!(classify_token_error(&v), AccountError::ClientSecretRequired);
-        assert_eq!(classify_token_error(&v).code(), "client_secret_required");
+    fn release_builds_only_talk_https() {
+        assert!(api_base_allowed("https://account.example", false));
+        assert!(!api_base_allowed("http://account.example", false));
+        assert!(!api_base_allowed("http://127.0.0.1:8787", false));
+        assert!(api_base_allowed("http://127.0.0.1:8787", true));
+        assert!(!api_base_allowed("ftp://x", true));
     }
 
     #[test]
-    fn other_token_errors_stay_denied() {
-        assert_eq!(classify_token_error(&json!({"error": "invalid_grant", "error_description": "Bad Request"})), AccountError::Denied);
-        assert_eq!(classify_token_error(&Value::Null), AccountError::Denied);
+    fn exchange_errors_map_to_stable_codes() {
+        let e = |s, c: &str| exchange_error(s, &json!({"error": c}));
+        assert_eq!(e(400, "invalid_grant"), AccountError::Denied);
+        assert_eq!(e(503, "idp_not_configured"), AccountError::Config);
+        assert_eq!(e(502, "idp_client_rejected"), AccountError::Config);
+        assert_eq!(e(503, "idp_unavailable"), AccountError::ServiceDown);
+        assert_eq!(e(429, "too_many_attempts"), AccountError::Server { status: 429, code: "too_many_attempts".into() });
     }
 }

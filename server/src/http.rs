@@ -1,6 +1,7 @@
 //! May chu HTTP toi gian (std::net) cho dich vu gia lap. Chi bind 127.0.0.1 theo mac dinh.
 //! Nhat ky truy cap chi ghi "METHOD DUONG-DAN TRANG-THAI": khong than yeu cau, khong query (AC-B18.7, NF-9).
 
+use crate::google_exchange::ExchangeReq;
 use crate::service::{ApiError, ApiResult, AuthCtx, Intent, LoginOutcome, LoginReq, Service};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -81,6 +82,15 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
     match (r.method.as_str(), r.path.as_str()) {
         ("GET", "/healthz") => ok(json!({"ok": true})),
         ("POST", "/v1/auth/nonce") => ok(svc.new_nonce()?),
+        ("POST", "/v1/auth/google/exchange") => {
+            let b = parse_json(&r.body)?;
+            ok(svc.exchange_code(&ExchangeReq {
+                code: s(&b, "code"),
+                code_verifier: s(&b, "code_verifier"),
+                redirect_uri: s(&b, "redirect_uri"),
+                nonce: s(&b, "nonce"),
+            })?)
+        }
         ("POST", "/v1/auth/google") => {
             let b = parse_json(&r.body)?;
             let intent = if s(&b, "intent") == "delete_reauth" { Intent::DeleteReauth } else { Intent::Login };
@@ -188,6 +198,7 @@ fn write_response(mut stream: TcpStream, r: &Response) {
         409 => "Conflict",
         410 => "Gone",
         429 => "Too Many Requests",
+        502 => "Bad Gateway",
         503 => "Service Unavailable",
         _ => "Error",
     };
