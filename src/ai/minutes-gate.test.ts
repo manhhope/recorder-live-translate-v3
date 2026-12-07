@@ -39,10 +39,12 @@ test("nha cung cap thuong dang chon (Gemini, OpenAI, Ollama, tuong thich, CLI): 
   }
 });
 
-test("nha cung cap thuong: thieu khoa hoac chua dong y thi van bao 'No connection' nhu cu", () => {
-  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("gemini", { consented: false }) }), { canRun: false, notice: "offline", runWith: "gemini" });
-  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("openai", { has_key: false }) }), { canRun: false, notice: "offline", runWith: "openai" });
-  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: null }), { canRun: false, notice: "offline", runWith: null });
+test("nha cung cap thuong: thieu khoa va chua dong y la hai thong bao rieng, khong con 'No connection'", () => {
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("gemini", { consented: false }) }), { canRun: false, notice: "noconsent", runWith: "gemini" });
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("openai", { has_key: false }) }), { canRun: false, notice: "nokey", runWith: "openai" });
+  // Thieu ca khoa lan dong y: bao thieu khoa truoc (buoc dau tien nguoi dung phai lam).
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("openai", { has_key: false, consented: false }) }), { canRun: false, notice: "nokey", runWith: "openai" });
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: null }), { canRun: false, notice: "nokey", runWith: null });
 });
 
 test("AskAiPopup dua the bien ban qua minutesGate: khong con `!useJv` gan cung va khong doc ready/needConsent cua o chon", () => {
@@ -58,7 +60,8 @@ test("chuoi moi cua the bien ban co du en, pt-PT, vi va cung tham so", () => {
   const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(",");
   const en = load("en");
   assert.equal(en["min.draft.javis_via"], undefined, "khoa cu min.draft.javis_via da bo");
-  for (const k of ["min.draft.javis_none"]) {
+  assert.equal(en["min.draft.offline"], undefined, "khoa cu min.draft.offline da bo vi khong con duong nao dung that");
+  for (const k of ["min.draft.javis_none", "min.draft.nokey", "min.draft.noconsent"]) {
     for (const l of ["pt-PT", "vi"]) {
       const o = load(l);
       assert.ok(o[k], `${l}: ${k}`);

@@ -190,7 +190,7 @@
       <button type="button" class="btn sm" disabled={!canRun} onclick={runDraft} data-testid="min-spk-regen">{$_("spk.minutes.regen")}</button>
     </div>
   {/if}
-  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_(notice === "javis_setup" ? "min.draft.javis_none" : "min.draft.offline")}</p>{/if}
+  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_(notice === "javis_setup" ? "min.draft.javis_none" : notice === "noconsent" ? "min.draft.noconsent" : "min.draft.nokey")}</p>{/if}
 
   {#if loading}
     <p class="hint">{$_("common.loading")}</p>

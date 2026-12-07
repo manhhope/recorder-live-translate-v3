@@ -27,7 +27,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await expect(page.getByTestId("ask-provider")).toHaveValue("javis");
       await expect(draftBtn(rlt)).toBeEnabled();
       await expect(page.getByTestId("min-offline")).toHaveCount(0);
-      await expect(page.getByTestId("min-card")).not.toContainText(rlt.t("min.draft.offline"));
+      await expect(page.getByTestId("min-card")).not.toContainText(rlt.t("min.draft.nokey"));
       await draftBtn(rlt).click();
       await expect(page.getByTestId("min-draft-label")).toBeVisible();
       const runs = await rlt.calls("ai_minutes_draft");
@@ -59,7 +59,7 @@ for (const loc of ["en", "pt-PT"] as const) {
       await page.getByTestId("ask-provider").selectOption("javis");
       await expect(draftBtn(rlt)).toBeDisabled();
       await expect(page.getByTestId("min-offline")).toHaveText(rlt.t("min.draft.javis_none"));
-      await expect(page.getByTestId("min-card")).not.toContainText(rlt.t("min.draft.offline"));
+      await expect(page.getByTestId("min-card")).not.toContainText(rlt.t("min.draft.nokey"));
       expect(await rlt.calls("ai_minutes_draft")).toHaveLength(0);
     });
 
@@ -105,10 +105,19 @@ for (const loc of ["en", "pt-PT"] as const) {
       });
     }
 
-    test("khong co khoa o nha cung cap thuong: van bao 'No connection' nhu cu, Draft tat", async ({ page, rlt }) => {
+    test("khong co khoa o nha cung cap thuong: bao thieu khoa (khong phai 'No connection'), Draft tat", async ({ page, rlt }) => {
       await open(rlt, loc, { gemini: false, openai: false });
       await expect(draftBtn(rlt)).toBeDisabled();
-      await expect(page.getByTestId("min-offline")).toHaveText(rlt.t("min.draft.offline"));
+      await expect(page.getByTestId("min-offline")).toHaveText(rlt.t("min.draft.nokey"));
+    });
+
+    test("co khoa nhung chua dong y: bao chua dong y, khong phai thieu khoa hay mat mang, Draft tat cho toi khi dong y", async ({ page, rlt }) => {
+      await open(rlt, loc, { gemini: true, openai: false });
+      await page.getByTestId("ask-provider").selectOption("gemini");
+      await expect(draftBtn(rlt)).toBeDisabled();
+      await expect(page.getByTestId("min-offline")).toHaveText(rlt.t("min.draft.noconsent"));
+      await agree(rlt);
+      await expect(page.getByTestId("min-offline")).toHaveCount(0);
     });
   });
 }

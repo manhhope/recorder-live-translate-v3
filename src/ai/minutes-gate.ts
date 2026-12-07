@@ -16,16 +16,20 @@ export interface MinutesGate {
   canRun: boolean;
   /**
    * `null` = chay duoc, khong can ghi chu.
-   * `offline` = nha cung cap thuong chua san sang (chua khoa hoac chua dong y): cau cu "No connection".
+   * `nokey` = nha cung cap thuong chua san sang (chua co khoa hoac chua dat ten model cho endpoint tuong thich).
+   * `noconsent` = nha cung cap thuong da co khoa nhung chua dong y gui ban ghi.
+   * Khong con "No connection" o day: thieu khoa va chua dong y khong phai mat mang. Mat mang that se hien o loi cua lan goi (`min-err`).
    * `javis_setup` = o chon la Javis nhung Javis chua san sang (chua cai dat hoac chua dong y): noi dung rieng, khong phai "No connection".
    */
-  notice: null | "offline" | "javis_setup";
+  notice: null | "nokey" | "noconsent" | "javis_setup";
   /** Gia tri gui cho `ai_minutes_*`: `"javis"` khi o chon la Javis, nguoc lai la nha cung cap thuong. */
   runWith: MinutesProvider | null;
 }
 
 export function minutesGate(a: { useJavis: boolean; javisReady: boolean; provider: ProviderSettings | null }): MinutesGate {
   if (a.useJavis) return { canRun: a.javisReady, notice: a.javisReady ? null : "javis_setup", runWith: "javis" };
-  const canRun = providerReady(a.provider) && !!a.provider?.consented;
-  return { canRun, notice: canRun ? null : "offline", runWith: a.provider?.provider ?? null };
+  const runWith = a.provider?.provider ?? null;
+  if (!providerReady(a.provider)) return { canRun: false, notice: "nokey", runWith };
+  if (!a.provider?.consented) return { canRun: false, notice: "noconsent", runWith };
+  return { canRun: true, notice: null, runWith };
 }
