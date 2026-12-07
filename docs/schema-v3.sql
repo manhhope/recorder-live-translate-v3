@@ -1829,3 +1829,70 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (20, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-25: Hỏi AI gọi Javis bằng token chat (javis_ask_settings, javis_ask_brains, ai_javis_chats, ai_javis_turns)');
 PRAGMA user_version = 20;
 -- @@MIGRATION 20 END
+
+-- @@MIGRATION 21 BEGIN
+-- N-7: thuật ngữ theo dự án và theo cuộc họp (spec-n7-thuat-ngu.md, US-N7-01 tới 11). CHỈ THÊM, không dựng lại bảng cũ:
+--   * bảng mới glossary_projects (dự án, 3 công tắc riêng tư/thừa kế)
+--   * glossary_terms thêm scope (global | project | meeting), project_id, session_id, is_pinned
+--     Mọi dòng cũ nhận scope = 'global', is_pinned = 0 (người dùng cũ không mất mục nào, không phải làm gì).
+--     meeting + session_id NULL = "nháp": thuật ngữ cuộc họp nhập trước khi phiên có; phiên nhận nháp khi Bắt đầu thành công.
+--   * sessions.glossary_project_id: phiên thuộc 0 hoặc 1 dự án (xóa dự án thì phiên còn nguyên, chỉ mất liên kết)
+-- Chạy lại không nhân đôi: mỗi khối chỉ chạy một lần (user_version), và chỉ mục duy nhất mới ngăn trùng theo phạm vi.
+CREATE TABLE glossary_projects (
+    glossary_project_id INTEGER NOT NULL PRIMARY KEY,
+    name                TEXT    NOT NULL COLLATE NOCASE          -- [NHẠY CẢM] thường là tên khách hàng
+                        CHECK (length(trim(name)) BETWEEN 1 AND 80),
+    note                TEXT
+                        CHECK (note IS NULL OR length(note) <= 500),
+    use_global          INTEGER NOT NULL DEFAULT 1               -- 1 = dùng thêm thuật ngữ Chung (AC-N7.4.3)
+                        CHECK (use_global IN (0, 1)),
+    send_to_soniox      INTEGER NOT NULL DEFAULT 1               -- 1 = thuật ngữ của dự án vào context Soniox (AC-N7.11.2)
+                        CHECK (send_to_soniox IN (0, 1)),
+    send_to_ai          INTEGER NOT NULL DEFAULT 0               -- 0 = KHÔNG gửi cho nhà cung cấp AI (AC-N7.11.4)
+                        CHECK (send_to_ai IN (0, 1)),
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL
+);
+CREATE UNIQUE INDEX uq_glossary_projects_name ON glossary_projects (name COLLATE NOCASE);
+
+ALTER TABLE glossary_terms ADD COLUMN scope TEXT NOT NULL DEFAULT 'global'
+    CHECK (scope IN ('global', 'project', 'meeting'));
+ALTER TABLE glossary_terms ADD COLUMN project_id INTEGER
+    REFERENCES glossary_projects (glossary_project_id) ON DELETE CASCADE;
+ALTER TABLE glossary_terms ADD COLUMN session_id TEXT
+    REFERENCES sessions (session_id) ON DELETE CASCADE;
+ALTER TABLE glossary_terms ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0
+    CHECK (is_pinned IN (0, 1));
+
+-- Khớp scope với khoá: global không có project/session; project có project_id, không session; meeting không project.
+CREATE TRIGGER trg_glossary_terms_scope_bi BEFORE INSERT ON glossary_terms
+WHEN NOT ((new.scope = 'global' AND new.project_id IS NULL AND new.session_id IS NULL)
+       OR (new.scope = 'project' AND new.project_id IS NOT NULL AND new.session_id IS NULL)
+       OR (new.scope = 'meeting' AND new.project_id IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'glossary_scope');
+END;
+CREATE TRIGGER trg_glossary_terms_scope_bu BEFORE UPDATE OF scope, project_id, session_id ON glossary_terms
+WHEN NOT ((new.scope = 'global' AND new.project_id IS NULL AND new.session_id IS NULL)
+       OR (new.scope = 'project' AND new.project_id IS NOT NULL AND new.session_id IS NULL)
+       OR (new.scope = 'meeting' AND new.project_id IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'glossary_scope');
+END;
+
+-- Duy nhất theo (phạm vi, chủ phạm vi, cặp ngôn ngữ, chữ nguồn). 0 và '' thay NULL để chỉ mục bắt được trùng.
+DROP INDEX uq_glossary_terms_lang_term;
+CREATE UNIQUE INDEX uq_glossary_terms_scope_term ON glossary_terms (
+    scope, COALESCE(project_id, 0), COALESCE(session_id, ''),
+    source_lang COLLATE NOCASE, target_lang COLLATE NOCASE, term_source COLLATE NOCASE);
+CREATE INDEX idx_glossary_terms_project ON glossary_terms (project_id) WHERE project_id IS NOT NULL;
+CREATE INDEX idx_glossary_terms_session ON glossary_terms (session_id) WHERE session_id IS NOT NULL;
+
+ALTER TABLE sessions ADD COLUMN glossary_project_id INTEGER
+    REFERENCES glossary_projects (glossary_project_id) ON DELETE SET NULL;
+CREATE INDEX idx_sessions_glossary_project ON sessions (glossary_project_id) WHERE glossary_project_id IS NOT NULL;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (21, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-7: thuật ngữ theo dự án và cuộc họp (glossary_projects, glossary_terms.scope/project_id/session_id/is_pinned, sessions.glossary_project_id)');
+PRAGMA user_version = 21;
+-- @@MIGRATION 21 END

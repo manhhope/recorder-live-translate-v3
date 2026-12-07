@@ -22,7 +22,7 @@ fn line(seq: i64, src: &str, tr: Option<&str>) -> NewCaptionLine {
 #[test]
 fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
     let s = Store::open_in_memory().unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let n: i64 = s
         .conn()
         .query_row(
@@ -33,7 +33,7 @@ fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
         .unwrap();
     assert_eq!(n, 5);
     let m = migrations(SCHEMA_SQL).unwrap();
-    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]);
+    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]);
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -105,13 +105,13 @@ fn file_db_bat_wal_va_foreign_keys_va_mo_lai_khong_chay_lai_migration() {
         .unwrap();
     }
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     assert!(s.get_session(SID).unwrap().is_some());
     let n: i64 = s
         .conn()
         .query_row("SELECT count(*) FROM schema_migrations", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(n, 11, "moi migration (10 den 20) ghi dung mot dong, mo lai khong chay lai");
+    assert_eq!(n, 12, "moi migration (10 den 21) ghi dung mot dong, mo lai khong chay lai");
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -587,7 +587,7 @@ fn nang_cap_tu_v11_len_v12_giu_nguyen_chat_cu_va_cho_phep_compat() {
         .unwrap();
     }
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     assert_eq!(
@@ -726,7 +726,7 @@ fn nang_cap_tu_user_version_13_giu_du_lieu_cu_va_nhan_antigravity_cli() {
         conn.execute("INSERT INTO ai_provider_settings (provider, updated_at) VALUES ('antigravity_cli', 'x')", []).unwrap_err();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let c = s.conn();
     let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
@@ -843,7 +843,7 @@ fn nang_cap_tu_user_version_14_len_16_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat(
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     assert!(!s.speaker_labels_default().unwrap(), "mac dinh TAT");
     let ses = s.get_session(SID).unwrap().unwrap();
     assert!(!ses.speaker_labels, "phien cu khong co nhan");
@@ -985,7 +985,7 @@ fn nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, Option<String>>(0)).unwrap();
@@ -1096,7 +1096,7 @@ fn nang_cap_tu_user_version_18_len_19_giu_du_lieu_cu_tran_3_va_cam_chinh_phien()
         .unwrap();
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     // du lieu cu con nguyen
@@ -1231,7 +1231,7 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
         }
     }
     let s = Store::open(&db).unwrap();
-    assert_eq!(s.user_version().unwrap(), 20);
+    assert_eq!(s.user_version().unwrap(), 21);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
 
@@ -1241,7 +1241,11 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
         if t == "schema_migrations" {
             assert!(after.starts_with(d.as_str()), "cac dong migration cu doi");
             assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 20 AND note LIKE 'ADR-25%'"), 1);
-            assert_eq!(n("SELECT count(*) FROM schema_migrations"), 11);
+            assert_eq!(n("SELECT count(*) FROM schema_migrations"), 12);
+        } else if t == "sessions" {
+            // V21 (N-7) them dung mot cot cuoi, glossary_project_id, NULL voi phien cu: bo no roi so tung dong.
+            let stripped = after.lines().map(|l| l.strip_suffix("Null|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            assert_eq!(&stripped, d, "bang sessions bi doi boi V20");
         } else {
             assert_eq!(&after, d, "bang {t} bi doi boi V20");
         }
@@ -1405,4 +1409,119 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// N-7 (V21): DB that o user_version 20 co thuat ngu va phien len 21: moi muc cu thanh 'global', khong mat, khong nhan doi
+/// khi mo lai; chi muc duy nhat theo pham vi, trigger khop khoa, xoa du an keo theo thuat ngu cua no nhung giu phien.
+#[test]
+fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_dung() {
+    let dir = std::env::temp_dir().join(format!("rlt-store-up20-{}-{}", std::process::id(), line!()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("v20.sqlite");
+    let sid = |i: u8| format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}");
+    {
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 20) {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        }
+        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 20);
+        conn.execute(
+            "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, status, ended_at, created_at, updated_at)
+             VALUES (?1, 'Phien', '2026-11-14T10:00:00.000Z', 'pt-PT', '[\"en\"]', 'mixed', 'stopped', '2026-11-14T11:00:00.000Z', 'a', 'a')",
+            [sid(1)],
+        )
+        .unwrap();
+        conn.execute_batch(
+            "INSERT INTO glossary_terms (term_source, term_target, is_keep_original, term_kind, added_from, source_lang, target_lang, last_used_at, created_at, updated_at)
+               VALUES ('Porto', 'Porto', 1, 'term', 'manual', 'en', 'pt-PT', '2026-11-01T00:00:00.000Z', 'c1', 'u1'),
+                      ('cloud', 'nuvem', 0, 'product', 'csv', 'en', 'pt-PT', NULL, 'c2', 'u2'),
+                      ('Javis', NULL, 1, 'organization', 'quick_save', 'en', 'pt-PT', NULL, 'c3', 'u3');",
+        )
+        .unwrap();
+    }
+    let s = Store::open(&db).unwrap();
+    assert_eq!(s.user_version().unwrap(), 21);
+    let c = s.conn();
+    let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
+    // 3 muc cu: con du, thanh Chung, khong ghim, khong du an, khong phien; cac cot cu giu nguyen
+    assert_eq!(n("SELECT count(*) FROM glossary_terms"), 3);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'global' AND project_id IS NULL AND session_id IS NULL AND is_pinned = 0"), 3);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE term_source = 'Porto' AND is_keep_original = 1 AND last_used_at = '2026-11-01T00:00:00.000Z' AND added_from = 'manual'"), 1);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE term_source = 'cloud' AND term_kind = 'product' AND term_target = 'nuvem'"), 1);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms_fts WHERE glossary_terms_fts MATCH 'nuvem'"), 1);
+    assert_eq!(n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"), 1);
+    assert_eq!(n("SELECT count(*) FROM glossary_projects"), 0);
+    assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 21 AND note LIKE 'N-7%'"), 1);
+    assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
+    assert_eq!(c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
+    // trung trong cung pham vi Chung van bi chan (khong phan biet hoa thuong)
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, created_at, updated_at) VALUES ('PORTO', 'x', 'en', 'pt-PT', 'a', 'a')",
+        [],
+    )
+    .unwrap_err();
+    // du an: ten duy nhat khong phan biet hoa thuong; cung chu o du an khong va cham voi Chung
+    c.execute("INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('Acme', 'a', 'a')", []).unwrap();
+    c.execute("INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('ACME', 'a', 'a')", []).unwrap_err();
+    assert_eq!(n("SELECT use_global * 100 + send_to_soniox * 10 + send_to_ai FROM glossary_projects"), 110);
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, project_id, created_at, updated_at)
+         VALUES ('Porto', 'Oporto', 'en', 'pt-PT', 'project', 1, 'a', 'a')",
+        [],
+    )
+    .unwrap();
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, project_id, created_at, updated_at)
+         VALUES ('porto', 'x', 'en', 'pt-PT', 'project', 1, 'a', 'a')",
+        [],
+    )
+    .unwrap_err();
+    // muc cuoc hop: gan phien va nhap (session_id NULL) la hop le; moi cap (phien, chu) duy nhat
+    let meeting = |session: &str, src: &str| {
+        c.execute(
+            "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, session_id, created_at, updated_at)
+             VALUES (?1, 'y', 'en', 'pt-PT', 'meeting', ?2, 'a', 'a')",
+            rusqlite::params![src, session],
+        )
+    };
+    meeting(&sid(1), "Porto").unwrap();
+    meeting(&sid(1), "Porto").unwrap_err();
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, created_at, updated_at) VALUES ('draft', 'z', 'en', 'pt-PT', 'meeting', 'a', 'a')",
+        [],
+    )
+    .unwrap();
+    // trigger: scope khong khop khoa bi tu choi
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, created_at, updated_at) VALUES ('k', 'z', 'en', 'pt-PT', 'project', 'a', 'a')",
+        [],
+    )
+    .unwrap_err();
+    c.execute(
+        "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, project_id, created_at, updated_at) VALUES ('k', 'z', 'en', 'pt-PT', 'global', 1, 'a', 'a')",
+        [],
+    )
+    .unwrap_err();
+    c.execute("UPDATE glossary_terms SET project_id = 1 WHERE term_source = 'cloud'", []).unwrap_err();
+    // gan phien vao du an, xoa du an: thuat ngu cua du an mat, phien con, phien chi mat lien ket
+    c.execute("UPDATE sessions SET glossary_project_id = 1 WHERE session_id = ?1", [sid(1)]).unwrap();
+    c.execute("DELETE FROM glossary_projects WHERE glossary_project_id = 1", []).unwrap();
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'project'"), 0);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'global'"), 3);
+    assert_eq!(n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"), 1);
+    // xoa phien keo theo muc cuoc hop cua no, giu nhap va Chung
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(1)]).unwrap();
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'meeting' AND session_id IS NOT NULL"), 0);
+    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'meeting' AND session_id IS NULL"), 1);
+    drop(s);
+    // mo lai khong chay lai migration, khong nhan doi
+    let s2 = Store::open(&db).unwrap();
+    assert_eq!(s2.user_version().unwrap(), 21);
+    let total: i64 = s2.conn().query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0)).unwrap();
+    assert_eq!(total, 4);
+    let mig: i64 = s2.conn().query_row("SELECT count(*) FROM schema_migrations WHERE version = 21", [], |r| r.get(0)).unwrap();
+    assert_eq!(mig, 1);
+    std::fs::remove_dir_all(dir).ok();
 }

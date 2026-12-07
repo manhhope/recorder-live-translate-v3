@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-add-in"
+description = "Enables the glossary_add_in command without any pre-configured scope."
+commands.allow = ["glossary_add_in"]
+
+[[permission]]
+identifier = "deny-glossary-add-in"
+description = "Denies the glossary_add_in command without any pre-configured scope."
+commands.deny = ["glossary_add_in"]

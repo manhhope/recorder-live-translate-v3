@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-project-impact"
+description = "Enables the glossary_project_impact command without any pre-configured scope."
+commands.allow = ["glossary_project_impact"]
+
+[[permission]]
+identifier = "deny-glossary-project-impact"
+description = "Denies the glossary_project_impact command without any pre-configured scope."
+commands.deny = ["glossary_project_impact"]

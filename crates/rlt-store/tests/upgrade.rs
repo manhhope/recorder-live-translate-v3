@@ -325,7 +325,7 @@ fn broken_migration_restores_exact_previous_bytes_and_content() {
     assert_eq!(reason, "migrate_failed");
     assert_eq!(version(&t.db()), old);
     assert!(!has_table(&t.db(), "hoan_thien_tmp"));
-    assert!(!has_table(&t.db(), "javis_ask_brains"));
+    assert!(!has_table(&t.db(), "glossary_projects"));
     assert_eq!(
         snapshot(&t.db()),
         before,

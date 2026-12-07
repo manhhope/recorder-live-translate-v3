@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-check-lines"
+description = "Enables the glossary_check_lines command without any pre-configured scope."
+commands.allow = ["glossary_check_lines"]
+
+[[permission]]
+identifier = "deny-glossary-check-lines"
+description = "Denies the glossary_check_lines command without any pre-configured scope."
+commands.deny = ["glossary_check_lines"]

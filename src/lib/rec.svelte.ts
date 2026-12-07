@@ -15,6 +15,8 @@ export const rec = $state({
   status: null as StatusCode | null,
   statusDetail: null as string | null,
   notices: [] as string[],
+  /** N-7: so thuat ngu da gui / khong gui duoc luc mo phien (chi so). */
+  vocab: null as { sent: number; skipped: number } | null,
   lastStop: null as { lines: number; drained: boolean } | null,
   sessionId: null as string | null,
   /** Nguoi noi cua phien dang hien tren man hinh (ADR-20), theo khoa. Rong khi khong bat nhan. */
@@ -38,7 +40,7 @@ export function setState(s: SessionStateName) {
 
 /** Xoa man hinh phien cu va dat lai cac gia tri theo phien (nut Bat dau, Phien moi). */
 export function resetForNewSession() {
-  rec.lines = []; rec.live = null; rec.level = 0; rec.status = null; rec.statusDetail = null; rec.notices = []; rec.lastStop = null;
+  rec.lines = []; rec.live = null; rec.level = 0; rec.status = null; rec.statusDetail = null; rec.notices = []; rec.vocab = null; rec.lastStop = null;
   rec.speakers = {}; rec.shownSessionId = null;
 }
 
@@ -61,6 +63,7 @@ export function onEvent(e: api.UiEvent) {
     if (!rec.speakers[e.speakerKey]) rec.speakers[e.speakerKey] = { speakerKey: e.speakerKey, streamTag: e.streamTag, ordinal: e.ordinal, displayName: null };
   } else if (e.kind === "level") rec.level = e.level;
   else if (e.kind === "status") { rec.status = e.code; rec.statusDetail = e.code === "rejected" || e.code === "network" ? (e.detail ?? null) : null; }
+  else if (e.kind === "vocabulary") rec.vocab = { sent: e.sent, skipped: e.skipped };
   else if (e.kind === "notice") { if (!rec.notices.includes(e.code)) rec.notices.push(e.code); }
   else if (e.kind === "stopped") { rec.lastStop = { lines: e.lines, drained: e.drained }; rec.shownSessionId = e.sessionId; app.lastSession = e.sessionId; }
 }

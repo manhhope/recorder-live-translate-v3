@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-promote"
+description = "Enables the glossary_promote command without any pre-configured scope."
+commands.allow = ["glossary_promote"]
+
+[[permission]]
+identifier = "deny-glossary-promote"
+description = "Denies the glossary_promote command without any pre-configured scope."
+commands.deny = ["glossary_promote"]
