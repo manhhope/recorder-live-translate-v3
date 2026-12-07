@@ -753,14 +753,20 @@ fn giao_dien_tinh_moi_tep_co_trong_bang_va_font_dung_kieu() {
 }
 
 #[test]
-fn giao_dien_tinh_chi_goi_api_quan_tri_va_chan_thao_tac_ghi() {
+fn giao_dien_tinh_chi_goi_api_quan_tri_gui_csrf_va_chan_thao_tac_m4_m5() {
     use rlt_account_server::admin::ui::ASSETS;
     let live = std::str::from_utf8(ASSETS.iter().find(|a| a.path == "live.js").unwrap().bytes).unwrap();
     // Chi goi API quan tri (/admin/api/v1), khong goi cong app, khong dung CF-Connecting-IP.
     assert!(live.contains("/admin/api/v1"));
     assert!(!live.contains("/v1/lease") && !live.contains("8787") && !live.to_ascii_lowercase().contains("cf-connecting-ip"));
-    // Moi thao tac ghi cua mockup bi chan o M2: live.js phai vo hieu toan bo R.A.
-    assert!(live.contains("Object.keys(R.A)"));
+    // M3: thao tac ghi goi API that kem X-CSRF-Token; moi thao tac con lai (M4, M5) van bi vo hieu thanh thong bao.
+    assert!(live.contains("x-csrf-token") && live.contains("csrf_token"));
+    assert!(live.contains("Object.keys(R.A)") && live.contains("M4 hoặc M5"));
+    for act in ["lease.terminate", "account.lock", "session.revoke", "sessions.revoke_all", "pause.12", "pause.3", "resume", "budget.edit", "blocked.on", "blocked.off", "allow.add", "allow.remove", "quota.override", "quota.clear", "audit.export"] {
+        assert!(live.contains(&format!("realAction('{act}'")), "thieu thao tac ghi that: {act}");
+    }
+    // Khong con thao tac nao dung thong bao "chi doc o M2".
+    assert!(!live.contains("giao diện chỉ đọc"));
     // Khong con ma dat lai du lieu mau hay thanh mockup.
     assert!(!live.contains("mockBar(") && !live.contains("RLT_SEED.fresh"));
 }

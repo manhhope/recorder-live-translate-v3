@@ -309,7 +309,7 @@
     retry() { setState('ok'); toast('Đã thử lại (mô phỏng): tải được dữ liệu.'); },
     'lease.terminate'(ds, el) {
       const ls = D.leases.find((l) => l.lease_id === ds.id); if (!ls) return;
-      openDialog({
+      window.RLT.openDialog({
         title: 'Ngắt khẩn cấp lease ' + ls.lease_id, tone: 'danger', icon: 'stop',
         body: '<p>Tài khoản <b>' + esc(ls.email) + '</b> (<code>' + ls.account_ref + '</code>), thiết bị ' + esc(ls.device_name) + '. Trong 5 giây máy chủ đặt lease <code>ended</code> với <code>end_reason = admin_terminated</code>, ngừng cộng giây và nhả chỗ. App nhận <code>lease_ended</code> ở nhịp tim kế tiếp.</p>' +
           '<div class="note"><b>Giới hạn (AC-AD09.5):</b> ngắt lease dừng việc tính và cấp ở máy chủ, không đảm bảo ngắt luồng WebSocket tới Soniox. App bị sửa không chịu dừng vẫn có thể giữ luồng tới khoảng 61 phút kể từ lúc cấp, tiền vẫn chảy trong khoảng đó.</div>',
@@ -321,7 +321,7 @@
     'account.lock'(ds, el) {
       const a = D.accounts.find((x) => x.account_ref === ds.id); if (!a) return;
       const lock = a.status !== 'locked';
-      openDialog({
+      window.RLT.openDialog({
         title: (lock ? 'Khóa tài khoản ' : 'Mở khóa tài khoản ') + a.account_ref, tone: lock ? 'danger' : '', icon: lock ? 'lock' : 'check',
         body: '<p>' + esc(a.email) + '. ' + (lock ? 'Khóa thì mọi phiên bị thu hồi và lease mới bị từ chối với mã <code>account_locked</code>.' : 'Mở khóa cho phép đăng nhập và cấp lease trở lại.') + '</p>',
         fields: [{ id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 }],
@@ -330,7 +330,7 @@
       }, el);
     },
     'sessions.revoke_all'(ds, el) {
-      openDialog({
+      window.RLT.openDialog({
         title: 'Thu hồi mọi phiên đăng nhập', tone: 'danger', icon: 'stop',
         body: '<p>Mọi tài khoản phải đăng nhập lại. Lease đang chạy không bị cắt (dùng ngắt khẩn cấp ở màn Lease nếu cần).</p>',
         fields: [{ id: 'f-p', type: 'phrase', label: 'Gõ cụm từ xác nhận', req: 'Gõ đúng THU HỒI TẤT CẢ', phrase: 'THU HỒI TẤT CẢ' }],
@@ -339,7 +339,7 @@
       }, el);
     },
     'pause.12'(ds, el) {
-      openDialog({
+      window.RLT.openDialog({
         title: 'Bật dừng toàn bộ', tone: 'danger', icon: 'stop',
         body: '<p>Lease mới nhận 503 <code>service_paused</code> kèm <code>retry_after_seconds</code> từ 60 trở lên. BYOK không bị ảnh hưởng. Hiệu lực trong 60 giây. Phiên đang chạy không bị cắt.</p>',
         fields: [
@@ -350,7 +350,7 @@
       }, el);
     },
     'pause.3'(ds, el) {
-      openDialog({
+      window.RLT.openDialog({
         title: 'Dừng mức 3: ngắt mọi lease', tone: 'danger', icon: 'alert',
         body: '<p>Mọi lease đang chạy (' + D.leases.length + ' lease trong mẫu) bị ngắt, mỗi lease theo cách ngắt khẩn cấp, một dòng nhật ký có danh sách. Cảnh báo Khẩn tới owner ngay.</p>',
         fields: [
@@ -361,7 +361,7 @@
       }, el);
     },
     resume(ds, el) {
-      openDialog({
+      window.RLT.openDialog({
         title: 'Mở lại dịch vụ', icon: 'check',
         body: '<p>Nếu công tắc tự bật do chạm trần chi mà chi vẫn từ 100% ngân sách, việc mở lại bị từ chối và chỉ owner mở lại được.</p>',
         fields: [{ id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 }],
@@ -371,7 +371,7 @@
     },
     'budget.edit'(ds, el) {
       const num = (v) => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : NaN; };
-      openDialog({
+      window.RLT.openDialog({
         title: 'Đổi trần chi', icon: 'wallet',
         body: '<p>Trần tính theo đơn giá cao ' + n(D.budget.price_high_usd_per_hour, 2) + ' USD mỗi giờ, cửa sổ UTC. Giá trị trống, không phải số hoặc âm thì dùng mặc định, không bao giờ hiểu là không giới hạn. Cảnh báo tới owner ngay.</p>',
         fields: [
@@ -384,7 +384,7 @@
     },
     'alert.snooze'(ds, el) {
       const r = D.rules.find((x) => x.rule_id === ds.id); if (!r) return;
-      openDialog({
+      window.RLT.openDialog({
         title: 'Tạm im lặng luật ' + r.rule_id, icon: 'bell-off',
         body: '<p>' + esc(r.rule_name) + '. Admin chỉ tạm im lặng tối đa 24 giờ; owner vẫn nhận các sự kiện luôn báo.</p>',
         fields: [
