@@ -55,7 +55,7 @@
 {/snippet}
 
 <span class="lpk {dir}" bind:this={wrap} use:dismiss={{ open, onClose: close }} onfocusout={onFocusOut} data-testid="{tid}-picker">
-  <button type="button" class="btn lpk-btn {open ? 'open' : ''}" aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-tip={label}
+  <button type="button" class="btn lpk-btn {open ? 'open' : ''} {align === 'end' ? 'tipr' : ''}" aria-haspopup="listbox" aria-expanded={open} aria-label={label} data-tip={label}
     data-testid="{tid}-btn" data-lang={cur.code} onclick={toggle}>
     {@render flag(cur, 20, 15)}<Icon name="chev" />
   </button>
