@@ -15,7 +15,7 @@ use crate::service::{ApiError, ApiResult};
 use crate::LeaseBackend;
 use rusqlite::types::Value as Sql;
 use rusqlite::{params, params_from_iter, Connection, OptionalExtension};
-use serde_json::{json, Map, Value};
+use serde_json::{json, Value};
 
 const PAGE_DEFAULT: i64 = 20;
 const PAGE_MAX: i64 = 100;
@@ -65,7 +65,12 @@ pub fn strip_revenue(v: &mut Value) {
 
 /// micro-USD -> so thap phan USD (toi da 6 chu so le) qua `money`.
 fn usd(micro: i64) -> Value {
-    micro_to_usd(micro).parse::<f64>().map(|f| json!(f)).unwrap_or(Value::Null)
+    num_from_text(&micro_to_usd(micro))
+}
+
+/// Chuoi so thap phan -> so JSON, khong di qua so thuc cua Rust (tien chi di qua `money`).
+fn num_from_text(s: &str) -> Value {
+    serde_json::from_str::<Value>(s).ok().filter(Value::is_number).unwrap_or(Value::Null)
 }
 
 /// Chi uoc tinh (micro-USD) = lam tron (giay x don gia theo gio / 3600): `(giay * gia + 1800) / 3600`.
@@ -74,11 +79,14 @@ pub fn cost_micro(seconds: i64, price_per_hour: i64) -> i64 {
 }
 
 fn ratio(num: i64, den: i64) -> Value {
-    if den > 0 {
-        json!(num as f64 / den as f64)
-    } else {
-        Value::Null
+    if den <= 0 {
+        return Value::Null;
     }
+    // So nguyen 128 bit nhan 10^12 roi chia: du chinh xac cho ty le, khong dung so thuc.
+    let scale = 10_i128.pow(12);
+    let scaled = (num as i128).abs() * scale / den as i128;
+    let sign = if num < 0 { "-" } else { "" };
+    num_from_text(&format!("{sign}{}.{:012}", scaled / scale, scaled % scale))
 }
 
 fn opt_iso(t: Option<i64>) -> Value {
@@ -690,10 +698,10 @@ pub fn budget(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
 
 pub fn quota_defaults(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
-        let r: (i64, i64, f64, i64, i64) = c.query_row("SELECT cap_day_seconds, cap_month_seconds, cap_warn_ratio, h_trial_seconds, version FROM quota_default WHERE id = 1", [], |r| {
+        let r: (i64, i64, String, i64, i64) = c.query_row("SELECT cap_day_seconds, cap_month_seconds, CAST(cap_warn_ratio AS TEXT), h_trial_seconds, version FROM quota_default WHERE id = 1", [], |r| {
             Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
         })?;
-        Ok(json!({"cap_day_seconds": r.0, "cap_month_seconds": r.1, "cap_warn_ratio": r.2, "trial_seconds": r.3, "admin_quota_multiplier": 2, "version": r.4}))
+        Ok(json!({"cap_day_seconds": r.0, "cap_month_seconds": r.1, "cap_warn_ratio": num_from_text(&r.2), "trial_seconds": r.3, "admin_quota_multiplier": 2, "version": r.4}))
     })?;
     reply(req, v)
 }
@@ -1072,8 +1080,6 @@ pub fn admins(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
     reply(req, v)
 }
 
-#[allow(dead_code)]
-fn _map_marker(_: Map<String, Value>) {}
 
 #[cfg(test)]
 mod tests {
