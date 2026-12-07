@@ -13,7 +13,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use rlt_segment::CompletedSegment;
 use rlt_soniox::{run_session_from, Auth, Event, SessionSettings, SonioxError, StreamStart};
 use rlt_store::{NewCaptionLine, NewSession, NewSessionSpeaker, Store, StoreError};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{mpsc, oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{timeout_at, Instant};
 
@@ -31,6 +31,8 @@ pub enum CoreError {
     Closed,
     /// CSDL còn một phiên cũ ở trạng thái `recording` (app chết giữa phiên) nên không mở thêm phiên mới.
     RecordingExists,
+    /// Không nguồn âm nào đang bật (Micro và Âm thanh hệ thống đều tắt) nên không thể tiếp tục ghi.
+    NoSource,
 }
 
 impl fmt::Display for CoreError {
@@ -42,6 +44,7 @@ impl fmt::Display for CoreError {
             Self::Transition(e) => write!(f, "{e}"),
             Self::Closed => write!(f, "phien da ket thuc"),
             Self::RecordingExists => write!(f, "{}", StoreError::RecordingExists),
+            Self::NoSource => write!(f, "khong nguon am nao dang bat"),
         }
     }
 }
@@ -186,6 +189,42 @@ pub struct SessionConfig {
     pub speaker_labels: bool,
     /// Xin khoá cho luồng mới khi Tiếp tục. `None` = BYOK, dùng lại `auth`.
     pub resume_auth: Option<AuthProvider>,
+    /// Nguồn nào đang bật lúc mở phiên. `None` = chỉ nguồn của `source_kind`. Công tắc giữa phiên đổi tập này.
+    pub initial_sources: Option<SourceMask>,
+}
+
+/// Micro và Âm thanh hệ thống: nguồn nào đang bật.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct SourceMask {
+    pub mic: bool,
+    pub system: bool,
+}
+
+impl SourceMask {
+    pub fn get(&self, kind: AudioSourceKind) -> bool {
+        match kind {
+            AudioSourceKind::Microphone => self.mic,
+            AudioSourceKind::System => self.system,
+        }
+    }
+
+    fn set(&mut self, kind: AudioSourceKind, on: bool) {
+        match kind {
+            AudioSourceKind::Microphone => self.mic = on,
+            AudioSourceKind::System => self.system = on,
+        }
+    }
+
+    pub fn any(&self) -> bool {
+        self.mic || self.system
+    }
+
+    /// Chỉ nguồn `kind` bật (phiên một nguồn mặc định).
+    pub fn only(kind: AudioSourceKind) -> Self {
+        let mut m = Self::default();
+        m.set(kind, true);
+        m
+    }
 }
 
 impl SessionConfig {
@@ -210,6 +249,7 @@ impl SessionConfig {
             local_audio_dir: None,
             speaker_labels: false,
             resume_auth: None,
+            initial_sources: None,
         }
     }
 }
@@ -241,6 +281,12 @@ enum Command {
     Pause,
     Resume,
     Stop,
+    /// Bật/tắt một nguồn giữa phiên; kết quả thật (mở được thiết bị hay không) trả qua `reply`.
+    SetSource {
+        kind: AudioSourceKind,
+        on: bool,
+        reply: oneshot::Sender<Result<(), CoreError>>,
+    },
 }
 
 /// Tay cầm điều khiển một phiên đang chạy.
@@ -250,6 +296,8 @@ pub struct SessionHandle {
     task: JoinHandle<()>,
     /// Đã gửi lệnh Dừng: từ đó mọi lệnh khác bị từ chối ngay, không đợi tác vụ nền đổi trạng thái.
     stop_sent: AtomicBool,
+    /// Nguồn đang bật; tác vụ nền cập nhật sau mỗi lần đổi thành công.
+    sources: Arc<Mutex<SourceMask>>,
 }
 
 impl SessionHandle {
@@ -277,7 +325,33 @@ impl SessionHandle {
     }
 
     pub fn resume(&self) -> Result<(), CoreError> {
+        // Không nguồn nào bật thì không có gì để ghi: nói rõ thay vì mở luồng Soniox trống.
+        if self.state() == SessionState::Paused && !self.sources().any() {
+            return Err(CoreError::NoSource);
+        }
         self.send(Transition::Resume, Command::Resume)
+    }
+
+    /// Nguồn đang bật.
+    pub fn sources(&self) -> SourceMask {
+        *self.sources.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Gửi lệnh bật/tắt một nguồn giữa phiên và trả bộ nhận kết quả. Không `await` ở đây để bên gọi nhả khoá của mình
+    /// trước khi chờ tác vụ nền mở/đóng thiết bị.
+    pub fn set_source_begin(
+        &self,
+        kind: AudioSourceKind,
+        on: bool,
+    ) -> Result<oneshot::Receiver<Result<(), CoreError>>, CoreError> {
+        if self.stop_sent.load(Ordering::SeqCst) {
+            return Err(CoreError::Closed);
+        }
+        let (reply, rx) = oneshot::channel();
+        self.cmd
+            .try_send(Command::SetSource { kind, on, reply })
+            .map_err(|_| CoreError::Closed)?;
+        Ok(rx)
     }
 
     /// Yêu cầu dừng; trả ngay. Kết quả drain báo qua [`CoreEvent::Stopped`].
@@ -381,7 +455,13 @@ pub async fn start_session(
 
     let (cmd_tx, cmd_rx) = mpsc::channel(8);
     let (state_tx, state_rx) = watch::channel(state);
+    let sources = Arc::new(Mutex::new(
+        cfg.initial_sources
+            .unwrap_or_else(|| SourceMask::only(cfg.source_kind)),
+    ));
     let actor = Actor {
+        sources: sources.clone(),
+        paused_by_sources: false,
         cfg,
         store,
         events,
@@ -413,6 +493,7 @@ pub async fn start_session(
         state: state_rx,
         task,
         stop_sent: AtomicBool::new(false),
+        sources,
     })
 }
 
@@ -448,6 +529,11 @@ struct Actor {
     closed_clean: bool,
     /// `stream_epoch` lớn nhất đã dùng hoặc đã thấy; luồng mới mở lúc Tiếp tục lấy `cur_epoch + 1`.
     cur_epoch: u32,
+    /// Nguồn đang bật (bản chia sẻ với `SessionHandle`).
+    sources: Arc<Mutex<SourceMask>>,
+    /// Phiên đang Tạm dừng vì người dùng tắt nốt nguồn cuối (khác Tạm dừng bấm tay hay tạm dừng do đầy đĩa): bật lại một
+    /// nguồn thì tự ghi tiếp trên luồng Soniox mới.
+    paused_by_sources: bool,
 }
 
 enum Ending {
@@ -482,17 +568,11 @@ impl Actor {
         loop {
             tokio::select! {
                 cmd = self.cmd_rx.recv() => match cmd {
-                    Some(Command::Pause) if self.state == SessionState::Recording => {
-                        // Khung đã xếp hàng trước lệnh vẫn thuộc về trước lúc tạm dừng: đẩy nốt rồi mới đóng luồng.
-                        self.flush_queued_audio().await;
-                        self.set_activity_paused(true);
-                        self.pause_started = Some((Instant::now(), self.audio_ms));
-                        self.set_state(Transition::Pause).await;
-                        self.close_soniox_stream().await;
-                    }
+                    Some(Command::Pause) if self.state == SessionState::Recording => self.do_pause().await,
                     Some(Command::Resume) if self.state == SessionState::Paused => {
                         match self.open_soniox_stream().await {
                             Ok(()) => {
+                                self.paused_by_sources = false;
                                 self.close_pause();
                                 self.set_activity_paused(false);
                                 self.set_state(Transition::Resume).await;
@@ -500,6 +580,10 @@ impl Actor {
                             // Giữ nguyên Tạm dừng (chưa có luồng, chưa tính tiền); báo rõ cho người dùng bấm lại.
                             Err(e) => self.emit(CoreEvent::ResumeFailed(e)).await,
                         }
+                    }
+                    Some(Command::SetSource { kind, on, reply }) => {
+                        let res = self.apply_source(kind, on).await;
+                        let _ = reply.send(res);
                     }
                     Some(Command::Stop) => {
                         self.close_pause();
@@ -536,6 +620,61 @@ impl Actor {
                 },
             }
         }
+    }
+
+    /// Tạm dừng: đóng luồng Soniox (không tính tiền). Dùng chung cho nút Tạm dừng và việc tắt nốt nguồn cuối.
+    async fn do_pause(&mut self) {
+        // Khung đã xếp hàng trước lệnh vẫn thuộc về trước lúc tạm dừng: đẩy nốt rồi mới đóng luồng.
+        self.flush_queued_audio().await;
+        self.set_activity_paused(true);
+        self.pause_started = Some((Instant::now(), self.audio_ms));
+        self.set_state(Transition::Pause).await;
+        self.close_soniox_stream().await;
+    }
+
+    /// Công tắc Micro / Âm thanh hệ thống giữa phiên: bật = mở thiết bị và đưa khung vào luồng; tắt = ngừng thu và ngừng
+    /// gửi. Tắt nốt nguồn cuối = quy tắc Tạm dừng. Bật lại một nguồn sau đó = mở luồng Soniox MỚI và ghi tiếp. Lỗi (thiếu
+    /// quyền, không mở được thiết bị) trả nguyên cho bên gọi và không đổi gì.
+    async fn apply_source(&mut self, kind: AudioSourceKind, on: bool) -> Result<(), CoreError> {
+        if !matches!(self.state, SessionState::Recording | SessionState::Paused) {
+            return Err(CoreError::Closed);
+        }
+        let before = *self.sources.lock().unwrap_or_else(|e| e.into_inner());
+        if before.get(kind) == on {
+            return Ok(());
+        }
+        // Khung đã xếp hàng trước công tắc vẫn thuộc về trước lúc đổi.
+        if self.state == SessionState::Recording {
+            self.flush_queued_audio().await;
+        }
+        self.source.set_enabled(kind, on)?;
+        let mut after = before;
+        after.set(kind, on);
+        *self.sources.lock().unwrap_or_else(|e| e.into_inner()) = after;
+
+        if self.state == SessionState::Recording && !after.any() {
+            self.paused_by_sources = true;
+            self.do_pause().await;
+        } else if self.state == SessionState::Paused && self.paused_by_sources && on {
+            if let Err(e) = self.open_soniox_stream().await {
+                // Không mở được luồng mới: trả nguồn về trạng thái cũ, vẫn Tạm dừng, báo rõ.
+                let _ = self.source.set_enabled(kind, false);
+                *self.sources.lock().unwrap_or_else(|e| e.into_inner()) = before;
+                self.emit(CoreEvent::ResumeFailed(e.clone())).await;
+                return Err(CoreError::Soniox(e));
+            }
+            // Khung thu trong lúc xin khoá/mở luồng thuộc về lúc còn tạm dừng: bỏ.
+            while let Ok(msg) = self.audio_rx.try_recv() {
+                if let AudioMessage::Event(e) = msg {
+                    self.emit(CoreEvent::Device(e)).await;
+                }
+            }
+            self.paused_by_sources = false;
+            self.close_pause();
+            self.set_activity_paused(false);
+            self.set_state(Transition::Resume).await;
+        }
+        Ok(())
     }
 
     fn set_activity_paused(&self, paused: bool) {
@@ -849,7 +988,7 @@ impl Actor {
             return None;
         }
         let label = seg.speaker_label.as_deref()?;
-        let tag = if self.cfg.activity.is_some() {
+        let tag = if self.cfg.audio_mode == Some("mixed") {
             "mix"
         } else {
             line_source(self.cfg.source_kind)

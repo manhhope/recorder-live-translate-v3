@@ -170,6 +170,7 @@ pub const APP_COMMANDS: &[&str] = &[
     "session_start",
     "session_pause",
     "session_resume",
+    "session_set_source",
     "session_stop",
     "session_new",
     "session_lines",

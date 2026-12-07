@@ -202,6 +202,26 @@
   const stop = () => act(api.sessionStop);
   const togglePause = () => act(state === "paused" ? api.sessionResume : api.sessionPause);
 
+  /** Cong tac Micro / Am thanh he thong. Chua ghi: chi doi cai dat bat dau. Dang ghi: hoi loi truoc, THANH CONG moi doi nut
+   *  (that bai, vd thieu quyen macOS: nut giu nguyen va hien thong bao loi ro, khong im lang). */
+  let srcBusy = false;
+  async function flipSource(kind: "sys" | "mic") {
+    if (srcBusy || state === "stopping") return;
+    const next = !(kind === "sys" ? app.sysOn : app.micOn);
+    const apply = () => { if (kind === "sys") app.sysOn = next; else app.micOn = next; };
+    if (!active) { apply(); return; }
+    srcBusy = true; errCode = null;
+    try {
+      await api.sessionSetSource(kind === "sys" ? "system" : "mic", next);
+      apply();
+    } catch (e) {
+      errCode = api.errCode(e);
+      if (errCode === "not_recording" || errCode === "invalid_state" || errCode === "session_closed") {
+        try { await sync(); if (rec.state === "idle") { errCode = null; apply(); } } catch { /* giu loi goc */ }
+      }
+    } finally { srcBusy = false; }
+  }
+
   /** US-45: ghi dang chay thi dung roi xoa man hinh; dang rong thi chi xoa man hinh. */
   async function newSession() {
     await act(async () => { await api.sessionNew(); resetForNewSession(); app.seconds = 0; });
@@ -227,10 +247,11 @@
     <button type="button" class="btn" disabled={busy} onclick={newSession}><Icon name="plus" />{$_("tool.new")}<kbd>{platformize("⌘N")}</kbd></button>
     {#if active}
       <button type="button" class="btn stop" disabled={state === "stopping"} onclick={toggle}><Icon name="stop" />{$_("tool.stop")}<kbd>{platformize("⌘.")}</kbd></button>
-      <button type="button" class="btn" disabled={state === "stopping"} title={$_("guard.pause.nobill")} data-testid="pause-btn" onclick={togglePause}>
+      <button type="button" class="btn" disabled={state === "stopping" || (state === "paused" && !mode)} title={$_("guard.pause.nobill")} data-testid="pause-btn" onclick={togglePause}>
         <Icon name={state === "paused" ? "play" : "pause"} />{$_(state === "paused" ? "tool.resume" : "tool.pause")}
       </button>
       {#if state === "paused"}<span class="hint" data-testid="pause-nobill">{$_("guard.pause.nobill")}</span>{/if}
+      {#if state === "paused" && !mode}<span class="hint" data-testid="pause-nosrc">{$_("guard.pause.nosrc")}</span>{/if}
       <span class="tm">{fmtClock(app.seconds)}</span>
     {:else}
       <button type="button" class="btn primary" disabled={busy || !mode || !loaded} onclick={toggle}><Icon name="play" />{$_("tool.start")}<kbd>{platformize("⌘.")}</kbd></button>
@@ -290,8 +311,8 @@
   </div>
   <span class="vsep" role="separator" aria-orientation="vertical"></span>
   <div class="cg sr" role="group" aria-label={$_("cfg.audio.group")}>
-    <SourceButton kind="sys" bind:on={app.sysOn} level={sysLevel} />
-    <SourceButton kind="mic" bind:on={app.micOn} level={micLevel} />
+    <SourceButton kind="sys" on={app.sysOn} level={sysLevel} onToggle={() => void flipSource("sys")} />
+    <SourceButton kind="mic" on={app.micOn} level={micLevel} onToggle={() => void flipSource("mic")} />
   </div>
 </div>
 

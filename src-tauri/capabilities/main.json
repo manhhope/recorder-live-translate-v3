@@ -164,6 +164,7 @@
     "allow-session-start",
     "allow-session-pause",
     "allow-session-resume",
+    "allow-session-set-source",
     "allow-session-stop",
     "allow-speaker-rename",
     "allow-speakers-list",
