@@ -1,137 +1,128 @@
-# Sửa lỗi Biên bản: luôn báo "No connection", nút "Draft with AI" bị tắt
+# Sửa lỗi: Biên bản luôn báo "No connection" và nút "Draft with AI" bị tắt khi chỉ kết nối Javis
 
-Nhánh: `fix/bien-ban-draft-no-connection` (tách từ origin/main = `cdb5f80`, chưa merge vào `main`).
-Commit: `533f176` (một commit; `main` vẫn ở `cdb5f80`).
+Dự án: recorder-live-translate-v3 (Sayboth). Nhánh: `fix/bien-ban-draft-no-connection` (tách từ origin/main `cdb5f80`, worktree riêng `projects/rlt-fix-bien-ban`). Main cục bộ không bị động tới (vẫn `cdb5f80`).
 
-## 1. Triệu chứng
+Báo cáo này thay bản trước. Bản trước kết luận "Javis không phải nguồn soạn biên bản" và chỉ sửa ca "chọn Javis nhưng nhà cung cấp thường đã sẵn sàng". Chủ nhận không đạt vì ca thật là **chỉ kết nối Javis** (không có khoá Gemini/OpenAI/Ollama nào), nút Draft vẫn tắt. Lần này làm hết phần Rust còn thiếu.
 
-Mở Biên bản từ màn Xuất. Ô chọn nhà cung cấp hiện "Javis (trợ lý của bạn)" chấm xanh, Hỏi AI chạy được. Nhưng Biên bản luôn hiện "No connection. You can still open, edit and export saved minutes." và nút "Draft with AI" bị tắt.
+## Nguyên nhân gốc (code ở origin/main cdb5f80)
 
-## 2. Nguyên nhân gốc
+Hai tầng, cả hai đều phải sửa:
 
-Điều kiện chạy của Biên bản lệch với ô chọn nhà cung cấp. Có hai chỗ.
+1. Giao diện, `src/ai/AskAiPopup.svelte:714`: `canRun={ready && !needConsent && !useJv}`. Khi ô chọn là Javis thì `!useJv` luôn sai, nên `canRun` luôn sai. `ready`/`needConsent` (dòng 163-164) cũng mang trạng thái của Javis khi Javis đang chọn, không phải của nhà cung cấp thường mà thẻ biên bản dùng. `src/ai/MinutesCard.svelte:188` in "No connection" (`min.draft.offline`) cho mọi `!canRun`, kể cả khi nguyên nhân là Javis. Ô chọn vẫn chấm xanh và Ask AI chạy được vì Ask AI đi qua đường `ask_javis` riêng (ADR-25).
+2. Backend, `crates/rlt-ai/src/service.rs`: `draft_minutes` (647), `translate_minutes` (675) và `resolve_provider` (720) chỉ nhận nhà cung cấp thường có khoá và đã đồng ý. `ProviderKind::Javis` không có khoá, model, hàng cài đặt nên `make_provider` trả `NotConfigured`. Nghĩa là dù sửa giao diện, bấm Draft khi chỉ có Javis vẫn lỗi. Đây chính là chỗ bản trước bỏ sót.
 
-1. Truyền điều kiện: `src/ai/AskAiPopup.svelte` dòng 714 (bản gốc):
-   `canRun={ready && !needConsent && !useJv}`.
-   - `!useJv` làm `canRun` luôn `false` mỗi khi ô chọn đang là Javis. Đó chính là ca của chủ. Dòng này đến từ commit `a30ecf2` (giao diện Hỏi AI qua Javis).
-   - Cũng ở dòng 163-164, khi `useJv` thì `ready` và `needConsent` trả trạng thái của Javis chứ không phải của nhà cung cấp thường. Dù bỏ `!useJv`, điều kiện vẫn đọc nhầm nguồn.
-2. Hiển thị: `src/ai/MinutesCard.svelte` dòng 188 (bản gốc) in `min.draft.offline` ("No connection...") cho mọi nguyên nhân `!canRun`. Dòng 198/201: `disabled={!canRun || ...}`. Vì vậy thông báo sai, nó không nói đúng lý do.
+## Cách sửa
 
-Phía backend khớp với cách hiểu này:
-- `src-tauri/src/ai/minutes.rs:45` gọi `svc.draft_minutes(...)`.
-- `crates/rlt-ai/src/service.rs`: `draft_minutes` (dòng 647) và `resolve_provider` (dòng 720) chỉ nhận nhà cung cấp thường (`ProviderKind` có dòng cài đặt, có khoá và đã đồng ý gửi). `provider_for` (dòng 437) cũng vậy.
-- Javis (`crates/rlt-ai/src/javis_ask.rs`) đi qua luồng chat riêng (kiểm brain, hộp đồng ý riêng), không đi qua `LlmProvider`. Rust không có đường nào để Javis soạn biên bản.
+- Rust, `crates/rlt-ai/src/javis_ask.rs`: thêm `AiService::javis_oneshot` (dòng 1902) và bộ bọc `JavisLlm` (dòng 1988) implement `LlmProvider`. Mỗi lượt của biên bản đi qua đúng đường Javis của Ask AI: token trong keychain (chỉ ở header), brain mặc định, đã đồng ý gửi cho brain đó (`consent_current`), kiểm brain trả lời (`Wrong` bị từ chối, `Unconfirmed` chấp nhận như Ask AI), cắt phần suy luận và rò rỉ, không tạo hội thoại và không lưu tin nhắn. Hạn mức 6 lượt/60 giây của Javis được xử lý bằng chờ có thể huỷ (tối đa 90 lần x 1 giây), vì biên bản nhiều đoạn gọi nhiều lượt liên tiếp.
+- Rust, `service.rs:658-662` và `696`: `draft_minutes` và `translate_minutes` rẽ sang `JavisLlm` khi `provider == Some(ProviderKind::Javis)`, trước `resolve_provider`. Phần `run_minutes`/`translate_texts` dùng chung, nên định dạng `### SUMMARY / KEY POINTS / ACTION ITEMS` vẫn được kiểm (sai định dạng thì `minutes_parse`, không lưu bản nháp).
+- Giao diện, `src/ai/minutes-gate.ts`: hàm thuần `minutesGate({useJavis, javisReady, provider})` quyết định theo **nguồn đang chọn**. Javis chọn và sẵn sàng thì `canRun` đúng, `runWith: "javis"`. Javis chọn mà chưa sẵn sàng thì tắt nút, báo riêng `min.draft.javis_none` (không phải "No connection") và không tự lách sang Gemini. Nhà cung cấp thường (Gemini, OpenAI, Ollama, tương thích, các CLI) giữ nguyên điều kiện cũ: có khoá và đã đồng ý, còn không thì vẫn "No connection". Kiểm tra kết nối không bị bỏ.
+- `AskAiPopup.svelte` (dòng 166, 717), `MinutesCard.svelte`, `minutes.ts`: truyền `runWith` xuống, gửi `provider: "javis"` cho `ai_minutes_draft`/`ai_minutes_translate`. Lỗi của Javis hiện đúng câu riêng (`javis-ui.ts` thêm `javis_wrong_brain`).
+- i18n en, pt-PT, vi: `min.draft.javis_none` đổi nội dung; xoá `min.draft.javis_via` (không còn dòng "đang dùng nhà cung cấp khác").
 
-Nghĩa là điều kiện "chạy được Biên bản" phải đọc nhà cung cấp thường sẽ được gọi thật, độc lập với ô chọn.
+## File đã đổi (13 file, +366/-73 so với commit trước)
 
-## 3. Cách sửa (không bỏ, không vòng qua kiểm tra kết nối)
+`crates/rlt-ai/src/javis_ask.rs`, `crates/rlt-ai/src/service.rs`, `crates/rlt-ai/tests/javis_ask.rs`, `src/ai/AskAiPopup.svelte`, `src/ai/MinutesCard.svelte`, `src/ai/javis-ui.ts`, `src/ai/minutes-gate.ts`, `src/ai/minutes-gate.test.ts`, `src/ai/minutes.ts`, `src/locales/en.json`, `src/locales/pt-PT.json`, `src/locales/vi.json`, `test/e2e/bien-ban-javis.spec.ts` (viết lại).
 
-- `src/ai/minutes-gate.ts` (mới): hàm thuần `minutesGate({ useJavis, provider })` và `providerReady`. `canRun` = nhà cung cấp thường sẵn sàng (có khoá, hoặc `compat` có tên model) VÀ đã đồng ý gửi. Không có đường nào bỏ qua đồng ý.
-- `AskAiPopup.svelte`:
-  - dùng `providerReady` cho `ready`;
-  - `minGate` tính từ nhà cung cấp thường;
-  - hộp đồng ý của nhà cung cấp thường chỉ hiện khi ô chọn không phải Javis (tránh hiện nhầm hộp đồng ý sai nhà cung cấp);
-  - `canRun={minGate.canRun}`, truyền thêm `notice` và `providerName`.
-- `MinutesCard.svelte`:
-  - khi Javis đang chọn và có nhà cung cấp thường sẵn sàng: Draft bật và hiện ghi chú `min-via` nói rõ sẽ dùng nhà cung cấp nào;
-  - khi Javis đang chọn mà không có nhà cung cấp thường sẵn sàng: Draft vẫn tắt nhưng báo đúng nguyên nhân (`min.draft.javis_none`), không còn "No connection".
-- i18n en, pt-PT, vi: khoá `min.draft.javis_none`, `min.draft.javis_via`.
-- Nhà cung cấp thường (Gemini, OpenAI, Ollama/compat...) giữ nguyên hành vi cũ: có khoá và đã đồng ý thì Draft bật, thiếu thì vẫn báo "No connection" như trước.
+## Test đã thêm
 
-### Quyết định thiết kế cần chủ biết
+- Rust (`crates/rlt-ai/tests/javis_ask.rs`, 6 test, máy chủ Javis giả trên 127.0.0.1, không nhà cung cấp thường nào được cấu hình): soạn biên bản chỉ qua Javis (1 POST, token chỉ ở header, đúng brain, 0 hội thoại tạo ra); chưa đồng ý thì `consent_required` và 0 request; không có brain mặc định thì `javis_no_brain`; brain trả lời sai thì `javis_wrong_brain` và không có bản nháp; sai định dạng thì `minutes_parse`; dịch biên bản qua Javis với cùng các cổng.
+- Playwright (`test/e2e/bien-ban-javis.spec.ts`, 10 ca x en và pt-PT = 20): **chỉ có Javis kết nối, không khoá nào: Draft bật, không có "No connection", bấm gọi `ai_minutes_draft` với `provider: "javis"`**; Javis chọn và Gemini cũng sẵn sàng thì vẫn dùng Javis; dịch qua Javis; Javis chưa đồng ý và chưa có token thì tắt kèm câu riêng; đổi lại Gemini thì gọi Gemini; lỗi sai brain hiện đúng câu; Gemini, OpenAI không đổi; nhà cung cấp thường không khoá vẫn "No connection".
+- Unit (`src/ai/minutes-gate.test.ts`, 7 test): Javis sẵn sàng / chưa sẵn sàng, mọi nhà cung cấp thường, các ca offline, thẻ `<MinutesCard` phải dùng `minGate`, khoá i18n đủ ba ngôn ngữ.
 
-Javis chưa phải một "engine soạn biên bản" ở Rust. Làm nó thành engine là việc thiết kế riêng (đồng ý, brain, kết quả dài, huỷ), không kiểm chứng được nếu không có Javis thật, nên em không làm trong bản sửa này. Hệ quả:
+## Bằng chứng chạy thật
 
-- Javis đang chọn + có một nhà cung cấp thường sẵn sàng và đã đồng ý: Draft bật, chạy bằng nhà cung cấp thường đó, có ghi chú nêu tên.
-- Javis đang chọn + KHÔNG có nhà cung cấp thường nào sẵn sàng: Draft vẫn tắt, nhưng thông báo đúng sự thật. Ca này vẫn chưa "chạy được" bằng Javis thuần. Muốn Javis soạn biên bản thuần thì cần thêm công việc phía Rust.
+Tất cả chạy trong worktree này, trên máy dev (macOS), chưa phải app thật.
 
-## 4. File đã đổi
-
-- `src/ai/minutes-gate.ts` (mới)
-- `src/ai/minutes-gate.test.ts` (mới)
-- `src/ai/AskAiPopup.svelte`
-- `src/ai/MinutesCard.svelte`
-- `src/locales/en.json`, `src/locales/pt-PT.json`, `src/locales/vi.json`
-- `package.json` (thêm `minutes-gate.test.ts` vào `test:unit`)
-- `test/e2e/bien-ban-javis.spec.ts` (mới)
-- `docs/fix-bien-ban-draft-bao-cao.md` (file này)
-
-Không sửa Rust.
-
-## 5. Test đã thêm
-
-- Unit `src/ai/minutes-gate.test.ts`: ma trận (Javis hoặc thường) x (có khoá, chưa khoá, đã đồng ý, chưa đồng ý, `compat` có/không model), kiểm dòng `<MinutesCard` trong `AskAiPopup.svelte` dùng `minGate.canRun` và không còn đọc `useJv|ready|needConsent`, kiểm khoá i18n mới có ở pt-PT và vi.
-- Playwright `test/e2e/bien-ban-javis.spec.ts` (chạy cả en và pt-PT):
-  1. Javis đang chọn, Gemini có khoá và đã đồng ý: Draft bật, không có "No connection", có ghi chú nêu Gemini, bấm Draft thì gọi đúng lệnh của Gemini.
-  2. Javis đang chọn, không có nhà cung cấp thường sẵn sàng: Draft tắt, báo đúng nguyên nhân Javis (không phải "No connection").
-  3. Javis đang chọn, Gemini có khoá nhưng chưa đồng ý: không chạy ngầm, không hiện hộp đồng ý sai nhà cung cấp.
-  4. Đổi lại nhà cung cấp thường: không còn ghi chú Javis, Draft vẫn bật.
-  5. Gemini và OpenAI (có khoá, đã đồng ý): Draft bật, không ghi chú Javis, gọi đúng nhà cung cấp.
-  6. Nhà cung cấp thường không có khoá: vẫn báo "No connection" như cũ, Draft tắt.
-
-## 6. Kết quả test thật
-
-### Trước khi sửa (cùng spec chạy trên code cũ): test kịch bản chủ báo bị FAIL
-
-File lưu: `/tmp/rlt-fix/truoc-sua.txt`. Test 1 (Javis đang chọn, Gemini đã khoá và đồng ý) trong `bien-ban-javis.spec.ts:22` fail ở cả en và pt-PT:
+### Test mới phải HỎNG trên code cũ (commit trước 0dc9c0d, chỉ chép file test mới vào)
 
 ```
-Running 2 tests using 2 workers
-  ✘  2 [chromium] › test/e2e/bien-ban-javis.spec.ts:22:5 › Bien ban khi o chon la Javis (pt-PT) › Javis dang chon, Gemini da co khoa va da dong y: Draft bat, KHONG co 'No connection', ...
-  ✘  1 [chromium] › test/e2e/bien-ban-javis.spec.ts:22:5 › Bien ban khi o chon la Javis (en) › ...
-    Error: expect(locator).toBeEnabled() failed
-    Locator:  getByTestId('min-card').getByRole('button', { name: /^Draft with AI/ })
-    Expected: enabled
-    Received: disabled
-    Timeout:  7000ms
-       18 × locator resolved to <button disabled type="button" class="btn sm primary" data-testid="min-draft">Draft with AI</button>
-         - unexpected value "disabled"
-      27 |       await expect(draftBtn(rlt)).toBeEnabled();
+== UNIT (minutes-gate.test.ts)
+ℹ pass 1
+ℹ fail 6
+== PLAYWRIGHT (bien-ban-javis.spec.ts)
+  8 failed
+  12 passed
+  (4 ca x 2 ngôn ngữ hỏng: "CHI co Javis ket noi" -> expect(draft).toBeEnabled() failed; "Javis + Gemini";
+   dich qua Javis; loi sai brain)
+== RUST (cargo test -p rlt-ai --test javis_ask minutes)
+test minutes_through_javis_reject_an_answer_from_the_wrong_brain ... FAILED
+test minutes_translation_through_javis_works_and_needs_the_same_gates ... FAILED
+test minutes_run_through_javis_with_no_regular_provider_configured ... FAILED
+test minutes_through_javis_without_a_default_brain_fail_with_a_clear_code ... FAILED
+test minutes_through_javis_bad_format_is_a_parse_error_not_a_draft ... FAILED
+test minutes_through_javis_still_need_consent_and_send_nothing_without_it ... FAILED
+test result: FAILED. 0 passed; 6 failed
 ```
 
-(Lần chạy đầu trên code cũ với đủ kịch bản cho 8 fail và 6 pass; các fail thêm là do thiếu khoá i18n/ghi chú mới. Test 1 ở trên là tái hiện hành vi thuần.)
+Ca "Draft bật khi chỉ có Javis" hỏng trên code cũ ở đúng chỗ chủ báo (`toBeEnabled` thất bại).
 
-### Sau khi sửa
+### Trên code mới thì QUA
 
-Playwright, ba spec Biên bản và Javis (`bien-ban-javis`, `ai-summary`, `ask-javis`), chromium, en và pt-PT:
-
+Unit:
 ```
-  ✓  65 [chromium] › test/e2e/bien-ban-javis.spec.ts:22:5 › ... (en) › Javis dang chon, Gemini da co khoa va da dong y: Draft bat, KHONG co 'No connection', ... (425ms)
-  ✓  72 [chromium] › test/e2e/bien-ban-javis.spec.ts:22:5 › ... (pt-PT) › ... (465ms)
-  ...
-  78 passed (18.0s)
-```
-
-Hồi quy Playwright (`ai-cli`, `ask-ai*`, `ask-bubble`, `hoan-thien-1-ai-tab`, `ux-2-hop-thoai-va-vung-doc`, `ux-u03-u25-ai-gon`):
-
-```
-Running 194 tests using 4 workers
-  194 passed (40.1s)
-```
-
-Unit và i18n:
-
-```
-npm run test:unit  -> ℹ tests 309 / ℹ pass 309 / ℹ fail 0
-npm run test:i18n  -> 20 pass
-npm run scan:i18n  -> 0 chuỗi cứng
+✔ providerReady: co khoa la san sang; tuong thich can ten model; khong co gi thi chua (0.367125ms)
+✔ o chon la Javis va Javis san sang: chay duoc, gui provider=javis, khong can nha cung cap thuong nao (0.278458ms)
+✔ o chon la Javis nhung Javis chua san sang (chua cai dat hoac chua dong y): khong chay, noi rieng cho Javis, khong lach sang nha cung cap khac (0.052375ms)
+✔ nha cung cap thuong dang chon (Gemini, OpenAI, Ollama, tuong thich, CLI): co khoa va da dong y thi chay, gui dung nha cung cap (0.229667ms)
+✔ nha cung cap thuong: thieu khoa hoac chua dong y thi van bao 'No connection' nhu cu (0.184291ms)
+✔ AskAiPopup dua the bien ban qua minutesGate: khong con `!useJv` gan cung va khong doc ready/needConsent cua o chon (0.805333ms)
+✔ chuoi moi cua the bien ban co du en, pt-PT, vi va cung tham so (3.267958ms)
+ℹ tests 7
+ℹ pass 7
+ℹ fail 0
+-- npm run test:unit (tat ca):
+ℹ tests 309
+ℹ pass 309
+ℹ fail 0
 ```
 
-Log đầy đủ: `/tmp/rlt-fix/sau-sua-1.txt`, `/tmp/rlt-fix/sau-sua-2.txt`.
+Playwright (bien-ban-javis + ask-javis + ai-summary):
+```
+  84 passed (12.5s)
+```
 
-## 7. Chưa kiểm chứng
+Rust, 6 test biên bản qua Javis:
+```
+test minutes_through_javis_without_a_default_brain_fail_with_a_clear_code ... ok
+test minutes_translation_through_javis_works_and_needs_the_same_gates ... ok
+test minutes_through_javis_still_need_consent_and_send_nothing_without_it ... ok
+test minutes_through_javis_reject_an_answer_from_the_wrong_brain ... ok
+test minutes_run_through_javis_with_no_regular_provider_configured ... ok
+test minutes_through_javis_bad_format_is_a_parse_error_not_a_draft ... ok
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 30 filtered out; finished in 1.76s
+```
 
-- Chưa chạy với Javis thật, hay với nhà cung cấp thật (Gemini, OpenAI, Ollama). Test dùng lớp Tauri giả (`test/e2e/tauri-mock.ts`), nên chỉ chứng minh điều kiện bật/tắt và lệnh được gọi, không chứng minh nội dung biên bản.
-- Chưa chạy app Tauri thật, chưa build Windows. Không đổi Rust, nên không chạy `cargo test`.
-- Ca Javis là nhà cung cấp duy nhất (không có nhà cung cấp thường nào) vẫn chưa soạn được biên bản, xem mục "Quyết định thiết kế".
-- Chạy Playwright chỉ ở chromium, chưa chạy trong WebView của Tauri.
+Rust, toàn bộ `cargo test -p rlt-ai` (không hỏng test cũ nào):
+```
+     Running unittests src/lib.rs
+test result: ok. 165 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 5.05s
+     Running tests/chips.rs
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.29s
+     Running tests/docs_ask.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.27s
+     Running tests/docs_integration.rs
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+     Running tests/images_ask.rs
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.56s
+     Running tests/javis_ask.rs
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 14.04s
+     Running tests/providers.rs
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.61s
+     Running tests/ses_ask.rs
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.79s
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+```
 
-## 8. Việc còn lại cho chủ
+`cargo check --workspace` qua. `npx svelte-check` báo 571 lỗi sẵn có của cấu hình (tệp test dùng `node:*`, đuôi `.ts` trong import) trên cả các file không đụng tới; các file đã sửa không có lỗi mới ngoài loại đó.
 
-- Xem và merge nhánh `fix/bien-ban-draft-no-connection` (em không merge vào `main`).
-- Thử lại trong app thật với Javis đã kết nối, và với một nhà cung cấp thường đã đồng ý gửi, để xác nhận nút Draft bật và biên bản ra.
-- Quyết định có làm Javis thành engine soạn biên bản thuần hay không (việc riêng, cần thiết kế ở Rust).
+## Chưa kiểm chứng được
 
-## 9. Nhánh và commit
+- **Chưa chạy với máy chủ Javis thật.** Rust dùng máy chủ giả; Playwright dùng lớp Tauri giả. Chưa thử trong app Tauri đã build.
+- Chưa biết agent Javis thật có trả đúng định dạng `### SUMMARY / KEY POINTS / ACTION ITEMS` không. Nếu không, người dùng sẽ thấy lỗi `minutes_parse` (không có bản nháp hỏng) và cần chỉnh prompt.
+- Độ trễ và hạn mức 6 lượt/phút trong thực tế: biên bản dài (map-reduce) sẽ chờ nhiều giây giữa các lượt; chưa đo.
+- Chưa thử trên Windows hay macOS bản build thật, chưa thử với brain thật bị lệch đường dẫn (`Unconfirmed`).
 
-Nhánh `fix/bien-ban-draft-no-connection`, commit `533f176`, worktree `projects/rlt-fix-bien-ban`. `git rev-parse main` = `cdb5f80`, không bị đụng.
+## Phần để lại cho chủ
+
+- Xem diff và gộp nhánh `fix/bien-ban-draft-no-connection` vào main (tôi không gộp, không đẩy).
+- Thử lại trên app thật với Javis đã kết nối: mở Biên bản từ màn Xuất, chọn Javis ở ô chọn, bấm "Draft with AI".

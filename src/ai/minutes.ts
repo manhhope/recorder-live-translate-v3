@@ -2,6 +2,7 @@
 // Noi dung bien ban la du lieu nhay cam: khong ghi vao nhat ky, khong dua vao {@html}.
 import { Channel, invoke } from "@tauri-apps/api/core";
 import type { Provider } from "./api.ts";
+import type { MinutesProvider } from "./minutes-gate.ts";
 import type { SummaryPlan, SummaryProgress, TargetLang } from "./summary.ts";
 
 export type Origin = "ai" | "edited" | "user";
@@ -54,12 +55,12 @@ export const minutesPreview = (sessionId: string, lang: string, args: ExportArgs
 export const minutesExport = (sessionId: string, lang: string, args: ExportArgs, dir: string | null) =>
   invoke<ExportOut | null>("minutes_export", { sessionId, lang, args, dir });
 
-export function draftMinutes(sessionId: string, lang: TargetLang, provider: Provider | null, onProgress: (p: SummaryProgress) => void) {
+export function draftMinutes(sessionId: string, lang: TargetLang, provider: MinutesProvider | null, onProgress: (p: SummaryProgress) => void) {
   const ch = new Channel<SummaryProgress>();
   ch.onmessage = onProgress;
   return invoke<MinutesDraftOut>("ai_minutes_draft", { sessionId, lang, provider, onProgress: ch });
 }
-export const translateMinutes = (sessionId: string, fromLang: TargetLang, provider: Provider | null) =>
+export const translateMinutes = (sessionId: string, fromLang: TargetLang, provider: MinutesProvider | null) =>
   invoke<MinutesOut>("ai_minutes_translate", { sessionId, fromLang, provider });
 
 // ---------------------------------------------------------------- sua thuan (khong doi doi tuong cu)

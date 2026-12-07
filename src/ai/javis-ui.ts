@@ -71,6 +71,7 @@ const SETTINGS_ERR_KEYS: Record<string, string> = {
   javis_brain_path_invalid: "ai.err.javis_brain_path_invalid",
   javis_brain_limit_reached: "ai.err.javis_brain_limit_reached",
   javis_message_too_long: "ai.err.javis_message_too_long",
+  javis_wrong_brain: "ai.err.javis_wrong_brain",
 };
 export const javisSettingsErrKey = (code: string | null | undefined): string => (code && SETTINGS_ERR_KEYS[code]) || javisErrKey(code) || "ai.err.generic";
 

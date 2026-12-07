@@ -19,48 +19,50 @@ test("providerReady: co khoa la san sang; tuong thich can ten model; khong co gi
   assert.equal(providerReady(ps("ollama")), true);
 });
 
-// Ca loi goc: o chon la Javis (da ket noi) thi the bien ban bi coi la offline du nha cung cap thuong da san sang.
-test("o chon la Javis, nha cung cap thuong san sang va da dong y: chay duoc, ghi chu dung nha cung cap thuong (khong phai 'No connection')", () => {
+// Ca loi goc: o chon la Javis (da ket noi) thi the bien ban bi coi la offline. Javis phai duoc nhan nhu Hoi AI.
+test("o chon la Javis va Javis san sang: chay duoc, gui provider=javis, khong can nha cung cap thuong nao", () => {
+  assert.deepEqual(minutesGate({ useJavis: true, javisReady: true, provider: null }), { canRun: true, notice: null, runWith: "javis" });
+  // Ke ca khi nha cung cap thuong "nho" truoc do chua co khoa hoac chua dong y: Javis khong phu thuoc vao no.
+  assert.deepEqual(minutesGate({ useJavis: true, javisReady: true, provider: ps("gemini", { has_key: false, consented: false }) }), { canRun: true, notice: null, runWith: "javis" });
+});
+
+test("o chon la Javis nhung Javis chua san sang (chua cai dat hoac chua dong y): khong chay, noi rieng cho Javis, khong lach sang nha cung cap khac", () => {
+  assert.deepEqual(minutesGate({ useJavis: true, javisReady: false, provider: null }), { canRun: false, notice: "javis_setup", runWith: "javis" });
+  // Gemini da co khoa va da dong y cung KHONG duoc dung ngam khi nguoi dung chon Javis.
+  assert.deepEqual(minutesGate({ useJavis: true, javisReady: false, provider: ps("gemini") }), { canRun: false, notice: "javis_setup", runWith: "javis" });
+});
+
+test("nha cung cap thuong dang chon (Gemini, OpenAI, Ollama, tuong thich, CLI): co khoa va da dong y thi chay, gui dung nha cung cap", () => {
   for (const p of ["gemini", "openai", "ollama", "compat", "claude_cli", "codex_cli", "antigravity_cli"] as const) {
-    const g = minutesGate({ useJavis: true, provider: ps(p, p === "compat" ? { model_name: "m" } : {}) });
-    assert.deepEqual(g, { canRun: true, notice: "via_provider" }, p);
+    const g = minutesGate({ useJavis: false, javisReady: false, provider: ps(p, p === "compat" ? { model_name: "m" } : {}) });
+    assert.deepEqual(g, { canRun: true, notice: null, runWith: p }, p);
   }
 });
 
-test("o chon la Javis nhung khong co nha cung cap thuong san sang: khong chay, noi ro la Javis chua soan duoc bien ban", () => {
-  assert.deepEqual(minutesGate({ useJavis: true, provider: null }), { canRun: false, notice: "javis_unsupported" });
-  assert.deepEqual(minutesGate({ useJavis: true, provider: ps("gemini", { has_key: false }) }), { canRun: false, notice: "javis_unsupported" });
-});
-
-test("o chon la Javis, nha cung cap thuong co khoa nhung CHUA dong y gui: khong chay ngam (khong lach dong y)", () => {
-  assert.deepEqual(minutesGate({ useJavis: true, provider: ps("gemini", { consented: false }) }), { canRun: false, notice: "javis_unsupported" });
-});
-
-test("nha cung cap thuong dang chon: hanh vi cu giu nguyen", () => {
-  assert.deepEqual(minutesGate({ useJavis: false, provider: ps("gemini") }), { canRun: true, notice: null });
-  assert.deepEqual(minutesGate({ useJavis: false, provider: ps("gemini", { consented: false }) }), { canRun: false, notice: "offline" });
-  assert.deepEqual(minutesGate({ useJavis: false, provider: ps("openai", { has_key: false }) }), { canRun: false, notice: "offline" });
-  assert.deepEqual(minutesGate({ useJavis: false, provider: null }), { canRun: false, notice: "offline" });
+test("nha cung cap thuong: thieu khoa hoac chua dong y thi van bao 'No connection' nhu cu", () => {
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("gemini", { consented: false }) }), { canRun: false, notice: "offline", runWith: "gemini" });
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: ps("openai", { has_key: false }) }), { canRun: false, notice: "offline", runWith: "openai" });
+  assert.deepEqual(minutesGate({ useJavis: false, javisReady: true, provider: null }), { canRun: false, notice: "offline", runWith: null });
 });
 
 test("AskAiPopup dua the bien ban qua minutesGate: khong con `!useJv` gan cung va khong doc ready/needConsent cua o chon", () => {
   const src = fs.readFileSync(new URL("./AskAiPopup.svelte", import.meta.url), "utf8");
-  const tag = src.split("\n").find(l => l.includes("<MinutesCard")) ?? "";
+  const tag = src.split("\n").find((l: string) => l.includes("<MinutesCard")) ?? "";
   assert.ok(tag, "khong tim thay <MinutesCard");
   assert.ok(!/useJv|ready|needConsent/.test(tag), tag);
-  assert.ok(tag.includes("minGate.canRun"), tag);
+  assert.ok(tag.includes("minGate.canRun") && tag.includes("minGate.runWith"), tag);
 });
 
 test("chuoi moi cua the bien ban co du en, pt-PT, vi va cung tham so", () => {
   const load = (l: string) => JSON.parse(fs.readFileSync(new URL(`../locales/${l}.json`, import.meta.url), "utf8")) as Record<string, string>;
   const params = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map(m => m[1]).sort().join(",");
   const en = load("en");
-  for (const k of ["min.draft.javis_none", "min.draft.javis_via"]) {
+  assert.equal(en["min.draft.javis_via"], undefined, "khoa cu min.draft.javis_via da bo");
+  for (const k of ["min.draft.javis_none"]) {
     for (const l of ["pt-PT", "vi"]) {
       const o = load(l);
       assert.ok(o[k], `${l}: ${k}`);
       assert.equal(params(o[k]), params(en[k]), `${l}: tham so ${k}`);
     }
   }
-  assert.ok(params(en["min.draft.javis_via"]).includes("provider"));
 });

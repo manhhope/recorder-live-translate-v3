@@ -655,6 +655,16 @@ impl AiService {
         if out_lang != "en" && out_lang != "pt-PT" {
             return Err(AiError::InvalidInput("bad_target_lang".into()));
         }
+        // Javis khong co khoa/model nen khong qua `resolve_provider`/`provider_for`: moi luot di qua `JavisLlm`,
+        // dong y chu va kiem brain nam trong `javis_oneshot`.
+        if provider == Some(ProviderKind::Javis) {
+            let (plan, chunks) = self.summary_inputs(session_id, false)?;
+            let llm = crate::javis_ask::JavisLlm(self);
+            let out =
+                crate::minutes::run_minutes(&llm, "", out_lang, plan, &chunks, cancel, progress)
+                    .await;
+            return Ok((out, ProviderKind::Javis));
+        }
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
         let (plan, chunks) = self.summary_inputs(session_id, false)?;
@@ -681,6 +691,11 @@ impl AiService {
     ) -> Result<(Vec<String>, ProviderKind)> {
         if target != "en" && target != "pt-PT" {
             return Err(AiError::InvalidInput("bad_target_lang".into()));
+        }
+        if provider == Some(ProviderKind::Javis) {
+            let llm = crate::javis_ask::JavisLlm(self);
+            let out = crate::minutes::translate_texts(&llm, "", target, texts, cancel).await?;
+            return Ok((out, ProviderKind::Javis));
         }
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
