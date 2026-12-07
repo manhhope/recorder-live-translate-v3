@@ -901,6 +901,7 @@
   "min.draft.regen": "Draft again with AI",
   "min.draft.blank": "Start with a blank page",
   "min.draft.offline": "No connection. You can still open, edit and export saved minutes.",
+  "min.draft.javis_none": "Javis isn't ready to draft yet. Finish its setup or allow it in the Ask AI chat, then try again. You can still open, edit and export saved minutes.",
   "min.section.info": "Meeting details",
   "min.section.summary": "Summary",
   "min.section.points": "Key points",

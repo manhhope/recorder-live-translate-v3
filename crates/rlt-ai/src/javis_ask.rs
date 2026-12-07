@@ -8,7 +8,8 @@
 
 use crate::error::{AiError, Result};
 use crate::history::{self, UserTurn};
-use crate::provider::{CancelFlag, ProviderKind};
+use crate::provider::{CancelFlag, ChatRequest, LlmProvider, ProviderKind, Role, Usage};
+use async_trait::async_trait;
 use crate::sanitize::sanitize_model_output;
 use crate::service::{
     build_context, AiService, AskOutcome, AskParams, Sink, StreamKind, StreamUpdate,
@@ -1882,5 +1883,137 @@ impl AiService {
                 Ok(finish("completed", None, clean))
             }
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Bien ban hop (N-2) qua Javis: mot luot ngoai cuoc chat, khong ghi gi vao `ai_messages`
+// ---------------------------------------------------------------------------------------------
+
+/// Cho nhip toi da khi bi gioi han 6 luot/phut (bien ban nhieu doan goi lien tiep).
+const MINUTES_RATE_WAIT_STEPS: u32 = 90;
+/// Ma chat gia de giu cho "dang chay" cua `Limits`: id cuoc chat that luon duong, nen khong the trung.
+const MINUTES_CHAT_SLOT: i64 = i64::MIN;
+
+impl AiService {
+    /// MOT luot Javis cho bien ban: gui `prompt` (da gom chi dan va van ban cuoc hop), doc cau tra loi.
+    /// Dung dong y chu, brain mac dinh, `Limits` va kiem brain nhu Hoi AI; KHONG tao cuoc chat, KHONG luu tin.
+    /// Sai brain -> loi (khong dung cau tra loi tu brain khac). Chua xac nhan duoc brain thi van dung (nhu chat: chi canh bao).
+    pub(crate) async fn javis_oneshot(&self, prompt: &str, cancel: &CancelFlag) -> Result<String> {
+        if cancel.is_cancelled() {
+            return Err(AiError::Cancelled);
+        }
+        let (agent, project, brain) = {
+            let st = self.db();
+            let raw = load_raw(&st)?;
+            let brain_id = raw
+                .default_brain_id
+                .ok_or(AiError::Javis("javis_no_brain"))?;
+            let brain = load_brain(&st, brain_id)?.ok_or(AiError::Javis("javis_no_brain"))?;
+            if !consent_current(&raw, Some(&brain.path_norm)) {
+                return Err(AiError::ConsentRequired);
+            }
+            (raw.agent.clone(), raw.project.clone(), brain)
+        };
+        let c = self.javis_conn(true)?;
+        // Bien ban goi nhieu luot lien tiep: gap gioi han 6 luot/phut thi cho (co the huy), khong bao loi.
+        let mut waited = 0;
+        loop {
+            match self.javis_start(MINUTES_CHAT_SLOT, 0) {
+                Ok(()) => break,
+                Err(AiError::RateLimited) if waited < MINUTES_RATE_WAIT_STEPS => {
+                    waited += 1;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    if cancel.is_cancelled() {
+                        return Err(AiError::Cancelled);
+                    }
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        let _guard = ActiveGuard {
+            rt: &self.javis,
+            chat: MINUTES_CHAT_SLOT,
+        };
+        let key = new_session_key();
+        let message = match build_message(&key, true, prompt, None) {
+            Ok(m) => m,
+            Err(MessageError::Empty) => return Err(jerr(AskErrorCode::BadResponse)),
+            Err(MessageError::TooLong) => return Err(AiError::Javis("javis_message_too_long")),
+        };
+        let form = chat_form(
+            &message,
+            &brain.path,
+            &wire_session(&key),
+            agent.as_deref(),
+            project.as_deref(),
+        );
+        let sent = now_unix_ms();
+        let end = self
+            .javis_stream(&c, form, &key, cancel, Instant::now(), &mut |_| {})
+            .await;
+        let raw_text = match end {
+            StreamEnd::Response(t) => t,
+            StreamEnd::Cancelled => return Err(AiError::Cancelled),
+            StreamEnd::TimedOut => return Err(jerr(AskErrorCode::Timeout)),
+            StreamEnd::Lost => return Err(jerr(AskErrorCode::ConnectionLost)),
+            StreamEnd::FailedServer => return Err(jerr(AskErrorCode::ServerError)),
+            StreamEnd::BadStream => return Err(jerr(AskErrorCode::BadResponse)),
+            StreamEnd::Http(code) => return Err(jerr(code)),
+        };
+        let clean = scrub(&sanitize_model_output(&raw_text), Some(c.token.expose()));
+        if clean.trim().is_empty() {
+            return Err(jerr(AskErrorCode::BadResponse));
+        }
+        let (_, outcome) = self
+            .javis_brain_check(
+                &c,
+                &key,
+                None,
+                agent.as_deref(),
+                sent,
+                &brain.path,
+                brain.server_path.as_deref(),
+            )
+            .await;
+        if matches!(outcome, BrainOutcome::Wrong(_)) {
+            return Err(jerr(AskErrorCode::WrongBrain));
+        }
+        Ok(clean)
+    }
+}
+
+/// Javis dong vai `LlmProvider` cho bien ban: moi `stream_chat` la mot luot Javis (chi dan + cau hoi gop thanh mot tin).
+/// Khong nam trong `make_provider` (Javis khong co khoa/model); chi `draft_minutes` va `translate_minutes` dung no.
+pub(crate) struct JavisLlm<'a>(pub(crate) &'a AiService);
+
+#[async_trait]
+impl LlmProvider for JavisLlm<'_> {
+    fn kind(&self) -> ProviderKind {
+        ProviderKind::Javis
+    }
+
+    async fn stream_chat(
+        &self,
+        req: &ChatRequest,
+        cancel: &CancelFlag,
+        on_delta: &mut (dyn for<'x> FnMut(&'x str) + Send),
+    ) -> Result<Usage> {
+        if req.has_images() {
+            return Err(AiError::Javis("javis_no_images"));
+        }
+        let mut prompt = String::new();
+        if let Some(s) = req.system.as_deref() {
+            prompt.push_str(s);
+        }
+        for m in req.messages.iter().filter(|m| m.role == Role::User) {
+            if !prompt.is_empty() {
+                prompt.push_str("\n\n");
+            }
+            prompt.push_str(&m.content);
+        }
+        let text = self.0.javis_oneshot(&prompt, cancel).await?;
+        on_delta(&text);
+        Ok(Usage::default())
     }
 }

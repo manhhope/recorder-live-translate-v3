@@ -1153,3 +1153,115 @@ async fn brain_list_rules() {
     svc.javis_brain_remove(a).unwrap();
     assert_eq!(svc.javis_get_config().unwrap().brains.len(), 9);
 }
+
+// ---------- Bien ban hop qua Javis (fix/bien-ban-draft-no-connection) ----------
+
+/// Cau tra loi dung dinh dang bien ban; `\n` la ky tu thoat JSON trong goi SSE.
+const MINUTES_REPLY: &str = "### SUMMARY\\nThey agreed the budget.\\n### KEY POINTS\\n- Budget approved || src: 00:00:01\\n### ACTION ITEMS\\n- Send report || owner: Ana || due: Friday || src: 00:00:02";
+
+async fn draft(
+    svc: &AiService,
+    cancel: &CancelFlag,
+) -> Result<(rlt_ai::minutes::MinutesOutcome, ProviderKind)> {
+    let mut sink = |_p: rlt_ai::summary::SummaryProgress| {};
+    svc.draft_minutes(SID, Some(ProviderKind::Javis), "en", cancel, &mut sink)
+        .await
+}
+
+#[tokio::test]
+async fn minutes_run_through_javis_with_no_regular_provider_configured() {
+    let f = fake().await;
+    f.set(|c| c.chat = sse(ok_packets(MINUTES_REPLY)));
+    let (svc, _) = service();
+    ready(&svc, &f.url);
+    // Khong cau hinh Gemini/OpenAI/Ollama nao: truoc ban sua, Biên bản khong co duong nao de chay.
+    let (out, kind) = draft(&svc, &CancelFlag::new()).await.unwrap();
+    assert_eq!(kind, ProviderKind::Javis);
+    assert_eq!(out.status, "completed", "{out:?}");
+    let d = out.draft.unwrap();
+    assert_eq!(d.summary, "They agreed the budget.");
+    assert_eq!(d.points.len(), 1);
+    assert_eq!(d.actions[0].owner.as_deref(), Some("Ana"));
+    // Gui dung mot luot, token chi o Authorization, khong tao cuoc chat nao.
+    assert_eq!(f.count("POST", "/chat/stream"), 1);
+    let reqs = f.all();
+    let chat = reqs.iter().find(|r| r.path == "/chat/stream").unwrap();
+    assert_eq!(chat.auth.as_deref(), Some(&*format!("Bearer {TOKEN}")));
+    assert!(!chat.body.contains(TOKEN));
+    assert!(chat.body.contains("brain=%2Fhome%2Ftest%2Fbrain"));
+    assert_eq!(svc.list_conversations(SID).unwrap().len(), 0);
+}
+
+#[tokio::test]
+async fn minutes_through_javis_still_need_consent_and_send_nothing_without_it() {
+    let f = fake().await;
+    f.set(|c| c.chat = sse(ok_packets(MINUTES_REPLY)));
+    let (svc, _) = service();
+    ready(&svc, &f.url);
+    svc.javis_revoke_consent("text").unwrap();
+    let (out, _) = draft(&svc, &CancelFlag::new()).await.unwrap();
+    assert_eq!(out.status, "failed");
+    assert_eq!(out.error_code.as_deref(), Some("consent_required"));
+    assert!(out.draft.is_none());
+    assert_eq!(f.all().len(), 0, "khong dong y thi khong duoc gui gi");
+}
+
+#[tokio::test]
+async fn minutes_through_javis_without_a_default_brain_fail_with_a_clear_code() {
+    let f = fake().await;
+    let (svc, _) = service();
+    // Chua cau hinh gi: khong co brain mac dinh.
+    let (out, _) = draft(&svc, &CancelFlag::new()).await.unwrap();
+    assert_eq!(out.status, "failed");
+    assert_eq!(out.error_code.as_deref(), Some("javis_no_brain"));
+    assert_eq!(f.all().len(), 0);
+}
+
+#[tokio::test]
+async fn minutes_through_javis_reject_an_answer_from_the_wrong_brain() {
+    let f = fake().await;
+    f.set(|c| {
+        c.chat = sse(ok_packets(MINUTES_REPLY));
+        c.reported = Some("/home/test/OTHER".into());
+    });
+    let (svc, _) = service();
+    ready(&svc, &f.url);
+    let (out, _) = draft(&svc, &CancelFlag::new()).await.unwrap();
+    assert_eq!(out.status, "failed");
+    assert_eq!(out.error_code.as_deref(), Some("javis_wrong_brain"));
+    assert!(out.draft.is_none(), "khong dung ban nhap tu brain khac");
+}
+
+#[tokio::test]
+async fn minutes_through_javis_bad_format_is_a_parse_error_not_a_draft() {
+    let f = fake().await;
+    f.set(|c| c.chat = sse(ok_packets("Sure! Here are some thoughts.")));
+    let (svc, _) = service();
+    ready(&svc, &f.url);
+    let (out, _) = draft(&svc, &CancelFlag::new()).await.unwrap();
+    assert_eq!(out.status, "failed");
+    assert_eq!(out.error_code.as_deref(), Some("minutes_parse"));
+}
+
+#[tokio::test]
+async fn minutes_translation_through_javis_works_and_needs_the_same_gates() {
+    let f = fake().await;
+    f.set(|c| c.chat = sse(ok_packets("### 1\\nO orcamento foi aprovado.")));
+    let (svc, _) = service();
+    ready(&svc, &f.url);
+    let texts = vec!["The budget was approved.".to_string()];
+    let (out, kind) = svc
+        .translate_minutes(Some(ProviderKind::Javis), "pt-PT", &texts, &CancelFlag::new())
+        .await
+        .unwrap();
+    assert_eq!(kind, ProviderKind::Javis);
+    assert_eq!(out, vec!["O orcamento foi aprovado.".to_string()]);
+    svc.javis_revoke_consent("text").unwrap();
+    let before = f.all().len();
+    let e = svc
+        .translate_minutes(Some(ProviderKind::Javis), "pt-PT", &texts, &CancelFlag::new())
+        .await
+        .unwrap_err();
+    assert_eq!(e.code(), "consent_required");
+    assert_eq!(f.all().len(), before);
+}
