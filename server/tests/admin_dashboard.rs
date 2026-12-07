@@ -678,3 +678,89 @@ fn cli_admin_init_owner_tao_tep_600_mot_owner_va_khong_ghi_de() {
     assert!(!std::process::Command::new(exe).args(["admin-init-owner", "a@b.test"]).env_remove("RLT_ADMIN_USERS_FILE").output().unwrap().status.success());
     assert!(!file.exists());
 }
+
+// ---------- giao dien tinh (M2) ----------
+
+#[test]
+fn giao_dien_tinh_phuc_vu_tu_cong_admin_voi_csp_rieng_va_khong_can_phien() {
+    let rig = rig();
+    let dash = rlt_account_server::http::serve_admin(rig.admin.clone(), "127.0.0.1:0", None).unwrap();
+    // Trang chinh: 200, HTML, CSP rieng cua giao dien (chi style duoc noi tuyen).
+    let (st, head, body) = raw(dash.addr, "GET", "/admin/", "");
+    assert_eq!(st, 200, "{head}");
+    let lower = head.to_ascii_lowercase();
+    assert!(lower.contains("content-type: text/html; charset=utf-8"), "{head}");
+    assert!(lower.contains("style-src 'self' 'unsafe-inline'"), "CSP giao dien phai cho style noi tuyen\n{head}");
+    // Script va ket noi chi tu chinh cong nay (default-src 'self', khong co unsafe-inline/unsafe-eval cho script), khong nhung vao khung ngoai.
+    assert!(lower.contains("default-src 'self'") && lower.contains("frame-ancestors 'none'"), "{head}");
+    assert!(!lower.contains("script-src") && !lower.contains("unsafe-eval") && lower.matches("'unsafe-inline'").count() == 1, "chi style duoc unsafe-inline\n{head}");
+    assert!(lower.contains("cache-control: no-store") && lower.contains("x-frame-options: deny") && lower.contains("x-content-type-options: nosniff"), "{head}");
+    assert!(!lower.contains("access-control-") && !lower.contains("set-cookie"), "{head}");
+    assert!(body.contains("live.js") && !body.contains("boot.js") && !body.contains("mockbar"), "trang chinh phai nap live.js, khong con thanh mockup");
+    // Chua dang nhap van lay duoc ma giao dien (de hien man dang nhap); du lieu van phai co phien.
+    assert_eq!(raw(dash.addr, "GET", "/admin/api/v1/overview", "").0, 401);
+    // /admin (khong gach cheo) chuyen ve /admin/.
+    let (st, head, _) = raw(dash.addr, "GET", "/admin", "");
+    assert_eq!(st, 302);
+    assert!(head.contains("Location: /admin/") || head.contains("location: /admin/"), "{head}");
+    // Moi tep JS/CSS co dung kieu noi dung.
+    for (p, ct) in [("/admin/live.js", "text/javascript"), ("/admin/core.js", "text/javascript"), ("/admin/style.css", "text/css"), ("/admin/fonts.css", "text/css")] {
+        let (st, head, body) = raw(dash.addr, "GET", p, "");
+        assert_eq!(st, 200, "{p}");
+        assert!(head.to_ascii_lowercase().contains(&format!("content-type: {ct}")), "{p}\n{head}");
+        assert!(!body.is_empty(), "{p} rong");
+    }
+    // Ghi vao tep tinh: 405. Tep khong co: 404. Duong thoat thu muc: khong bao gio ra tep.
+    assert_eq!(raw(dash.addr, "POST", "/admin/live.js", "").0, 405);
+    for p in ["/admin/khong-co.js", "/admin/../Cargo.toml", "/admin/%2e%2e/Cargo.toml", "/admin//etc/passwd", "/admin/fonts/../live.js/x", "/admin/boot.js", "/admin/dashboard.html"] {
+        assert_eq!(raw(dash.addr, "GET", p, "").0, 404, "{p}");
+    }
+    // Cong app khong phuc vu giao dien.
+    let app = rlt_account_server::http::serve(rig.svc.clone(), "127.0.0.1:0", None).unwrap();
+    for p in ["/admin/", "/admin/live.js", "/admin/index.html"] {
+        assert_eq!(raw(app.addr, "GET", p, "").0, 404, "{p} tren cong app");
+    }
+}
+
+#[test]
+fn giao_dien_tinh_moi_tep_co_trong_bang_va_font_dung_kieu() {
+    use rlt_account_server::admin::ui::ASSETS;
+    let rig = rig();
+    assert!(ASSETS.len() >= 30);
+    for a in ASSETS {
+        let key = if a.path == "index.html" { "/admin/".to_string() } else { format!("/admin/{}", a.path) };
+        let r = rig.admin.handle(AdminRequest::new("GET", &key));
+        assert_eq!(r.status, 200, "{key}");
+        assert_eq!(r.content_type, a.mime, "{key}");
+        assert_eq!(r.static_body.map(|b| b.len()), Some(a.bytes.len()), "{key}");
+        assert!(!a.bytes.is_empty(), "{key} rong");
+        if a.path.ends_with(".woff2") {
+            assert_eq!(a.mime, "font/woff2");
+            assert_eq!(&a.bytes[..4], b"wOF2", "{key} khong phai woff2");
+        }
+    }
+    // Moi <script src> va <link href> cua trang chinh deu co trong bang tai nguyen.
+    let html = std::str::from_utf8(ASSETS.iter().find(|a| a.path == "index.html").unwrap().bytes).unwrap();
+    for needle in ["src=\"", "href=\""] {
+        for part in html.split(needle).skip(1) {
+            let target = part.split('"').next().unwrap();
+            if target.starts_with('#') {
+                continue;
+            }
+            assert!(ASSETS.iter().any(|a| a.path == target), "index.html tro toi {target} nhung khong co trong bang");
+        }
+    }
+}
+
+#[test]
+fn giao_dien_tinh_chi_goi_api_quan_tri_va_chan_thao_tac_ghi() {
+    use rlt_account_server::admin::ui::ASSETS;
+    let live = std::str::from_utf8(ASSETS.iter().find(|a| a.path == "live.js").unwrap().bytes).unwrap();
+    // Chi goi API quan tri (/admin/api/v1), khong goi cong app, khong dung CF-Connecting-IP.
+    assert!(live.contains("/admin/api/v1"));
+    assert!(!live.contains("/v1/lease") && !live.contains("8787") && !live.to_ascii_lowercase().contains("cf-connecting-ip"));
+    // Moi thao tac ghi cua mockup bi chan o M2: live.js phai vo hieu toan bo R.A.
+    assert!(live.contains("Object.keys(R.A)"));
+    // Khong con ma dat lai du lieu mau hay thanh mockup.
+    assert!(!live.contains("mockBar(") && !live.contains("RLT_SEED.fresh"));
+}

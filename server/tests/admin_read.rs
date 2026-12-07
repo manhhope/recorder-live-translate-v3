@@ -700,3 +700,73 @@ fn hieu_nang_1000_tai_khoan_danh_sach_va_tong_quan() {
     eprintln!("[DO] 1006 tai khoan, 3000 lease: R11 {list_ms} ms, R10 + R22(account) {rest_ms} ms (SQLite trong bo nho, build debug)");
     assert!(list_ms < 2000 && rest_ms < 3000, "cham: R11 {list_ms} ms, R10+R22 {rest_ms} ms");
 }
+
+// ---------- ho tro kiem giao dien ----------
+
+/// Xuat phan hoi that cua 3 vai ra tep JSON de Playwright dung lam du lieu cho giao dien tinh.
+/// Chi chay khi dat RLT_UI_FIXTURE_DIR; khong dat thi bo qua. Ngay UTC cua cua so /usage la ngay dong bang cua test.
+#[test]
+fn xuat_du_lieu_that_cho_kiem_giao_dien() {
+    let Ok(dir) = std::env::var("RLT_UI_FIXTURE_DIR") else { return };
+    let (rig, o, a, v) = seeded();
+    let day = |off: i64| {
+        let t = (D / 86400 + off) * 86400;
+        let (y, m, d) = civil(t / 86400);
+        format!("{y:04}-{m:02}-{d:02}")
+    };
+    let mut urls: Vec<String> = [
+        "/me",
+        "/overview",
+        "/budget",
+        "/service",
+        "/config/quota-defaults",
+        "/accounts?page_size=100&sort=created_at&dir=desc",
+        "/accounts?status=deleted&page_size=100",
+        "/leases?state=active&page_size=100",
+        "/alerts/rules",
+        "/alerts/recipients",
+        "/alerts/settings",
+        "/allowlist",
+        "/app-versions",
+        "/features",
+        "/blocked-v1",
+        "/health",
+        "/audit?page_size=100",
+        "/auth-failures?page_size=100",
+        "/auth-failures/hourly",
+    ]
+    .iter()
+    .map(|s| s.to_string())
+    .collect();
+    urls.push(format!("/usage?by=day&from={}&to={}", day(-34), day(0)));
+    for r in ["ref_a1", "ref_a2", "ref_a3", "ref_a4", "ref_a5", "ref_a6", "ref_gone"] {
+        urls.push(format!("/accounts/{r}"));
+        urls.push(format!("/accounts/{r}/quota"));
+    }
+    let mut out = serde_json::Map::new();
+    for (name, tok) in [("owner", &o), ("admin", &a), ("viewer", &v)] {
+        let mut m = serde_json::Map::new();
+        for u in &urls {
+            let r = call(&rig, tok, u);
+            m.insert(u.clone(), serde_json::json!({ "status": r.status, "body": json_of(&r) }));
+        }
+        out.insert(name.into(), Value::Object(m));
+    }
+    out.insert("now_utc".into(), serde_json::json!(NOON));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(std::path::Path::new(&dir).join("fixtures.json"), serde_json::to_string_pretty(&Value::Object(out)).unwrap()).unwrap();
+}
+
+/// Ngay dan lich (y, m, d) tu so ngay ke tu 1970-01-01.
+fn civil(z: i64) -> (i64, i64, i64) {
+    let z = z + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z.rem_euclid(146097);
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let y = yoe + era * 400;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    (if m <= 2 { y + 1 } else { y }, m, d)
+}
