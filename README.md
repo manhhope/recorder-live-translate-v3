@@ -191,4 +191,4 @@ Follow [docs/phat-hanh.md](docs/phat-hanh.md): the developer opens a PR named `r
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+MIT, see [LICENSE](LICENSE). Copyright (c) 2026 ManhHope.

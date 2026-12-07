@@ -193,4 +193,4 @@ Theo [docs/phat-hanh.md](docs/phat-hanh.md): developer mở PR có tên `release
 
 ## Giấy phép
 
-MIT, xem [LICENSE](LICENSE).
+MIT, xem [LICENSE](LICENSE). Copyright (c) 2026 ManhHope.
