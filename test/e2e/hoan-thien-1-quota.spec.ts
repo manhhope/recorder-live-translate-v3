@@ -32,6 +32,19 @@ for (const c of CASES) {
   });
 }
 
+// Unslop #4: "Saldo: indisponivel" khong duoc mang dau tick (tick = on). Chi `ok` moi co tick.
+test("chua dat ngan sach: vien thuoc dung bieu tuong trung tinh, khong phai dau tick; trang thai ok van la dau tick", async ({ page, rlt }) => {
+  await rlt.open({ quota: { budgetMicros: null, usedMicros: 3 * M }, whatsNewSeen: "999.0.0" });
+  await expect(pill(page)).toHaveAttribute("data-state", "nodata");
+  await expect(pill(page)).toHaveAttribute("data-icon", "info");
+});
+
+test("co ngan sach va con nhieu: vien thuoc la dau tick", async ({ page, rlt }) => {
+  await rlt.open({ quota: { budgetMicros: 10 * M, usedMicros: 1 * M }, whatsNewSeen: "999.0.0" });
+  await expect(pill(page)).toHaveAttribute("data-state", "ok");
+  await expect(pill(page)).toHaveAttribute("data-icon", "check");
+});
+
 test("trang thai ok: the hien con lai va tong, vien thuoc o man Ghi bam vao mo tab Soniox", async ({ page, rlt }) => {
   await rlt.open({ quota: { budgetMicros: 10 * M, usedMicros: 4 * M }, whatsNewSeen: "999.0.0" });
   await expect(pill(page)).toContainText(/6[.,]00/);
