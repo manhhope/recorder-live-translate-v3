@@ -1,13 +1,16 @@
 //! Xac minh ID token Google o may chu (AC-B18.4, AC-B18.5), roi bo token (AC-B18.7).
 //!
 //! Chi phan "chu ky" phu thuoc nha cung cap:
-//! - nha cung cap gia (debug): HS256 voi bi mat kiem thu;
-//! - Google that: can RS256 theo JWKS cua Google. Phan nay CHUA noi (can client Desktop that, V-6):
-//!   tra loi `idp_unavailable`, KHONG bao gio chap nhan token chua kiem chu ky.
+//! - nha cung cap gia (chi ban debug, chi khi bat co): HS256 voi bi mat kiem thu;
+//! - Google that: RS256 theo JWKS cua Google (`crate::jwks`). Thuat toan phai DUNG la `RS256`:
+//!   `none`, `HS256` hay bat ky gia tri nao khac deu bi tu choi (chong tan cong doi thuat toan).
+//!   Chu ky duoc kiem TRUOC khi tin bat ky claim nao.
 
 use crate::config::{Config, GOOGLE_ISSUERS};
+use crate::jwks::{JwksCache, KeyError};
 use crate::service::ApiError;
 use crate::util::{b64url, b64url_decode, ct_eq, hmac_sha256};
+use ring::signature::{RsaPublicKeyComponents, RSA_PKCS1_2048_8192_SHA256};
 use serde_json::{json, Value};
 
 #[derive(Debug, Clone)]
@@ -36,9 +39,12 @@ pub fn fake_claims(cfg: &Config, sub: &str, email: &str, verified: bool, nonce: 
     })
 }
 
-pub fn verify(token: &str, cfg: &Config, now: i64, expected_nonce: &str) -> Result<IdClaims, ApiError> {
+/// ID token that cua Google dai khoang 1 KB; chan dau vao qua lon truoc khi giai ma.
+const MAX_TOKEN_LEN: usize = 8192;
+
+pub fn verify(token: &str, cfg: &Config, now: i64, expected_nonce: &str, jwks: &JwksCache) -> Result<IdClaims, ApiError> {
     let parts: Vec<&str> = token.split('.').collect();
-    if parts.len() != 3 {
+    if parts.len() != 3 || token.len() > MAX_TOKEN_LEN {
         return Err(bad("dinh dang token sai"));
     }
     let header: Value = serde_json::from_slice(&b64url_decode(parts[0]).ok_or_else(|| bad("header"))?)
@@ -54,11 +60,19 @@ pub fn verify(token: &str, cfg: &Config, now: i64, expected_nonce: &str) -> Resu
             return Err(bad("chu ky sai"));
         }
     } else {
-        return Err(ApiError::new(
-            503,
-            "idp_unavailable",
-            "xac minh chu ky Google chua duoc noi (can client Desktop that, V-6)",
-        ));
+        if alg != "RS256" {
+            return Err(bad("thuat toan khong duoc chap nhan"));
+        }
+        let kid = header.get("kid").and_then(Value::as_str).filter(|k| !k.is_empty()).ok_or_else(|| bad("thieu kid"))?;
+        let key = jwks.key(kid, now).map_err(|e| match e {
+            KeyError::UnknownKid => bad("kid khong co trong bo khoa Google"),
+            KeyError::Unavailable => ApiError::new(503, "idp_unavailable", "khong lay duoc bo khoa Google"),
+        })?;
+        let sig = b64url_decode(parts[2]).ok_or_else(|| bad("chu ky"))?;
+        let signed = format!("{}.{}", parts[0], parts[1]);
+        RsaPublicKeyComponents { n: key.n.as_slice(), e: key.e.as_slice() }
+            .verify(&RSA_PKCS1_2048_8192_SHA256, signed.as_bytes(), &sig)
+            .map_err(|_| bad("chu ky sai"))?;
     }
     let claims: Value = serde_json::from_slice(&b64url_decode(parts[1]).ok_or_else(|| bad("payload"))?)
         .map_err(|_| bad("payload"))?;

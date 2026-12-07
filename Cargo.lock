@@ -3911,6 +3911,8 @@ name = "rlt-account-server"
 version = "3.0.5"
 dependencies = [
  "getrandom 0.3.4",
+ "reqwest",
+ "ring",
  "rusqlite",
  "serde_json",
  "sha2",

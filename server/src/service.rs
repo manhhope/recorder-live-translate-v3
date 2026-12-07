@@ -45,6 +45,8 @@ pub struct Service {
     pub cfg: Config,
     pub clock: Clock,
     pub fake: crate::fake_google::FakeProvider,
+    /// Bo khoa Google de kiem chu ky ID token (RS256). Mac dinh la JWKS that.
+    pub jwks: crate::jwks::JwksCache,
 }
 
 #[derive(Debug, Clone)]
@@ -91,7 +93,13 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google() }
+    }
+
+    /// Thay nguon JWKS (kiem thu dung nguon gia, khong cham mang).
+    pub fn with_jwks(mut self, jwks: crate::jwks::JwksCache) -> Service {
+        self.jwks = jwks;
+        self
     }
 
     /// Truy cap CSDL cho kiem thu va cong cu van hanh noi bo (quet bao mat, dem hang).
@@ -174,7 +182,7 @@ impl Service {
             return Err(ApiError::new(400, "bad_device", "ma hoac ten thiet bi khong hop le"));
         }
         let now = self.clock.now();
-        let claims = idtoken::verify(&req.id_token, &self.cfg, now, &req.nonce)?;
+        let claims = idtoken::verify(&req.id_token, &self.cfg, now, &req.nonce, &self.jwks)?;
         let mut guard = self.db.lock().unwrap();
         let tx = guard.transaction()?;
         let (used_at, nonce_acc, nonce_sess) = Self::load_nonce(&tx, &req.nonce, now)?;
@@ -443,7 +451,7 @@ impl Service {
     /// Khong tao phien moi va khong dung phien cu.
     pub fn delete_reauth(&self, ctx: &AuthCtx, id_token: &str, nonce: &str) -> ApiResult<Value> {
         let now = self.clock.now();
-        let claims = idtoken::verify(id_token, &self.cfg, now, nonce)?;
+        let claims = idtoken::verify(id_token, &self.cfg, now, nonce, &self.jwks)?;
         let mut g = self.db.lock().unwrap();
         let tx = g.transaction()?;
         let (used, _, _) = Self::load_nonce(&tx, nonce, now)?;

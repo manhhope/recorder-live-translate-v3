@@ -114,7 +114,7 @@ fn alg_none_and_garbage_tokens_are_rejected() {
     assert_eq!(count(&s, "account"), 0);
 }
 
-// Khi khong bat nha cung cap gia (ban that), moi token deu bi tu choi vi chua noi chu ky Google
+// Khi khong bat nha cung cap gia (ban that), token HS256 cua nha cung cap gia bi tu choi: chi RS256 cua Google duoc nhan
 #[test]
 fn without_fake_idp_nothing_is_accepted() {
     let mut c = cfg();
@@ -125,7 +125,7 @@ fn without_fake_idp_nothing_is_accepted() {
     let mut r = req(&s, "sub-1", "a@example.test", "dev-1");
     r.id_token = tok;
     r.nonce = n;
-    assert_eq!(s.login(&r).unwrap_err().code, "idp_unavailable");
+    assert_eq!(s.login(&r).unwrap_err().code, "invalid_token");
     assert_eq!(count(&s, "account"), 0);
 }
 
