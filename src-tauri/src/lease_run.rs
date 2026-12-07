@@ -237,8 +237,14 @@ pub fn spawn(app: &AppHandle, api: Arc<dyn LeaseApi>, grant: LeaseGrant, key: Ke
         host.cap(&grant.cap);
         host.push();
         let mut s = LeaseSession::new(api, grant, now0);
+        let mut last_push = Instant::now();
         loop {
             std::thread::sleep(TICK);
+            // Phat lai ban chup moi 5 s de cua so mo giua chung (khong co lenh `lease_get`) van nhan duoc trang thai.
+            if last_push.elapsed() >= Duration::from_secs(5) {
+                host.push();
+                last_push = Instant::now();
+            }
             if stop.load(Ordering::SeqCst) {
                 break;
             }

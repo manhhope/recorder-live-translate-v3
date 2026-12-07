@@ -447,3 +447,20 @@ export const guardGet = () => invoke<GuardView>("guard_get");
 export const guardSetAfter = (minutes: number | null, confirmOff = false) => invoke<GuardView>("guard_set_after", { minutes, confirmOff });
 export const guardAnswer = (keep: boolean) => invoke<GuardView>("guard_answer", { keep });
 export const guardDismissEnd = () => invoke<GuardView>("guard_dismiss_end");
+
+// Lease dich vu (che do tai khoan, ADR-26 muc 19). Rust la nguon su that (`lease_run`); chi co su kien, khong co lenh.
+// Khong bao gio chua khoa tam. `fatal`: ma dut khoat (quota_exhausted, cap_day, cap_month, blocked_v1, session_revoked, account_locked, ...).
+export type LeaseWarn = "icon" | "notice" | "bar" | "urgent";
+export type LeaseView = {
+  active: boolean;
+  warn: LeaseWarn | null;
+  offline: boolean;
+  autoRetryExhausted: boolean;
+  fatal: string | null;
+  resetsAt: number | null;
+  capType: string | null;
+  capWarn: boolean;
+  capWarn5: boolean;
+  capReached: boolean;
+  remainingSeconds: number | null;
+};
