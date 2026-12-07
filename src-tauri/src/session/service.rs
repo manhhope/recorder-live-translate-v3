@@ -1193,6 +1193,24 @@ async fn pump(
                     code: "context_reduced",
                 });
             }
+            CoreEvent::CatchupStarted { replay_ms, lost_ms } => {
+                // Q-M2: chi ghi so, khong co noi dung. `catchup_gap` = bo dem day, mat khoang cu nhat cua phu de.
+                log_event(
+                    "catchup_started",
+                    &[
+                        ("session", session_id.clone()),
+                        ("replay_ms", replay_ms.to_string()),
+                        ("lost_ms", lost_ms.to_string()),
+                    ],
+                );
+                sink(UiEvent::Notice {
+                    code: if lost_ms > 0 {
+                        "catchup_gap"
+                    } else {
+                        "catchup_replay"
+                    },
+                });
+            }
             CoreEvent::Device(DeviceEvent::PermissionRevoked) => {
                 crate::diag::log("device", "permission_revoked");
                 errs.raise(ErrKind::Permission);
