@@ -185,8 +185,21 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
     }
 }
 
-fn read_request(stream: &TcpStream) -> Option<Request> {
-    let peer = stream.peer_addr().ok().map(|a| a.ip());
+/// IP dung de gioi han tan suat. Mac dinh la dia chi ket noi that. Khi `trust_cf` bat VA ket noi toi tu loopback
+/// (cloudflared cung may) VA header `CF-Connecting-IP` la mot IP hop le thi dung IP do. Ket noi tu dia chi khac
+/// khong bao gio duoc tin header; `X-Forwarded-For` khong bao gio duoc doc (khach tu chen duoc phan dau).
+pub fn client_ip(peer: Option<std::net::IpAddr>, cf_header: Option<&str>, trust_cf: bool) -> Option<std::net::IpAddr> {
+    if trust_cf && peer.is_some_and(|p| p.is_loopback()) {
+        if let Some(ip) = cf_header.and_then(|h| h.trim().parse::<std::net::IpAddr>().ok()) {
+            return Some(ip);
+        }
+    }
+    peer
+}
+
+fn read_request(stream: &TcpStream, trust_cf: bool) -> Option<Request> {
+    let real_peer = stream.peer_addr().ok().map(|a| a.ip());
+    let mut cf_header: Option<String> = None;
     let mut rd = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     rd.read_line(&mut line).ok()?;
@@ -205,12 +218,15 @@ fn read_request(stream: &TcpStream) -> Option<Request> {
                 len = v.parse().ok()?;
             } else if k == "authorization" {
                 bearer = v.strip_prefix("Bearer ").map(String::from);
+            } else if k == "cf-connecting-ip" {
+                cf_header = Some(v.to_string());
             }
         }
     }
     if len > 64 * 1024 {
         return None;
     }
+    let peer = client_ip(real_peer, cf_header.as_deref(), trust_cf);
     let mut body = vec![0u8; len];
     rd.read_exact(&mut body).ok()?;
     let url = url::Url::parse(&format!("http://local{target}")).ok()?;
@@ -279,6 +295,7 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
     let addr = listener.local_addr()?;
     let stop = Arc::new(AtomicBool::new(false));
     let stop2 = stop.clone();
+    let trust_cf = svc.cfg.trust_cf_connecting_ip;
     let thread = std::thread::spawn(move || {
         for conn in listener.incoming() {
             if stop2.load(Ordering::SeqCst) {
@@ -288,7 +305,7 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
             let (svc, log) = (svc.clone(), log.clone());
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                let Some(req) = read_request(&stream) else { return };
+                let Some(req) = read_request(&stream, trust_cf) else { return };
                 let resp = handle(&svc, &req);
                 let line = format!("{} {} {}", req.method, req.path, resp.status);
                 match &log {
@@ -300,4 +317,34 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
         }
     });
     Ok(ServerHandle { addr, stop, thread: Some(thread) })
+}
+
+#[cfg(test)]
+mod client_ip_tests {
+    use super::client_ip;
+    use std::net::IpAddr;
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn header_is_ignored_when_trust_is_off() {
+        assert_eq!(client_ip(Some(ip("127.0.0.1")), Some("203.0.113.9"), false), Some(ip("127.0.0.1")));
+    }
+
+    #[test]
+    fn header_is_used_only_from_loopback_when_trusted() {
+        assert_eq!(client_ip(Some(ip("127.0.0.1")), Some(" 203.0.113.9 "), true), Some(ip("203.0.113.9")));
+        assert_eq!(client_ip(Some(ip("::1")), Some("2001:db8::1"), true), Some(ip("2001:db8::1")));
+        // Ket noi tu ngoai (khong phai loopback) gui header gia: bi bo qua.
+        assert_eq!(client_ip(Some(ip("198.51.100.7")), Some("203.0.113.9"), true), Some(ip("198.51.100.7")));
+    }
+
+    #[test]
+    fn bad_or_missing_header_falls_back_to_peer() {
+        for h in [None, Some(""), Some("khong-phai-ip"), Some("1.2.3.4, 5.6.7.8"), Some("1.2.3.4:80")] {
+            assert_eq!(client_ip(Some(ip("127.0.0.1")), h, true), Some(ip("127.0.0.1")), "{h:?}");
+        }
+        assert_eq!(client_ip(None, Some("203.0.113.9"), true), None);
+    }
 }

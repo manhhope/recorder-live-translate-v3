@@ -103,6 +103,9 @@ pub struct Config {
     /// bao gio gui cho app (app chi nhan khoa tam). Thieu thi che do noi bo tra 503 `internal_key_not_configured`.
     pub soniox_api_key: Option<Secret>,
     pub bind: String,
+    /// Tin header `CF-Connecting-IP` de lay IP khach that (Cloudflare Tunnel). Dat bang `RLT_TRUST_CF_CONNECTING_IP=1`,
+    /// MAC DINH TAT. Chi co hieu luc khi ket noi toi tu loopback (cloudflared cung may); `X-Forwarded-For` KHONG bao gio duoc tin.
+    pub trust_cf_connecting_ip: bool,
     /// Danh sach email duoc phep dang nhap (da chuan hoa). RONG = khong han che (mac dinh, giu hanh vi cu).
     /// Dat bang `RLT_ACCOUNT_ALLOWED_EMAILS_FILE` (moi dong mot email). Dung cho giai doan thu noi bo.
     pub allowed_emails: Vec<String>,
@@ -169,6 +172,7 @@ impl std::fmt::Debug for Config {
             .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
             .field("soniox_api_key", &self.soniox_api_key)
             .field("bind", &self.bind)
+            .field("trust_cf_connecting_ip", &self.trust_cf_connecting_ip)
             .field("allowed_emails", &format_args!("({} email)", self.allowed_emails.len()))
             .finish()
     }
@@ -227,6 +231,7 @@ impl Default for Config {
             internal_cap_month_seconds: None,
             soniox_api_key: None,
             bind: "127.0.0.1:8787".into(),
+            trust_cf_connecting_ip: false,
             allowed_emails: Vec::new(),
         }
     }
@@ -366,6 +371,7 @@ impl Config {
         if c.fake_provider && c.google_client_id.is_empty() {
             c.google_client_id = "fake-client-id.apps.invalid".into();
         }
+        c.trust_cf_connecting_ip = flag("RLT_TRUST_CF_CONNECTING_IP", false);
         if let Ok(b) = env::var("RLT_ACCOUNT_BIND") {
             c.bind = b;
         }
