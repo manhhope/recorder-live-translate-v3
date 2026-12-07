@@ -49,7 +49,7 @@ impl AccountApp {
         }
     }
 
-    fn api_base() -> Option<String> {
+    pub(crate) fn api_base() -> Option<String> {
         let compiled = option_env!("RLT_ACCOUNT_API_BASE").map(str::to_string);
         let runtime = if cfg!(debug_assertions) { std::env::var("RLT_ACCOUNT_API_BASE").ok() } else { None };
         runtime.or(compiled).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
