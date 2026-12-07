@@ -84,6 +84,26 @@ button{font:inherit;color:inherit;cursor:default}
 .srch{display:flex;gap:8px;align-items:center;height:34px;padding:0 10px;margin-bottom:4px;border:1.5px solid var(--rlt-acc);border-radius:var(--rlt-rb)}
 .srch input{flex:1;min-width:0;border:0;background:transparent;color:var(--rlt-text);font:inherit;outline:none}
 .langwrap{position:relative;display:inline-block}
+/* Bo chon ngon ngu giao dien bang co (LangPicker): chi co, khong chu. Vien 1 px la phan tu rieng (khong ve trong SVG) de co nao cung thay ro tren nen sang va toi. */
+.lpk{position:relative;display:inline-block}
+.lpk-flag{display:inline-block;flex:none;box-sizing:content-box;border:1px solid var(--rlt-flag-edge);border-radius:2px;overflow:hidden;line-height:0}
+.lpk-flag img{display:block;width:100%;height:100%}
+.lpk-btn{min-width:36px;justify-content:center;gap:6px;padding:0 8px}
+.lpk-btn.open{border-color:var(--rlt-acc);box-shadow:var(--rlt-focus-ring)}
+.lpk-btn.open::after{display:none}
+.lpk.up .lpk-btn::after{top:auto;bottom:calc(100% + 6px)}
+.lpk-menu{position:absolute;z-index:40;display:flex;gap:4px;padding:6px;background:var(--rlt-card);border:1px solid var(--rlt-line);border-radius:var(--rlt-rc);box-shadow:var(--rlt-sh2)}
+.lpk-menu.down{top:calc(100% + 4px)}.lpk-menu.up{bottom:calc(100% + 4px)}
+.lpk-menu.start{left:0}.lpk-menu.end{right:0}
+.lpk-o{position:relative;display:inline-flex;align-items:center;justify-content:center;width:36px;height:32px;padding:0;border:0;border-radius:6px;background:transparent}
+.lpk-o:hover{background:var(--rlt-sel)}
+.lpk-o.on .lpk-flag{outline:2px solid var(--rlt-acc);outline-offset:1px}
+.lpk-ck{position:absolute;right:2px;bottom:2px;width:12px;height:12px;border-radius:50%;background:var(--rlt-fill);color:var(--rlt-onfill);display:inline-flex;align-items:center;justify-content:center}
+.lpk-ck .i{width:9px;height:9px;stroke-width:3}
+.lpk-o[data-tip]::after{left:0}
+.lpk-menu.end .lpk-o[data-tip]::after{left:auto;right:0}
+.lpk-menu.up .lpk-o[data-tip]::after{top:auto;bottom:calc(100% + 6px)}
+@media (forced-colors:active){.lpk-flag{border-color:CanvasText}.lpk-o.on .lpk-flag{outline-color:Highlight}.lpk-ck{background:Highlight;color:HighlightText;forced-color-adjust:none}}
 /* noi dung man Ghi */
 .rowx{padding:12px 18px 0;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 /* Tieu de, cau hinh va chan trang co dinh; chi .trs cuon (min-height:0 de flex cho phep co lai). */

@@ -1,8 +1,9 @@
 <script lang="ts">
     import { onMount } from "svelte";
-  import { _, currentLocale, locale, setLocale } from "./i18n/index.ts";
+  import { _, currentLocale } from "./i18n/index.ts";
   import * as api from "./lib/api.ts";
   import Icon from "./lib/Icon.svelte";
+  import LangPicker from "./lib/LangPicker.svelte";
   import Record from "./screens/Record.svelte";
   import Sessions from "./screens/Sessions.svelte";
   import Settings from "./screens/Settings.svelte";
@@ -79,7 +80,6 @@
   // Rust giu "phien dang hoi" de phim tat Hoi AI mo dung phien (ADR-22 QD-2).
   $effect(() => { void app.viewingSession; void app.lastSession; void app.recording; void syncAskTarget(); });
   const bannerText = $derived($_("set.upd.banner", { values: { version: upd.info?.version ?? "" } }));
-  const isPt = $derived($locale === "pt-PT");
   const dark = $derived(app.theme === "dark" || (app.theme === "system" && matchMedia("(prefers-color-scheme: dark)").matches));
 </script>
 
@@ -95,9 +95,7 @@
       <Icon name="gear" /><span>{$_("nav.settings")}</span>
     </button>
     <div class="ntools">
-      <button type="button" class="btn sm" aria-label="{isPt ? "PT" : "EN"}: {$_(isPt ? "ui.lang.to.en" : "ui.lang.to.pt")}" title={$_("ui.lang.btn")} onclick={() => api.setUiLocale(setLocale, isPt ? "en" : "pt-PT")}>
-        <Icon name="globe" />{isPt ? "PT" : "EN"}
-      </button>
+      <LangPicker tid="lang-nav" dir="up" />
       <button type="button" class="btn sm icon" aria-label={$_(dark ? "theme.to.light" : "theme.to.dark")} title={$_(dark ? "theme.dark.hint" : "theme.light.hint")}
         onclick={() => applyTheme(dark ? "light" : "dark")}>
         <Icon name={dark ? "moon" : "sun"} />
