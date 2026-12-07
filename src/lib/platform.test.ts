@@ -14,6 +14,8 @@ test("platformize doi ky hieu Mac sang Windows, giu nguyen tren Mac", () => {
   assert.equal(platformize("Cmd+K", true), "Ctrl+K");
   assert.equal(platformize("Keychain cua macOS tren this Mac", true), "Credential Manager cua Windows tren this PC");
   assert.equal(platformize("Porta-chaves deste Mac", true), "Credential Manager deste PC");
+  assert.equal(platformize("Keychain cua macOS tren may Mac nay", true), "Credential Manager cua Windows tren may Mac nay");
+  assert.equal(platformize("Luu trong Keychain tren máy Mac này", true), "Luu trong Credential Manager tren máy tính này");
   assert.equal(platformize("⌘⇧T Keychain macOS", false), "⌘⇧T Keychain macOS");
 });
 
@@ -28,7 +30,7 @@ test("accel Windows: Ctrl thay Cmd, metaKey la Super", () => {
 });
 
 test("platformize tren Windows khong lap 'Credential Manager ... Credential Manager' trong moi chuoi locale", () => {
-  for (const f of ["en", "pt-PT"]) {
+  for (const f of ["en", "vi", "pt-PT"]) {
     const dict = JSON.parse(readFileSync(new URL(`../locales/${f}.json`, import.meta.url), "utf8")) as Record<string, string>;
     for (const [k, v] of Object.entries(dict)) {
       if (typeof v !== "string") continue;

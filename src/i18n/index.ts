@@ -1,13 +1,16 @@
-// Khoi tao i18n bang svelte-i18n. Locale mac dinh pt-PT, du phong en (AC-49.3, AC-49.5).
+// Khoi tao i18n bang svelte-i18n. 3 ngon ngu: en (goc va du phong), vi, pt-PT. Lan dau chay theo ngon ngu he dieu hanh, khong khop thi en.
 import { addMessages, dictionary, init, locale, _, waitLocale } from "svelte-i18n";
 import { get } from "svelte/store";
 import en from "../locales/en.json" with { type: "json" };
+import vi from "../locales/vi.json" with { type: "json" };
 import ptPT from "../locales/pt-PT.json" with { type: "json" };
 import type { Locale } from "./format.ts";
 import { isWindows, platformize } from "../lib/platform.ts";
 
-export const SUPPORTED_LOCALES = ["en", "pt-PT"] as const;
-export const DEFAULT_LOCALE: Locale = "pt-PT";
+/** Thu tu hien trong bo chon: en, vi, pt-PT. */
+export const SUPPORTED_LOCALES = ["en", "vi", "pt-PT"] as const;
+/** Lan dau chay ma he dieu hanh khong thuoc 3 ngon ngu nay: tieng Anh. */
+export const DEFAULT_LOCALE: Locale = "en";
 export const FALLBACK_LOCALE: Locale = "en";
 export const STORAGE_KEY = "rlt.ui.locale";
 
@@ -17,29 +20,43 @@ export function isLocale(v: unknown): v is Locale {
   return typeof v === "string" && (SUPPORTED_LOCALES as readonly string[]).includes(v);
 }
 
-// Lan dau chay (chua luu) luon la pt-PT, khong theo ngon ngu he dieu hanh (AC-49.5).
-export function resolveInitialLocale(stored: string | null | undefined): Locale {
-  return isLocale(stored) ? stored : DEFAULT_LOCALE;
+/** Ngon ngu he dieu hanh -> ngon ngu giao dien: vi*, pt* (moi bien the quy ve pt-PT), en*; con lai null. */
+export function localeFromOs(osLang: string | null | undefined): Locale | null {
+  const p = (osLang ?? "").trim().toLowerCase().split(/[-_]/u)[0];
+  return p === "vi" ? "vi" : p === "pt" ? "pt-PT" : p === "en" ? "en" : null;
+}
+
+// Da luu lua chon hop le thi giu nguyen; chua luu (lan dau chay) thi theo he dieu hanh, khong khop thi tieng Anh.
+export function resolveInitialLocale(stored: string | null | undefined, osLang?: string | null): Locale {
+  if (isLocale(stored)) return stored;
+  return localeFromOs(osLang ?? readOsLang()) ?? DEFAULT_LOCALE;
+}
+
+function readOsLang(): string | null {
+  try { return typeof navigator !== "undefined" ? (navigator.languages?.[0] ?? navigator.language ?? null) : null; } catch { return null; }
 }
 
 function readStored(): string | null {
   try { if (typeof window === "undefined") return null; return globalThis.localStorage?.getItem(STORAGE_KEY) ?? null; } catch { return null; }
 }
 
-export function setupI18n(initial?: string | null, messages: { en: Record<string, string>; "pt-PT": Record<string, string> } = { en, "pt-PT": ptPT }) {
+export function setupI18n(initial?: string | null, messages: { en: Record<string, string>; vi: Record<string, string>; "pt-PT": Record<string, string> } = { en, vi, "pt-PT": ptPT }) {
   if (isWindows()) {
     // `help.model.*` (huong dan cai dat model) da tach rieng macOS/Windows theo tung tab; platformize se lam hong cau Keychain va "macOS 14".
     const fix = (m: Record<string, string>) => Object.fromEntries(Object.entries(m).map(([k, v]) => [k, typeof v === "string" && !k.startsWith("help.model.") ? platformize(v, true) : v]));
-    messages = { en: fix(messages.en), "pt-PT": fix(messages["pt-PT"]) };
+    messages = { en: fix(messages.en), vi: fix(messages.vi), "pt-PT": fix(messages["pt-PT"]) };
   }
   dictionary.set({}); // addMessages gop sau, nen xoa de lan khoi tao sau thay the han
   addMessages("en", messages.en);
+  addMessages("vi", messages.vi);
   addMessages("pt-PT", messages["pt-PT"]);
   missingKeys.length = 0;
   // svelte-i18n roi ve en trong im lang; AC-49.3 can 1 dong canh bao cho moi khoa thieu o pt-PT.
-  for (const id of Object.keys(messages.en)) {
-    const v = messages["pt-PT"][id];
-    if (typeof v !== "string" || v === "") { missingKeys.push(id); console.warn(`[i18n] missing key in pt-PT: ${id}`); }
+  for (const l of ["pt-PT", "vi"] as const) {
+    for (const id of Object.keys(messages.en)) {
+      const v = messages[l][id];
+      if (typeof v !== "string" || v === "") { missingKeys.push(id); console.warn(`[i18n] missing key in ${l}: ${id}`); }
+    }
   }
   return init({
     fallbackLocale: FALLBACK_LOCALE,
