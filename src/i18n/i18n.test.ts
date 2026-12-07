@@ -41,7 +41,10 @@ test("findFakeStrings bat duoc chuoi gia", () => {
 });
 
 test("0 ky tu hay chuoi tieng Viet trong en va pt-PT (vi la ngon ngu rieng)", () => {
-  for (const [k, v] of [...Object.entries(en), ...Object.entries(pt)]) assert.equal(hasVietnamese(v), false, `${k}: ${v}`);
+  // Ten goc cua ngon ngu (endonym) la ngoai le duy nhat: bo chon hien "Tiếng Việt" nguyen van o moi ngon ngu giao dien.
+  const ENDONYM = new Set(["set.gen.lang.vi"]);
+  for (const [k, v] of [...Object.entries(en), ...Object.entries(pt)]) if (!ENDONYM.has(k)) assert.equal(hasVietnamese(v), false, `${k}: ${v}`);
+  for (const d of [en, vi, pt]) assert.deepEqual([d["set.gen.lang.en"], d["set.gen.lang.vi"], d["set.gen.lang.pt"]], ["English", "Tiếng Việt", "Português (Portugal)"]);
   assert.equal(hasVietnamese("Tiếng Việt"), true);
   assert.equal(hasVietnamese("Português, coração, não"), false);
 });
