@@ -84,3 +84,90 @@ Không có cảnh báo nào.
 
 - Review và merge vào main.
 - Thử Soniox thật và gỡ `blocked_v1` (chưa làm, đúng yêu cầu).
+
+---
+
+# Phần bổ sung: chế độ test nội bộ (thẻ t_5e5c6186b098)
+
+Cùng nhánh `feat/chong-quen-tat-phien-server`, làm sau `4d83bb0`. Không tag, không đẩy lên main. Test không bao giờ gọi Soniox thật: bộ cấp khoá là bản giả (`FakeIssuer`); riêng `SonioxHttpIssuer` được kiểm bằng máy chủ loopback tự dựng trong test. Không đọc hay commit khoá thật.
+
+## Đã làm
+
+- `blocked_v1` **vẫn bật mặc định cho mọi người**. Chế độ nội bộ chỉ hoạt động khi backend `real` và `blocked_v1` còn bật (`Config::internal_mode()`).
+- Chỉ tài khoản có `email_verified = 1` **và** email nằm trong file danh sách (`RLT_INTERNAL_ALLOWLIST_FILE`, ngoài repo, mỗi dòng một email chữ thường) mới nhận lease và khoá Soniox tạm thật cấp từ khoá gốc của chủ. Khớp chính xác, không gộp dấu chấm hay `+` Gmail.
+- **Đọc lại file ở MỖI lần gọi** (không theo mtime): sửa file có hiệu lực ngay, kể cả nhịp tim và gia hạn kế tiếp của lease đang sống. Chọn cách này để khỏi sai do độ phân giải mtime; cái giá là một lần đọc file nhỏ mỗi lần gọi lease.
+- Thất bại là chặn: biến không đặt, file thiếu, rỗng, chỉ có ghi chú, không đọc được, quá 256 KiB, không phải UTF-8 đều chặn tất cả.
+- Mã lỗi rõ: `403 blocked_v1` (ngoài danh sách), `403 email_unverified`, `503 internal_key_not_configured`, `502 soniox_unavailable`, `502 soniox_rejected`. Lỗi cấp khoá không để lại lease hay phần giữ chỗ.
+- Tài khoản nội bộ vẫn chịu hạn mức lớp 3. Có thể đặt trần riêng bằng `RLT_INTERNAL_CAP_DAY_SECONDS` / `RLT_INTERNAL_CAP_MONTH_SECONDS`; bỏ trống thì dùng đúng trần thường. Thứ tự: `cap_override`, trần nội bộ, `cap_config`, mặc định.
+- Tách chi phí: id lease và `client_reference_id` có tiền tố `internal:`; sổ cái `lease.usage_type = internal_transcribe_websocket`, `lease.backend = internal`.
+- Nhật ký chỉ ghi email che `n***@miền#băm8` (HMAC theo pepper). Khoá gốc chỉ nằm trong bộ nhớ, `Debug` của `Config` che; khoá tạm không vào CSDL.
+- File: `server/migrations/0003_internal_test.sql` (cột `account.email_verified`, `lease.usage_type`), `server/src/internal.rs` (mới), `server/src/soniox.rs` (mới, trait `TempKeyIssuer` + `SonioxHttpIssuer`), sửa `config.rs`, `caps.rs`, `service.rs`, `lease.rs`, `db.rs`, `lib.rs`, `main.rs` (dòng khởi động có `internal_mode`, không in đường dẫn), `README.md` (mục "Chế độ test nội bộ"), `tests/account.rs` (thêm cột `email_verified` vào danh sách cột mong đợi của bảng `account`), test mới `server/tests/internal_test.rs` (19 test).
+
+## Bảng điều kiện và test (`server/tests/internal_test.rs`)
+
+| Điều kiện | Test |
+|---|---|
+| Trong danh sách + đã xác minh: nhận lease, khoá tạm giả, tiền tố `internal`, sổ cái đúng, khoá không vào CSDL, heartbeat/renew/end chạy | `listed_and_verified_account_gets_lease_and_real_temp_key_with_internal_marks` |
+| Chữ hoa, dòng trống, comment, dòng rác | `matching_ignores_case_blank_lines_comments_and_junk_lines` |
+| Khớp chính xác, không gộp Gmail | `matching_is_exact_no_gmail_dot_or_plus_folding` |
+| Ngoài danh sách: chặn, không lease, không gọi bộ cấp khoá | `unlisted_account_is_blocked_with_clear_code_and_gets_no_lease_or_key` |
+| Chưa xác minh email: chặn dù có trong danh sách | `unverified_email_is_blocked_even_when_listed`, `login_of_unverified_email_is_still_rejected_...` |
+| File thiếu, rỗng, chỉ comment, rác, quá lớn: chặn tất cả | `missing_empty_unreadable_or_oversized_file_blocks_everyone` |
+| Không đặt biến, đường dẫn là thư mục: chặn tất cả | `unset_variable_and_directory_path_block_everyone` |
+| Danh sách đổi giữa chừng (thêm, bớt, xoá file, đặt lại) có hiệu lực ngay, kể cả nhịp tim | `editing_the_file_takes_effect_on_the_next_call_without_restart` |
+| Hạn mức lớp 3 vẫn áp dụng, mặc định = trần thường | `internal_accounts_use_the_normal_caps_by_default_and_still_hit_them` |
+| Trần nội bộ riêng, ghi đè theo tài khoản đè lên, người ngoài không hưởng | `internal_caps_can_differ_and_apply_only_...` |
+| Biến trần nội bộ sai về trần thường | `invalid_internal_cap_env_values_fall_back_to_normal_caps` |
+| Nhật ký không lộ email đầy đủ hay khoá | `audit_log_never_contains_full_emails_or_keys` |
+| Thiếu khoá gốc: 503, không lease | `missing_master_key_gives_503_and_no_lease` |
+| Soniox lỗi: 502, không lease, không giữ chỗ | `issuer_failure_leaves_no_lease_and_no_reservation` |
+| Backend giả lập không đổi; `blocked_v1=false` + backend thật vẫn 501 | `simulated_backend_is_unchanged_and_ignores_the_list`, `flag_off_real_backend_stays_not_implemented_...` |
+| Yêu cầu HTTP tới Soniox đúng tài liệu (loopback), lỗi không lộ nội dung | `http_issuer_sends_the_documented_request_...`, `http_issuer_maps_errors_without_leaking_the_body` |
+
+## Lệnh đã chạy và kết quả thật
+
+`cargo test --workspace --no-fail-fast` (trong `/Volumes/Node/rlt-qt-server`), lần chạy cuối, exit 0: tổng cộng dồn các dòng `test result` là **1853 passed, 0 failed, 6 ignored**. Các dòng liên quan máy chủ:
+
+```
+unittests src/lib.rs (rlt_account_server)   test result: ok. 32 passed; 0 failed
+tests/account.rs                            test result: ok. 18 passed; 0 failed
+tests/chong_quen_tat_phien.rs               test result: ok. 37 passed; 0 failed
+tests/drive_exchange.rs                     test result: ok. 14 passed; 0 failed
+tests/google_exchange.rs                    test result: ok. 15 passed; 0 failed
+tests/http.rs                               test result: ok. 5 passed; 0 failed
+tests/idtoken_rs256.rs                      test result: ok. 19 passed; 0 failed
+tests/internal_test.rs                      test result: ok. 19 passed; 0 failed
+tests/lease.rs                              test result: ok. 18 passed; 0 failed
+```
+
+Độ ổn định của bộ test mới: chạy lặp `cargo test --test internal_test` 40 lần, cả 40 lần `19 passed; 0 failed`.
+
+Clippy:
+
+```
+$ cargo clippy --workspace --all-targets -- -D warnings
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.16s
+$ (cd server && cargo clippy --all-targets -- -D warnings)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.90s
+```
+
+Không có cảnh báo nào.
+
+### Test chập chờn có sẵn (không do thay đổi này)
+
+`tests/chong_quen_tat_phien.rs` thỉnh thoảng hỏng (ví dụ `ac_qt07_1_hundred_fake_heartbeats_add_up_to_used_day_and_month`: `left: 3001, right: 3000`). Một lần chạy toàn workspace trong lúc làm việc cũng gặp lỗi này. Tôi kiểm tra trên cây sạch `4d83bb0` (worktree tạm, không có thay đổi nào của tôi): **4 trên 25 lần chạy hỏng** (các test `ac_qt07_1`, `ac_qt08`, `ac_qt09_4`, `adr19_1`, `adr19_4`). Nguyên nhân: `Clock` trong test là giờ thật cộng độ lệch (`util.rs`), nên khi giây thật nhảy qua ranh giới giữa các bước của test thì số liệu lệch 1 giây. Tôi **không sửa** vì ngoài phạm vi thẻ này. Đề xuất riêng: cho `Clock` chế độ cố định (không cộng giờ thật) trong test, hoặc chạy lại khi gặp. Bộ `internal_test.rs` mới không dính lỗi này (40/40).
+
+## Điểm lệch và hạn chế (cần chủ biết)
+
+1. **`usage_type` gửi Soniox không có tiền tố `internal`**: đây là enum cố định (`transcribe_websocket` hoặc `tts_rt`), không thêm tiền tố được. Chi phí được tách bằng `client_reference_id` (`internal:...`) và cột sổ cái `internal_transcribe_websocket`.
+2. **Đọc file mỗi lần gọi** thay vì theo mtime (xem trên).
+3. **Lời gọi HTTP chặn tới Soniox chạy khi đang giữ khoá CSDL** (timeout kết nối 3 giây, tổng 8 giây, không theo chuyển hướng). Chấp nhận được với nhóm test nhỏ, không phù hợp lượng người dùng lớn.
+4. Tài khoản có sẵn trước migration `0003` có `email_verified = 0` cho đến lần đăng nhập Google kế tiếp (đăng nhập luôn đòi email đã xác minh nên tự đặt lên 1). Tài khoản tạo qua `create_account` được đặt 1.
+5. `end_lease` cũng bị cổng này chặn với tài khoản ngoài danh sách (cùng quy tắc với heartbeat và renew).
+6. Chưa thử với Soniox thật (không có khoá, theo yêu cầu): hình dạng yêu cầu/phản hồi dựa trên tài liệu Soniox và kiểm bằng máy chủ loopback.
+
+## Việc còn lại cho chủ
+
+- Tạo và quản lý file danh sách ngoài repo, đặt `RLT_INTERNAL_ALLOWLIST_FILE`, `RLT_ACCOUNT_LEASE_BACKEND=real`.
+- Nạp khoá Soniox thật vào `RLT_SONIOX_API_KEY_FILE` (chmod 600) và tự thử bằng tay với một tài khoản trong danh sách.
+- Review và merge hoặc đẩy nhánh.

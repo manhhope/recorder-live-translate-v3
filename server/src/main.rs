@@ -14,9 +14,10 @@ fn main() {
     let conn = rlt_account_server::db::open(db_path.as_deref()).expect("mo CSDL");
     let bind = cfg.bind.clone();
     eprintln!(
-        "rlt-account-server (GIA LAP): blocked_v1={} backend={:?} fake_idp={} google_login={} bind={bind}",
+        "rlt-account-server (GIA LAP): blocked_v1={} backend={:?} internal_mode={} fake_idp={} google_login={} bind={bind}",
         cfg.blocked_v1,
         cfg.lease_backend,
+        cfg.internal_mode(),
         cfg.fake_idp_active(),
         if cfg.google_login_ready() { "san_sang" } else { "TAT (thieu RLT_GOOGLE_CLIENT_SECRET / _FILE)" }
     );

@@ -62,6 +62,11 @@ pub struct Service {
     /// Khoa vua cap theo `(account_id, request_id)`, CHI trong bo nho de gui lai cung khoa khi app thu lai (idempotent).
     /// Khong bao gio xuong CSDL hay nhat ky; moi muc het han cung khoa. Bi gioi han kich thuoc.
     pub(crate) grants: Mutex<HashMap<(String, String), (Value, i64)>>,
+    /// Bo cap khoa Soniox tam that cho che do noi bo. `None` = tu dung khoa goc trong `cfg.soniox_api_key` (san xuat).
+    /// Kiem thu dat ban gia bang `with_key_issuer`: khong goi Soniox that.
+    pub(crate) key_issuer: Option<std::sync::Arc<dyn crate::soniox::TempKeyIssuer>>,
+    /// Nhat ky kiem toan che do noi bo (vong gioi han). Chi chua email DA CHE (xem `internal::mask_email`), khong bao gio khoa.
+    pub(crate) audit: Mutex<std::collections::VecDeque<String>>,
 }
 
 /// `Debug` thu cong: khong in CSDL, bo dem hay khoa; `cfg` da tu che pepper va fake_secret.
@@ -115,7 +120,7 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default(), drive_exchange_limiter: Default::default(), drive_refresh_limiter: Default::default(), started_at: 0, lease_api_limiter: Default::default(), grants: Default::default() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default(), drive_exchange_limiter: Default::default(), drive_refresh_limiter: Default::default(), started_at: 0, lease_api_limiter: Default::default(), grants: Default::default(), key_issuer: None, audit: Default::default() }
         .stamp_start()
     }
 
@@ -128,6 +133,17 @@ impl Service {
     pub fn with_jwks(mut self, jwks: crate::jwks::JwksCache) -> Service {
         self.jwks = jwks;
         self
+    }
+
+    /// Thay bo cap khoa Soniox tam (kiem thu dung ban gia).
+    pub fn with_key_issuer(mut self, issuer: std::sync::Arc<dyn crate::soniox::TempKeyIssuer>) -> Service {
+        self.key_issuer = Some(issuer);
+        self
+    }
+
+    /// Cac dong nhat ky kiem toan che do noi bo gan day nhat (email da che).
+    pub fn internal_audit_lines(&self) -> Vec<String> {
+        self.audit.lock().unwrap().iter().cloned().collect()
     }
 
     /// Truy cap CSDL cho kiem thu va cong cu van hanh noi bo (quet bao mat, dem hang).
@@ -258,7 +274,8 @@ impl Service {
                 if status != "active" {
                     return Err(ApiError::new(403, "account_locked", "tai khoan dang bi khoa"));
                 }
-                tx.execute("UPDATE account SET email = ?1 WHERE id = ?2", params![claims.email, id])?;
+                // idtoken::verify da tu choi email chua xac minh, nen toi day email luon la email da xac minh
+                tx.execute("UPDATE account SET email = ?1, email_verified = 1 WHERE id = ?2", params![claims.email, id])?;
                 (id, false, 0)
             }
             None => {
@@ -356,8 +373,8 @@ impl Service {
         let trial = if seen { 0 } else { self.cfg.trial_seconds };
         let id = random_hex::<12>();
         tx.execute(
-            "INSERT INTO account (id, google_sub, email, opaque_ref, plan, status, terms_version, terms_accepted_at, created_at)
-             VALUES (?1,?2,?3,?4,?5,'active',?6,?7,?7)",
+            "INSERT INTO account (id, google_sub, email, opaque_ref, plan, status, terms_version, terms_accepted_at, created_at, email_verified)
+             VALUES (?1,?2,?3,?4,?5,'active',?6,?7,?7,1)",
             params![id, sub, email, random_hex::<16>(), if trial > 0 { "trial" } else { "none" }, self.cfg.terms_version, now],
         )?;
         tx.execute(
@@ -465,6 +482,7 @@ impl Service {
                       "remaining_seconds": (total - used - reserved).max(0)},
             "devices": devices, "active_lease": active_lease > 0,
             "blocked_v1": self.cfg.blocked_v1,
+            "internal_access": crate::internal::account_is_internal(&db, &self.cfg, &ctx.account_id),
             "backend": match self.cfg.lease_backend { LeaseBackend::Simulated => "simulated", LeaseBackend::Real => "real" },
         }))
     }

@@ -64,3 +64,28 @@ Giá trị sai (không phải số nguyên không âm, hoặc tỉ lệ ngoài (
 - `POST /v1/lease` và `/v1/lease/renew` nhận `request_id` (idempotent); `renew` còn nhận `resume_of_lease_id` để nối lại sau khi máy chủ chết. Gia hạn sớm (còn ≤ 630 giây) cấp khoá sống 660 giây và giữ chỗ cho luồng kế tiếp.
 - Giới hạn tần suất mặc định trong `Config`: gia hạn 30 lần mỗi giờ mỗi tài khoản, API lease 30 yêu cầu mỗi phút mỗi tài khoản và 600 toàn cục (`429 rate_limited`).
 - Cờ `blocked_v1` vẫn bật mặc định: backend thật bị chặn (`403 blocked_v1`), chỉ chạy backend mô phỏng (khoá `sim_...`, `ws_url` miền `.invalid`).
+
+## Chế độ test nội bộ (backend thật chỉ cho người trong danh sách)
+
+`blocked_v1` **vẫn bật mặc định cho mọi người**. Chế độ này chỉ có hiệu lực khi `RLT_ACCOUNT_LEASE_BACKEND=real` và `blocked_v1` còn bật. Khi đó chỉ tài khoản **đã xác minh email** (`email_verified`) **và** có email trong file danh sách mới nhận lease và khoá Soniox tạm thật (cấp từ khoá Soniox của chủ). Mọi người khác nhận `403`. Đặt `blocked_v1=false` cùng backend thật vẫn trả `501 real_backend_not_implemented`.
+
+| Biến | Ý nghĩa |
+|---|---|
+| `RLT_INTERNAL_ALLOWLIST_FILE` | Đường dẫn file danh sách, **để ngoài repo**. Mỗi dòng một email, chữ thường. Dòng trống và dòng bắt đầu bằng `#` bị bỏ qua; dòng không giống email bị bỏ qua. Khớp **chính xác** (không gộp dấu chấm hay `+` của Gmail). Tối đa 256 KiB. |
+| `RLT_SONIOX_API_KEY_FILE` (hoặc `RLT_SONIOX_API_KEY`) | Khoá Soniox gốc của chủ. Chỉ nằm trong bộ nhớ máy chủ; không vào CSDL, nhật ký hay `Debug`. Cùng quy tắc chmod 600 như các file bí mật khác. |
+| `RLT_INTERNAL_CAP_DAY_SECONDS`, `RLT_INTERNAL_CAP_MONTH_SECONDS` | (Tuỳ chọn) trần riêng cho nhóm nội bộ. Bỏ trống hoặc sai: dùng đúng trần thường (`RLT_CAP_DAY_SECONDS`, `RLT_CAP_MONTH_SECONDS`). Thứ tự ưu tiên: `cap_override` theo tài khoản, rồi trần nội bộ, rồi `cap_config`, rồi mặc định. Hạn mức gói và lớp 3 vẫn áp dụng. |
+
+- **File được đọc lại ở MỖI lần gọi** (không đệm theo mtime) nên sửa file có hiệu lực ngay, không cần khởi động lại; gỡ một email thì nhịp tim và gia hạn kế tiếp của người đó bị chặn. Cách này tránh sai sót do độ phân giải mtime. Cái giá là một lần đọc file nhỏ mỗi yêu cầu lease, chấp nhận được với nhóm người dùng nhỏ.
+- **Thất bại là chặn** (fail closed): biến không đặt, file thiếu, rỗng, chỉ có ghi chú, không đọc được, quá lớn hay không phải UTF-8 đều chặn tất cả.
+- Mã lỗi: `403 blocked_v1` (không có trong danh sách), `403 email_unverified` (có trong danh sách nhưng chưa xác minh email), `503 internal_key_not_configured` (chưa nạp khoá Soniox), `502 soniox_unavailable` / `502 soniox_rejected` (Soniox lỗi hoặc từ chối khoá gốc; không lưu lease, không giữ chỗ).
+- **Tách chi phí**: id lease và `client_reference_id` gửi Soniox có tiền tố `internal:`; cột sổ cái `lease.usage_type` ghi `internal_transcribe_websocket` và `backend` ghi `internal`. Lưu ý: tham số `usage_type` gửi cho Soniox là enum cố định nên giữ nguyên `transcribe_websocket` (không thêm được tiền tố), chi phí tách bằng `client_reference_id`.
+- **Nhật ký**: chỉ ghi email dạng che `n***@miền#băm8` (HMAC theo pepper), không bao giờ email đầy đủ hay khoá.
+- Giới hạn đã biết: lời gọi HTTP chặn tới Soniox (timeout kết nối 3 giây, tổng 8 giây, không theo chuyển hướng) chạy khi đang giữ khoá CSDL, nên chỉ phù hợp nhóm test nhỏ.
+- Tài khoản có sẵn trước migration `0003` có `email_verified = 0` cho đến lần đăng nhập Google kế tiếp (đăng nhập luôn yêu cầu email đã xác minh nên tự đặt lên 1).
+
+```sh
+RLT_ACCOUNT_LEASE_BACKEND=real \
+RLT_INTERNAL_ALLOWLIST_FILE=/đường/dẫn/ngoài/repo/internal-allowlist.txt \
+RLT_SONIOX_API_KEY_FILE=/đường/dẫn/.soniox-owner-key \
+cargo run -p rlt-account-server
+```

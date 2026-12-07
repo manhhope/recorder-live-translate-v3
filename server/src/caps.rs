@@ -1,7 +1,7 @@
 //! Han muc ghi am o may chu (lop 3 cua tinh nang chong quen tat phien, spec US-QT07 den US-QT10).
 //!
 //! Mot tai khoan bi chan boi han muc NHO NHAT trong ba: goi/dung thu (`trial` hoac `plan`), thang, ngay (UTC).
-//! Gia tri mac dinh nam trong `Config`; bang `cap_config` doi nong (doc moi yeu cau, nen co hieu luc ngay, <= 60 giay),
+//! Tai khoan noi bo (che do test, xem `internal.rs`) co the co han muc rieng trong `Config`. Gia tri mac dinh nam trong `Config`; bang `cap_config` doi nong (doc moi yeu cau, nen co hieu luc ngay, <= 60 giay),
 //! bang `cap_override` ghi de theo tai khoan. Gia tri hong (am, khong phai so) roi ve MAC DINH, khong bao gio
 //! "khong gioi han" (AC-QT07.5, NF-QT9). Moi lan doi deu ghi `cap_audit` (AC-QT10.4).
 
@@ -81,8 +81,14 @@ pub(crate) fn caps_for(conn: &Connection, cfg: &Config, account_id: &str) -> Cap
         .ok()
         .flatten()
         .unwrap_or((None, None));
-    let day = ov.0.filter(|v| *v >= 0).or_else(|| config_value(conn, "cap_day_seconds").and_then(|v| parse_cap_seconds(&v))).unwrap_or(cfg.cap_day_seconds);
-    let month = ov.1.filter(|v| *v >= 0).or_else(|| config_value(conn, "cap_month_seconds").and_then(|v| parse_cap_seconds(&v))).unwrap_or(cfg.cap_month_seconds);
+    // han muc rieng cho tai khoan noi bo: chi doc file danh sach khi co cau hinh va tai khoan co the thuoc che do noi bo
+    let (int_day, int_month) = if (cfg.internal_cap_day_seconds.is_some() || cfg.internal_cap_month_seconds.is_some()) && crate::internal::account_is_internal(conn, cfg, account_id) {
+        (cfg.internal_cap_day_seconds, cfg.internal_cap_month_seconds)
+    } else {
+        (None, None)
+    };
+    let day = ov.0.filter(|v| *v >= 0).or(int_day).or_else(|| config_value(conn, "cap_day_seconds").and_then(|v| parse_cap_seconds(&v))).unwrap_or(cfg.cap_day_seconds);
+    let month = ov.1.filter(|v| *v >= 0).or(int_month).or_else(|| config_value(conn, "cap_month_seconds").and_then(|v| parse_cap_seconds(&v))).unwrap_or(cfg.cap_month_seconds);
     let ratio = config_value(conn, "cap_warn_ratio").and_then(|v| parse_cap_ratio(&v)).unwrap_or(cfg.cap_warn_ratio);
     Caps { day, month, ratio }
 }

@@ -13,6 +13,8 @@
 use crate::caps::{self, Limits};
 use crate::config::{Config, LeaseBackend};
 use crate::service::{ApiError, ApiResult, AuthCtx, Service};
+use crate::internal;
+use crate::soniox::{self, IssueError, SonioxHttpIssuer, TempKeyIssuer, TempKeyRequest};
 use crate::util::random_hex;
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
@@ -33,6 +35,15 @@ pub const TOLERANCE: i64 = 60;
 const RESUME_WINDOW: i64 = 3600;
 const MAX_REQUEST_ID: usize = 64;
 const MAX_CACHED_GRANTS: usize = 4096;
+
+/// Noi cap khoa cho mot yeu cau lease.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Mode {
+    /// Khoa gia `sim_...`, ws_url `.invalid`.
+    Simulated,
+    /// Che do test noi bo: khoa Soniox tam that cua chu.
+    Internal,
+}
 
 struct LeaseRow {
     account_id: Option<String>,
@@ -174,17 +185,98 @@ pub struct RenewReq<'a> {
 }
 
 impl Service {
-    /// Chan duong that. Phai chay truoc moi viec khac cua API lease (sau xac thuc).
-    fn require_simulated(&self) -> ApiResult<()> {
+    /// Cong vao API lease (sau xac thuc, truoc moi viec khac). Tra noi cap khoa cho yeu cau nay.
+    ///
+    /// - backend gia: ai cung nhan khoa gia (hanh vi cu);
+    /// - backend that + `blocked_v1` TAT: duong thuong mai CHUA cai dat (501);
+    /// - backend that + `blocked_v1` BAT (mac dinh): chan moi nguoi (403), TRU tai khoan noi bo, tuc la `email_verified`
+    ///   VA email nam trong file `RLT_INTERNAL_ALLOWLIST_FILE` (doc lai o moi lan goi). Tai khoan noi bo nhan khoa Soniox
+    ///   tam that cua chu va van chiu han muc lop 3.
+    ///
+    /// `log`: ghi nhat ky kiem toan (chi o `POST /v1/lease` de khong ngap nhat ky bang nhip tim cua nguoi bi chan).
+    fn gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
         match self.cfg.lease_backend {
-            LeaseBackend::Simulated => Ok(()),
-            LeaseBackend::Real if self.cfg.blocked_v1 => Err(ApiError::new(
+            LeaseBackend::Simulated => Ok(Mode::Simulated),
+            LeaseBackend::Real if !self.cfg.blocked_v1 => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
+            LeaseBackend::Real => self.internal_gate(ctx, log),
+        }
+    }
+
+    fn internal_gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
+        let row: Option<(String, i64)> = {
+            let db = self.db.lock().unwrap();
+            db.query_row("SELECT email, email_verified FROM account WHERE id = ?1", params![ctx.account_id], |r| Ok((r.get(0)?, r.get(1)?))).optional()?
+        };
+        let blocked = || {
+            ApiError::new(
                 403,
                 "blocked_v1",
                 "cap lease that dang bi chan (blocked_v1) cho den khi co van ban dong y cua nha cung cap (V-1)",
-            )),
-            LeaseBackend::Real => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
+            )
+        };
+        let Some((email, verified)) = row else { return Err(blocked()) };
+        let who = internal::mask_email(&self.cfg.pepper, &email);
+        let deny = |reason: &str, e: ApiError| {
+            if log {
+                self.audit_line(format!("internal deny reason={reason} acct={who}"));
+            }
+            e
+        };
+        if verified != 1 {
+            return Err(deny("email_unverified", ApiError::new(403, "email_unverified", "email chua duoc xac minh nen chua dung duoc che do test noi bo")));
         }
+        if !internal::is_allowed(self.cfg.internal_allowlist_file.as_deref(), &email) {
+            return Err(deny("not_listed", blocked()));
+        }
+        if self.key_issuer.is_none() && self.cfg.soniox_api_key.is_none() {
+            return Err(deny(
+                "key_missing",
+                ApiError::new(503, "internal_key_not_configured", "may chu chua nap khoa Soniox cua chu (RLT_SONIOX_API_KEY_FILE)"),
+            ));
+        }
+        if log {
+            self.audit_line(format!("internal allow acct={who}"));
+        }
+        Ok(Mode::Internal)
+    }
+
+    /// Ghi mot dong kiem toan (email da che) ra stderr va vong nho gioi han 256 dong.
+    fn audit_line(&self, line: String) {
+        eprintln!("[internal] {line}");
+        let mut q = self.audit.lock().unwrap();
+        if q.len() >= 256 {
+            q.pop_front();
+        }
+        q.push_back(line);
+    }
+
+    /// Tao khoa cho yeu cau: khoa gia, hoac khoa Soniox tam that (che do noi bo). Khoa that KHONG bao gio vao nhat ky/CSDL.
+    fn grant_for(&self, mode: Mode, lease_id: &str, expires_in: i64, now: i64, max_session: i64) -> ApiResult<Value> {
+        if mode == Mode::Simulated {
+            return Ok(sim_grant(lease_id, expires_in, now, max_session));
+        }
+        let req = TempKeyRequest { client_reference_id: lease_id.to_string(), expires_in_seconds: expires_in, max_session_duration_seconds: max_session.max(1) };
+        let res = match (&self.key_issuer, &self.cfg.soniox_api_key) {
+            (Some(i), _) => i.issue(&req),
+            (None, Some(k)) => SonioxHttpIssuer::production(k.clone()).issue(&req),
+            (None, None) => Err(IssueError::NotConfigured),
+        };
+        let key = res.map_err(|e| match e {
+            IssueError::NotConfigured => ApiError::new(503, "internal_key_not_configured", "may chu chua nap khoa Soniox cua chu"),
+            IssueError::Unavailable => ApiError::new(502, "soniox_unavailable", "khong cap duoc khoa tam, thu lai sau").with(json!({"retry_after": 10})),
+            IssueError::Rejected(_) => ApiError::new(502, "soniox_rejected", "Soniox tu choi yeu cau cap khoa tam (kiem tra khoa goc cua chu)"),
+        })?;
+        Ok(json!({
+            "lease_id": lease_id,
+            "ws_url": soniox::SONIOX_WS_URL,
+            "auth": key,
+            "expires_at": now + expires_in,
+            "expires_in_seconds": expires_in,
+            "max_session_seconds": max_session,
+            "region": "soniox",
+            "simulated": false,
+            "internal": true,
+        }))
     }
 
     /// Gioi han tan suat API lease theo tai khoan (va toan cuc): chan app loi vong lap, khong chan nhip tim binh thuong.
@@ -253,18 +345,18 @@ impl Service {
 
     /// Xin lease moi. `request_id` (neu co) lam viec xin lai cung khoa khi phan hoi bi mat (idempotent).
     pub fn start_lease_with(&self, ctx: &AuthCtx, request_id: Option<&str>) -> ApiResult<Value> {
-        self.require_simulated()?;
+        let mode = self.gate(ctx, true)?;
         let rid = check_request_id(request_id)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
-        self.create_lease(&mut g, ctx, now, rid, None)
+        self.create_lease(&mut g, ctx, now, rid, None, mode)
     }
 
     /// Tao mot lease moi (xin moi hoac noi lai). Tu mo giao dich va luon commit truoc khi tra loi, ke ca loi han muc
     /// (de ghi duoc `cap_hit`).
-    fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>) -> ApiResult<Value> {
+    fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>, mode: Mode) -> ApiResult<Value> {
         let tx = conn.transaction()?;
         if let Some(rid) = rid {
             let prev: Option<String> = tx
@@ -314,16 +406,28 @@ impl Service {
         let reservation = by_cap.min(self.cfg.lease_max_seconds);
         let limit_kind = if by_cap < self.cfg.lease_max_seconds { lim.binding().kind } else { "lmax" };
         let opaque: String = tx.query_row("SELECT opaque_ref FROM account WHERE id = ?1", params![ctx.account_id], |r| r.get(0))?;
-        let lease_id = format!("{opaque}:{}", random_hex::<8>());
-        let grant = sim_grant(&lease_id, SIM_KEY_TTL, now, reservation);
-        let key_prefix: String = grant["auth"].as_str().unwrap_or("").chars().take(8).collect();
+        // lease id cung la client_reference_id gui Soniox: lease noi bo mang tien to `internal:` de tach chi phi
+        let lease_id = match mode {
+            Mode::Simulated => format!("{opaque}:{}", random_hex::<8>()),
+            Mode::Internal => format!("{}{opaque}:{}", soniox::INTERNAL_PREFIX, random_hex::<8>()),
+        };
+        let grant = self.grant_for(mode, &lease_id, SIM_KEY_TTL, now, reservation)?;
+        // chi khoa gia moi co tien to luu duoc; khoa that khong bao gio duoc luu, ke ca mot phan
+        let key_prefix: String = match mode {
+            Mode::Simulated => grant["auth"].as_str().unwrap_or("").chars().take(8).collect(),
+            Mode::Internal => "-".into(),
+        };
+        let (backend, usage_type) = match mode {
+            Mode::Simulated => ("simulated", "simulated"),
+            Mode::Internal => ("internal", soniox::INTERNAL_USAGE_TYPE),
+        };
         let device_id: String = tx.query_row("SELECT device_id FROM device WHERE id = ?1", params![ctx.device_row_id], |r| r.get(0))?;
         tx.execute(
             "INSERT INTO lease (id, account_id, device_id, reserved_seconds, charged_seconds, provider_seconds, provisional_seconds,
                                 reported_seconds, reconnect_count, state, backend, key_prefix, started_at, last_heartbeat_at,
-                                limit_kind, resume_of)
-             VALUES (?1,?2,?3,?4,0,0,0,0,0,'active','simulated',?5,?6,?6,?7,?8)",
-            params![lease_id, ctx.account_id, device_id, reservation, key_prefix, now, limit_kind, resume_of],
+                                limit_kind, resume_of, usage_type)
+             VALUES (?1,?2,?3,?4,0,0,0,0,0,'active',?9,?5,?6,?6,?7,?8,?10)",
+            params![lease_id, ctx.account_id, device_id, reservation, key_prefix, now, limit_kind, resume_of, backend, usage_type],
         )?;
         tx.execute(
             "UPDATE quota_cycle SET reserved_seconds = reserved_seconds + ?1
@@ -365,7 +469,7 @@ impl Service {
     }
 
     pub fn heartbeat(&self, ctx: &AuthCtx, lease_id: &str, reported: Option<i64>) -> ApiResult<Value> {
-        self.require_simulated()?;
+        self.gate(ctx, false)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
@@ -421,7 +525,7 @@ impl Service {
     }
 
     pub fn renew_with(&self, ctx: &AuthCtx, lease_id: &str, req: RenewReq) -> ApiResult<Value> {
-        self.require_simulated()?;
+        let mode = self.gate(ctx, false)?;
         let rid = check_request_id(req.request_id)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
@@ -450,7 +554,7 @@ impl Service {
                     return Err(ApiError::new(410, "lease_ended", "lease da ket thuc").with(json!({"end_reason": l.end_reason, "charged_seconds": l.charged})));
                 }
                 let left = (l.reserved - (now - l.started_at)).max(0);
-                let mut out = sim_grant(&prev_id, expires_in, now, if added > 0 { added.min(left) } else { left });
+                let mut out = self.grant_for(mode, &prev_id, expires_in, now, if added > 0 { added.min(left) } else { left })?;
                 out["replayed"] = json!(true);
                 out["reserved_added"] = json!(0);
                 return Ok(out);
@@ -470,7 +574,7 @@ impl Service {
                     return Err(ApiError::new(410, "lease_ended", "lease da ket thuc, khong noi lai duoc")
                         .with(json!({"end_reason": l.end_reason, "charged_seconds": l.charged, "resumable": false})));
                 }
-                return self.create_lease(&mut g, ctx, now, rid, Some(old));
+                return self.create_lease(&mut g, ctx, now, rid, Some(old), mode);
             }
         }
 
@@ -511,12 +615,12 @@ impl Service {
                  WHERE account_id = ?2 AND cycle_start = (SELECT MAX(cycle_start) FROM quota_cycle WHERE account_id = ?2)",
                 params![extra, ctx.account_id],
             )?;
-            let mut g = sim_grant(target, EARLY_KEY_TTL, now, extra);
+            let mut g = self.grant_for(mode, target, EARLY_KEY_TTL, now, extra)?;
             g["early"] = json!(true);
             (g, "early", extra)
         } else {
             tx.execute("UPDATE lease SET last_heartbeat_at = ?1, reconnect_count = reconnect_count + 1 WHERE id = ?2", params![now, target])?;
-            let mut g = sim_grant(target, SIM_KEY_TTL, now, left.min(rem + 60));
+            let mut g = self.grant_for(mode, target, SIM_KEY_TTL, now, left.min(rem + 60))?;
             g["reconnect_count"] = json!(l.reconnects + 1);
             g["early"] = json!(false);
             (g, "renew", 0)
@@ -540,7 +644,7 @@ impl Service {
 
     /// Ket thuc lease. Lap lai thi tra ket qua cu (idempotent).
     pub fn end_lease(&self, ctx: &AuthCtx, lease_id: &str, reported: Option<i64>) -> ApiResult<Value> {
-        self.require_simulated()?;
+        self.gate(ctx, false)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();

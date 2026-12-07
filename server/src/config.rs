@@ -91,6 +91,17 @@ pub struct Config {
     /// So yeu cau API lease (lease, heartbeat, renew, end) toi da trong 60 giay: theo tai khoan va toan he thong.
     pub lease_api_per_min: i64,
     pub lease_api_global_per_min: i64,
+    /// CHE DO TEST NOI BO. File danh sach email (mot dong mot email, chu thuong) NGOAI repo, bien `RLT_INTERNAL_ALLOWLIST_FILE`.
+    /// Chi co tac dung khi backend `real` va `blocked_v1` bat: tai khoan `email_verified` nam trong file moi duoc cap lease
+    /// va khoa Soniox tam that. Thieu/rong/khong doc duoc = chan tat ca. Doc lai o MOI lan hoi (xem `internal.rs`).
+    pub internal_allowlist_file: Option<std::path::PathBuf>,
+    /// Han muc RIENG cho tai khoan noi bo (giay/ngay, giay/thang). `None` = dung han muc thuong. Van la han muc lop 3:
+    /// thu tu uu tien cho tai khoan noi bo la ghi de theo tai khoan, roi hai bien nay, roi cau hinh nong, roi mac dinh.
+    pub internal_cap_day_seconds: Option<i64>,
+    pub internal_cap_month_seconds: Option<i64>,
+    /// Khoa Soniox GOC cua chu (`RLT_SONIOX_API_KEY` hoac `RLT_SONIOX_API_KEY_FILE`). Chi nam trong bo nho may chu, khong
+    /// bao gio gui cho app (app chi nhan khoa tam). Thieu thi che do noi bo tra 503 `internal_key_not_configured`.
+    pub soniox_api_key: Option<Secret>,
     pub bind: String,
 }
 
@@ -150,6 +161,10 @@ impl std::fmt::Debug for Config {
             .field("renew_per_hour", &self.renew_per_hour)
             .field("lease_api_per_min", &self.lease_api_per_min)
             .field("lease_api_global_per_min", &self.lease_api_global_per_min)
+            .field("internal_allowlist", &self.internal_allowlist_file.is_some())
+            .field("internal_cap_day_seconds", &self.internal_cap_day_seconds)
+            .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
+            .field("soniox_api_key", &self.soniox_api_key)
             .field("bind", &self.bind)
             .finish()
     }
@@ -203,6 +218,10 @@ impl Default for Config {
             renew_per_hour: 30,
             lease_api_per_min: 30,
             lease_api_global_per_min: 600,
+            internal_allowlist_file: None,
+            internal_cap_day_seconds: None,
+            internal_cap_month_seconds: None,
+            soniox_api_key: None,
             bind: "127.0.0.1:8787".into(),
         }
     }
@@ -337,7 +356,16 @@ impl Config {
         if let Some(v) = env::var("RLT_CAP_WARN_RATIO").ok().and_then(|v| parse_cap_ratio(&v)) {
             c.cap_warn_ratio = v;
         }
+        c.internal_allowlist_file = env::var("RLT_INTERNAL_ALLOWLIST_FILE").ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).map(Into::into);
+        c.internal_cap_day_seconds = env::var("RLT_INTERNAL_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
+        c.internal_cap_month_seconds = env::var("RLT_INTERNAL_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
+        c.soniox_api_key = read_secret_env("RLT_SONIOX_API_KEY", "RLT_SONIOX_API_KEY_FILE")?;
         Ok(c)
+    }
+
+    /// Che do test noi bo dang mo: backend that + `blocked_v1` van bat (khi `blocked_v1` tat thi duong that van la 501).
+    pub fn internal_mode(&self) -> bool {
+        self.lease_backend == LeaseBackend::Real && self.blocked_v1
     }
 
     /// Nha cung cap gia chi duoc bat khi la ban debug VA da bat co.
