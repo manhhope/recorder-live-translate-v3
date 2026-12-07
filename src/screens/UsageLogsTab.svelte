@@ -1,13 +1,14 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { _, formatCurrency, formatNumber, locale, currentLocale } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import type { UsageSourceOut } from "../lib/api.ts";
   import QuotaCard from "../lib/QuotaCard.svelte";
   import { applyFailure, applyRefresh, hasSoniox, shortDate, showsUpdatedAt, updatedTime, weekdayIndex, type UsageWarning } from "../lib/usage-swr.ts";
 
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   const weekKeys = ["set.week.0", "set.week.1", "set.week.2", "set.week.3"];
   const dayKeys = ["day.mon", "day.tue", "day.wed", "day.thu", "day.fri", "day.sat", "day.sun"];
   let week = $state(0);

@@ -5,7 +5,7 @@
   import { tick, type Snippet } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
-  import { formatNumber } from "../i18n/format.ts";
+  import { formatNumber, type Locale } from "../i18n/format.ts";
   import { DOC_MAX_PER_CHAT, type DocumentDto } from "./api.ts";
   import { DOC_TYPE_LABEL, docMeta, docMetaShort, shortCount } from "./doc-ui.ts";
 
@@ -19,7 +19,7 @@
     info?: Snippet;
   } = $props();
 
-  const loc = $derived($locale === "pt-PT" ? "pt-PT" : "en");
+  const loc = $derived(($locale as Locale) ?? "en");
   const nf = (n: number) => formatNumber(n, loc);
   const meta = (d: DocumentDto) => docMeta(d, (k, v) => $_(k, { values: v }), nf);
   const metaShort = (d: DocumentDto) => docMetaShort(d, (k, v) => $_(k, { values: v }), n => shortCount(n, loc));

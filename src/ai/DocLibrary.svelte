@@ -4,7 +4,7 @@
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
   import { pushLayer } from "../lib/layers.svelte.ts";
-  import { formatDate, formatNumber } from "../i18n/format.ts";
+  import { formatDate, formatNumber, type Locale } from "../i18n/format.ts";
   import * as api from "./api.ts";
   import { DOC_TYPE_LABEL, docMeta } from "./doc-ui.ts";
 
@@ -16,7 +16,7 @@
   let loaded = $state(false);
   let confirmId = $state<number | null>(null);
   let errCode = $state<string | null>(null);
-  const loc = $derived($locale === "pt-PT" ? "pt-PT" : "en");
+  const loc = $derived(($locale as Locale) ?? "en");
   const nf = (n: number) => formatNumber(n, loc);
   const meta = (d: api.DocumentDto) => docMeta(d, (k, v) => $_(k, { values: v }), nf);
   const day = (iso: string) => { const t = Date.parse(iso.includes("T") || iso.endsWith("Z") ? iso : iso.replace(" ", "T") + "Z"); return Number.isNaN(t) ? iso : formatDate(t, loc, { dateStyle: "medium" }); };

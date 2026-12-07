@@ -525,7 +525,7 @@
   <h4>{$_("set.doc.title")}</h4>
   <p class="hint">{$_("set.doc.hint")}</p>
   <div class="rw"><b>{$_("set.doc.chars")}</b><div class="rr"><label class="fld"><input type="number" min="5000" max="200000" step="1000" aria-label={$_("set.doc.chars")} bind:value={docChars} /></label><span class="hint">{$_("set.doc.chars.hint")}</span></div></div>
-  {#if docStats}<p class="hint" data-testid="doc-stats">{$_("set.doc.stats", { values: { n: docStats.count, chars: docStats.total_md_chars.toLocaleString($locale === "pt-PT" ? "pt-PT" : "en") } })}</p>{/if}
+  {#if docStats}<p class="hint" data-testid="doc-stats">{$_("set.doc.stats", { values: { n: docStats.count, chars: docStats.total_md_chars.toLocaleString(($locale as string) || "en") } })}</p>{/if}
   {#each docConsentRows as r (r.p)}
     <div class="rw"><b>{$_("set.doc.consent", { values: { provider: $_(api.providerLabelKey(r.p)) } })}</b>
       <div class="rr"><span class="hint">{$_(r.on ? "set.doc.consent.on" : "set.doc.consent.off")}</span>

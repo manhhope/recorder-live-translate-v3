@@ -3,12 +3,13 @@
   // Moi thao tac luu NGAY vao kho (khong cho nut "Luu" cua tab). Prompt khong chua khoa hay du lieu bi mat.
   import { onMount, tick } from "svelte";
   import { _, locale } from "svelte-i18n";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "./api.ts";
   import type { Chip, ChipIssue, ChipPreview } from "./api.ts";
   import { chipErrKey, chipNameDup, localIssues } from "./chip-ui.ts";
 
-  const uiLang = $derived($locale === "pt-PT" ? "pt-PT" : "en");
+  const uiLang = $derived(($locale as Locale) ?? "en"); // Rust hieu ca "vi" (bien %ui_lang% = Vietnamese; ten chip mac dinh vi dung tieng Anh)
   const nameOf = (c: Pick<Chip, "name" | "origin">) => api.chipLabel(c, k => $_(k));
 
   let chips = $state<Chip[]>([]);

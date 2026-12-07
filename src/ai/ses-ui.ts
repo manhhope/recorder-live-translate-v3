@@ -1,7 +1,8 @@
 // Ham thuan cho giao dien session phu (ADR-24, US-68). Khong cham IPC, khong cham DOM.
+import type { Locale } from "../i18n/format.ts";
 import { COMPAT_DEFAULT_URL, SES_MAX, type AttachedSession, type MessageSession, type ProviderSettings, type SessionBrief } from "./api.ts";
 
-export type UiLoc = "en" | "pt-PT";
+export type UiLoc = Locale;
 
 /** Ngay hop le toi thieu/toi da (khop `check_date` o Rust, AC-68.30). */
 export const DATE_MIN = "2000-01-01";
@@ -13,7 +14,7 @@ const daysIn = (y: number, m: number) => [31, isLeap(y) ? 29 : 28, 31, 30, 31, 3
 
 export const isoOf = (y: number, m: number, d: number) => `${pad(y, 4)}-${pad(m)}-${pad(d)}`;
 
-/** Nhap ngay theo NGON NGU GIAO DIEN (khong theo he dieu hanh): en = thang/ngay/nam, pt-PT = ngay/thang/nam. Dung ca ISO `2026-12-05`. */
+/** Nhap ngay theo NGON NGU GIAO DIEN (khong theo he dieu hanh): en = thang/ngay/nam, vi va pt-PT = ngay/thang/nam. Dung ca ISO `2026-12-05`. */
 export function parseUiDate(text: string, loc: UiLoc): { iso: string } | "empty" | "invalid" {
   const s = text.trim();
   if (!s) return "empty";
@@ -28,7 +29,7 @@ export function parseUiDate(text: string, loc: UiLoc): { iso: string } | "empty"
   return out < DATE_MIN || out > DATE_MAX ? "invalid" : { iso: out };
 }
 
-/** `2026-12-05` -> `12/05/2026` (en) / `05/12/2026` (pt-PT). */
+/** `2026-12-05` -> `12/05/2026` (en) / `05/12/2026` (vi, pt-PT). */
 export function formatUiDate(iso: string, loc: UiLoc): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
   if (!m) return iso;

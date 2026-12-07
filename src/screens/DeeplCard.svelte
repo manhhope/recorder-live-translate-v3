@@ -2,6 +2,7 @@
   // Cau hinh DeepL (BYOK). Khoa chi NHAP VAO: o la mat khau, bi xoa ngay sau khi luu; giao dien chi biet "da co / chua co".
   import { onMount } from "svelte";
   import { _, formatNumber, locale, currentLocale } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import type { DeeplUsage } from "../lib/api.ts";
@@ -14,7 +15,7 @@
   const usageLbl = $derived(usage ? $_("set.deepl.usage", { values: { used: formatNumber(usage.character_count, loc), limit: formatNumber(usage.character_limit, loc) } }) : "");
   let err = $state<string | null>(null);
 
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   const errKey = (c: string) => { const k = "quick.err." + c.replace(/_/g, ""); return $_(k) !== k ? k : "err.generic"; };
 
   onMount(async () => { try { hasKey = await api.deeplHasKey(); } catch (e) { err = api.errCode(e); } });

@@ -18,6 +18,7 @@ export interface LineDto { captionLineId: number; seq: number; offsetMs: number;
   speakerEdited?: boolean }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
+import type { Locale } from "../i18n/format.ts";
 import type { AccountStatus, LoginOut as AccountLoginOut } from "./account-ui.ts";
 export type UiEvent =
   | { kind: "state"; state: SessionStateName }
@@ -336,7 +337,7 @@ export const axStatus = () => invoke<boolean>("quick_ax_status");
 export const coreVersion = () => invoke<string>("core_version");
 
 /** Doi ngon ngu giao dien va bao vo ung dung (khay he thong) cung luc; vo loi thi giao dien van doi. */
-export async function setUiLocale(apply: (l: "en" | "pt-PT") => Promise<unknown>, l: "en" | "pt-PT") {
+export async function setUiLocale(apply: (l: Locale) => Promise<unknown>, l: Locale) {
   await apply(l);
   try { await shellSetLocale(l); } catch { /* vo chua san sang: giao dien da doi */ }
 }

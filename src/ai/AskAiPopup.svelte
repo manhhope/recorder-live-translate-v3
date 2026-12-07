@@ -3,6 +3,7 @@
   // (`{...}` cua Svelte), KHONG dung {@html}; sanitizer o Rust da bo the va lien ket nguy hiem.
   import { onDestroy, onMount, tick, untrack } from "svelte";
   import { _, locale } from "svelte-i18n";
+  import { contentLocale, type Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import { pushLayer } from "../lib/layers.svelte.ts";
   import * as api from "./api.ts";
@@ -195,7 +196,9 @@
   const infoName = $derived($_("ask.info") + (infoTodo ? ": " + $_("ask.info.todo") : ""));
   const waitInfo = $derived<WaitingDoc | null>(waiting ? { name: waitFiles[0]?.name ?? waitLib?.display_name ?? "", n: waitFiles.length + (waitLib ? 1 : 0) } : null);
   const lineShown = $derived(docs.length + pend.filter(p => !p.errKey).length + (waitInfo?.n ?? 0) > 0);
-  const lang = $derived($locale === "pt-PT" ? "pt-PT" : "en");
+  // Noi dung AI tao ra (tom tat, bien ban) chi co en va pt-PT: giao dien tieng Viet dung tam en. Bien %ui_lang% cua cau hoi theo dung ngon ngu giao dien.
+  const lang = $derived(contentLocale($locale));
+  const uiLang = $derived(($locale as Locale) ?? "en");
   const lastFailed = $derived(msgs.length > 0 && msgs[msgs.length - 1].role === "assistant" && msgs[msgs.length - 1].status === "failed" ? msgs[msgs.length - 1] : null);
 
   const consentTitle = $derived(cli ? $_(api.cliKey("ai.consent.cli.title", provider)) : $_("ai.consent.title", { values: { provider: pname } }));
@@ -362,7 +365,7 @@
     if (ids.length && cur && !cur.image_consented) { imgAsk = true; return; }
     const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip ? (chip.origin ?? "custom") : null, chip_label: chip ? chipName(chip) : null, content: chip ? chipName(chip) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length, sessions_used: [], ses_refs: [] };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip_id: chip ? chip.id : null, provider: useJv ? "javis" : provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip_id: chip ? chip.id : null, provider: useJv ? "javis" : provider, ui_lang: uiLang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
     if (!chip) input = "";
     stubAi.message_id = -2;
     imgNote = null;

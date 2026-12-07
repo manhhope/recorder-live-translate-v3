@@ -1,5 +1,6 @@
 // Ham thuan cho giao dien tai lieu (ADR-21): nhan hien thi, cau meta. Khong cham IPC.
 import type { DocumentDto } from "./api.ts";
+import type { Locale } from "../i18n/format.ts";
 
 export const DOC_TYPE_LABEL: Record<string, string> = { pdf: "PDF", pptx: "PPTX", docx: "DOCX" };
 
@@ -22,8 +23,8 @@ export function upsertDoc(list: DocumentDto[], d: DocumentDto): DocumentDto[] {
   return list.some(x => x.document_id === d.document_id) ? list.map(x => (x.document_id === d.document_id ? d : x)) : [...list, d];
 }
 
-/** 4944 -> "4.9k" (en) / "4,9k" (pt-PT); duoi 1000 giu nguyen so. Dung cho dong tai lieu gon (popup Hoi AI). */
-export function shortCount(n: number, loc: "en" | "pt-PT"): string {
+/** 4944 -> "4.9k" (en) / "4,9k" (vi, pt-PT); duoi 1000 giu nguyen so. Dung cho dong tai lieu gon (popup Hoi AI). */
+export function shortCount(n: number, loc: Locale): string {
   if (n < 1000) return new Intl.NumberFormat(loc).format(n);
   const k = n / 1000;
   const digits = k < 100 ? 1 : 0;
