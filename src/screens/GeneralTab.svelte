@@ -97,5 +97,5 @@
   {#if err}<div class="hint" role="alert"><span class="bd rec"><Icon name="warn" />{$_(err)}</span>
     {#if autoLoadErr}<button type="button" class="btn sm" disabled={autoBusy} onclick={loadAutostart}><Icon name="refresh" />{$_("common.retry")}</button>{/if}</div>{/if}
 </div>
-<GuardCard />
 <MeetingSettings />
+<GuardCard />
