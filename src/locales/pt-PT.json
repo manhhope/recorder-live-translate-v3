@@ -1878,6 +1878,7 @@
   "auth.delete.reauth": "Confirme com o Google para eliminar a sua conta",
   "auth.delete.notice": "Eliminamos os seus dados do nosso lado. O acesso que deu a esta aplicação continua na sua Conta Google até o remover.",
   "auth.delete.wrongAccount": "Esta é outra conta Google. Use a conta que está a eliminar.",
+  "err.account.notAllowed": "Esta conta Google ainda não está na lista de teste. Inicie sessão com uma conta convidada ou peça ao responsável para adicionar a sua.",
   "err.account.locked": "Esta conta está bloqueada. Contacte o apoio.",
   "err.account.browser": "Não foi possível abrir o navegador. Abra novamente a página de início de sessão.",
   "err.account.notconfigured": "O início de sessão com conta não está configurado nesta versão.",

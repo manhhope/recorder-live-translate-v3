@@ -11,6 +11,7 @@ const ERR_KEYS: Record<string, string> = {
   account_reauth_required: "auth.reauth.required",
   account_wrong_account: "auth.delete.wrongAccount",
   account_account_locked: "err.account.locked",
+  account_server_email_not_allowed: "err.account.notAllowed",
   account_browser_failed: "err.account.browser",
   account_not_configured: "err.account.notconfigured",
   account_busy: "err.account.busy",
