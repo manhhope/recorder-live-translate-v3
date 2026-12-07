@@ -57,7 +57,7 @@ fn schema(c: &Connection) -> Vec<(String, String, String)> {
 #[test]
 fn len_tren_db_trong() {
     let c = db::open(None).unwrap();
-    assert_eq!(uv(&c), 4);
+    assert_eq!(uv(&c), 5);
     integrity(&c);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM audit_action_code"), 34);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM admin_user"), 0);
@@ -77,7 +77,7 @@ fn len_tren_db_v3_co_du_lieu_app() {
         assert_eq!(uv(&c), 3);
     }
     let c = db::open(Some(&p)).unwrap();
-    assert_eq!(uv(&c), 4);
+    assert_eq!(uv(&c), 5);
     integrity(&c);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM account WHERE id='a1'"), 1, "du lieu app con nguyen");
     assert_eq!(count(&c, "SELECT COUNT(*) FROM audit_action_code"), 34);
@@ -92,7 +92,7 @@ fn chay_lai_khong_loi_va_khong_doi_gi() {
         schema(&c)
     };
     let c = db::open(Some(&p)).unwrap();
-    assert_eq!(uv(&c), 4);
+    assert_eq!(uv(&c), 5);
     assert_eq!(schema(&c), a);
     assert_eq!(count(&c, "SELECT COUNT(*) FROM alert_rule"), 23, "hat giong khong bi chen lan hai");
     integrity(&c);
@@ -105,10 +105,39 @@ fn down_ve_dung_schema_sau_0003() {
     let p4 = tmp("down-up");
     let c = db::open(Some(&p4)).unwrap();
     assert_ne!(schema(&c), want, "len 4 phai doi schema");
+    c.execute_batch(&format!("BEGIN; {}\nPRAGMA user_version = 4; COMMIT;", db::DOWN_0005)).unwrap();
     c.execute_batch(&format!("BEGIN; {}\nPRAGMA user_version = 3; COMMIT;", db::DOWN_0004)).unwrap();
     assert_eq!(uv(&c), 3);
     assert_eq!(schema(&c), want, "sau down phai trung schema 0003 tung dong sqlite_master");
     integrity(&c);
+}
+
+#[test]
+fn down_0005_ve_dung_schema_sau_0004() {
+    // DB tham chieu: chay 0001..0004 bang tay (user_version = 4), khong qua runner.
+    let pref = tmp("down5-ref");
+    let want = {
+        let c = v3_db(&pref);
+        c.execute_batch(&format!("BEGIN; {}\nPRAGMA user_version = 4; COMMIT;", include_str!("../migrations/0004_admin_dashboard.sql"))).unwrap();
+        schema(&c)
+    };
+    let c = db::open(Some(&tmp("down5-up"))).unwrap();
+    assert_ne!(schema(&c), want, "0005 phai doi schema");
+    c.execute_batch(&format!("BEGIN; {}\nPRAGMA user_version = 4; COMMIT;", db::DOWN_0005)).unwrap();
+    assert_eq!(uv(&c), 4);
+    assert_eq!(schema(&c), want, "sau down 0005 phai trung schema 0004 tung dong sqlite_master");
+    integrity(&c);
+}
+
+#[test]
+fn outbox_khong_co_cot_noi_dung_tin() {
+    let c = db::open(None).unwrap();
+    for table in ["alert_outbox", "alert_delivery", "alert_event"] {
+        let cols: Vec<String> = c.prepare(&format!("SELECT name FROM pragma_table_info('{table}')")).unwrap().query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect();
+        for banned in ["text", "message", "body", "content", "msg"] {
+            assert!(!cols.iter().any(|n| n == banned), "{table} khong duoc co cot {banned}: {cols:?}");
+        }
+    }
 }
 
 #[test]

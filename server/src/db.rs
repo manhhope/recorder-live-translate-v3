@@ -2,15 +2,19 @@
 
 use rusqlite::Connection;
 
-const MIGRATIONS: [&str; 4] = [
+const MIGRATIONS: [&str; 5] = [
     include_str!("../migrations/0001_init.sql"),
     include_str!("../migrations/0002_chong_quen_tat_phien.sql"),
     include_str!("../migrations/0003_internal_test.sql"),
     include_str!("../migrations/0004_admin_dashboard.sql"),
+    include_str!("../migrations/0005_alert_outbox.sql"),
 ];
 
 /// SQL xuong tu buoc 4 ve schema sau 0003 (chi dung trong test va khi chu can lui; runner khong tu chay).
 pub const DOWN_0004: &str = include_str!("../migrations/0004_admin_dashboard.down.sql");
+
+/// SQL xuong tu buoc 5 ve schema sau 0004 (M4: hang doi canh bao, token dich vu). Cung cach dung nhu `DOWN_0004`.
+pub const DOWN_0005: &str = include_str!("../migrations/0005_alert_outbox.down.sql");
 
 pub fn open(path: Option<&str>) -> rusqlite::Result<Connection> {
     let conn = match path {
