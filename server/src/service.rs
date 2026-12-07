@@ -249,6 +249,9 @@ impl Service {
         }
         let now = self.clock.now();
         let claims = idtoken::verify(&req.id_token, &self.cfg, now, &req.nonce, &self.jwks)?;
+        if !self.cfg.email_allowed(&claims.email) {
+            return Err(ApiError::new(403, "email_not_allowed", "email nay chua duoc phep dung dich vu"));
+        }
         let mut guard = self.db.lock().unwrap();
         let tx = guard.transaction()?;
         let (used_at, nonce_acc, nonce_sess) = Self::load_nonce(&tx, &req.nonce, now)?;
