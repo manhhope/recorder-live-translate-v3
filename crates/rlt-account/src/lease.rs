@@ -107,7 +107,7 @@ impl LeaseError {
     pub fn is_final(&self) -> bool {
         matches!(
             self.code.as_str(),
-            "quota_exhausted" | "cap_day" | "cap_month" | "blocked_v1" | "session_revoked" | "account_locked" | "reauth_required"
+            "quota_exhausted" | "cap_day" | "cap_month" | "blocked_v1" | "session_revoked" | "account_locked" | "reauth_required" | "not_signed_in"
         )
     }
 
