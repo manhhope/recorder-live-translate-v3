@@ -4,7 +4,7 @@
   import type { Level } from "./app.svelte.ts";
 
   // `onToggle`: ben cha quyet dinh (giua phien phai hoi loi truoc khi doi); khong co thi chi doi co cuc bo.
-  let { kind, on = $bindable(), level, onToggle }: { kind: "sys" | "mic"; on: boolean; level: Level; onToggle?: () => void } = $props();
+  let { kind, on = $bindable(), level, onToggle, disabled = false }: { kind: "sys" | "mic"; on: boolean; level: Level; onToggle?: () => void; disabled?: boolean } = $props();
 
   const mark = $derived(level === "clip" ? "!" : level === "none" ? "×" : "");
   const stateKey = $derived(on ? level : "idle");
@@ -16,7 +16,7 @@
   );
 </script>
 
-<button type="button" class="srcb tipr s-{stateKey} {on ? 'on' : ''}" aria-pressed={on} aria-label={aria} data-tip={tip}
+<button type="button" class="srcb tipr s-{stateKey} {on ? 'on' : ''}" aria-pressed={on} aria-label={aria} {disabled} data-tip={tip}
   onclick={() => (onToggle ? onToggle() : (on = !on))}>
   <Icon name={kind === "sys" ? "display" : "mic"} />
   <span class="sl" aria-hidden="true">{shortName}</span>

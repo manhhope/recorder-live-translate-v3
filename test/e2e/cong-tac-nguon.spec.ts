@@ -74,4 +74,18 @@ test.describe("Cong tac nguon am thanh giua phien", () => {
     // Phien van ghi tiep bang micro.
     await expect(rlt.btn("tool.pause")).toBeVisible();
   });
+  // Unslop #11: trong luc doi Rust tra loi, ca hai nut nguon bi khoa (disabled) va bam dup chi gui MOT lenh.
+  test("dang doi Rust doi nguon: hai nut bi khoa, bam dup chi goi mot lan, xong thi mo lai", async ({ page, rlt }) => {
+    await rlt.open();
+    await rlt.startRecording();
+    await rlt.setDelay("session_set_source", 600);
+    await mic(page).click();
+    await expect(mic(page)).toBeDisabled();
+    await expect(sys(page)).toBeDisabled();
+    await mic(page).dispatchEvent("click"); // bam lan hai khi nut dang khoa: khong duoc gui them lenh
+    await expect(mic(page)).toBeEnabled();
+    await expect(sys(page)).toBeEnabled();
+    await expect(mic(page)).toHaveAttribute("aria-pressed", "false"); // micro mac dinh bat, mot lan bam thi tat
+    expect(await rlt.calls("session_set_source")).toHaveLength(1);
+  });
 });

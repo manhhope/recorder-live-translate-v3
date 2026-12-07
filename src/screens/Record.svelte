@@ -102,7 +102,6 @@
   );
   const permPane = $derived(errCode ? paneForStartError(errCode, isWindows()) : null);
   const permsOk = $derived(permWelcome.loaded && missingRequired(permWelcome.states).length === 0);
-  const ready = $derived(hasKey && permsOk && !!mode);
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
   // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
@@ -199,7 +198,7 @@
 
   /** Cong tac Micro / Am thanh he thong. Chua ghi: chi doi cai dat bat dau. Dang ghi: hoi loi truoc, THANH CONG moi doi nut
    *  (that bai, vd thieu quyen macOS: nut giu nguyen va hien thong bao loi ro, khong im lang). */
-  let srcBusy = false;
+  let srcBusy = $state(false);
   async function flipSource(kind: "sys" | "mic") {
     if (srcBusy || state === "stopping") return;
     const next = !(kind === "sys" ? app.sysOn : app.micOn);
@@ -249,7 +248,7 @@
       {#if state === "paused" && !mode}<span class="hint" data-testid="pause-nosrc">{$_("guard.pause.nosrc")}</span>{/if}
       <span class="tm">{fmtClock(app.seconds)}</span>
     {:else}
-      <button type="button" class="btn primary" disabled={busy || !mode || !loaded} onclick={toggle}><Icon name="play" />{$_("tool.start")}<kbd>{platformize("⌘.")}</kbd></button>
+      <button type="button" class="btn primary" data-testid="rec-start" disabled={busy || !mode || !loaded} onclick={toggle}><Icon name="play" />{$_("tool.start")}<kbd>{platformize("⌘.")}</kbd></button>
     {/if}
   </div>
   <div class="tr2">
@@ -304,8 +303,8 @@
   </div>
   <span class="vsep" role="separator" aria-orientation="vertical"></span>
   <div class="cg sr" role="group" aria-label={$_("cfg.audio.group")}>
-    <SourceButton kind="sys" on={app.sysOn} level={sysLevel} onToggle={() => void flipSource("sys")} />
-    <SourceButton kind="mic" on={app.micOn} level={micLevel} onToggle={() => void flipSource("mic")} />
+    <SourceButton kind="sys" on={app.sysOn} level={sysLevel} onToggle={() => void flipSource("sys")} disabled={srcBusy} />
+    <SourceButton kind="mic" on={app.micOn} level={micLevel} onToggle={() => void flipSource("mic")} disabled={srcBusy} />
   </div>
 </div>
 
@@ -434,12 +433,10 @@
       <ol class="cl" data-testid="checklist" aria-label={$_("cl.title")}>
         <li class={hasKey ? "done" : ""} data-testid="cl-key"><Icon name={hasKey ? "check" : "dot"} /><span>{hasKey ? $_("cl.key") + ": " + $_("cl.key.ok") : $_("rec.key.missing")}</span>
           {#if !hasKey}<button type="button" class="btn sm" onclick={() => (askKey = true)}>{$_("cl.key.add")}</button>{/if}</li>
-        <li class={permsOk ? "done" : ""} data-testid="cl-perm"><Icon name={permsOk ? "check" : "dot"} /><span>{$_("cl.perm")}: {permsOk ? $_("cl.perm.ok") : ""}</span>
+        <li class={permsOk ? "done" : ""} data-testid="cl-perm"><Icon name={permsOk ? "check" : "dot"} /><span>{$_("cl.perm")}: {$_(permsOk ? "cl.perm.ok" : "cl.perm.no")}</span>
           {#if !permsOk && permWelcome.loaded}<button type="button" class="btn sm" onclick={() => openPermWelcome()}>{$_("pw.review")}</button>{/if}</li>
         <li class={mode ? "done" : ""} data-testid="cl-src"><Icon name={mode ? "check" : "dot"} /><span>{$_("cl.src")}: {mode ? $_("cl.src.ok") : $_("cl.src.off")}</span></li>
       </ol>
-      <button type="button" class="btn primary" data-testid="cl-go" disabled={!ready || busy} onclick={toggle}>{$_("cl.go")}</button>
-      {#if !ready}<span class="hint">{$_("cl.wait")}</span>{/if}
     {/if}
   </div>
 {/if}
