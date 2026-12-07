@@ -1,4 +1,4 @@
-name: win-ban-thu
+name: win-test-build
 
 # Ban cai Windows THU (ban thu 2), KHONG phat hanh: khong tag, khong Release, khong ky, khong dang len repo releases.
 # Chi build NSIS tu commit cua nhanh test/ban-thu-* va upload artifact (giu 7 ngay).
