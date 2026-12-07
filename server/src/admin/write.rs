@@ -313,8 +313,10 @@ fn quota_default_row(c: &Connection) -> ApiResult<QuotaDefault> {
     })?)
 }
 
+type OverrideRow = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, String, i64);
+
 fn override_json(c: &Connection, account: &str) -> ApiResult<Value> {
-    let r: Option<(Option<i64>, Option<i64>, Option<i64>, Option<i64>, String, i64)> = c
+    let r: Option<OverrideRow> = c
         .query_row(
             "SELECT cap_day_seconds, cap_month_seconds, trial_seconds, expires_at, reason, raised FROM quota_override WHERE account_id = ?1",
             params![account],
@@ -594,8 +596,11 @@ pub fn evaluate_budget(svc: &Service) -> ApiResult<bool> {
     })
 }
 
-/// `Some((nguon, chi ngay, chi thang, (tran ngay, tran thang)))` khi da cham tran.
-fn budget_hit(c: &Connection, now: i64) -> ApiResult<Option<(&'static str, i64, i64, (i64, i64))>> {
+/// Nguon cham tran, chi ngay, chi thang, (tran ngay, tran thang).
+type BudgetHit = (&'static str, i64, i64, (i64, i64));
+
+/// `Some(..)` khi da cham tran.
+fn budget_hit(c: &Connection, now: i64) -> ApiResult<Option<BudgetHit>> {
     let sp = spend_row(c)?;
     let (day, month) = spend_now(c, now, sp.high)?;
     let src = if day >= sp.budget_day {

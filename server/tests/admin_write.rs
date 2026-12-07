@@ -6,7 +6,6 @@
 mod mock_google;
 #[path = "common/mock_admin_google.rs"]
 mod mock_admin_google;
-#[allow(dead_code)]
 mod common;
 
 use mock_admin_google::{start, AdminGoogle, ADMIN_CLIENT_ID, ADMIN_CODE, ADMIN_SECRET};
@@ -250,8 +249,6 @@ fn ma_tran_quyen_ghi_3_vai_tren_17_route() {
     let rig = rig();
     for (code, method, path, perm) in write_routes() {
         for (name, role, tok) in [("viewer", Role::Viewer, &rig.v), ("admin", Role::Admin, &rig.a), ("owner", Role::Owner, &rig.o)] {
-            let before = audit_n(&rig, "", "ok");
-            let _ = before;
             let r = send(&rig, tok, method, &path, json!({}));
             if role.allows(perm) {
                 // Qua cua vai: gap loi dau vao hoac khong tim thay, KHONG phai loi vai.
@@ -776,13 +773,14 @@ fn ngat_lease_dua_voi_app_ket_thuc_lease_chi_ket_thuc_mot_lan() {
     let u = app_user(&rig, 1);
     let lease = lease_id(&rig.svc.start_lease(&u.ctx).unwrap());
     rig.clock.advance(120);
-    let (admin_status, app_ok) = std::thread::scope(|s| {
+    let admin_status = std::thread::scope(|s| {
         let a = s.spawn(|| send(&rig, &rig.o, "POST", &format!("/leases/{lease}/terminate"), json!({"reason_code": "support"})).status);
+        // App co the thang hoac thua: ket qua cua no khong quan trong, chi can khong hong so lieu.
         let b = s.spawn(|| rig.svc.end_lease(&u.ctx, &lease, None).is_ok());
-        (a.join().unwrap(), b.join().unwrap())
+        let _ = b.join().unwrap();
+        a.join().unwrap()
     });
     assert_eq!(admin_status, 200);
-    assert!(app_ok || !app_ok); // app co the thang hoac thua; dieu can dam bao la khong hong so lieu
     let (state, reason) = lease_state(&rig, &lease);
     assert_eq!(state, "ended");
     assert!(reason.is_some());
