@@ -218,6 +218,25 @@ impl AccountClient {
         }
     }
 
+    /// Nhu `authed` nhung tra MOI trang thai (kem than loi) cho noi goi tu xu ly; 401 van xoa phien.
+    pub(crate) fn authed_full(&self, method: &str, path: &str, body: Option<Value>) -> Result<(u16, Value), AccountError> {
+        let tok = self.token().ok_or(AccountError::NotSignedIn)?;
+        match self.call(method, path, Some(&tok), body) {
+            Ok((401, _)) => {
+                let _ = self.secrets.delete(SecretKind::SessionToken);
+                self.set(AccountState::ReauthRequired, None);
+                Err(AccountError::ReauthRequired)
+            }
+            Ok(r) => Ok(r),
+            Err(e) => {
+                if self.state() == AccountState::SignedIn {
+                    self.set(AccountState::SignedInUnverified, None);
+                }
+                Err(e)
+            }
+        }
+    }
+
     // ------------------------------------------------------------ dang nhap
 
     /// Buoc 1: xin nonce (kiem tra co mang, AC-B22.1), dung URL Google, bind loopback, mo trinh duyet.

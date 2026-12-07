@@ -3929,6 +3929,7 @@ dependencies = [
  "reqwest",
  "ring",
  "rlt-account-server",
+ "rlt-guard",
  "rlt-secrets",
  "serde_json",
  "sha2",
