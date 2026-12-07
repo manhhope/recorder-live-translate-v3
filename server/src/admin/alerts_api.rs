@@ -193,6 +193,7 @@ fn clean_address(channel: &str, raw: &str, field: &str) -> ApiResult<String> {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 fn recipient_view(id: &str, version: i64, name: &str, channel: &str, addr: &str, tt: Option<i64>, min: &str, fb: Option<&str>, active: bool) -> Value {
     json!({"id": id, "version": version, "display_name": name, "channel": channel, "address": mask_address(addr), "zalo_thread_type": tt, "min_level": min, "fallback_address": fb.map(mask_address), "active": active})
 }
@@ -226,7 +227,8 @@ pub fn recipient_put(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
     let now = a.svc.clock.now();
     let out = with_audit(&a.svc, &p.actor(), &req.request_id, AuditAction::AlertRecipientUpdate, |tx| {
         if let Some(rid) = &id {
-            let cur: Option<(String, String, String, Option<i64>, String, Option<String>, i64, i64)> = tx
+            type CurRow = (String, String, String, Option<i64>, String, Option<String>, i64, i64);
+            let cur: Option<CurRow> = tx
                 .query_row(
                     "SELECT display_name, channel, address, zalo_thread_type, min_level, fallback_address, active, version FROM alert_recipient WHERE id = ?1",
                     params![rid],
@@ -345,7 +347,6 @@ pub fn settings_put(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
             Some((z, e)) => (z.clone().unwrap_or_else(|| c.9.clone()), e.clone().unwrap_or_else(|| c.10.clone())),
             None => (c.9.clone(), c.10.clone()),
         };
-        let (qs, qd) = if qe { (qs, qd) } else { (qs, qd) };
         let after = view(
             warn.unwrap_or(c.0),
             urgent.unwrap_or(c.1),

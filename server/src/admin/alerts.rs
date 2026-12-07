@@ -758,6 +758,7 @@ fn suppress(c: &Connection, ev_id: Option<&str>, r: Option<&Recipient>, kind: &s
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 fn enqueue(c: &Connection, ev_id: Option<&str>, r: &Recipient, kind: &str, level: &str, payload: &Value, is_test: bool, now: i64) -> rusqlite::Result<String> {
     let id = format!("obx_{}", random_hex::<8>());
     let mut ps = payload.to_string();
@@ -1138,7 +1139,8 @@ fn sweep_outbox(c: &Connection, now: i64, out: &mut TickOut) -> rusqlite::Result
 
 /// Lay toi da `limit` tin Zalo dang cho (chua giu cho, hoac giu cho da het han), giu cho `LEASE_SECS` va tinh them mot lan thu.
 pub(super) fn pull(c: &Connection, limit: i64, now: i64) -> rusqlite::Result<Vec<Value>> {
-    let rows: Vec<(String, String, String, String, String, Option<i64>, i64)> = {
+    type PullRow = (String, String, String, String, String, Option<i64>, i64);
+    let rows: Vec<PullRow> = {
         let mut st = c.prepare(
             "SELECT o.id, o.kind, o.level, o.payload_json, r.address, r.zalo_thread_type, o.attempts FROM alert_outbox o JOIN alert_recipient r ON r.id = o.recipient_id
              WHERE o.state = 'pending' AND r.channel = 'zalo' AND r.active = 1 AND o.detail IS NULL AND o.attempts < ?1 AND (o.leased_until IS NULL OR o.leased_until <= ?2)
@@ -1161,7 +1163,8 @@ pub(super) fn pull(c: &Connection, limit: i64, now: i64) -> rusqlite::Result<Vec
 
 /// Ket qua cua mot muc trong R88. Tra `true` neu muc duoc chap nhan (doi trang thai), `false` neu bo qua (la, da xong, chua keo).
 pub(super) fn ack_one(c: &Connection, id: &str, ok: bool, err: Option<&str>, now: i64) -> rusqlite::Result<bool> {
-    let row: Option<(String, Option<String>, i64, Option<String>, Option<String>, i64)> = c
+    type AckRow = (String, Option<String>, i64, Option<String>, Option<String>, i64);
+    let row: Option<AckRow> = c
         .query_row(
             "SELECT o.kind, o.event_id, o.attempts, r.fallback_channel, r.fallback_address, o.fallback_done FROM alert_outbox o JOIN alert_recipient r ON r.id = o.recipient_id
              WHERE o.id = ?1 AND o.state = 'pending' AND r.channel = 'zalo' AND o.attempts >= 1 AND o.detail IS NULL",
