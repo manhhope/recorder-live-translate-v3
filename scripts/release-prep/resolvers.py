@@ -104,4 +104,73 @@ def superset(text):
     return _sub(text, one)[0]
 
 
-STRATEGIES = {"superset": superset, "json-union": json_union, "lock-union": lock_union, "pkg-unit": pkg_unit, "concat": concat}
+# merge.py va record.py dat truoc khi goi mot chien luoc: tep dang giai (de tra JSON_OVERRIDES)
+CURRENT_FILE = ""
+
+STRATEGIES = {"superset": superset, "json-union": json_union, "lock-union": lock_union, "pkg-unit": pkg_unit, "concat": concat, "json-3way": lambda text: json_3way(text)}
+
+
+def json_3way(text):
+    """Locale JSON phang, hop nhat THEO KHOA ba chieu (ours, base, theirs) trong tung cum xung dot.
+    Khoa chi mot ben doi so voi base: lay ben da doi (ke ca xoa khoa). Hai ben cung doi khac nhau: dung, tru khi
+    plan.JSON_OVERRIDES[(tep, khoa)] da ghi gia tri chu chot (None = xoa khoa). Khoa moi cua theirs xep cuoi cum."""
+    import plan
+    ov = getattr(plan, "JSON_OVERRIDES", {})
+
+    def entries(block):
+        res = {}
+        for line in block.split("\n"):
+            if not line.strip():
+                continue
+            m = KEY.match(line)
+            if not m:
+                raise ValueError("dong khong phai khoa JSON phang: " + line)
+            res[m.group(1)] = m.group(2)
+        return res
+
+    def one(ours, base, theirs):
+        o, b, t = entries(ours), entries(base), entries(theirs)
+        comma = ours.rstrip("\n").endswith(",") or theirs.rstrip("\n").endswith(",")
+        out = []
+        for k in list(o) + [k for k in t if k not in o]:
+            ov_key = (CURRENT_FILE, k)
+            if ov_key in ov:
+                v = ov[ov_key]
+                if v is not None:
+                    out.append((k, v))
+                continue
+            inb = k in b
+            if k in o and k in t:
+                if o[k] == t[k]:
+                    out.append((k, o[k]))
+                elif inb and o[k] == b[k]:
+                    out.append((k, t[k]))
+                elif inb and t[k] == b[k]:
+                    out.append((k, o[k]))
+                else:
+                    raise ValueError(f"khoa {k} hai ben cung doi khac nhau: can JSON_OVERRIDES")
+            elif k in o:  # theirs khong co khoa
+                if inb and o[k] == b[k]:
+                    continue  # theirs xoa, ours giu nguyen: xoa
+                if inb:
+                    raise ValueError(f"khoa {k}: theirs xoa nhung ours da sua: can JSON_OVERRIDES")
+                out.append((k, o[k]))  # khoa moi cua ours
+            else:  # chi theirs co
+                if inb and t[k] == b[k]:
+                    continue  # ours xoa, theirs khong doi: xoa
+                if inb:
+                    raise ValueError(f"khoa {k}: ours xoa nhung theirs da sua: can JSON_OVERRIDES")
+                out.append((k, t[k]))
+        return ",\n".join(f"  {k}: {v}" for k, v in out) + (",\n" if comma else "\n")
+
+    out, _ = _sub(text, one)
+
+    def no_dup(pairs):
+        keys = [k for k, _ in pairs]
+        d = sorted({k for k in keys if keys.count(k) > 1})
+        if d:
+            raise ValueError(f"khoa trung sau hop nhat: {d[:5]}")
+        return dict(pairs)
+
+    json.loads(out, object_pairs_hook=no_dup)
+    return out

@@ -269,6 +269,8 @@ fn main() {
             subtitle::subtitle_set_color,
             subtitle::subtitle_set_hidden,
             subtitle::subtitle_reset_position,
+            subtitle::subtitle_set_locked,
+            subtitle::subtitle_set_click_through,
             capture::capture_begin,
             capture::capture_cancel,
             capture::capture_commit,

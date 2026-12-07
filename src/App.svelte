@@ -51,7 +51,7 @@
     window.addEventListener("focus", onFocus);
     const stopDisk = startDiskWatch(); // het cho khi dang ghi: backend tu tam dung, man Ghi hien banner
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
-    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "account", "about"];
+    const SETTINGS_TABS: SettingsTabId[] = ["general", "translate", "shortcuts", "glossary", "subtitle", "usage", "drive", "javis", "account", "about", "permissions", "updates"];
     const unsub = [
       // Phim tat Hoi AI mo cua so rieng o Rust; man chinh chi con nhan lenh "mo Cai dat" tu cua so do (the Chua cau hinh).
       listen<{ action?: string; tab?: string }>("shell://deeplink", e => {
@@ -95,7 +95,7 @@
       <Icon name="gear" /><span>{$_("nav.settings")}</span>
     </button>
     <div class="ntools">
-      <button type="button" class="btn sm" aria-label={$_(isPt ? "ui.lang.to.en" : "ui.lang.to.pt")} title={$_("ui.lang.btn")} onclick={() => api.setUiLocale(setLocale, isPt ? "en" : "pt-PT")}>
+      <button type="button" class="btn sm" aria-label="{isPt ? "PT" : "EN"}: {$_(isPt ? "ui.lang.to.en" : "ui.lang.to.pt")}" title={$_("ui.lang.btn")} onclick={() => api.setUiLocale(setLocale, isPt ? "en" : "pt-PT")}>
         <Icon name="globe" />{isPt ? "PT" : "EN"}
       </button>
       <button type="button" class="btn sm icon" aria-label={$_(dark ? "theme.to.light" : "theme.to.dark")} title={$_(dark ? "theme.dark.hint" : "theme.light.hint")}

@@ -48,6 +48,21 @@ export function setupI18n(initial?: string | null, messages: { en: Record<string
   });
 }
 
+/** Cua so tai lieu toi thieu ma `applyDocLocale` can: de test bang node khong can DOM. */
+export interface DocLike { documentElement: { lang: string; getAttribute(name: string): string | null }; title: string }
+
+/**
+ * `lang` cua tai lieu theo ngon ngu dang dung (trinh doc man hinh phat am dung ngon ngu, UX-2) va tieu de trang theo khoa
+ * `data-title-key` tren the <html> cua tung trang. Khong co khoa thi giu tieu de san co.
+ */
+export function applyDocLocale(doc: DocLike, l: string | null | undefined, tr: (id: string) => string): void {
+  if (!isLocale(l)) return;
+  doc.documentElement.lang = l;
+  const key = doc.documentElement.getAttribute("data-title-key");
+  if (key) doc.title = tr(key);
+}
+if (typeof document !== "undefined") locale.subscribe(l => applyDocLocale(document, l, id => get(_)(id)));
+
 export async function setLocale(next: Locale) {
   locale.set(next);
   try { if (typeof window !== "undefined") globalThis.localStorage?.setItem(STORAGE_KEY, next); } catch { /* bo qua */ }

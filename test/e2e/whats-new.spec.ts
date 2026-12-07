@@ -71,7 +71,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     await expect(dlg(page)).toHaveCount(0);
     // Mo thu cong tu Cai dat > Gioi thieu van hien ghi chu cua ban hien tai.
     await rlt.nav("nav.settings").click();
-    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.about") }).click();
     await page.getByTestId("whatsnew-open").click();
     await expect(dlg(page)).toContainText("v" + VERSION);
     await expect(dlg(page).locator("li").first()).toBeVisible();
@@ -115,7 +115,7 @@ for (const loc of ["en", "pt-PT"] as const) {
   test(`mo lai thu cong tu Cai dat > About ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc });
     await rlt.nav("nav.settings").click();
-    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.about") }).click();
     await expect(page.getByText(rlt.t("set.about.whatsnew"), { exact: true })).toBeVisible();
     await page.getByTestId("whatsnew-open").click();
     await expect(dlg(page)).toContainText("v" + VERSION);

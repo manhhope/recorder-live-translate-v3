@@ -83,7 +83,7 @@ test.describe("Nut noi Hoi AI o cua so chinh", () => {
     await rlt.open(withAi);
     await rlt.startRecording();
     await rlt.emit(rlt.line(1, 1, "Kept sentence", "Frase mantida"));
-    await expect(page.getByText("Frase mantida")).toBeVisible();
+    await expect(page.locator(".tr").getByText("Frase mantida")).toBeVisible();
     const before = await secs(rlt);
     await rlt.nav("nav.sessions").click();
     await expect(page.getByRole("button", { name: new RegExp("^" + rlt.t("ses.back")) }).or(page.locator(".sesrow").first())).toBeVisible();
@@ -91,8 +91,8 @@ test.describe("Nut noi Hoi AI o cua so chinh", () => {
     await rlt.emit(rlt.line(2, 2, "Arrived while away", "Chegou enquanto fora"));
     await page.waitForTimeout(2100);
     await rlt.nav("nav.record").click();
-    await expect(page.getByText("Frase mantida")).toBeVisible();
-    await expect(page.getByText("Chegou enquanto fora")).toBeVisible();
+    await expect(page.locator(".tr").getByText("Frase mantida")).toBeVisible();
+    await expect(page.locator(".tr").getByText("Chegou enquanto fora")).toBeVisible();
     await expect(rlt.btn("tool.stop")).toBeVisible();
     expect(await secs(rlt)).toBeGreaterThanOrEqual(before + 2);
   });

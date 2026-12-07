@@ -9,6 +9,8 @@ export interface SubtitleSettings {
   translation_color: string;
   opacity_percent: number;
   hidden_from_capture: boolean;
+  position_locked: boolean;
+  click_through: boolean;
 }
 
 export interface Line { source: string; translation: string }
@@ -41,8 +43,10 @@ export function rowsForLines(mode: DisplayMode, lines: FeedLine[]): Row[] {
 }
 
 /** Thanh nut hien khi con tro nam trong popup (trang hoac Rust bao), khi tieu diem ban phim nam trong thanh, hoac menu dang mo. */
-export const toolbarVisible = (pageHover: boolean, rustHover: boolean, focusWithin: boolean, menuOpen: boolean) =>
-  pageHover || rustHover || focusWithin || menuOpen;
+export const toolbarVisible = (pageHover: boolean, rustHover: boolean, focusWithin: boolean, menuOpen: boolean, intro = false) =>
+  pageHover || rustHover || focusWithin || menuOpen || intro;
+/** Thanh hien san trong khoang nay sau khi cua so mo (UX-2), roi tro ve hien theo hover nhu cu. */
+export const INTRO_MS = 3000;
 export interface Row { kind: "source" | "translation"; text: string; live?: boolean }
 
 /** Cac hang cua chu tam (nhat, nghieng); nam sau cac dong da chot. Ban dich tam co "..." de phan biet voi ban chot. */

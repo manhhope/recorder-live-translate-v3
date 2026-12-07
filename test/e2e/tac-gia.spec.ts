@@ -14,7 +14,7 @@ for (const loc of ["en", "pt-PT"] as const) {
   test(`Gioi thieu va quyen hien tac gia Hope ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
     await rlt.nav("nav.settings").click();
-    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+    await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.about") }).click();
     const row = page.locator(".rw", { has: page.getByTestId("about-author") });
     await expect(row).toContainText(rlt.t("set.about.author"));
     await expect(page.getByTestId("about-author")).toHaveText("Hope");

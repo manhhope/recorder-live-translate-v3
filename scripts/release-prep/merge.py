@@ -56,6 +56,7 @@ def resolve_step(wt, i, b):
         text = open(path, encoding="utf-8").read()
         strat = plan.RULES.get((b, f))
         if strat:
+            resolvers.CURRENT_FILE = f
             new = resolvers.STRATEGIES[strat](text)
             how = f"luat tu dong {strat}"
         else:

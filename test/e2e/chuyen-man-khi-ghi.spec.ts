@@ -18,7 +18,7 @@ test.describe("Chuyen man khi dang ghi", () => {
     await rlt.nav("nav.record").click();
 
     await expect(page.locator(".ln:not(.live)")).toHaveCount(1);
-    await expect(page.getByText("Olá a todos")).toBeVisible();
+    await expect(page.locator(".tr").getByText("Olá a todos")).toBeVisible();
     await expect(page.locator(".ln.live")).toContainText("and now");
     await expect(rlt.btn("tool.stop")).toBeVisible();
   });

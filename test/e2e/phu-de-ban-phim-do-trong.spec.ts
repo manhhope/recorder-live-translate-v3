@@ -85,7 +85,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     const sl = page.getByRole("slider", { name: rlt.t("sub.opacity") });
     await expect(sl).toHaveAttribute("max", "28");
     // Gia tri cu da luu o muc thap hon (80) van ve nen toi thieu 0,72: Rust da keo ve 28, giao dien con chan them mot lop.
-    await page.evaluate(() => (window as any).__rlt.emitEvent("subtitle://settings", { display_mode: "bilingual", font_size_pt: 18, source_color: "#D0D6DC", translation_color: "#FFFFFF", opacity_percent: 80, hidden_from_capture: true }));
+    await page.evaluate(() => (window as any).__rlt.emitEvent("subtitle://settings", { display_mode: "bilingual", font_size_pt: 18, source_color: "#D0D6DC", translation_color: "#FFFFFF", opacity_percent: 80, hidden_from_capture: true, position_locked: false, click_through: false }));
     const bg = await page.locator(".sub").evaluate(e => getComputedStyle(e).backgroundColor);
     const alpha = Number(bg.match(/rgba?\([^)]*?,\s*([\d.]+)\)$/)?.[1] ?? 1);
     expect(alpha).toBeGreaterThanOrEqual(0.72);

@@ -4,7 +4,7 @@
 import { test, expect } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
-const aboutTab = (page: Page, rlt: any) => page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.permissions") }).click();
+const aboutTab = (page: Page, rlt: any) => page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.updates") }).click();
 const openAbout = async (page: Page, rlt: any) => { await rlt.nav("nav.settings").click(); await aboutTab(page, rlt); };
 const calls = (page: Page, cmd: string) => page.evaluate(c => (window as any).__rlt.calls.filter((x: any) => x.cmd === c).length as number, cmd);
 const NEW = { version: "9.9.9", notes: "Faster export and a fix for the subtitle window." };
