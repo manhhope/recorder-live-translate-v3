@@ -71,7 +71,16 @@ pub struct NewCaptionLine {
     pub speaker_key: Option<String>,
     /// Nhan tho theo token dang JSON, toi da 2048 ky tu (CHECK o schema).
     pub speaker_spans_json: Option<String>,
+    /// Cac bit "doan" (N-3, AC-N3-06.1): xem `SPEAKER_GUESS_*`. 0 = chac.
+    pub speaker_guess: u8,
 }
+
+/// Dong ngan (duoi 1 giay hoac duoi 3 tu) co nhan khac nhan cua cau truoc cung luong.
+pub const SPEAKER_GUESS_SHORT: u8 = 1;
+/// Nhan duoc ke thua vi token thieu `speaker`.
+pub const SPEAKER_GUESS_INHERITED: u8 = 2;
+/// Trong dong co tu 2 nhan va nhan thieu so chiem tu 30% thoi luong.
+pub const SPEAKER_GUESS_MINORITY: u8 = 4;
 
 impl NewCaptionLine {
     /// Gan nguoi noi cho dong (giu nguyen chu ky `speech` de khong pha cho goi).
@@ -110,7 +119,14 @@ impl NewCaptionLine {
             line_group_seq: None,
             speaker_key: None,
             speaker_spans_json: None,
+            speaker_guess: 0,
         }
+    }
+
+    /// Gan cac bit "doan" (N-3).
+    pub fn with_guess(mut self, guess: u8) -> Self {
+        self.speaker_guess = guess & 7;
+        self
     }
 }
 
@@ -130,6 +146,10 @@ pub struct CaptionLine {
     pub translation_status: Option<String>,
     pub speaker_key: Option<String>,
     pub speaker_spans_json: Option<String>,
+    /// Nhan do nguoi dung chon (N-3); `None` = chua sua. Luon thang `speaker_key` khi hien thi.
+    pub speaker_key_manual: Option<String>,
+    /// Cac bit "doan" (N-3), xem `SPEAKER_GUESS_*`.
+    pub speaker_guess: u8,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,4 +224,6 @@ pub struct SessionSpeaker {
     pub soniox_label: String,
     pub ordinal: i64,
     pub display_name: Option<String>,
+    /// Khoa nguoi noi ma nguoi nay duoc gop vao (N-3); `None` = khong gop.
+    pub merged_into_key: Option<String>,
 }

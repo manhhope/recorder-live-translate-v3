@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-fix-undo"
+description = "Enables the speaker_fix_undo command without any pre-configured scope."
+commands.allow = ["speaker_fix_undo"]
+
+[[permission]]
+identifier = "deny-speaker-fix-undo"
+description = "Denies the speaker_fix_undo command without any pre-configured scope."
+commands.deny = ["speaker_fix_undo"]

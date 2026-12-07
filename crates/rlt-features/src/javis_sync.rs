@@ -388,9 +388,9 @@ pub fn render_session(
         .ok_or(FeatureError::NotFound("phien"))?;
     let start_epoch =
         parse_iso_utc(&sess.started_at).ok_or(FeatureError::Invalid("session_started_at"))?;
-    let lines = store.list_caption_lines(session_id)?;
+    let lines = store.list_caption_lines_effective(session_id)?;
     let speakers: Vec<(String, i64, Option<String>)> = store
-        .list_session_speakers(session_id)?
+        .list_session_speakers_effective(session_id)?
         .into_iter()
         .map(|x| (x.speaker_key, x.ordinal, x.display_name))
         .collect();

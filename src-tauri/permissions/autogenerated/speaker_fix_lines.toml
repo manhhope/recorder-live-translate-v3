@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-fix-lines"
+description = "Enables the speaker_fix_lines command without any pre-configured scope."
+commands.allow = ["speaker_fix_lines"]
+
+[[permission]]
+identifier = "deny-speaker-fix-lines"
+description = "Denies the speaker_fix_lines command without any pre-configured scope."
+commands.deny = ["speaker_fix_lines"]

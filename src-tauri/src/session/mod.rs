@@ -45,6 +45,17 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "record_prefs_set",
     "speaker_rename",
     "speakers_list",
+    "speaker_following_lines",
+    "speaker_fix_lines",
+    "speaker_fix_undo",
+    "speaker_create",
+    "speaker_merge",
+    "speaker_unmerge",
+    "speaker_merge_decline",
+    "speaker_merge_suggestions",
+    "speaker_counters_get",
+    "speaker_notice_get",
+    "speaker_notice_seen",
     "sessions_list",
     "session_get",
     "session_rename",
@@ -195,7 +206,15 @@ pub fn session_state(s: State<'_, SessionState>) -> (String, Option<String>) {
 /// Cac dong da chot cua phien dang chay (xem `SessionService::active_lines`).
 #[tauri::command]
 pub fn session_lines(s: State<'_, SessionState>) -> Vec<service::LineDto> {
-    s.svc.active_lines()
+    let mut lines = s.svc.active_lines();
+    // N-3: nhan sua tay va gop sau khi dong duoc phat ra (anh chup `shown` khong biet) phai hien ngay khi nap lai.
+    if let Some(id) = s.svc.active_session_id() {
+        let _ = s.with_store(|st| {
+            overlay_live_speakers(st, &id, &mut lines);
+            Ok(())
+        });
+    }
+    lines
 }
 
 // ---------------------------------------------------------------- dong y, khoa, quyen
@@ -350,6 +369,99 @@ pub fn speaker_rename(
     s.with_store(|st| rename_speaker(st, &session_id, &speaker_key, &display_name))
 }
 
+/// Id cac dong sau cua cung nguoi noi (goi y khi sua nhan mot dong).
+#[tauri::command]
+pub fn speaker_following_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    caption_line_id: i64,
+) -> Res<Vec<i64>> {
+    s.with_store(|st| following_line_ids(st, &session_id, caption_line_id))
+}
+
+/// Sua nhan tay cho cac dong (hoac xoa nhan tay khi `speaker_key` rong). Tra ve gia tri cu de hoan tac.
+#[tauri::command]
+pub fn speaker_fix_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    caption_line_ids: Vec<i64>,
+    speaker_key: Option<String>,
+) -> Res<Vec<LinePrevSpeaker>> {
+    s.with_store(|st| {
+        fix_line_speakers(st, &session_id, &caption_line_ids, speaker_key.as_deref())
+    })
+}
+
+#[tauri::command]
+pub fn speaker_fix_undo(
+    s: State<'_, SessionState>,
+    session_id: String,
+    prev: Vec<LinePrevSpeaker>,
+) -> Res<()> {
+    s.with_store(|st| restore_line_speakers(st, &session_id, &prev))
+}
+
+#[tauri::command]
+pub fn speaker_create(s: State<'_, SessionState>, session_id: String) -> Res<String> {
+    s.with_store(|st| create_speaker(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_merge(
+    s: State<'_, SessionState>,
+    session_id: String,
+    from_key: String,
+    into_key: String,
+) -> Res<()> {
+    s.with_store(|st| merge_speakers(st, &session_id, &from_key, &into_key))
+}
+
+#[tauri::command]
+pub fn speaker_unmerge(
+    s: State<'_, SessionState>,
+    session_id: String,
+    speaker_key: String,
+) -> Res<()> {
+    s.with_store(|st| unmerge_speaker(st, &session_id, &speaker_key))
+}
+
+/// Nguoi dung bam "No" o goi y gop: khong goi y lai cap nay.
+#[tauri::command]
+pub fn speaker_merge_decline(
+    s: State<'_, SessionState>,
+    session_id: String,
+    key_a: String,
+    key_b: String,
+) -> Res<()> {
+    s.with_store(|st| decline_merge(st, &session_id, &key_a, &key_b))
+}
+
+#[tauri::command]
+pub fn speaker_merge_suggestions(
+    s: State<'_, SessionState>,
+    session_id: String,
+) -> Res<Vec<MergeSuggestion>> {
+    s.with_store(|st| merge_suggestions(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_counters_get(
+    s: State<'_, SessionState>,
+    session_id: String,
+) -> Res<SpeakerCountersDto> {
+    s.with_store(|st| speaker_counters(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_notice_get(s: State<'_, SessionState>) -> Res<bool> {
+    s.with_store(speaker_notice_pending)
+}
+
+#[tauri::command]
+pub fn speaker_notice_seen(s: State<'_, SessionState>) -> Res<()> {
+    s.with_store(speaker_notice_mark_seen)
+}
+
 // ---------------------------------------------------------------- bien ban
 
 #[tauri::command]
@@ -471,6 +583,7 @@ pub async fn session_export(
     ui_lang: String,
     dir: Option<String>,
     with_speakers: Option<bool>,
+    speaker_note: Option<bool>,
 ) -> Res<Option<ExportOut>> {
     use tauri::Manager;
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
@@ -482,6 +595,7 @@ pub async fn session_export(
             &content,
             &ui_lang,
             with_speakers.unwrap_or(true),
+            speaker_note.unwrap_or(true),
             &data_dir,
         )
     })?;

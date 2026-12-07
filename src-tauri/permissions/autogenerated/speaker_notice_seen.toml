@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-notice-seen"
+description = "Enables the speaker_notice_seen command without any pre-configured scope."
+commands.allow = ["speaker_notice_seen"]
+
+[[permission]]
+identifier = "deny-speaker-notice-seen"
+description = "Denies the speaker_notice_seen command without any pre-configured scope."
+commands.deny = ["speaker_notice_seen"]

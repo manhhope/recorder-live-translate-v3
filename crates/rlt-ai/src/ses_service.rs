@@ -155,7 +155,7 @@ fn read_session_lines(st: &Store, session_id: &str) -> Result<Vec<SesLineIn>> {
         .map(|s| (s.speaker_key, (s.ordinal, s.display_name)))
         .collect();
     Ok(st
-        .list_caption_lines(session_id)?
+        .list_caption_lines_effective(session_id)?
         .into_iter()
         .filter(|l| l.line_type == "speech")
         .filter(|l| {

@@ -16,6 +16,9 @@ pub use merger::{
 };
 pub use offset::DropCompensator;
 pub use sentence::sentences;
-pub use speaker::{resolve_label, PrevLabel, SmoothingConfig, SpeakerSpan};
+pub use speaker::{
+    resolve_label, resolve_label_guess, PrevLabel, SmoothingConfig, SpeakerSpan, GUESS_INHERITED,
+    GUESS_MINORITY, GUESS_SHORT,
+};
 pub use token::{SttToken, TranslationStatus, END_TEXT};
 pub use tracker::{CompletedSegment, LiveCaption, SegmentTracker};

@@ -56,6 +56,7 @@ fn line(s: &Store, session: &str, seq: i64, text: &str) {
         line_group_seq: None,
         speaker_key: None,
         speaker_spans_json: None,
+        speaker_guess: 0,
     })
     .unwrap();
 }

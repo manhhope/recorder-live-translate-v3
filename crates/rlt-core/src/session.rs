@@ -81,6 +81,8 @@ pub struct StoredLine {
     pub translated_text: Option<String>,
     /// Khoá người nói (ADR-20), `None` khi phiên không bật nhãn hoặc câu không có nhãn.
     pub speaker_key: Option<String>,
+    /// Cờ "đoán" của nhãn (N-3): các bit `rlt_store::SPEAKER_GUESS_*`, 0 khi chắc hoặc không có nhãn.
+    pub speaker_guess: u8,
 }
 
 /// Người nói mới xuất hiện trong phiên (ADR-20). Phát TRƯỚC `Line` đầu tiên mang khoá này.
@@ -689,8 +691,11 @@ impl Actor {
         );
         row.end_offset_ms = end;
         let speaker_key = self.speaker_for(&seg, stream_epoch).await;
+        let speaker_guess = if speaker_key.is_some() { seg.speaker_guess } else { 0 };
         if speaker_key.is_some() {
-            row = row.with_speaker(speaker_key.clone(), speaker_spans_json(&seg));
+            row = row
+                .with_speaker(speaker_key.clone(), speaker_spans_json(&seg))
+                .with_guess(speaker_guess);
         }
         let res = self
             .store
@@ -712,6 +717,7 @@ impl Actor {
                     source_text: text,
                     translated_text: translated,
                     speaker_key,
+                    speaker_guess,
                 }))
                 .await;
             }

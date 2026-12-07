@@ -224,21 +224,21 @@ async fn full_flow_start_lines_stop_read_search_export() {
     let tmp = std::env::temp_dir();
     for f in ["md", "txt", "srt"] {
         let (name, bytes, _) =
-            records::export_bytes(&store, &id, f, "both", "en", true, &tmp).unwrap();
+            records::export_bytes(&store, &id, f, "both", "en", true, false, &tmp).unwrap();
         let body = String::from_utf8(bytes).unwrap();
         assert!(name.ends_with(f));
         assert!(body.contains("Good morning everyone."), "{f}: {body}");
         assert!(body.contains("Bom dia a todos."), "{f}");
     }
     let (name, docx, _) =
-        records::export_bytes(&store, &id, "docx", "both", "en", true, &tmp).unwrap();
+        records::export_bytes(&store, &id, "docx", "both", "en", true, false, &tmp).unwrap();
     assert!(name.ends_with(".docx") && docx.starts_with(b"PK"));
     assert_eq!(
-        records::export_bytes(&store, &id, "pdf", "both", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "pdf", "both", "en", true, false, &tmp).unwrap_err(),
         "format_invalid"
     );
     assert_eq!(
-        records::export_bytes(&store, &id, "md", "x", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "md", "x", "en", true, false, &tmp).unwrap_err(),
         "content_invalid"
     );
     // highlight
@@ -1759,6 +1759,72 @@ async fn speaker_labels_toggle_on_records_speakers_renames_and_sends_the_flag() 
         "speaker_name_duplicate"
     );
     records::rename_speaker(&store, &id, "mic:0:1", "ANA").unwrap();
+}
+
+#[tokio::test]
+async fn n3_edit_merge_and_overlay_follow_the_effective_label() {
+    let first = Arc::new(Mutex::new(None));
+    let url = fake_soniox_speakers(first.clone()).await;
+    let svc = service(&url, true, true);
+    records::set_prefs(&svc.store.lock().unwrap(), &prefs_with(true)).unwrap();
+    let (sink, events) = collector();
+    let id = svc.start(params(RecordMode::Mic), sink).await.unwrap();
+    assert!(
+        wait_for(
+            &events,
+            |e| matches!(e, UiEvent::Line { line } if line.source_text == "Thank you very much.")
+        )
+        .await
+    );
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+    let store = svc.store.lock().unwrap();
+    let rows = records::get_session(&store, &id).unwrap().lines;
+    let (l1, l2) = (rows[0].caption_line_id, rows[1].caption_line_id);
+    assert!(!rows[0].speaker_edited);
+
+    // Sua tay dong 1 sang nguoi 2: nhan hieu luc doi, nhan goc giu nguyen, dong co dau "da sua" va khong con dau doan.
+    let prev = records::fix_line_speakers(&store, &id, &[l1], Some("mic:0:2")).unwrap();
+    assert_eq!(prev, vec![records::LinePrevSpeaker { caption_line_id: l1, speaker_key_manual: None }]);
+    let d = records::get_session(&store, &id).unwrap();
+    assert_eq!(d.lines[0].speaker_key.as_deref(), Some("mic:0:2"));
+    assert_eq!(d.lines[0].raw_speaker_key.as_deref(), Some("mic:0:1"));
+    assert!(d.lines[0].speaker_edited && d.lines[0].speaker_guess == 0);
+
+    // Dong dang hien cua phien dang ghi (anh chup cu, nhan goc) duoc phu nhan hieu luc.
+    let mk = |id: i64, key: &str| crate::session::service::LineDto {
+        caption_line_id: id,
+        seq: id,
+        offset_ms: 0,
+        source_lang: "en".into(),
+        source_text: "x".into(),
+        translated_text: None,
+        speaker_key: Some(key.into()),
+        fragment_ids: vec![],
+        speaker_guess: 1,
+        speaker_edited: false,
+        fragment_source: None,
+        fragment_translation: None,
+    };
+    let mut live = vec![mk(l1, "mic:0:1"), mk(l2, "mic:0:2")];
+    records::overlay_live_speakers(&store, &id, &mut live);
+    assert_eq!(live[0].speaker_key.as_deref(), Some("mic:0:2"));
+    assert!(live[0].speaker_edited && live[0].speaker_guess == 0);
+    assert!(!live[1].speaker_edited && live[1].speaker_guess == 1);
+
+    // Hoan tac tra ve nhu cu; gop roi tach lai; gop nguoc chieu bi tu choi.
+    records::restore_line_speakers(&store, &id, &prev).unwrap();
+    assert!(!records::get_session(&store, &id).unwrap().lines[0].speaker_edited);
+    records::merge_speakers(&store, &id, "mic:0:1", "mic:0:2").unwrap();
+    let d = records::get_session(&store, &id).unwrap();
+    assert!(d.lines.iter().all(|l| l.speaker_key.as_deref() == Some("mic:0:2")));
+    assert_eq!(
+        records::merge_speakers(&store, &id, "mic:0:2", "mic:0:1").unwrap_err(),
+        "speaker_merge_cycle"
+    );
+    records::unmerge_speaker(&store, &id, "mic:0:1").unwrap();
+    let d = records::get_session(&store, &id).unwrap();
+    assert_eq!(d.lines[0].speaker_key.as_deref(), Some("mic:0:1"));
 }
 
 #[tokio::test]

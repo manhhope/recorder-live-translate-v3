@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-merge-suggestions"
+description = "Enables the speaker_merge_suggestions command without any pre-configured scope."
+commands.allow = ["speaker_merge_suggestions"]
+
+[[permission]]
+identifier = "deny-speaker-merge-suggestions"
+description = "Denies the speaker_merge_suggestions command without any pre-configured scope."
+commands.deny = ["speaker_merge_suggestions"]

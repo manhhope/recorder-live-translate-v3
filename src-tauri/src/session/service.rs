@@ -47,6 +47,10 @@ pub struct StartParams {
     pub project_id: Option<i64>,
 }
 
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct LineDto {
@@ -58,6 +62,15 @@ pub struct LineDto {
     pub translated_text: Option<String>,
     /// Khoa nguoi noi (ADR-20); `None` khi phien khong bat nhan. Ten hien thi doc qua `speakers_list`.
     pub speaker_key: Option<String>,
+    /// Id cac dong da luu cua dong hien thi (N-3: sua nhan nguoi noi ap cho tung dong da luu).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fragment_ids: Vec<i64>,
+    /// Co "doan" nhan (bit: 1 ngan, 2 ke thua, 4 thieu so); 0 = chac chan.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub speaker_guess: u8,
+    /// Nguoi dung da sua nhan tay (chi dien khi giao dien nap lai dong giua phien; su kien dong moi luon la false).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub speaker_edited: bool,
     /// Chu cua CHINH mau vua chot (dong hien thi co the gom nhieu mau): giao dien cat phan nay khoi chu tam dang noi.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fragment_source: Option<String>,
@@ -1098,6 +1111,9 @@ async fn pump(
                         source_text: d.source_text,
                         translated_text: d.translated_text,
                         speaker_key: d.speaker_key,
+                        fragment_ids: d.fragment_ids,
+                        speaker_guess: d.speaker_guess,
+                        speaker_edited: false,
                         fragment_source: Some(d.fragment_source),
                         fragment_translation: d.fragment_translation,
                     };
