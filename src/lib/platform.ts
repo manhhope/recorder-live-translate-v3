@@ -15,5 +15,6 @@ export function platformize(text: string, windows: boolean = isWindows()): strin
     .replace(/\bKeychain\b/g, "Credential Manager")
     .replace(/\bdeste Mac\b/g, "deste PC")
     .replace(/\bthis Mac\b/g, "this PC")
+    .replace(/máy Mac\b/g, "máy tính")
     .replace(/\bmacOS\b/g, "Windows");
 }

@@ -1,9 +1,10 @@
 <script lang="ts">
   // Huong dan lan chay dau (hoan-thien-1 muc 1): 3 buoc, quyen -> khoa Soniox -> nguon am thanh. Doi ngon ngu ngay o dau hop thoai.
   import { onMount } from "svelte";
-  import { _, locale, setLocale } from "../i18n/index.ts";
+  import { _, locale, isLocale } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
   import LangSelect from "./LangSelect.svelte";
+  import LangPicker from "./LangPicker.svelte";
   import * as api from "./api.ts";
   import { app } from "./app.svelte.ts";
   import { classifyKeyTest, normalizeKey, SONIOX_CONSOLE_URL, SONIOX_PRICES_URL, type Audio } from "./first-run.ts";
@@ -25,7 +26,6 @@
   let linkErr = $state(false);
   let audio = $state<Audio>("mixed");
   let finishing = $state(false);
-  const isPt = $derived($locale === "pt-PT");
   const mic = $derived(permWelcome.states.mic);
   const showScreen = $derived(permWelcome.keys.length > 1);
 
@@ -71,7 +71,7 @@
     finishing = true;
     try {
       const p = await api.prefsGet();
-      await api.prefsSet({ ...p, targetLang: app.dst, mode: audio, uiLanguage: isPt ? "pt-PT" : "en" });
+      await api.prefsSet({ ...p, targetLang: app.dst, mode: audio, uiLanguage: isLocale($locale) ? $locale : "en" });
       app.sysOn = audio !== "mic"; app.micOn = audio !== "system";
     } catch { /* khong chan: nguoi dung chinh lai o man Ghi */ }
     finishing = false;
@@ -87,10 +87,7 @@
   <div class="card wn fr" role="dialog" aria-modal="true" aria-labelledby="fr-t" bind:this={root} data-testid="first-run">
     <header class="wn-h">
       <h3 id="fr-t"><Icon name="sparkle" />{t("fr.title")}</h3>
-      <span class="fr-lang" role="group" aria-label={t("fr.lang")}>
-        <button type="button" class="btn sm {isPt ? '' : 'primary'}" aria-pressed={!isPt} data-testid="fr-lang-en" onclick={() => api.setUiLocale(setLocale, "en")}>{t("fr.lang.en")}</button>
-        <button type="button" class="btn sm {isPt ? 'primary' : ''}" aria-pressed={isPt} data-testid="fr-lang-pt" onclick={() => api.setUiLocale(setLocale, "pt-PT")}>{t("fr.lang.pt")}</button>
-      </span>
+      <span class="fr-lang"><LangPicker tid="fr-lang" dir="down" align="end" /></span>
       <button type="button" class="btn icon ghost" aria-label={t("g.close")} title={t("g.close")} data-testid="fr-close" onclick={closeFirstRun}><Icon name="close" /></button>
     </header>
     <div class="wn-b" tabindex="0">

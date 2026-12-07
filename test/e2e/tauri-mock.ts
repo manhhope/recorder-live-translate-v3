@@ -7,7 +7,11 @@
 // Moi lenh duoc ghi vao `__rlt.calls`; lenh la (khong co trong bang) bi tu choi va ghi vao `__rlt.unhandled` de test bat.
 
 export interface MockSeed {
-  locale: "en" | "pt-PT";
+  locale: "en" | "vi" | "pt-PT";
+  // Lan dau chay that: khong gieo `rlt.ui.locale` (app tu chon theo ngon ngu he dieu hanh), va `osLang` la danh sach navigator.languages.
+  // Khi do `locale` chi la ngon ngu test KY VONG app tu chon.
+  noLocaleSeed?: boolean;
+  osLang?: string[];
   // Phien ban What's New da xem (khoa rlt.ui.whatsNewSeen), chi dat khi chua co gia tri (nhu locale).
   // Khong dat = "999.0.0" (da xem, de khong che cac test khac); null = lan mo dau tien (modal hien).
   whatsNewSeen?: string | null;
@@ -16,6 +20,10 @@ export interface MockSeed {
   aiKeys: { gemini: boolean; openai: boolean; compat?: boolean };
   // Nha cung cap da dong y gui TAI LIEU tu truoc (mac dinh khong ai: phai bam Dong y o hop dong y, giong ban that).
   aiDocConsent?: Record<string, boolean>;
+  // Hanh dong nhanh co san luc mo (thay 3 chip mac dinh): origin null = chip tu tao. [] = khong co chip nao.
+  aiChips?: { origin: string | null; name: string | null; prompt: string | null; window_minutes: number }[];
+  // Phien chinh chua co dong loi noi nao: chip co khung thoi gian > 0 bi chan (AC-162.3), khung 0 van gui duoc.
+  aiEmptyTranscript?: boolean;
   // Nha cung cap da dong y gui ANH tu truoc (rieng voi tai lieu, ADR-22 QD-9).
   aiImageConsent?: Record<string, boolean>;
   // Nha cung cap da dong y gui SESSION KHAC tu truoc (rieng voi tai lieu va anh, ADR-24).
@@ -87,8 +95,13 @@ export function installTauriMock(seed: MockSeed): void {
   const w = window as unknown as Record<string, any>;
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
   try {
-    if (!localStorage.getItem("rlt.ui.locale")) localStorage.setItem("rlt.ui.locale", seed.locale);
+    if (!seed.noLocaleSeed && !localStorage.getItem("rlt.ui.locale")) localStorage.setItem("rlt.ui.locale", seed.locale);
   } catch { /* bo qua */ }
+  if (seed.osLang) {
+    const langs = seed.osLang;
+    Object.defineProperty(navigator, "languages", { get: () => langs, configurable: true });
+    Object.defineProperty(navigator, "language", { get: () => langs[0], configurable: true });
+  }
   try { if (seed.permWelcomeOff && localStorage.getItem("rlt.ui.permWelcomeOff") === null) localStorage.setItem("rlt.ui.permWelcomeOff", "1"); } catch { /* bo qua */ }
   try {
     const wn = seed.whatsNewSeen === undefined ? "999.0.0" : seed.whatsNewSeen;
@@ -120,8 +133,16 @@ export function installTauriMock(seed: MockSeed): void {
       models: { gemini: "gemini-2.5-flash", openai: "gpt-4.1-mini", ollama: "qwen2.5:1.5b", compat: "", claude_cli: "", codex_cli: "", antigravity_cli: "" } as Record<string, string>,
       compatUrl: "http://localhost:1234/v1",
       compatModels: ["qwen2.5-7b-instruct", "llama-3.1-8b"] as string[],
-      chips: { summary: null, explain: null, action_items: null },
+      my_name: null as string | null, reply_lang_mode: "target", reply_lang_fixed: null as string | null,
     },
+    // Hanh dong nhanh (US-160): bang ai_chips gia. origin null = chip tu tao; name/prompt null = theo mac dinh cua origin.
+    chips: (seed.aiChips ?? [
+      { origin: "summary", name: null, prompt: null, window_minutes: 0 },
+      { origin: "explain", name: null, prompt: null, window_minutes: 0 },
+      { origin: "action_items", name: null, prompt: null, window_minutes: 0 },
+    ]).map((c, i) => ({ id: i + 1, ...c })) as { id: number; origin: string | null; name: string | null; prompt: string | null; window_minutes: number }[],
+    emptyTranscript: !!seed.aiEmptyTranscript,
+    nextChip: (seed.aiChips ?? [1, 2, 3]).length + 1,
     // Dang nhap CLI gia: chi du lieu gia, KHONG BAO GIO dung link/ma that.
     login: null as null | { phase: string; url: string | null; device_code: string | null; error: string | null; needs_code: boolean; remaining_secs: number; provider: string },
     loginCalls: [] as string[],
@@ -251,8 +272,49 @@ export function installTauriMock(seed: MockSeed): void {
       accepts_images: !(p === "claude_cli" || p === "antigravity_cli"),
       consented: p === "compat" ? (!!state.aiConsent[p] || /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/i.test(state.ai.compatUrl)) : !!state.aiConsent[p],
     })),
-    chip_prompts: (["summary", "explain", "action_items"] as const).map(c => ({ chip: c, prompt: state.ai.chips[c] })),
+    my_name: state.ai.my_name, reply_lang_mode: state.ai.reply_lang_mode, reply_lang_fixed: state.ai.reply_lang_fixed,
   });
+
+  // ---- Hanh dong nhanh: giong luat cua crates/rlt-ai/src/chips.rs (gioi han, trung ten, bien la, vi tri 1..n) ----
+  const CHIP_DEF: Record<string, { en: string; pt: string; prompt: string; win: number }> = {
+    summary: { en: "Summarise", pt: "Resumir", win: 0, prompt: "Summarise this transcript in 5 bullet points, naming the key decisions and who is responsible. Reply in %reply_lang%." },
+    explain: { en: "Explain", pt: "Explicar", win: 0, prompt: "Explain the selected passage in simple language; if nothing is selected, explain the most recent content. Reply in %reply_lang%." },
+    action_items: { en: "Action items", pt: "Tarefas", win: 0, prompt: "List the action items in the transcript, with the owner and deadline when available. Reply in %reply_lang%." },
+    what_now: { en: "What now", pt: "E agora?", win: 10, prompt: "You are helping %my_name% during a live meeting (%session_lang_pair%). Focus on the last %recent_minutes% minutes (from %recent_from%). Write each part in %reply_langs%, in that order." },
+  };
+  const CHIP_VARS = ["source_lang", "target_lang", "ui_lang", "session_lang_pair", "reply_lang", "reply_langs", "my_name", "speakers", "now", "recent_from", "recent_minutes"];
+  const CHIP_SAMPLE: Record<string, string> = { source_lang: "English", target_lang: "Portuguese (Portugal)", ui_lang: "English", session_lang_pair: "English to Portuguese (Portugal)", reply_lang: "Portuguese (Portugal)", reply_langs: "Vietnamese, then English", my_name: "Ana", speakers: "S1: Ana; S2: Rui", now: "00:42", recent_from: "00:32", recent_minutes: "10" };
+  const chipName = (c: any, ui: string) => c.name ?? (c.origin ? (ui === "pt-PT" ? CHIP_DEF[c.origin].pt : CHIP_DEF[c.origin].en) : "");
+  const chipPrompt = (c: any) => c.prompt ?? (c.origin ? CHIP_DEF[c.origin].prompt : "");
+  const chipDto = (c: any, i: number, ui = "en") => ({
+    id: c.id, position: i + 1, origin: c.origin, name: c.name, prompt: chipPrompt(c), prompt_is_default: c.prompt === null && !!c.origin,
+    window_minutes: c.window_minutes, can_reset: !!c.origin && (c.name !== null || c.prompt !== null || c.window_minutes !== CHIP_DEF[c.origin].win),
+  });
+  const chipsState = () => ({ chips: state.chips.map((c: any, i: number) => chipDto(c, i)), max: 8, my_name: state.ai.my_name, reply_lang_mode: state.ai.reply_lang_mode, reply_lang_fixed: state.ai.reply_lang_fixed, latest_session_id: state.sessions.length ? (state.sessions as any[])[0].sessionId : null });
+  const chipVarsIn = (p: string) => { const out: string[] = []; for (const m of p.matchAll(/%([a-z_]+)%/g)) out.push(m[1]); return out; };
+  const chipIssues = (own: number | null, name: string, prompt: string, win: number, ui: string) => {
+    const iss: any[] = [];
+    const n = name.split(/\s+/).filter(Boolean).join(" ");
+    if (!n) iss.push({ code: "name_empty" });
+    else if ([...n].length > 24) iss.push({ code: "name_long" });
+    else if (state.chips.some((c: any) => c.id !== own && chipName(c, ui).toLowerCase() === n.toLowerCase())) iss.push({ code: "name_dup" });
+    const pl = [...prompt.trim()].length;
+    if (!pl) iss.push({ code: "prompt_empty" }); else if (pl > 1000) iss.push({ code: "prompt_long" });
+    if (!Number.isInteger(win) || win < 0 || win > 120) iss.push({ code: "window_range" });
+    const unk = chipVarsIn(prompt.replace(/%%/g, "")).filter(v => !CHIP_VARS.includes(v));
+    if (unk.length) iss.push({ code: "var_unknown", names: unk, hint: CHIP_VARS.find(v => v.startsWith(unk[0].slice(0, 3))) ?? "reply_lang" });
+    return iss;
+  };
+  const chipExpand = (prompt: string) => prompt.replace(/%%/g, "\u0000").replace(/%([a-z_]+)%/g, (_m, v) => CHIP_SAMPLE[v] ?? "%" + v + "%").replace(/\u0000/g, "%");
+  const chipOrigin = (id: number) => state.chips.find((c: any) => c.id === id);
+  // Cau hoi cua chip: ten hien + prompt da thay bien (giong `resolve`), dung cho ai_ask.
+  const chipAsk = (id: number | null | undefined, ui: string) => {
+    if (id == null) return null;
+    const c = chipOrigin(id);
+    if (!c) throw "chip_not_found";
+    if (state.emptyTranscript && c.window_minutes > 0) throw "chip_no_content";
+    return { chip: c, label: chipName(c, ui), text: chipExpand(chipPrompt(c)) };
+  };
 
   // Giong `require_doc_consent` cua Rust: dinh kem tai lieu vao cuoc chat can nha cung cap CUA CUOC CHAT da dong y gui tai lieu (Ollama/compat loopback khong can).
   const docConsentOk = (p: string) => aiSettings().providers.find((x: any) => x.provider === p)?.doc_consented === true;
@@ -316,13 +378,14 @@ export function installTauriMock(seed: MockSeed): void {
   const jvSend = (ch: number | undefined, i: number, m: any) => { if (ch !== undefined) callbacks.get(ch)?.({ index: i, message: m }); };
   const javisAsk = async (a: any) => {
     const p = a.params;
+    const chipA = chipAsk(p.chip_id, p.ui_lang ?? "en");
     const st = jvStatus();
     if (!st.ready) throw st.reason === "consent_required" ? "consent_required" : "provider_not_configured";
     if ((p.attach_image_ids ?? []).length) throw "javis_no_images";
     if ((p.attach_session_ids ?? []).length) throw "javis_no_other_sessions";
     let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
     if (!conv) {
-      conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: "javis", model_name: "javis", title: p.text ?? p.chip, updated_at: "2026-12-06T08:00:00Z" };
+      conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: "javis", model_name: "javis", title: p.text ?? chipA?.label, updated_at: "2026-12-06T08:00:00Z" };
       state.convs.push(conv); state.msgs[conv.conversation_id] = [];
     }
     const list = state.msgs[conv.conversation_id];
@@ -330,7 +393,7 @@ export function installTauriMock(seed: MockSeed): void {
       message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: null,
       content, status: "completed", model_name: model, error_code: null, context_truncated: null, image_count: 0,
     });
-    const u = mk("user", p.text ?? p.chip, null, null);
+    const u = mk("user", p.text ?? chipA!.text, null, null);
     const ai: any = mk("assistant", "", u.message_id, "javis");
     list.push(u, ai);
     rlt.jvAsks.push({ text: p.text, provider: p.provider, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: p.attach_image_ids ?? [], attach_session_ids: p.attach_session_ids ?? [] });
@@ -349,7 +412,7 @@ export function installTauriMock(seed: MockSeed): void {
     if (sc.startsWith("fail:")) return fin("failed", sc.slice(5));
     jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "Reading the brain", kind: "status" });
     jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "Writing the answer", kind: "status" });
-    const reply = "Javis answer to: " + (p.text ?? p.chip);
+    const reply = "Javis answer to: " + (p.text ?? chipA!.label);
     if (sc === "mismatch") {
       jvSend(ch, k++, { assistant_message_id: ai.message_id, text: "mismatch", kind: "brain_check", detail: "/srv/javis/brains/Other" });
       return fin("failed", "javis_wrong_brain");
@@ -797,7 +860,90 @@ export function installTauriMock(seed: MockSeed): void {
         if (p.model_name) state.ai.models[p.provider] = p.model_name;
         if (p.provider === "compat" && p.base_url) state.ai.compatUrl = p.base_url;
       }
-      for (const c of i.chip_prompts) state.ai.chips[c.chip] = c.prompt;
+      if (i.my_name != null) {
+        const n = String(i.my_name).split(/\s+/).filter(Boolean).join(" ");
+        if ([...n].length > 40) throw "chip_my_name_length";
+        state.ai.my_name = n || null;
+      }
+      if (i.reply_lang_mode) state.ai.reply_lang_mode = i.reply_lang_mode;
+      if (i.reply_lang_fixed != null) {
+        if ([...String(i.reply_lang_fixed).trim()].length > 16) throw "chip_reply_lang_invalid";
+        state.ai.reply_lang_fixed = String(i.reply_lang_fixed).trim() || null;
+      }
+    },
+    ai_chips_list: () => chipsState(),
+    ai_chip_save: (a) => {
+      const i = a.input, ui = a.uiLang ?? "en";
+      const iss = chipIssues(i.id ?? null, i.name, i.prompt, i.window_minutes, ui);
+      if (iss.length) throw "chip_" + iss[0].code;
+      const name = i.name.split(/\s+/).filter(Boolean).join(" "), prompt = i.prompt.trim();
+      if (i.id == null) {
+        if (state.chips.length >= 8) throw "chip_limit_reached";
+        state.chips.push({ id: state.nextChip++, origin: null, name, prompt, window_minutes: i.window_minutes });
+        return chipDto(state.chips[state.chips.length - 1], state.chips.length - 1, ui);
+      }
+      const c = chipOrigin(i.id);
+      if (!c) throw "chip_not_found";
+      if (c.origin) {
+        const d = CHIP_DEF[c.origin];
+        c.name = name === d.en || name === d.pt ? null : name;
+        c.prompt = prompt === d.prompt ? null : prompt;
+      } else { c.name = name; c.prompt = prompt; }
+      c.window_minutes = i.window_minutes;
+      return chipDto(c, state.chips.indexOf(c), ui);
+    },
+    ai_chip_add_template: (a) => {
+      if (state.chips.length >= 8) throw "chip_limit_reached";
+      const ui = a.uiLang ?? "en";
+      if (state.chips.some((c: any) => chipName(c, ui).toLowerCase() === CHIP_DEF.what_now[ui === "pt-PT" ? "pt" : "en"].toLowerCase())) throw "chip_name_dup";
+      state.chips.push({ id: state.nextChip++, origin: "what_now", name: null, prompt: null, window_minutes: 10 });
+      return chipDto(state.chips[state.chips.length - 1], state.chips.length - 1, ui);
+    },
+    ai_chip_delete: (a) => {
+      const i = state.chips.findIndex((c: any) => c.id === a.id);
+      if (i < 0) throw "chip_not_found";
+      state.chips.splice(i, 1);
+    },
+    ai_chip_move: (a) => {
+      const i = state.chips.findIndex((c: any) => c.id === a.id);
+      if (i < 0) throw "chip_not_found";
+      const j = i + a.delta;
+      if (j >= 0 && j < state.chips.length) { const [c] = state.chips.splice(i, 1); state.chips.splice(j, 0, c); }
+      return state.chips.map((c: any, k: number) => chipDto(c, k));
+    },
+    ai_chip_reset: (a) => {
+      const c = chipOrigin(a.id);
+      if (!c) throw "chip_not_found";
+      if (!c.origin) throw "chip_no_default";
+      c.name = null; c.prompt = null; c.window_minutes = CHIP_DEF[c.origin].win;
+      return chipDto(c, state.chips.indexOf(c));
+    },
+    ai_chips_restore_defaults: () => {
+      const missing = ["summary", "explain", "action_items"].filter(o => !state.chips.some((c: any) => c.origin === o));
+      const keep = state.chips.filter((c: any) => c.origin !== "summary" && c.origin !== "explain" && c.origin !== "action_items");
+      if (3 + keep.length > 8) throw "chip_limit_reached";
+      void missing;
+      state.chips = [
+        ...["summary", "explain", "action_items"].map(o => ({ id: state.nextChip++, origin: o, name: null, prompt: null, window_minutes: 0 })),
+        ...keep,
+      ];
+      return state.chips.map((c: any, k: number) => chipDto(c, k));
+    },
+    ai_chip_preview: (a) => {
+      const iss = chipIssues(-1, "x", a.prompt, a.windowMinutes, a.uiLang ?? "en").filter(x => x.code === "var_unknown" || x.code === "prompt_empty" || x.code === "prompt_long" || x.code === "window_range");
+      const segs: any[] = [];
+      const re = /%%|%([a-z_]+)%/g;
+      let last = 0, m: RegExpExecArray | null;
+      const text = a.prompt.trim();
+      while ((m = re.exec(text))) {
+        if (m.index > last) segs.push({ text: text.slice(last, m.index), kind: "text" });
+        if (m[0] === "%%") segs.push({ text: "%", kind: "text" });
+        else if (CHIP_VARS.includes(m[1])) segs.push({ text: (a.useLatest && m[1] === "speakers" ? "S1: Latest" : CHIP_SAMPLE[m[1]]), kind: "value" });
+        else segs.push({ text: m[0], kind: "unknown" });
+        last = m.index + m[0].length;
+      }
+      if (last < text.length) segs.push({ text: text.slice(last), kind: "text" });
+      return { segments: segs, len: segs.reduce((n: number, x: any) => n + [...x.text].length, 0), issues: iss, source: a.useLatest ? "latest" : "sample" };
     },
     ai_set_api_key: (a) => { state.aiKeys[a.provider] = true; },
     ai_clear_api_key: (a) => { state.aiKeys[a.provider] = false; },
@@ -1113,10 +1259,11 @@ export function installTauriMock(seed: MockSeed): void {
     },
     ai_ask: async (a) => {
       const p = a.params;
+      const chipA = chipAsk(p.chip_id, a.params.ui_lang ?? "en");
       if (p.provider === "javis" || state.convs.some((c: any) => c.conversation_id === p.conversation_id && c.provider === "javis")) return javisAsk(a);
       let conv = state.convs.find((c: any) => c.conversation_id === p.conversation_id);
       if (!conv) {
-        conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: p.provider ?? "gemini", model_name: null, title: p.text ?? p.chip, updated_at: "2026-11-14T10:00:00Z" };
+        conv = { conversation_id: state.nextConv++, session_id: p.session_id, provider: p.provider ?? "gemini", model_name: null, title: p.text ?? chipA?.label, updated_at: "2026-11-14T10:00:00Z" };
         state.convs.push(conv); state.msgs[conv.conversation_id] = [];
       }
       const list = state.msgs[conv.conversation_id];
@@ -1149,12 +1296,13 @@ export function installTauriMock(seed: MockSeed): void {
       }
       const mk = (role: string, content: string, chip: string | null, reply: number | null) => ({
         message_id: state.nextMsg++, conversation_id: conv.conversation_id, role, reply_to_message_id: reply, chip_kind: chip,
+        chip_label: role === "user" && chipA ? chipA.label : null,
         content, status: "completed", model_name: null, error_code: null, context_truncated: null, image_count: 0,
       });
-      const u = mk("user", p.text ?? p.chip, p.chip, null);
+      const u = mk("user", p.text ?? chipA!.text, chipA ? (chipA.chip.origin ?? "custom") : null, null);
       u.image_count = imgIds.length;
       state.images = state.images.filter((i: any) => !imgIds.includes(i.id));
-      let reply = "Reply to: " + (p.text ?? p.chip) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
+      let reply = "Reply to: " + (p.text ?? chipA!.label) + " (turn " + (list.filter((m: any) => m.role === "user").length + 1) + ")";
       const used = (state.docAttached[conv.conversation_id] ?? []).map((id: number, i: number) => ({ d: state.docs.find((x: any) => x.document_id === id), label: "D" + (i + 1) }));
       // Co tai lieu: tra loi co trich dan [D1 p.1] / [D2 slide 2] / [D3 §Intro]; "[D9 p.1]" la nhan khong co that nen KHONG thanh chip.
       const refs: string[] = used.map((x: any) => x.d.format === "pptx" ? x.label + " slide 2" : x.d.format === "docx" ? x.label + " §Intro" : x.label + " p.1");
@@ -1174,7 +1322,7 @@ export function installTauriMock(seed: MockSeed): void {
         ai.ses_refs = sesRefs; ai.context_ses_truncated = true;
       }
       list.push(u, ai);
-      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: p.chip, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds, attach_session_ids: p.attach_session_ids ?? [] }]);
+      rlt.aiAsks = (rlt.aiAsks ?? []).concat([{ session_id: p.session_id, text: p.text, chip: chipA ? (chipA.chip.origin ?? "custom") : null, chip_id: p.chip_id ?? null, chip_text: chipA?.text ?? null, conversation_id: p.conversation_id, attach_document_ids: p.attach_document_ids ?? [], attach_image_ids: imgIds, attach_session_ids: p.attach_session_ids ?? [] }]);
       const ch = a.onUpdate?.id;
       // Test giu cau tra loi dang chay: phat mot doan dang do roi doi `__rlt.aiRelease()` moi xong.
       if (rlt.aiHold) {

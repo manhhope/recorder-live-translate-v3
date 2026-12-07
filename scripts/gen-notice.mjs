@@ -34,6 +34,16 @@ const npm = Object.entries(JSON.parse(readFileSync(tp("license-checker-npm-produ
   .map(([id, v]) => ({ id, license: String(v.licenses), repo: v.repository ?? "", file: v.licenseFile ?? "" }))
   .filter((p) => !OWN_NPM.test(p.id));
 
+/** Tai san khong phai goi ma (hinh, co...) duoc dong vao app. Van ban giay phep dat o third-party/. */
+const ASSETS = [
+  {
+    name: "flag-icons 7.6.0",
+    license: "MIT",
+    repo: "https://github.com/lipis/flag-icons",
+    licenseFile: "third-party/flag-icons-LICENSE.txt",
+  },
+];
+
 const by = (a, b) => a.localeCompare(b, "en");
 const out = [];
 out.push(
@@ -62,6 +72,12 @@ out.push(
   "  they are installed or provided by the operating system under their own terms.",
   "",
 );
+out.push(
+  "",
+  `BUNDLED ASSETS (${ASSETS.length}) - UI-language flags (gb.svg, vn.svg, pt.svg), shipped inside the app`,
+  "----------------------------------------------------------------------",
+);
+for (const a of ASSETS) out.push(`${a.name} | ${a.license} | ${a.repo}`);
 out.push("", "FULL LICENCE TEXTS - RUST CRATES (cargo-about)", "==============================================", "");
 out.push(readFileSync(tp("cargo-about-licenses.txt"), "utf8").trim(), "");
 out.push("FULL LICENCE TEXTS - NPM PACKAGES (LICENSE file of each package)", "=================================================================", "");
@@ -70,5 +86,7 @@ for (const p of npm) {
   out.push("--------------------------------------------------------------------------------", `${p.id} (${p.license})`, "");
   out.push(p.file && existsSync(f) ? readFileSync(f, "utf8").trim() : `(no licence file found; licence per package.json: ${p.license}; see ${p.repo || "upstream"})`, "");
 }
-writeFileSync(join(root, "NOTICE"), out.join("\n"));
+out.push("FULL LICENCE TEXTS - BUNDLED ASSETS", "=====================================", "");
+for (const a of ASSETS) out.push("--------------------------------------------------------------------------------", `${a.name} (${a.license})`, "", readFileSync(join(root, a.licenseFile), "utf8").trim(), "");
+writeFileSync(join(root, "NOTICE"), out.join("\n").replace(/\r\n?/g, "\n"));
 console.log(`NOTICE: ${crates.size} crates, ${npm.length} npm packages`);

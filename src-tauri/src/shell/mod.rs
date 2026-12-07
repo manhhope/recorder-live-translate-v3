@@ -548,7 +548,7 @@ pub fn shell_set_keep_awake(app: AppHandle, enabled: bool) {
 
 #[tauri::command]
 pub fn shell_set_locale(app: AppHandle, locale: String) -> Result<(), String> {
-    if !matches!(locale.as_str(), "en" | "pt-PT") {
+    if !matches!(locale.as_str(), "en" | "vi" | "pt-PT") {
         return Err("locale".into());
     }
     *state(&app).locale.lock().unwrap() = locale;

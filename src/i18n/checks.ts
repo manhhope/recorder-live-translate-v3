@@ -20,3 +20,18 @@ const VI_WORDS = /\b(tiếng|việt|không|của|được|những|cài đặt)\b
 export function hasVietnamese(s: string): boolean {
   return VI_CHARS.test(s) || VI_WORDS.test(s);
 }
+
+/** Ten bien `{name}` trong mot chuoi (khong tinh cu phap ICU long nhau: chi lay ten dau tien cua moi dau ngoac). */
+export function placeholders(s: string): string[] {
+  return [...new Set([...s.matchAll(/\{\s*([A-Za-z_][A-Za-z0-9_]*)/gu)].map(m => m[1]))].sort();
+}
+
+/** Khoa ma tap bien cua `b` khac `a` (ban dich lam mat hoac them bien thi chuoi hien sai). */
+export function placeholderMismatches(a: Dict, b: Dict): string[] {
+  return Object.keys(a).filter(k => typeof b[k] === "string" && placeholders(a[k]).join() !== placeholders(b[k]).join()).sort();
+}
+
+/** Khoa ma gia tri cua `b` giong het `a` (dau hieu chua dich); bo qua chuoi ngan hoac khong co chu. */
+export function identicalToRoot(a: Dict, b: Dict): string[] {
+  return Object.keys(a).filter(k => b[k] === a[k] && /\p{L}{4,}/u.test(a[k])).sort();
+}

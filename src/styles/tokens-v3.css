@@ -59,6 +59,7 @@
   --rlt-fill: #0A5BC4;     /* nut chinh, muc dang chon */
   --rlt-onfill: #FFFFFF;   /* chu tren nut chinh: 6,35 tren fill */
   --rlt-acc: #0A5BC4;      /* lien ket, huy hieu: 5,83 tren bg, 6,35 tren card */
+  --rlt-flag-edge: rgba(0, 0, 0, 0.45);   /* vien 1 px quanh co o bo chon ngon ngu: 3,09 tren bg, 3,36 tren card */
   --rlt-rec: #C5221A;      /* dang ghi, chu: 5,33 tren bg */
   --rlt-ok: #1A7436;       /* tot, dang noi */
   --rlt-warn: #8A5A00;     /* canh bao */
@@ -87,6 +88,7 @@
     --rlt-fill: #2F6FDE;     /* chu trang tren fill 4,72 (sat nguong); fill so voi bg 3,61 (do hoa) */
     --rlt-onfill: #FFFFFF;
     --rlt-acc: #6AA6FF;      /* 6,90 tren bg, 5,65 tren card */
+    --rlt-flag-edge: rgba(255, 255, 255, 0.45);   /* 4,43 tren bg, 4,09 tren card */
     --rlt-rec: #FF6B63;      /* chu 6,10 tren bg, 5,00 tren card */
     --rlt-ok: #5EC977;
     --rlt-warn: #F2B84B;
@@ -113,6 +115,7 @@
   --rlt-fill: #2F6FDE;
   --rlt-onfill: #FFFFFF;
   --rlt-acc: #6AA6FF;
+  --rlt-flag-edge: rgba(255, 255, 255, 0.45);
   --rlt-rec: #FF6B63;
   --rlt-ok: #5EC977;
   --rlt-warn: #F2B84B;

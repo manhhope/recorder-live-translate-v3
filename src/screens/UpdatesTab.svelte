@@ -2,14 +2,15 @@
   // Tab "Cap nhat" (UX-2, V10): the Cap nhat + the "Du lieu va sao luu" (ban sao luu sinh ra khi nang cap nen o chung mot noi).
   import { onMount } from "svelte";
   import { _ } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import UpdateCard from "./UpdateCard.svelte";
   import { formatBytes } from "../lib/disk.ts";
-  import { formatDate, locale, currentLocale } from "../i18n/index.ts";
+  import { formatDate, locale, currentLocale, decimalSep } from "../i18n/index.ts";
 
   const h = (k: string, v?: Record<string, string | number>) => $_("h1." + k, v ? { values: v } : undefined);
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   let dataErr = $state(false);
   let dinfo = $state<api.DataInfo | null>(null);
   let delState = $state<"idle" | "confirm" | "done">("idle");
@@ -39,7 +40,7 @@
       <button type="button" class="btn sm" data-testid="data-open" onclick={() => api.dataOpenFolder().catch(() => (dataErr = true))}>{h("g.show")}</button></div>
   </div>
   <div class="rw"><div><b>{h("ab.data.bk")}</b>
-      <small data-testid="data-bk">{#if dinfo && dinfo.backups.length}{h("ab.data.bk.d", { count: dinfo.backups.length, size: formatBytes(bkBytes, loc === "pt-PT" ? "," : "."), date: bkUntil ? formatDate(new Date(bkUntil), loc) : "" })}{:else}{h("ab.data.none")}{/if}</small></div>
+      <small data-testid="data-bk">{#if dinfo && dinfo.backups.length}{h("ab.data.bk.d", { count: dinfo.backups.length, size: formatBytes(bkBytes, decimalSep(loc)), date: bkUntil ? formatDate(new Date(bkUntil), loc) : "" })}{:else}{h("ab.data.none")}{/if}</small></div>
     <div class="rr">
       {#if dinfo && dinfo.backups.length}
         {#if delState === "confirm"}<span class="hint" style="margin:0">{h("ab.data.del.q")}</span>{/if}

@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { _, formatDate, currentLocale, locale } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "../lib/Icon.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import SpeakerChip from "../lib/SpeakerChip.svelte";
@@ -48,7 +49,7 @@
   let checkLines = $state<{ termId: number; lines: api.CheckLineOut[] } | null>(null);
   let copied = $state(false);
 
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
   const linesLbl = (n: number) => linesLabel(n, (k, v) => $_(k, { values: v }));
   const driveLbl = (st: string) => { const k = api.driveKeyOf(st); return $_(k) === k ? $_("ses.drive.unknown") : $_(k); };

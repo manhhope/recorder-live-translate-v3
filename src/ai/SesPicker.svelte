@@ -17,7 +17,7 @@
   const attachedIds = untrack(() => attached.map(a => a.session_id));
   const known: Record<string, PickInfo> = untrack(() => Object.fromEntries(attached.map(a => [a.session_id, { title: a.title, started_at: a.started_at, live: a.live }])));
 
-  const loc = $derived<UiLoc>($locale === "pt-PT" ? "pt-PT" : "en");
+  const loc = $derived<UiLoc>(($locale as UiLoc) ?? "en");
   let name = $state("");
   let quick = $state<Quick>("all");
   let fromText = $state("");

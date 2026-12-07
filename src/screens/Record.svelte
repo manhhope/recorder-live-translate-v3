@@ -1,7 +1,7 @@
 <script lang="ts">
   import { platformize } from "../lib/platform.ts";
   import { onMount, untrack } from "svelte";
-  import { _, locale } from "../i18n/index.ts";
+  import { _, locale, decimalSep, isLocale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
   import SourceButton from "../lib/SourceButton.svelte";
@@ -104,7 +104,7 @@
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
   // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
-  const dec = $derived($locale === "pt-PT" ? "," : ".");
+  const dec = $derived(decimalSep($locale));
   const diskBn = $derived(diskBanner(disk.status, disk.paused && state === "paused"));
   const diskCan = $derived(canContinue(disk.status));
   $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
@@ -135,7 +135,7 @@
     busy = true; errCode = null; errTech = null; resetForNewSession();
     try {
       const listenLangs = app.src === AUTO ? [] : [app.src];
-      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: $locale === "en" ? "en" : "pt-PT", speakerLabels: spkOn });
+      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: isLocale($locale) ? $locale : "en", speakerLabels: spkOn });
       await api.sessionStart({ targetLang: app.dst, listenLangs, mode, projectId }, openChannel());
       mtCount = 0;
     } catch (e) {

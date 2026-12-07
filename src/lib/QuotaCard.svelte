@@ -2,6 +2,7 @@
   // The han muc Soniox o tab "Soniox va muc dung": trang thai (ok/low/crit/out/err/nodata/load), thanh, ngan sach thang.
   import { onMount } from "svelte";
   import { _, formatCurrency, formatTime, locale, currentLocale } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "./Icon.svelte";
   import * as api from "./api.ts";
   import { quota, loadQuota } from "./quota.svelte.ts";
@@ -10,7 +11,7 @@
   import { SONIOX_CONSOLE_URL } from "./first-run.ts";
   import { PLAN_SLOT_VISIBLE } from "./support.ts";
 
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   const st = $derived(quotaState(quota.q, quota.loading, quota.failed));
   const pct = $derived(leftPct(quota.q));
   const money = (m: number) => formatCurrency(microsToUsd(m), loc);

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-chip-save"
+description = "Enables the ai_chip_save command without any pre-configured scope."
+commands.allow = ["ai_chip_save"]
+
+[[permission]]
+identifier = "deny-ai-chip-save"
+description = "Denies the ai_chip_save command without any pre-configured scope."
+commands.deny = ["ai_chip_save"]

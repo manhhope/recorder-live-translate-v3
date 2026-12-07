@@ -4,7 +4,7 @@
   import { tick } from "svelte";
   import { _, locale } from "svelte-i18n";
   import Icon from "../lib/Icon.svelte";
-  import { formatDate } from "../i18n/format.ts";
+  import { formatDate, type Locale } from "../i18n/format.ts";
   import { SES_MAX } from "./api.ts";
 
   export interface TrayItem { session_id: string; title: string; started_at: string; label: string; live: boolean }
@@ -13,7 +13,7 @@
     onToggle: () => void; onRemove: (id: string) => Promise<boolean>; onEmpty: () => void;
   } = $props();
 
-  const loc = $derived($locale === "pt-PT" ? "pt-PT" : "en");
+  const loc = $derived(($locale as Locale) ?? "en");
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const day = (iso: string) => { const t = Date.parse(iso); return Number.isNaN(t) ? iso : formatDate(t, loc, { dateStyle: "medium", timeZone: tz }); };
   const first = $derived(items[0]);

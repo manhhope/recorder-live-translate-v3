@@ -1,12 +1,13 @@
 <script lang="ts">
   // Vien thuoc han muc Soniox o thanh cong cu tren man Ghi (hoan-thien-1 muc 2). Bam vao mo tab Soniox.
   import { _, formatCurrency, locale, currentLocale } from "../i18n/index.ts";
+  import type { Locale } from "../i18n/format.ts";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte.ts";
   import { quota } from "./quota.svelte.ts";
   import { leftPct, quotaState, microsToUsd } from "./quota.ts";
 
-  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  const loc = $derived(($locale as Locale) ?? currentLocale());
   const st = $derived(quotaState(quota.q, quota.loading, quota.failed));
   const pct = $derived(leftPct(quota.q));
   const left = $derived(quota.q?.leftMicros != null ? formatCurrency(microsToUsd(Math.max(0, quota.q.leftMicros)), loc) : "");

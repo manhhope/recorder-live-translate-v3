@@ -2,8 +2,9 @@
   // Tab "Chung": ngon ngu giao dien (doi ngay, bao ca khay he thong), tu khoi dong, giu may thuc.
   // Cong tat "Thong bao ghi am" da go (U-19): chua co o backend, khong hien dieu khien vo hieu cho den khi lam xong.
   import { onMount } from "svelte";
-  import { _, locale, setLocale } from "../i18n/index.ts";
+  import { _ } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
+  import LangPicker from "../lib/LangPicker.svelte";
   import MeetingSettings from "../lib/MeetingSettings.svelte";
   import * as api from "../lib/api.ts";
   import { withTimeout } from "../lib/ipc.ts";
@@ -17,7 +18,6 @@
   // Cua so Hoi AI noi (ADR-22): mac dinh AN khoi anh chup/chia se man hinh (AC-71.6); bat de cho phep hien trong chia se.
   let shareScreen = $state(false);
   let posReset = $state(false);
-  const isPt = $derived($locale === "pt-PT");
 
   const readKeep = () => { try { return globalThis.localStorage?.getItem(api.KEEP_AWAKE_KEY) === "1"; } catch { return false; } };
 
@@ -38,7 +38,6 @@
     try { await api.askAiResetPosition(); posReset = true; setTimeout(() => (posReset = false), 2500); } catch { err = "set.gen.err"; }
   }
 
-  const pick = (l: "en" | "pt-PT") => api.setUiLocale(setLocale, l);
   async function toggleAutostart(on: boolean, box: HTMLInputElement) {
     err = null; autoBusy = true;
     try { autostart = await withTimeout(api.autostartSet(on)); } catch (e) { err = errKey(e); autostart = !on; }
@@ -60,10 +59,7 @@
   <div class="rw">
     <div><b>{$_("set.gen.lang")}</b><small>{$_("set.gen.lang.hint")}</small></div>
     <div class="rr">
-      <span class="seg" role="radiogroup" aria-label={$_("set.gen.lang")}>
-        <button type="button" role="radio" class={!isPt ? "on" : ""} aria-checked={!isPt} onclick={() => pick("en")}>{$_("set.gen.lang.en")}</button>
-        <button type="button" role="radio" class={isPt ? "on" : ""} aria-checked={isPt} onclick={() => pick("pt-PT")}>{$_("set.gen.lang.pt")}</button>
-      </span>
+      <LangPicker tid="lang-set" align="end" />
     </div>
   </div>
   <div class="rw">

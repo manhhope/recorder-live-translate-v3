@@ -4,7 +4,7 @@ import type { Page } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 
 const WIDTHS = [720, 800, 1000];
-const LOCALES = ["en", "pt-PT"] as const;
+const LOCALES = ["en", "vi", "pt-PT"] as const;
 const TABS = ["set.tab.general", "set.tab.translate", "set.tab.shortcuts", "set.tab.glossary", "set.tab.subtitle", "set.tab.sonioxusage", "set.tab.drive", "set.tab.about", "set.tab.permissions", "set.tab.updates"];
 const SHOT = process.env.RLT_SHOT_DIR;
 

@@ -84,14 +84,29 @@ test("khong nhap khoa ma bam Thu: nhac dan khoa truoc, khong goi luu", async ({ 
   expect((await rlt.calls("soniox_save_api_key")).length).toBe(0);
 });
 
-test("chon ngon ngu o dau hop thoai: doi sang pt-PT ngay, khong mat buoc dang o", async ({ page, rlt }) => {
+test("chon ngon ngu o dau hop thoai: doi sang pt-PT roi vi ngay, khong mat buoc dang o", async ({ page, rlt }) => {
   await rlt.open({ hasKey: false, firstRun: true, whatsNewSeen: "999.0.0" });
   await expect(fr(page)).toContainText(rlt.t("h1.fr.title", {}, "en"));
-  await tid(page, "fr-lang-pt").click();
+  await expect(tid(page, "fr-lang-btn")).toBeVisible();
+  await rlt.pickLang("fr-lang", "pt-PT");
   await expect(fr(page)).toContainText(rlt.t("h1.fr.title", {}, "pt-PT"));
-  await expect(tid(page, "fr-lang-pt")).toHaveAttribute("aria-pressed", "true");
-  await tid(page, "fr-lang-en").click();
+  await rlt.pickLang("fr-lang", "vi");
+  await expect(fr(page)).toContainText(rlt.t("h1.fr.title", {}, "vi"));
+  await expect(tid(page, "fr-lang-btn")).toHaveAttribute("data-lang", "vi");
+  await rlt.pickLang("fr-lang", "en");
   await expect(fr(page)).toContainText(rlt.t("h1.fr.title", {}, "en"));
+  // Van o buoc 1 (chua mo khoa): hop thoai khong dong khi doi ngon ngu.
+  await expect(fr(page)).toBeVisible();
+});
+
+test("Esc khi danh sach co dang mo chi dong danh sach, hop thoai lan dau van con", async ({ page, rlt }) => {
+  await rlt.open({ hasKey: false, firstRun: true, whatsNewSeen: "999.0.0" });
+  await tid(page, "fr-lang-btn").click();
+  await expect(tid(page, "fr-lang-list")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tid(page, "fr-lang-list")).toHaveCount(0);
+  await expect(fr(page)).toBeVisible();
+  await expect(tid(page, "fr-lang-btn")).toBeFocused();
 });
 
 test("Esc dong huong dan va danh dau da xong: mo lai app khong hien nua", async ({ page, rlt }) => {
