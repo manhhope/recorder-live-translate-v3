@@ -900,6 +900,8 @@
   "min.draft.regen": "Draft again with AI",
   "min.draft.blank": "Start with a blank page",
   "min.draft.offline": "No connection. You can still open, edit and export saved minutes.",
+  "min.draft.javis_none": "Javis can't draft meeting minutes yet. Pick Gemini, OpenAI or another provider that has a key and your permission, to draft with AI. You can still open, edit and export saved minutes.",
+  "min.draft.javis_via": "Javis can't draft meeting minutes yet, so this draft will use {provider}, which you have already allowed.",
   "min.section.info": "Meeting details",
   "min.section.summary": "Summary",
   "min.section.points": "Key points",

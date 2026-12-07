@@ -19,6 +19,7 @@
   import { splitCitations } from "./citations.ts";
   import { fmtMb, upsertDoc } from "./doc-ui.ts";
   import JavisSheets from "./JavisSheets.svelte";
+  import { minutesGate, providerReady } from "./minutes-gate.ts";
   import { brainWarn, javisErrKey, javisRetryAllowed, jvConfigured, jvNeedsConsent, jvNeedsSetup, JV_LINE_START, nextLine, parseBrainCheck, verifyFirstNeeded, type BrainCheckInfo, type JvLine } from "./javis-ui.ts";
   import type { AiSettings, Chip, Conversation, Message, Provider } from "./api.ts";
 
@@ -160,7 +161,9 @@
 
   const cur = $derived(settings?.providers.find(p => p.provider === provider) ?? null);
   // Endpoint tuong thich co khoa tuy chon: san sang khi da co ten model (AC-57.3, AC-57.5).
-  const ready = $derived(useJv ? jvConfigured(jv) : !!cur && (cur.has_key || (cur.provider === "compat" && !!cur.model_name.trim())));
+  const ready = $derived(useJv ? jvConfigured(jv) : providerReady(cur));
+  // Bien ban luon chay bang nha cung cap THUONG (`provider`), ke ca khi o chon dang la Javis: dieu kien chay khong doc `ready`/`needConsent` o tren (la cua Javis luc do).
+  const minGate = $derived(minutesGate({ useJavis: useJv, provider: cur }));
   const needConsent = $derived(useJv ? jvNeedsConsent(jv) : ready && !!cur && !cur.consented);
   // Dong y gui TAI LIEU rieng theo nha cung cap (Ollama/compat tren may nay khong can). Chi hoi khi that su co tai lieu.
   const needDocConsent = $derived(!useJv && ready && !!cur && !cur.doc_consented && (docs.length > 0 || waitFiles.length > 0 || waitLib !== null || docAsk));
@@ -710,8 +713,8 @@
 
   {#if summary}
     <!-- Tom tat dung chung dong y nha cung cap: lan dau thi hien tam dong y ngay tren the (khong bi an trong che do Tom tat). -->
-    {#if needConsent && provider}<div class="sumc">{@render provConsent()}</div>{/if}
-    <MinutesCard sessionId={active} {provider} {lang} canRun={ready && !needConsent && !useJv} onBack={() => (summary = false)} />
+    {#if !useJv && needConsent && provider}<div class="sumc">{@render provConsent()}</div>{/if}
+    <MinutesCard sessionId={active} {provider} {lang} canRun={minGate.canRun} notice={minGate.notice} providerName={provider ? $_(api.providerLabelKey(provider)) : ""} onBack={() => (summary = false)} />
   {:else}
   {#if useJv && jvConfigured(jv)}
     <div class="strip" data-testid="jv-strip">

@@ -11,10 +11,12 @@
   import * as sm from "./summary.ts";
   import * as mn from "./minutes.ts";
   import type { Provider } from "./api.ts";
+  import type { MinutesGate } from "./minutes-gate.ts";
   import type { SummaryPlan, SummaryProgress, TargetLang } from "./summary.ts";
 
-  let { sessionId, provider, lang, canRun, onBack }: {
-    sessionId: string; provider: Provider | null; lang: TargetLang; canRun: boolean; onBack: () => void;
+  // `notice` do AskAiPopup tinh (minutes-gate.ts): vi sao khong chay duoc, hoac chay bang nha cung cap thuong du o chon la Javis.
+  let { sessionId, provider, lang, canRun, notice = null, providerName = "", onBack }: {
+    sessionId: string; provider: Provider | null; lang: TargetLang; canRun: boolean; notice?: MinutesGate["notice"]; providerName?: string; onBack: () => void;
   } = $props();
 
   let loading = $state(true);
@@ -185,7 +187,8 @@
       <button type="button" class="btn sm" disabled={!canRun} onclick={runDraft} data-testid="min-spk-regen">{$_("spk.minutes.regen")}</button>
     </div>
   {/if}
-  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_("min.draft.offline")}</p>{/if}
+  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_(notice === "javis_unsupported" ? "min.draft.javis_none" : "min.draft.offline")}</p>{/if}
+  {#if canRun && notice === "via_provider"}<p class="hint" role="note" data-testid="min-via">{$_("min.draft.javis_via", { values: { provider: providerName } })}</p>{/if}
 
   {#if loading}
     <p class="hint">{$_("common.loading")}</p>

@@ -900,6 +900,8 @@
   "min.draft.regen": "Gerar novo rascunho com IA",
   "min.draft.blank": "Começar com uma página em branco",
   "min.draft.offline": "Sem ligação. Pode abrir, editar e exportar atas guardadas.",
+  "min.draft.javis_none": "O Javis ainda não consegue gerar atas. Escolha o Gemini, o OpenAI ou outro fornecedor com chave e a sua autorização para gerar com IA. Pode abrir, editar e exportar atas guardadas.",
+  "min.draft.javis_via": "O Javis ainda não consegue gerar atas, por isso este rascunho usará {provider}, que já autorizou.",
   "min.section.info": "Dados da reunião",
   "min.section.summary": "Resumo",
   "min.section.points": "Pontos principais",

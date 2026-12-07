@@ -900,6 +900,8 @@
   "min.draft.regen": "Soạn nháp lại bằng AI",
   "min.draft.blank": "Bắt đầu từ trang trống",
   "min.draft.offline": "Không có kết nối. Vẫn có thể mở, chỉnh sửa và xuất biên bản đã lưu.",
+  "min.draft.javis_none": "Javis chưa soạn được biên bản cuộc họp. Hãy chọn Gemini, OpenAI hoặc nhà cung cấp khác đã có khoá và đã được bạn cho phép để soạn nháp bằng AI. Vẫn có thể mở, chỉnh sửa và xuất biên bản đã lưu.",
+  "min.draft.javis_via": "Javis chưa soạn được biên bản cuộc họp, nên bản nháp này sẽ dùng {provider}, nhà cung cấp bạn đã cho phép.",
   "min.section.info": "Thông tin cuộc họp",
   "min.section.summary": "Tóm tắt",
   "min.section.points": "Ý chính",
