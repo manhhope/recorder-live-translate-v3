@@ -290,6 +290,7 @@ button{font:inherit;color:inherit;cursor:default}
 .dkbn .hint{display:block;margin:2px 0 0}
 
 .ab-sec{margin:0 0 14px}
+.ab-sec a{color:var(--rlt-acc);text-decoration:underline}
 .ab-ph{display:inline-block;padding:0 6px;border:1px dashed var(--rlt-text2);border-radius:4px;color:var(--rlt-text2)}
 .ab-lic{display:flex;flex-direction:column;gap:8px;min-height:0}
 .ab-lic-list{flex:1;min-height:120px;max-height:300px;overflow:auto;border:1px solid var(--rlt-line);border-radius:8px}
