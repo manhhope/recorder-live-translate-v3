@@ -7,7 +7,11 @@
 // Moi lenh duoc ghi vao `__rlt.calls`; lenh la (khong co trong bang) bi tu choi va ghi vao `__rlt.unhandled` de test bat.
 
 export interface MockSeed {
-  locale: "en" | "pt-PT";
+  locale: "en" | "vi" | "pt-PT";
+  // Lan dau chay that: khong gieo `rlt.ui.locale` (app tu chon theo ngon ngu he dieu hanh), va `osLang` la danh sach navigator.languages.
+  // Khi do `locale` chi la ngon ngu test KY VONG app tu chon.
+  noLocaleSeed?: boolean;
+  osLang?: string[];
   // Phien ban What's New da xem (khoa rlt.ui.whatsNewSeen), chi dat khi chua co gia tri (nhu locale).
   // Khong dat = "999.0.0" (da xem, de khong che cac test khac); null = lan mo dau tien (modal hien).
   whatsNewSeen?: string | null;
@@ -91,8 +95,13 @@ export function installTauriMock(seed: MockSeed): void {
   const w = window as unknown as Record<string, any>;
   const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
   try {
-    if (!localStorage.getItem("rlt.ui.locale")) localStorage.setItem("rlt.ui.locale", seed.locale);
+    if (!seed.noLocaleSeed && !localStorage.getItem("rlt.ui.locale")) localStorage.setItem("rlt.ui.locale", seed.locale);
   } catch { /* bo qua */ }
+  if (seed.osLang) {
+    const langs = seed.osLang;
+    Object.defineProperty(navigator, "languages", { get: () => langs, configurable: true });
+    Object.defineProperty(navigator, "language", { get: () => langs[0], configurable: true });
+  }
   try { if (seed.permWelcomeOff && localStorage.getItem("rlt.ui.permWelcomeOff") === null) localStorage.setItem("rlt.ui.permWelcomeOff", "1"); } catch { /* bo qua */ }
   try {
     const wn = seed.whatsNewSeen === undefined ? "999.0.0" : seed.whatsNewSeen;

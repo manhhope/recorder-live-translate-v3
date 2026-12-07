@@ -56,8 +56,7 @@ for (const loc of ["en", "pt-PT"] as const) {
   test(`U-18 nut ngon ngu va giao dien co ten la hanh dong ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc });
     const nav = page.getByRole("navigation", { name: rlt.t("nav.tools") });
-    const langKey = loc === "en" ? "ui.lang.to.pt" : "ui.lang.to.en";
-    await expect(nav.getByRole("button", { name: rlt.t(langKey) })).toBeVisible();
+    await expect(nav.getByRole("button", { name: rlt.t("ui.lang.btn", { name: rlt.t(loc === "en" ? "set.gen.lang.en" : "set.gen.lang.pt") }) })).toBeVisible();
     const themeBtns = nav.getByRole("button", { name: new RegExp(`^(${rlt.t("theme.to.dark")}|${rlt.t("theme.to.light")})$`) });
     await expect(themeBtns).toHaveCount(1);
     const before = await themeBtns.getAttribute("aria-label");

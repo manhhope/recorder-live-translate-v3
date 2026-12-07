@@ -8,6 +8,7 @@ import { DETAILS, SESSIONS } from "./data.ts";
 
 const LOCALES = {
   en: JSON.parse(readFileSync(resolve(import.meta.dirname, "../../src/locales/en.json"), "utf8")) as Record<string, string>,
+  vi: JSON.parse(readFileSync(resolve(import.meta.dirname, "../../src/locales/vi.json"), "utf8")) as Record<string, string>,
   "pt-PT": JSON.parse(readFileSync(resolve(import.meta.dirname, "../../src/locales/pt-PT.json"), "utf8")) as Record<string, string>,
 };
 export type Loc = keyof typeof LOCALES;
@@ -70,6 +71,12 @@ export class Rlt {
   }
   nav(key: string): Locator {
     return this.page.getByRole("navigation", { name: this.t("nav.tools") }).getByRole("button", { name: new RegExp("^" + esc(this.t(key))) });
+  }
+
+  /** Mo bo chon co `tid` va chon ngon ngu `code` bang chuot. */
+  async pickLang(tid: string, code: Loc) {
+    await this.page.getByTestId(`${tid}-btn`).click();
+    await this.page.getByTestId(`${tid}-opt-${code}`).click();
   }
 
   /** Tab Tro ly AI gon (hoan-thien-1): mo muc "Nang cao" (CLI, prompt, gioi han, dong y) neu dang dong. */

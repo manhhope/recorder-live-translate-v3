@@ -161,7 +161,8 @@ test.describe("UX-2 thap: lang va tieu de trang theo ngon ngu", () => {
   test("doi ngon ngu trong luc dung: lang doi theo ngay", async ({ page, rlt }) => {
     await rlt.open({ locale: "en" });
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
-    await page.getByRole("button", { name: rlt.t("ui.lang.to.pt", {}, "en") }).click();
+    await page.getByTestId("lang-nav-btn").click();
+    await page.getByTestId("lang-nav-opt-pt-PT").click();
     await expect(page.locator("html")).toHaveAttribute("lang", "pt-PT");
   });
   test("trang phu de, Hoi AI, Tra nhanh, Chup: tieu de dich theo ngon ngu", async ({ page, rlt }) => {
