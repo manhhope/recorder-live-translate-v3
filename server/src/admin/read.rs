@@ -25,20 +25,20 @@ const RANGE_MAX_DAYS: i64 = 400;
 
 // ---------- tien ich ----------
 
-fn invalid(field: &str, msg: &str) -> ApiError {
+pub(super) fn invalid(field: &str, msg: &str) -> ApiError {
     ApiError::new(400, "invalid_field", msg).with(json!({"field": field}))
 }
 
-fn not_found() -> ApiError {
+pub(super) fn not_found() -> ApiError {
     ApiError::new(404, "not_found", "khong tim thay")
 }
 
-fn principal(req: &AdminRequest) -> ApiResult<&Principal> {
+pub(super) fn principal(req: &AdminRequest) -> ApiResult<&Principal> {
     req.principal.as_ref().ok_or_else(|| ApiError::new(401, "session_expired", "phien het han hoac bi thu hoi"))
 }
 
 /// Tra JSON; vai khong co `view.revenue` thi go moi khoa doanh thu (gom ca long sau).
-fn reply(req: &AdminRequest, mut v: Value) -> ApiResult<AdminResponse> {
+pub(super) fn reply(req: &AdminRequest, mut v: Value) -> ApiResult<AdminResponse> {
     let p = principal(req)?;
     if !p.role.allows(Perm::ViewRevenue) {
         strip_revenue(&mut v);
@@ -69,7 +69,7 @@ pub(super) fn usd(micro: i64) -> Value {
 }
 
 /// Chuoi so thap phan -> so JSON, khong di qua so thuc cua Rust (tien chi di qua `money`).
-fn num_from_text(s: &str) -> Value {
+pub(super) fn num_from_text(s: &str) -> Value {
     serde_json::from_str::<Value>(s).ok().filter(Value::is_number).unwrap_or(Value::Null)
 }
 
@@ -89,7 +89,7 @@ fn ratio(num: i64, den: i64) -> Value {
     num_from_text(&format!("{sign}{}.{:012}", scaled / scale, scaled % scale))
 }
 
-fn opt_iso(t: Option<i64>) -> Value {
+pub(super) fn opt_iso(t: Option<i64>) -> Value {
     t.map(|t| json!(iso_utc(t))).unwrap_or(Value::Null)
 }
 
@@ -97,7 +97,7 @@ fn parse_json(s: Option<String>) -> Value {
     s.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
 }
 
-fn page_params(req: &AdminRequest) -> ApiResult<(i64, i64)> {
+pub(super) fn page_params(req: &AdminRequest) -> ApiResult<(i64, i64)> {
     let num = |k: &str, default: i64| -> ApiResult<i64> {
         match req.query_param(k) {
             None => Ok(default),
@@ -115,7 +115,7 @@ fn page_params(req: &AdminRequest) -> ApiResult<(i64, i64)> {
     Ok((page, size))
 }
 
-fn paged(items: Vec<Value>, page: i64, size: i64, total: i64) -> Value {
+pub(super) fn paged(items: Vec<Value>, page: i64, size: i64, total: i64) -> Value {
     json!({"items": items, "page": page, "page_size": size, "total": total})
 }
 
@@ -132,7 +132,7 @@ fn text_param(req: &AdminRequest, key: &str, max: usize) -> ApiResult<Option<Str
     Ok(if s.is_empty() { None } else { Some(s.to_string()) })
 }
 
-fn one_of(req: &AdminRequest, key: &str, allowed: &[&str]) -> ApiResult<Option<String>> {
+pub(super) fn one_of(req: &AdminRequest, key: &str, allowed: &[&str]) -> ApiResult<Option<String>> {
     match req.query_param(key) {
         None | Some("") => Ok(None),
         Some(v) if allowed.contains(&v) => Ok(Some(v.to_string())),
@@ -140,7 +140,7 @@ fn one_of(req: &AdminRequest, key: &str, allowed: &[&str]) -> ApiResult<Option<S
     }
 }
 
-fn bool_param(req: &AdminRequest, key: &str) -> ApiResult<Option<bool>> {
+pub(super) fn bool_param(req: &AdminRequest, key: &str) -> ApiResult<Option<bool>> {
     match req.query_param(key) {
         None | Some("") => Ok(None),
         Some("true") | Some("1") => Ok(Some(true)),
@@ -163,7 +163,7 @@ fn like(q: &str) -> String {
 }
 
 /// Ngay `YYYY-MM-DD` (UTC) -> giay dau ngay. Dung SQLite de kiem tra lich, nen `2026-02-31` bi tu choi.
-fn day_param(c: &Connection, req: &AdminRequest, key: &str) -> ApiResult<Option<i64>> {
+pub(super) fn day_param(c: &Connection, req: &AdminRequest, key: &str) -> ApiResult<Option<i64>> {
     let Some(s) = req.query_param(key).filter(|s| !s.is_empty()) else { return Ok(None) };
     let bad = || invalid(key, "ngay phai dang YYYY-MM-DD");
     if s.len() != 10 || !s.bytes().enumerate().all(|(i, b)| if i == 4 || i == 7 { b == b'-' } else { b.is_ascii_digit() }) {
@@ -176,7 +176,7 @@ fn day_param(c: &Connection, req: &AdminRequest, key: &str) -> ApiResult<Option<
     ts.map(Some).ok_or_else(bad)
 }
 
-fn backend_name(a: &AdminService) -> &'static str {
+pub(super) fn backend_name(a: &AdminService) -> &'static str {
     if a.svc.cfg.lease_backend == LeaseBackend::Real {
         "real"
     } else {

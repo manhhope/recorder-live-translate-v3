@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod alerts_api;
 pub mod audit;
 pub mod cli;
+pub mod delta;
 pub mod handlers;
 pub mod money;
 pub mod perms;
@@ -20,7 +21,7 @@ use crate::service::{ApiError, ApiResult, Service};
 use crate::util::{ct_eq, hex, hmac_sha256};
 use adminlist::AdminList;
 use audit::{record, Actor, AuditAction, AuditDraft, AuditResult};
-use perms::{match_pattern, validate_routes, Kind, PermSpec, Role, RouteDef};
+use perms::{match_pattern, validate_routes, Kind, Perm, PermSpec, Role, RouteDef};
 use rusqlite::{params, Connection, OptionalExtension};
 use server::{AdminRequest, AdminResponse};
 use std::collections::HashMap;
@@ -328,7 +329,14 @@ impl AdminService {
                         let d = AuditDraft { result: AuditResult::Denied, detail: Some(serde_json::json!({"perm": need.code()})), ..AuditDraft::ok() };
                         let _ = record(&self.svc, &p.actor(), &req.request_id, action, d);
                     }
-                    return Err(err(403, "forbidden_role", "vai hien tai khong du quyen").with(serde_json::json!({"detail": need.code()})));
+                    // ADR 24.5: ba quyen doanh thu co nhan chi tiet rieng de giao dien noi dung ly do; con lai la ma quyen.
+                    let detail = match need {
+                        Perm::ViewRevenue => "revenue_hidden",
+                        Perm::ViewRevenueDetail => "revenue_detail_owner_only",
+                        Perm::RevenueWrite => "revenue_write_owner_only",
+                        other => other.code(),
+                    };
+                    return Err(err(403, "forbidden_role", "vai hien tai khong du quyen").with(serde_json::json!({"detail": detail})));
                 }
             }
             req.principal = Some(p);
