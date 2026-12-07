@@ -23,7 +23,11 @@
   async function copyDiag() {
     try { await navigator.clipboard.writeText(await api.diagText()); diagCopied = true; setTimeout(() => (diagCopied = false), 2000); } catch { /* khong co quyen clipboard: khong bao da chep */ }
   }
-  const ph = (v: string, k: string) => v.trim() || h(k);
+  let linkErr = $state(false);
+  async function openDoc(url: string) {
+    linkErr = false;
+    try { await api.openExternal(url); } catch { linkErr = true; }
+  }
 
   let version = $state("");
   onMount(async () => {
@@ -37,20 +41,21 @@
   <h4>{$_("set.about.app")}</h4>
   <div class="rw"><b>{$_("set.about.version")}</b><div class="rr"><code>{version}</code></div></div>
   <div class="rw"><b>{$_("set.about.author")}</b><div class="rr"><span data-testid="about-author">{APP_AUTHOR}</span></div></div>
-  <div class="rw"><b>{h("ab.name")}</b><div class="rr"><span class={SUPPORT.company.trim() ? "" : "ab-ph"} data-testid="about-copy">{h("ab.copy", { company: ph(SUPPORT.company, "ab.company") })}</span></div></div>
+  <div class="rw"><b>{h("ab.name")}</b><div class="rr"><span data-testid="about-copy">{h("ab.copy")}</span></div></div>
   <div class="rw"><b>{$_("set.about.whatsnew")}</b><div class="rr"><button type="button" class="btn sm" data-testid="whatsnew-open" onclick={openWhatsNew}>{$_("wn.open")}</button></div></div>
 </div>
 
 <div class="card ab-sec">
   <h4>{h("ab.legal")}</h4>
-  <div class="rw"><b>{h("ab.eula")}</b><div class="rr"><span class={SUPPORT.eulaUrl.trim() ? "" : "ab-ph"} data-testid="about-eula">{ph(SUPPORT.eulaUrl, "ab.ph.link")}</span></div></div>
-  <div class="rw"><b>{h("ab.priv")}</b><div class="rr"><span class={SUPPORT.privacyUrl.trim() ? "" : "ab-ph"} data-testid="about-privacy">{ph(SUPPORT.privacyUrl, "ab.ph.link")}</span></div></div>
+  <div class="rw"><b>{h("ab.eula")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-eula" onclick={() => openDoc(SUPPORT.eulaUrl)}>{h("g.view")}</button></div></div>
+  <div class="rw"><b>{h("ab.priv")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-privacy" onclick={() => openDoc(SUPPORT.privacyUrl)}>{h("g.view")}</button></div></div>
   <div class="rw"><div><b>{h("ab.lic")}</b><small>{h("ab.lic.d")}</small></div><div class="rr"><button type="button" class="btn sm" data-testid="lic-open" onclick={() => (licOpen = true)}>{h("g.view")}</button></div></div>
+  {#if linkErr}<div class="rw"><span class="bd rec" role="alert" data-testid="about-link-err"><Icon name="warn" />{h("ab.link.err")}</span></div>{/if}
 </div>
 
 <div class="card ab-sec">
   <h4>{h("ab.help")}</h4>
-  <div class="rw"><div><b>{h("ab.sup")}</b></div><div class="rr"><span class={SUPPORT.email.trim() && SUPPORT.website.trim() ? "" : "ab-ph"} data-testid="about-support">{h("ab.sup.d", { email: ph(SUPPORT.email, "ab.email"), web: ph(SUPPORT.website, "ab.web") })}</span></div></div>
+  <div class="rw"><div><b>{h("ab.sup")}</b></div><div class="rr"><a href={`mailto:${SUPPORT.email}`} data-testid="about-support">{SUPPORT.email}</a></div></div>
   <div class="rw"><div><b>{h("ab.report")}</b><small>{h("ab.report.d")}</small></div><div class="rr"><button type="button" class="btn sm" data-testid="report-open" onclick={() => (repOpen = true)}><Icon name="warn" />{h("ab.report")}</button></div></div>
   <div class="rw"><div><b>{h("ab.export")}</b><small>{h("ab.export.d")}</small></div>
     <div class="rr">

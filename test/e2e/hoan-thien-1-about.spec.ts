@@ -1,5 +1,5 @@
 // Hoan-thien-1 muc 4 va 6: Gioi thieu (phien ban, giay phep ben thu ba, ho tro, xuat nhat ky, bao loi) va the Du lieu va sao luu.
-// Cac o gach dut (ten phap nhan, email, website, dieu khoan) la cho de trong cho chu du an dien: khong co noi dung tu bia.
+// Ban quyen (Nome), hai lien ket phap ly (repo phat hanh) va email ho tro da co noi dung that; khong con o gach dut.
 import { test, expect } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
 
@@ -11,17 +11,32 @@ const openAbout = (page: Page, rlt: any) => openTab(page, rlt, "set.tab.about");
 const openUpdates = (page: Page, rlt: any) => openTab(page, rlt, "set.tab.updates"); // the Du lieu va sao luu card lives with Updates (UX-2, V10)
 const tid = (page: Page, id: string) => page.getByTestId(id);
 
-for (const loc of ["en", "pt-PT"] as const) {
-  test(`cac o gach dut ten phap nhan, email, website, dieu khoan chua co noi dung that ${loc}`, async ({ page, rlt }) => {
+const REPO_DOCS = "https://github.com/manhhope/recorder-live-translate-releases/blob/main";
+for (const loc of ["vi", "en", "pt-PT"] as const) {
+  test(`gioi thieu: ban quyen Nome, hai lien ket phap ly mo bang trinh duyet, email ho tro la mailto ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
     await openAbout(page, rlt);
-    for (const id of ["about-copy", "about-eula", "about-privacy", "about-support"]) {
-      await expect(tid(page, id)).toHaveClass(/ab-ph/);
-      await expect(tid(page, id)).not.toContainText(/@|https?:\/\//);
-    }
-    await expect(tid(page, "about-support")).toContainText(rlt.t("h1.ab.email"));
+    await expect(tid(page, "about-copy")).toHaveText(rlt.t("h1.ab.copy"));
+    await expect(tid(page, "about-copy")).toContainText("© 2026 Nome.");
+    await expect(page.locator(".ab-ph")).toHaveCount(0); // het cho giu cho gach dut
+    await expect(page.getByText(/\[.*\]/)).toHaveCount(0);
+    await tid(page, "about-eula").click();
+    await tid(page, "about-privacy").click();
+    const ext = await rlt.calls("open_external");
+    expect(ext.map((c: any) => c.args.url)).toEqual([`${REPO_DOCS}/EULA.md`, `${REPO_DOCS}/PRIVACY.md`]);
+    await expect(tid(page, "about-link-err")).toHaveCount(0);
+    await expect(tid(page, "about-support")).toHaveAttribute("href", "mailto:nguyenmanh.ktpm@gmail.com");
+    await expect(tid(page, "about-support")).toHaveText("nguyenmanh.ktpm@gmail.com");
   });
 }
+
+test("gioi thieu: mo lien ket phap ly loi thi bao loi, khong im lang", async ({ page, rlt }) => {
+  await rlt.open({ whatsNewSeen: "999.0.0" });
+  await openAbout(page, rlt);
+  await rlt.setFail("open_external", "open_failed");
+  await tid(page, "about-eula").click();
+  await expect(tid(page, "about-link-err")).toBeVisible();
+});
 
 test("giay phep ben thu ba: mo, tim theo ten, khong khop, sao chep ca danh sach", async ({ page, rlt }) => {
   await rlt.open({ whatsNewSeen: "999.0.0" });
@@ -42,15 +57,15 @@ test("giay phep ben thu ba: mo, tim theo ten, khong khop, sao chep ca danh sach"
   await expect(tid(page, "licences-dialog")).toHaveCount(0);
 });
 
-test("bao loi: nhat ky KHONG duoc dinh kem mac dinh, chua co email ho tro thi khong mo thu duoc, van sao chep duoc", async ({ page, rlt, context }) => {
+test("bao loi: nhat ky KHONG duoc dinh kem mac dinh, co email ho tro thi mo duoc thu nhap, van sao chep duoc", async ({ page, rlt, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"]);
   await rlt.open({ whatsNewSeen: "999.0.0" });
   await openAbout(page, rlt);
   await tid(page, "report-open").click();
   await expect(tid(page, "report-dialog")).toBeVisible();
   await expect(tid(page, "rp-logs")).not.toBeChecked();
-  await expect(tid(page, "rp-nomail")).toBeVisible();
-  await expect(tid(page, "rp-mail-open")).toBeDisabled();
+  await expect(tid(page, "rp-nomail")).toHaveCount(0);
+  await expect(tid(page, "rp-mail-open")).toBeEnabled();
   await tid(page, "rp-what").fill("It crashed when I pressed stop.");
   await tid(page, "rp-copy").click();
   await expect(tid(page, "rp-copy")).toContainText(rlt.t("h1.g.copied"));
