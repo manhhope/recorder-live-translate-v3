@@ -81,7 +81,46 @@ pub struct Config {
     pub nonce_per_ip_per_min: i64,
     /// So nonce toi da toan he thong duoc cap trong 60 giay.
     pub nonce_global_per_min: i64,
+    /// Han muc ngay/thang moi tai khoan (giay, UTC) va nguong canh bao (spec chong quen tat phien, US-QT07/08/10).
+    /// Day la GIA TRI MAC DINH: bang `cap_config` (doi nong, <= 60 giay) va `cap_override` (theo tai khoan) ghi de len no.
+    pub cap_day_seconds: i64,
+    pub cap_month_seconds: i64,
+    pub cap_warn_ratio: f64,
+    /// So lan cap khoa gia han (`renew`, ke ca noi lai phien) toi da moi gio moi tai khoan (ADR muc 19.2, 20 den 30).
+    pub renew_per_hour: i64,
+    /// So yeu cau API lease (lease, heartbeat, renew, end) toi da trong 60 giay: theo tai khoan va toan he thong.
+    pub lease_api_per_min: i64,
+    pub lease_api_global_per_min: i64,
+    /// CHE DO TEST NOI BO. File danh sach email (mot dong mot email, chu thuong) NGOAI repo, bien `RLT_INTERNAL_ALLOWLIST_FILE`.
+    /// Chi co tac dung khi backend `real` va `blocked_v1` bat: tai khoan `email_verified` nam trong file moi duoc cap lease
+    /// va khoa Soniox tam that. Thieu/rong/khong doc duoc = chan tat ca. Doc lai o MOI lan hoi (xem `internal.rs`).
+    pub internal_allowlist_file: Option<std::path::PathBuf>,
+    /// Han muc RIENG cho tai khoan noi bo (giay/ngay, giay/thang). `None` = dung han muc thuong. Van la han muc lop 3:
+    /// thu tu uu tien cho tai khoan noi bo la ghi de theo tai khoan, roi hai bien nay, roi cau hinh nong, roi mac dinh.
+    pub internal_cap_day_seconds: Option<i64>,
+    pub internal_cap_month_seconds: Option<i64>,
+    /// Khoa Soniox GOC cua chu (`RLT_SONIOX_API_KEY` hoac `RLT_SONIOX_API_KEY_FILE`). Chi nam trong bo nho may chu, khong
+    /// bao gio gui cho app (app chi nhan khoa tam). Thieu thi che do noi bo tra 503 `internal_key_not_configured`.
+    pub soniox_api_key: Option<Secret>,
     pub bind: String,
+}
+
+/// Mac dinh han muc ngay: 3 gio (AC-QT10.1).
+pub const DEFAULT_CAP_DAY_SECONDS: i64 = 10_800;
+/// Mac dinh han muc thang: 20 gio (AC-QT10.1).
+pub const DEFAULT_CAP_MONTH_SECONDS: i64 = 72_000;
+/// Mac dinh nguong canh bao: da dung 80% (AC-QT08.4).
+pub const DEFAULT_CAP_WARN_RATIO: f64 = 0.8;
+
+/// Han muc hop le: so nguyen khong am. Sai (am, chu, rong, so thuc) thi `None` de nguoi goi dung MAC DINH,
+/// khong bao gio hieu la "khong gioi han" (AC-QT07.5, NF-QT9).
+pub fn parse_cap_seconds(raw: &str) -> Option<i64> {
+    raw.trim().parse::<i64>().ok().filter(|v| *v >= 0)
+}
+
+/// Ty le canh bao hop le: so thuc huu han trong (0, 1].
+pub fn parse_cap_ratio(raw: &str) -> Option<f64> {
+    raw.trim().parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0 && *v <= 1.0)
 }
 
 /// `Debug` thu cong: pepper va `fake_secret` KHONG BAO GIO duoc in (chi in do dai de de chan doan).
@@ -116,6 +155,16 @@ impl std::fmt::Debug for Config {
             .field("rate_global_per_min", &self.rate_global_per_min)
             .field("nonce_per_ip_per_min", &self.nonce_per_ip_per_min)
             .field("nonce_global_per_min", &self.nonce_global_per_min)
+            .field("cap_day_seconds", &self.cap_day_seconds)
+            .field("cap_month_seconds", &self.cap_month_seconds)
+            .field("cap_warn_ratio", &self.cap_warn_ratio)
+            .field("renew_per_hour", &self.renew_per_hour)
+            .field("lease_api_per_min", &self.lease_api_per_min)
+            .field("lease_api_global_per_min", &self.lease_api_global_per_min)
+            .field("internal_allowlist", &self.internal_allowlist_file.is_some())
+            .field("internal_cap_day_seconds", &self.internal_cap_day_seconds)
+            .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
+            .field("soniox_api_key", &self.soniox_api_key)
             .field("bind", &self.bind)
             .finish()
     }
@@ -163,6 +212,16 @@ impl Default for Config {
             rate_global_per_min: 100,
             nonce_per_ip_per_min: 30,
             nonce_global_per_min: 300,
+            cap_day_seconds: DEFAULT_CAP_DAY_SECONDS,
+            cap_month_seconds: DEFAULT_CAP_MONTH_SECONDS,
+            cap_warn_ratio: DEFAULT_CAP_WARN_RATIO,
+            renew_per_hour: 30,
+            lease_api_per_min: 30,
+            lease_api_global_per_min: 600,
+            internal_allowlist_file: None,
+            internal_cap_day_seconds: None,
+            internal_cap_month_seconds: None,
+            soniox_api_key: None,
             bind: "127.0.0.1:8787".into(),
         }
     }
@@ -287,7 +346,26 @@ impl Config {
         if let Ok(b) = env::var("RLT_ACCOUNT_BIND") {
             c.bind = b;
         }
+        // Han muc: bien thieu hoac sai thi giu mac dinh (khong bao gio "khong gioi han", AC-QT07.5).
+        if let Some(v) = env::var("RLT_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v)) {
+            c.cap_day_seconds = v;
+        }
+        if let Some(v) = env::var("RLT_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v)) {
+            c.cap_month_seconds = v;
+        }
+        if let Some(v) = env::var("RLT_CAP_WARN_RATIO").ok().and_then(|v| parse_cap_ratio(&v)) {
+            c.cap_warn_ratio = v;
+        }
+        c.internal_allowlist_file = env::var("RLT_INTERNAL_ALLOWLIST_FILE").ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).map(Into::into);
+        c.internal_cap_day_seconds = env::var("RLT_INTERNAL_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
+        c.internal_cap_month_seconds = env::var("RLT_INTERNAL_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
+        c.soniox_api_key = read_secret_env("RLT_SONIOX_API_KEY", "RLT_SONIOX_API_KEY_FILE")?;
         Ok(c)
+    }
+
+    /// Che do test noi bo dang mo: backend that + `blocked_v1` van bat (khi `blocked_v1` tat thi duong that van la 501).
+    pub fn internal_mode(&self) -> bool {
+        self.lease_backend == LeaseBackend::Real && self.blocked_v1
     }
 
     /// Nha cung cap gia chi duoc bat khi la ban debug VA da bat co.

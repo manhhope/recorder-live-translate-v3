@@ -212,7 +212,7 @@ fn no_google_token_is_stored_anywhere() {
     let account_cols: Vec<&str> = cols.iter().filter(|(t, _)| t == "account").map(|(_, c)| c.as_str()).collect();
     assert_eq!(
         account_cols,
-        ["id", "google_sub", "email", "opaque_ref", "plan", "status", "terms_version", "terms_accepted_at", "delete_reauth_until", "created_at"]
+        ["id", "google_sub", "email", "opaque_ref", "plan", "status", "terms_version", "terms_accepted_at", "delete_reauth_until", "created_at", "email_verified"]
     );
 }
 

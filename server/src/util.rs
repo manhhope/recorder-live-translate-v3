@@ -9,13 +9,22 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[derive(Clone, Debug, Default)]
 pub struct Clock {
     offset: Arc<AtomicI64>,
+    /// Dong ho dong bang (chi dung trong kiem thu): khong cong gio that, chi doi khi goi `advance`.
+    frozen: bool,
 }
 
 impl Clock {
     pub fn system() -> Self {
         Self::default()
     }
+    /// Dong ho dong bang tai `ts` (giay UTC): khong phu thuoc gio that, chi nhich khi goi `advance`. Chi dung trong kiem thu.
+    pub fn frozen(ts: i64) -> Self {
+        Clock { offset: Arc::new(AtomicI64::new(ts)), frozen: true }
+    }
     pub fn now(&self) -> i64 {
+        if self.frozen {
+            return self.offset.load(Ordering::SeqCst);
+        }
         let real = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map(|d| d.as_secs() as i64)
@@ -140,6 +149,17 @@ mod tests {
             assert_eq!(b64url_decode(&b64url(&data)).unwrap(), data);
         }
         assert_eq!(b64url(b"\xfb\xff"), "-_8");
+    }
+
+    #[test]
+    fn frozen_clock_ignores_real_time() {
+        let c = Clock::frozen(1_000);
+        assert_eq!(c.now(), 1_000);
+        std::thread::sleep(std::time::Duration::from_millis(1100));
+        assert_eq!(c.now(), 1_000, "gio that troi qua khong duoc lam dong ho nhich");
+        c.advance(30);
+        assert_eq!(c.now(), 1_030);
+        assert_eq!(c.clone().now(), 1_030, "ban sao chia se cung dong ho");
     }
 
     #[test]

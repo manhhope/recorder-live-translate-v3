@@ -3,6 +3,7 @@
 
 use crate::drive_exchange::{DriveExchangeReq, DriveRefreshReq};
 use crate::google_exchange::ExchangeReq;
+use crate::lease::RenewReq;
 use crate::service::{ApiError, ApiResult, AuthCtx, Intent, LoginOutcome, LoginReq, Service};
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -50,6 +51,16 @@ fn parse_json(body: &[u8]) -> ApiResult<Value> {
         return Ok(json!({}));
     }
     serde_json::from_slice(body).map_err(|_| ApiError::new(400, "bad_json", "than yeu cau khong phai JSON"))
+}
+
+/// Than rong hoac hong coi nhu `{}` (cho `/v1/lease`, von khong can than).
+fn parse_json_or_empty(body: &[u8]) -> Value {
+    parse_json(body).unwrap_or_else(|_| json!({}))
+}
+
+/// So giay tich luy app bao: `reported_seconds` (ADR muc 19.6), con `elapsed_seconds` la ten cu cua cung truong.
+fn reported_of(b: &Value) -> Option<i64> {
+    b.get("reported_seconds").or_else(|| b.get("elapsed_seconds")).and_then(Value::as_i64)
 }
 
 fn s(v: &Value, k: &str) -> String {
@@ -140,20 +151,26 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
             svc.remove_device(&ctx, &s(&parse_json(&r.body)?, "device_id"))?;
             ok(json!({"ok": true}))
         }
-        ("POST", "/v1/lease") => ok(svc.start_lease(&auth(svc, r)?)?),
+        ("POST", "/v1/lease") => {
+            let ctx = auth(svc, r)?;
+            let b = parse_json_or_empty(&r.body);
+            ok(svc.start_lease_with(&ctx, b.get("request_id").and_then(Value::as_str))?)
+        }
         ("POST", "/v1/lease/heartbeat") => {
             let ctx = auth(svc, r)?;
             let b = parse_json(&r.body)?;
-            ok(svc.heartbeat(&ctx, &s(&b, "lease_id"), b.get("elapsed_seconds").and_then(Value::as_i64))?)
+            ok(svc.heartbeat(&ctx, &s(&b, "lease_id"), reported_of(&b))?)
         }
         ("POST", "/v1/lease/renew") => {
             let ctx = auth(svc, r)?;
-            ok(svc.renew(&ctx, &s(&parse_json(&r.body)?, "lease_id"))?)
+            let b = parse_json(&r.body)?;
+            let req = RenewReq { request_id: b.get("request_id").and_then(Value::as_str), resume_of: b.get("resume_of_lease_id").and_then(Value::as_str) };
+            ok(svc.renew_with(&ctx, &s(&b, "lease_id"), req)?)
         }
         ("POST", "/v1/lease/end") => {
             let ctx = auth(svc, r)?;
             let b = parse_json(&r.body)?;
-            ok(svc.end_lease(&ctx, &s(&b, "lease_id"), b.get("elapsed_seconds").and_then(Value::as_i64))?)
+            ok(svc.end_lease(&ctx, &s(&b, "lease_id"), reported_of(&b))?)
         }
         ("GET", "/fake-google/authorize") => {
             let to = svc.fake_authorize(&r.query)?;
@@ -218,6 +235,7 @@ fn write_response(mut stream: TcpStream, r: &Response) {
         404 => "Not Found",
         409 => "Conflict",
         410 => "Gone",
+        422 => "Unprocessable Entity",
         429 => "Too Many Requests",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
