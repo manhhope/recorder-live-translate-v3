@@ -62,7 +62,7 @@ Lưu ý quan trọng: `feat/n3-nhan-nguoi-noi` (`5df10b5`) và `feat/n5-cuoc-hop
 | `cargo test -p rlt-features --lib drive_google` | 2 passed, 0 failed |
 | `npx playwright test hoan-thien-1-about.spec.ts settings.spec.ts` | **22 failed** (lỗi `lenh Tauri khong co trong lop gia`) |
 
-**Về 22 test Playwright hỏng:** không do đổi tên. Chạy cùng hai file ở nhánh base `feat/n5-cuoc-hop` (cây `/Volumes/Node/rlt-n5-cuoc-hop`, chưa có thay đổi của tôi) cho đúng **22 failed, cùng lỗi**. Nguyên nhân gần đúng: lớp Tauri giả của e2e ở n5 thiếu một lệnh mà giao diện n5 gọi. Chưa sửa vì ngoài phạm vi; cần người sửa n5 xử lý. Do đó e2e chưa chứng minh được "identifier không đổi" như ADR mục 7 mong. Rust (không đổi identifier) và các test unit đã xanh.
+**Về 22 test Playwright hỏng (CẬP NHẬT: đã xử lý ở vòng sửa sau review, xem cuối báo cáo):** không do đổi tên. Chạy cùng hai file ở nhánh base `feat/n5-cuoc-hop` (cây `/Volumes/Node/rlt-n5-cuoc-hop`, chưa có thay đổi của tôi) cho đúng **22 failed, cùng lỗi**. Nguyên nhân gần đúng: lớp Tauri giả của e2e ở n5 thiếu một lệnh mà giao diện n5 gọi. Chưa sửa vì ngoài phạm vi; cần người sửa n5 xử lý. Do đó e2e chưa chứng minh được "identifier không đổi" như ADR mục 7 mong. Rust (không đổi identifier) và các test unit đã xanh.
 
 Đã chạy `cargo` với `CARGO_TARGET_DIR=/Volumes/Node/rlt-doi-ten-sayboth-target` (ngoài repo). Không tạo tag, không merge.
 
@@ -74,3 +74,13 @@ Lưu ý quan trọng: `feat/n3-nhan-nguoi-noi` (`5df10b5`) và `feat/n5-cuoc-hop
 - pt-PT: nhờ người bản ngữ rà "O Sayboth", "ao Sayboth", "do Sayboth".
 - Quyết định có làm A2 (đổi `productName`) hoặc B (đổi cả tên file và identifier) ở lượt sau hay không.
 - Chạy lại chuỗi sinh NOTICE đầy đủ ở lần phát hành kế tiếp.
+
+## 6. Vòng sửa sau review NO-GO (vòng 1/3, 2026-12-07)
+
+Nguồn: `docs/review-n7-n2-n5-doi-ten.md` mục 3, 4 và phản hồi chi tiết ở mục 9 của file đó. Nhánh này nhận bằng merge `feat/n5-cuoc-hop` (commit `97ca517`), trong đó có đủ mock e2e của N-7, N-2, N-5 và bản sửa bố cục hàng chọn dự án của N-7.
+
+- 22 test Playwright hỏng nói ở mục 4 là CON SỐ SAI về quy mô (chỉ đếm 2 file spec); thật ra thiếu mock làm 463 test đỏ ở chuỗi. Đã xử lý hết ở các nhánh bên dưới.
+- **Playwright toàn bộ ở đầu nhánh này (`RLT_E2E_PORT=4414`, chromium và chromium-win): 686 qua, 0 đỏ, 204 bỏ qua.** Nghĩa là e2e nay đã chứng minh được "identifier không đổi" theo ADR mục 7 như mục 4 mong.
+- `npm run test:unit` 247 qua, `npm run test:i18n` 12 qua, `npm run scan:i18n` 0 chuỗi cứng.
+- R-4: chủ chốt tên pháp nhân là **ManhHope**; `LICENSE` nay là `Copyright (c) 2026 ManhHope`; ADR dòng 21 đã cập nhật. `src/lib/support.ts` `company` vẫn để trống có chủ ý (chờ chủ nói rõ, vì điền sẽ đổi dòng bản quyền ở màn Giới thiệu).
+- Không merge vào `main`, không tag, không push.
