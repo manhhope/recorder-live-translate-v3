@@ -166,11 +166,37 @@ pub struct RouteDef {
 /// Bang route that cua dashboard. M1: R01, R01b, R02, R03.
 pub fn admin_routes() -> Vec<RouteDef> {
     use super::handlers as h;
+    use super::read as r;
     vec![
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
         RouteDef { code: "R02", method: "POST", pattern: "/auth/logout", perm: PermSpec::AnySession, kind: Kind::Write, audit: Some(AuditAction::AdminLogout), handler: h::logout },
         RouteDef { code: "R03", method: "GET", pattern: "/me", perm: PermSpec::AnySession, kind: Kind::Read, audit: None, handler: h::me },
+        RouteDef { code: "R10", method: "GET", pattern: "/overview", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::overview },
+        RouteDef { code: "R11", method: "GET", pattern: "/accounts", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::accounts_list },
+        RouteDef { code: "R12", method: "GET", pattern: "/accounts/:account_ref", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::account_detail },
+        RouteDef { code: "R13", method: "GET", pattern: "/sessions/summary", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::sessions_summary },
+        RouteDef { code: "R20", method: "GET", pattern: "/leases", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::leases },
+        RouteDef { code: "R22", method: "GET", pattern: "/usage", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::usage },
+        RouteDef { code: "R23", method: "GET", pattern: "/spend", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::spend },
+        RouteDef { code: "R24", method: "GET", pattern: "/health", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::health },
+        RouteDef { code: "R30", method: "GET", pattern: "/service", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::service },
+        RouteDef { code: "R34", method: "GET", pattern: "/budget", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::budget },
+        RouteDef { code: "R40", method: "GET", pattern: "/config/quota-defaults", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::quota_defaults },
+        RouteDef { code: "R41", method: "GET", pattern: "/accounts/:account_ref/quota", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::account_quota },
+        RouteDef { code: "R50", method: "GET", pattern: "/allowlist", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::allowlist },
+        RouteDef { code: "R53", method: "GET", pattern: "/blocked-v1", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::blocked_v1 },
+        RouteDef { code: "R60", method: "GET", pattern: "/alerts/events", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::alert_events },
+        RouteDef { code: "R61", method: "GET", pattern: "/alerts/rules", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::alert_rules },
+        RouteDef { code: "R70", method: "GET", pattern: "/audit", perm: PermSpec::Perm(Perm::ViewAudit), kind: Kind::Read, audit: None, handler: r::audit_list },
+        RouteDef { code: "R72", method: "GET", pattern: "/auth-failures", perm: PermSpec::Perm(Perm::ViewAudit), kind: Kind::Read, audit: None, handler: r::auth_failures },
+        RouteDef { code: "R73", method: "GET", pattern: "/auth-failures/hourly", perm: PermSpec::Perm(Perm::ViewAudit), kind: Kind::Read, audit: None, handler: r::auth_failures_hourly },
+        RouteDef { code: "R81", method: "GET", pattern: "/alerts/recipients", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::alert_recipients },
+        RouteDef { code: "R83", method: "GET", pattern: "/alerts/settings", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::alert_settings },
+        RouteDef { code: "R90", method: "GET", pattern: "/app-versions", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::app_versions },
+        RouteDef { code: "R92", method: "GET", pattern: "/features", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::features },
+        RouteDef { code: "R95", method: "GET", pattern: "/secrets/status", perm: PermSpec::Perm(Perm::ViewConfig), kind: Kind::Read, audit: None, handler: r::secrets_status },
+        RouteDef { code: "R97", method: "GET", pattern: "/admins", perm: PermSpec::Perm(Perm::AdminList), kind: Kind::Read, audit: None, handler: r::admins },
     ]
 }
 

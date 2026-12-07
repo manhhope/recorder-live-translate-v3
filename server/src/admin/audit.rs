@@ -202,6 +202,28 @@ pub fn record(svc: &Service, actor: &Actor, request_id: &str, action: AuditActio
     tx.commit().map_err(|_| internal())
 }
 
+/// Ghi mot dong nhat ky NEU chua co dong `ok` cung (nguoi lam, ma, doi tuong) trong `window_secs` giay gan day:
+/// kiem tra va them nam trong MOT giao dich nen hai yeu cau song song khong tao hai dong (R12 `account.view_detail`, gop 10 phut).
+/// Tra `true` khi da them dong moi.
+pub fn record_merged(svc: &Service, actor: &Actor, request_id: &str, action: AuditAction, draft: AuditDraft, window_secs: i64) -> Result<bool, ApiError> {
+    let mut conn = svc.db.lock().unwrap_or_else(|e| e.into_inner());
+    let now = svc.clock.now();
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate).map_err(|_| internal())?;
+    let exists: bool = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM admin_audit_log WHERE actor_email = ?1 AND action = ?2 AND target_type IS ?3 AND target_id IS ?4 AND result = 'ok' AND ts > ?5)",
+            params![actor.email, action.code(), draft.target_type, draft.target_id, now - window_secs],
+            |r| r.get(0),
+        )
+        .map_err(|_| internal())?;
+    if exists {
+        return Ok(false);
+    }
+    insert(&tx, now, actor, request_id, action, &draft).map_err(|_| internal())?;
+    tx.commit().map_err(|_| internal())?;
+    Ok(true)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

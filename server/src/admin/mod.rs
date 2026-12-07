@@ -8,6 +8,7 @@ pub mod cli;
 pub mod handlers;
 pub mod money;
 pub mod perms;
+pub mod read;
 pub mod server;
 
 use crate::config::Secret;
