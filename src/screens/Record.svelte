@@ -1,11 +1,13 @@
 <script lang="ts">
   import { platformize } from "../lib/platform.ts";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { _ } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
   import SourceButton from "../lib/SourceButton.svelte";
   import SpeakerChip from "../lib/SpeakerChip.svelte";
+  import SpeakerHints from "../lib/SpeakerHints.svelte";
+  import SpeakerUndoBar from "../lib/SpeakerUndoBar.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import TranscriptPrefs from "../lib/TranscriptPrefs.svelte";
   import { cssVars, loadPrefs, savePrefs } from "../lib/transcript-prefs.ts";
@@ -17,7 +19,14 @@
   import { isWindows } from "../lib/platform.ts";
   import type { LineDto, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
-  import { rec, resetForNewSession, openChannel, sync, renameSpeaker } from "../lib/rec.svelte.ts";
+  import QuotaPill from "../lib/QuotaPill.svelte";
+  import { loadQuota } from "../lib/quota.svelte.ts";
+  import { disk, pollDisk, continueAfterDisk, clearDiskPause } from "../lib/disk.svelte.ts";
+  import { bytesShort, canContinue, diskBanner, formatBytes } from "../lib/disk.ts";
+  import { rec, resetForNewSession, openChannel, sync, renameSpeaker, recSpeakerActions, refreshSpeakerLines } from "../lib/rec.svelte.ts";
+  import { lineMark, resolveMerged } from "../lib/speakers.ts";
+  import { scopeArg } from "../lib/glossary-ui.ts";
+  import { DEFAULT_SRC } from "../lib/langs.ts";
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
@@ -30,6 +39,29 @@
   let spkOn = $state(false); // "Speaker labels (experimental)": doc tu prefs, chi giu de gui lai nguyen gia tri khi luu
   let loaded = $state(false);
   const follow = new Follow();
+
+  // N-7: du an thuat ngu cua phien sap ghi, xem truoc so thuat ngu se gui, va thuat ngu rieng cua cuoc hop (nhap, vao phien khi bam Bat dau).
+  let projects = $state<api.ProjectRow[]>([]);
+  let projectId = $state<number | null>(null);
+  let pv = $state<api.PreviewOut | null>(null);
+  let mtOpen = $state(false);
+  let mtSrc = $state("");
+  let mtDst = $state("");
+  let mtErr = $state<string | null>(null);
+  let mtCount = $state(0);
+  async function loadProjects() { try { projects = await api.glossaryProjects(); } catch { projects = []; } }
+  async function loadPreview() {
+    try { pv = await api.glossaryPreview({ targetLang: app.dst, listenLangs: app.src === AUTO ? [] : [app.src], projectId, meetingDraft: true }); } catch { pv = null; }
+  }
+  $effect(() => { void app.dst; void app.src; void projectId; if (loaded && !active) untrack(() => { void loadPreview(); }); });
+  async function addMeetingTerm() {
+    mtErr = null;
+    if (!mtSrc.trim() || !mtDst.trim()) { mtErr = "set.gl.need.tr"; return; }
+    try {
+      await api.glossaryAddIn(scopeArg("meeting"), { termSource: mtSrc.trim(), termTarget: mtDst.trim(), keepOriginal: false, sourceLang: app.src === AUTO ? DEFAULT_SRC : app.src, targetLang: app.dst });
+      mtSrc = ""; mtDst = ""; mtCount += 1; await loadPreview();
+    } catch (e) { mtErr = errKey(api.errCode(e)); }
+  }
 
   // Tuy chinh hien thi transcript: nho lan sau, ap ngay. `view` dung chung voi bo chuyen Both/Dich/Nguon (app.view).
   let tp = $state(loadPrefs());
@@ -70,6 +102,15 @@
   const ready = $derived(hasKey && permsOk && !!mode);
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
+  // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
+  const dec = $derived(document.documentElement.lang === "pt-PT" ? "," : ".");
+  const diskBn = $derived(diskBanner(disk.status, disk.paused && state === "paused"));
+  const diskCan = $derived(canContinue(disk.status));
+  $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
+  $effect(() => { void pollDisk(); const id = setInterval(() => void pollDisk(), 10000); return () => clearInterval(id); });
+  // Han muc Soniox: doc khi vao man hinh va sau moi phien ghi (muc dung vua tang).
+  $effect(() => { if (hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
+
   onMount(() => {
     (async () => {
       try {
@@ -80,6 +121,7 @@
         app.micOn = p.mode !== "system";
         spkOn = p.speakerLabels === true;
         hasKey = k; consent = c;
+        await loadProjects();
         if (!permWelcome.loaded) void refreshPerms();
         await sync(); // phien dang chay (chuyen man roi ve): nap lai trang thai that + dong chot tu backend
       } catch (e) { errCode = api.errCode(e); }
@@ -93,7 +135,8 @@
     try {
       const listenLangs = app.src === AUTO ? [] : [app.src];
       await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: document.documentElement.lang === "en" ? "en" : "pt-PT", speakerLabels: spkOn });
-      await api.sessionStart({ targetLang: app.dst, listenLangs, mode }, openChannel());
+      await api.sessionStart({ targetLang: app.dst, listenLangs, mode, projectId }, openChannel());
+      mtCount = 0;
     } catch (e) {
       const c = api.errCode(e);
       if (c === "key_missing") { hasKey = false; askKey = true; }
@@ -179,9 +222,28 @@
   <div class="tr2">
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
+    {#if hasKey}<QuotaPill />{/if}
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
   </div>
 </div>
+
+{#if diskBn === "low"}
+  <div class="banner dkbn" role="status" data-testid="disk-low" style="margin:8px 18px"><Icon name="warn" />
+    <span class="grow"><b>{$_("h1.dk.low.t")}</b> {$_("h1.dk.low.b", { values: { free: formatBytes(disk.status?.freeBytes, dec) } })}</span>
+    <button type="button" class="btn sm" onclick={() => api.dataOpenFolder().catch(() => {})}>{$_("h1.dk.folder")}</button></div>
+{:else if diskBn === "full"}
+  <div class="banner dkbn crit" role="alert" data-testid="disk-full" style="margin:8px 18px"><Icon name="stop" />
+    <span class="grow"><b>{$_("h1.dk.full.t")}</b> {$_("h1.dk.full.b", { values: { time: fmtClock(Math.floor((disk.audioMs ?? app.seconds * 1000) / 1000)) } })}
+      {#if !diskCan}<span class="hint" data-testid="disk-wait">{$_("h1.dk.wait", { values: { need: formatBytes(disk.status?.resumeAtBytes, dec) } })} {$_("h1.dk.cont.low", { values: { need: formatBytes(bytesShort(disk.status), dec) } })}</span>{/if}
+      {#if disk.resumeErr}<span class="hint" role="alert">{$_("h1.dk.cont.low", { values: { need: formatBytes(bytesShort(disk.status), dec) } })}</span>{/if}</span>
+    <button type="button" class="btn sm" onclick={() => api.dataOpenFolder().catch(() => {})}>{$_("h1.dk.folder")}</button>
+    <button type="button" class="btn sm primary" disabled={!diskCan || disk.busy} data-testid="disk-continue" onclick={continueAfterDisk}>{$_("h1.dk.cont")}</button>
+    <button type="button" class="btn sm" data-testid="disk-stop" onclick={stop}>{$_("h1.dk.stop")}</button></div>
+{/if}
+
+{#if rec.vocab && rec.vocab.skipped > 0}
+  <div class="card" role="status" data-testid="vocab-notice" style="margin:8px 18px"><span class="bd warn"><Icon name="warn" />{$_("n7.sent.notice", { values: { sent: rec.vocab.sent, skipped: rec.vocab.skipped } })}</span></div>
+{/if}
 
 {#each notices as n (n)}
   <div class="card" role="status" style="margin:8px 18px"><span class="bd warn"><Icon name="warn" />{$_("rec.notice." + n.replace(/_/g, ""))}</span></div>
@@ -205,6 +267,30 @@
     <SourceButton kind="mic" bind:on={app.micOn} level={micLevel} />
   </div>
 </div>
+
+{#if !active}
+  <div class="n7cfg" role="group" aria-label={$_("n7.project.pick")} data-testid="n7-config">
+    <div class="n7g">
+      <label class="hint" style="margin:0">{$_("n7.project.pick")}
+        <select class="n7sel" aria-label={$_("n7.project.pick")} value={projectId ?? ""} onchange={e => { const v = e.currentTarget.value; projectId = v ? Number(v) : null; }}>
+          <option value="">{$_("n7.project.none")}</option>
+          {#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+      </label>
+      {#if pv}<span class="hint" style="margin:0" data-testid="n7-preview">{$_("n7.preview.counts", { values: { sent: pv.sent, skipped: pv.skipped } })}</span>{/if}
+      <button type="button" class="btn sm" aria-expanded={mtOpen} onclick={() => (mtOpen = !mtOpen)}><Icon name="book" />{$_("n7.meeting.terms")}{mtCount ? ` (${mtCount})` : ""}</button>
+    </div>
+    {#if mtOpen}
+      <div class="n7g" role="group" aria-label={$_("n7.meeting.terms")}>
+        <span class="hint" style="margin:0">{$_("n7.meeting.hint")}</span>
+        <label class="fld"><input aria-label={$_("set.gl.source")} maxlength="200" bind:value={mtSrc} /></label>
+        <label class="fld"><input aria-label={$_("set.gl.target")} maxlength="200" bind:value={mtDst} /></label>
+        <button type="button" class="btn sm primary" onclick={addMeetingTerm}><Icon name="plus" />{$_("set.gl.save")}</button>
+        {#if mtErr}<span class="bd rec" role="alert"><Icon name="warn" />{$_(mtErr)}</span>{/if}
+      </div>
+    {/if}
+  </div>
+{/if}
 
 {#if status === "rejected"}
   <div class="card" role="alert" data-testid="rejected-banner" style="margin:8px 18px"><span class="bd rec"><Icon name="warn" />{$_("err.rejected")}</span>
@@ -252,6 +338,8 @@
 {/if}
 
 {#if active || lines.length}
+  <SpeakerHints enabled={spkOn || speakers.length > 0} />
+  <SpeakerUndoBar refresh={refreshSpeakerLines} />
   <div class="rowx">
     <span class="seg" role="group" aria-label={$_("rec.view.group")}>
       {#each views as [v, key] (v)}
@@ -262,14 +350,18 @@
   </div>
   <div class="trw">
   <div class="trs" use:follow.action style={tpStyle}>
-  <TermContext dstLang={app.dst}>
+  <TermContext dstLang={app.dst} sessionId={sessionId}>
   <div class="tr" aria-live="polite">
     {#each lines as l (l.captionLineId)}
       <div class="ln {text(l) ? '' : 'prov'}" data-lang={l.sourceLang}>
         <span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span>
         <div class="tx">
           <div class="meta"><b>{$_(mode === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang}</span>
-            {#if l.speakerKey && rec.speakers[l.speakerKey]}<SpeakerChip speaker={rec.speakers[l.speakerKey]} all={speakers} onSave={renameSpeaker} />{/if}
+            {#if l.speakerKey}
+              {@const ek = resolveMerged(l.speakerKey, speakers)}
+              {#if rec.speakers[ek]}<SpeakerChip speaker={rec.speakers[ek]} all={speakers} onSave={renameSpeaker} actions={recSpeakerActions}
+                line={{ captionLineIds: l.fragmentIds?.length ? l.fragmentIds : [l.captionLineId], edited: lineMark(l) === "edited", guess: lineMark(l) === "guess" }} />{/if}
+            {/if}
             {#if !text(l)}<span class="pv">{$_("ln.provisional")}</span>{/if}</div>
           {#if app.view !== "dst"}<div class="src">{l.sourceText}</div>{/if}
           {#if app.view !== "src" && text(l)}<div class="dst">{text(l)}</div>{/if}

@@ -1,4 +1,4 @@
-# Recorder Live Translate
+# Sayboth
 
 Chép lời và dịch trực tiếp giọng nói trong cuộc họp và video, trên máy Mac hoặc Windows của bạn.
 
@@ -72,7 +72,7 @@ Tên các nút và tab trong hướng dẫn này giữ nguyên như giao diện 
 macOS (hộp thoại chào mở ở lần chạy đầu; bạn có thể mở lại danh sách quyền ở Settings > About and permissions):
 
 - **Microphone**: bấm **Allow** và đồng ý ở hộp thoại hệ thống.
-- **Screen & System Audio Recording**: bấm **Open System Settings** rồi bật Recorder Live Translate. Đây là cách app thu âm thanh hệ thống; app không quay video màn hình. Quyền này cũng cần cho Chụp vùng. Sau đó macOS có thể yêu cầu mở lại app.
+- **Screen & System Audio Recording**: bấm **Open System Settings** rồi bật Sayboth. Đây là cách app thu âm thanh hệ thống; app không quay video màn hình. Quyền này cũng cần cho Chụp vùng. Sau đó macOS có thể yêu cầu mở lại app.
 - **Accessibility** (tùy chọn): chỉ dành cho thanh công cụ hiện khi bạn bôi chọn chữ ở app khác.
 
 Windows: không có hộp thoại chào. Âm thanh hệ thống được thu bằng WASAPI process loopback và app loại trừ tiếng của chính nó. Với micro, hãy bảo đảm Settings > Privacy & security > Microphone cho phép ứng dụng desktop.
@@ -193,4 +193,4 @@ Theo [docs/phat-hanh.md](docs/phat-hanh.md): developer mở PR có tên `release
 
 ## Giấy phép
 
-MIT, xem [LICENSE](LICENSE).
+MIT, xem [LICENSE](LICENSE). Copyright (c) 2026 ManhHope.

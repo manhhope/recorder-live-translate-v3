@@ -1,5 +1,5 @@
 use crate::sentence::sentences;
-use crate::speaker::{push_token, resolve_label, PrevLabel, SmoothingConfig, SpeakerSpan};
+use crate::speaker::{push_token, resolve_label_guess, PrevLabel, SmoothingConfig, SpeakerSpan};
 use crate::token::{SttToken, TranslationStatus};
 
 /// Một đoạn đã có endpoint, kèm mốc đo (ms). `stream_start_ms` = start_ms của token nguồn final đầu đoạn.
@@ -18,6 +18,8 @@ pub struct CompletedSegment {
     pub speaker_label: Option<String>,
     /// Nhãn thô theo token (đã gộp đoạn liền nhau cùng nhãn) để lưu lại, chỉnh thuật toán sau khỏi thu âm lại.
     pub speaker_spans: Vec<SpeakerSpan>,
+    /// Cờ "đoán" của nhãn (N-3, AC-N3-06.1): các bit `GUESS_*` của `speaker`. 0 = chắc hoặc không có nhãn.
+    pub speaker_guess: u8,
 }
 
 /// Chữ đang nói dở (token non-final của Soniox) cộng phần đã final nhưng chưa thành đoạn hoàn chỉnh.
@@ -157,12 +159,14 @@ impl SegmentTracker {
 
     /// Gán nhãn cho đoạn vừa chốt theo thứ tự chốt, nhìn lùi (câu trước), không nhìn tới.
     fn assign_speaker(&mut self, seg: &mut CompletedSegment) {
-        seg.speaker_label = resolve_label(
+        let resolved = resolve_label_guess(
             &seg.speaker_spans,
             seg.stream_start_ms,
             self.prev_speaker.as_ref(),
             &self.smoothing,
         );
+        seg.speaker_guess = resolved.as_ref().map_or(0, |(_, g)| *g);
+        seg.speaker_label = resolved.map(|(l, _)| l);
         if let Some(label) = &seg.speaker_label {
             self.prev_speaker = Some(PrevLabel {
                 label: label.clone(),
@@ -341,6 +345,7 @@ fn close(o: Open) -> CompletedSegment {
         stream_start_ms: o.stream_start_ms,
         speaker_label: None,
         speaker_spans: o.speaker_spans,
+        speaker_guess: 0,
     }
 }
 
@@ -518,6 +523,28 @@ mod live_tests {
         assert_eq!(done[0].speaker_spans.len(), 2, "luu tho: hai doan 1 va 2");
         assert_eq!(done[0].speaker_spans[0].label, "1");
         assert_eq!(done[0].speaker_spans[0].end_ms, Some(4000));
+    }
+
+    #[test]
+    fn segment_carries_the_guess_flag_and_it_is_zero_without_a_label() {
+        let done = SegmentTracker::new().on_tokens(
+            &[spk("Hi there friend ", 0, 4000, Some("1")), tr("Ola.", true), end()],
+            1,
+        );
+        assert_eq!(done[0].speaker_guess, 0, "mot nhan ro rang: khong doan");
+        let done = SegmentTracker::new().on_tokens(
+            &[
+                spk("Hi there friend of mine ", 0, 3000, Some("1")),
+                spk("ok then sure ", 3000, 4300, Some("2")),
+                tr("Ola.", true),
+                end(),
+            ],
+            1,
+        );
+        assert_eq!(done[0].speaker_guess, crate::speaker::GUESS_MINORITY);
+        let done = SegmentTracker::new().on_tokens(&[spk("Hi ", 0, 400, None), tr("Ola.", true), end()], 1);
+        assert_eq!(done[0].speaker_label, None);
+        assert_eq!(done[0].speaker_guess, 0);
     }
 
     #[test]

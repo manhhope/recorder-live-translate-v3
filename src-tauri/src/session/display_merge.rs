@@ -70,10 +70,15 @@ pub struct DisplayLine {
     pub fragment_translation: Option<String>,
     /// Khoa nguoi noi cua dong (moi mau trong mot dong hien thi cung khoa, xem `TranscriptLineMerger`); `None` = khong nhan.
     pub speaker_key: Option<String>,
+    /// Id cac dong da luu (caption_lines) cua dong hien thi nay: sua nhan nguoi noi ap cho tung dong da luu (N-3).
+    pub fragment_ids: Vec<i64>,
+    /// Gop bit (OR) cac co "doan" cua cac mau trong dong (SPEAKER_GUESS_*); 0 = chac chan.
+    pub speaker_guess: u8,
 }
 
 pub struct DisplayMerger {
     merger: TranscriptLineMerger,
+    guesses: std::collections::HashMap<i64, u8>,
     used: HashSet<i64>,
     open_id: i64,
     next_synthetic: i64,
@@ -88,6 +93,7 @@ impl DisplayMerger {
                 cfg.max_duration_seconds,
                 cfg.mode,
             ),
+            guesses: std::collections::HashMap::new(),
             used: HashSet::new(),
             open_id: 0,
             next_synthetic: -1,
@@ -118,8 +124,10 @@ impl DisplayMerger {
             translated_text: l.translated_text.clone(),
             speaker_key: l.speaker_key.clone(),
         };
+        self.guesses.insert(l.caption_line_id, l.speaker_guess);
         let update = self.merger.push(frag);
         let mut out = Vec::new();
+        let guesses = &self.guesses;
         let mk = |id: i64, line: &TranscriptLine| DisplayLine {
             caption_line_id: id,
             seq: line.last().seq as i64,
@@ -134,6 +142,11 @@ impl DisplayMerger {
             fragment_source: l.source_text.clone(),
             fragment_translation: l.translated_text.clone(),
             speaker_key: line.first().speaker_key.clone(),
+            fragment_ids: line.fragments.iter().map(|f| f.id).collect(),
+            speaker_guess: line
+                .fragments
+                .iter()
+                .fold(0u8, |a, f| a | guesses.get(&f.id).copied().unwrap_or(0)),
         };
         if let Some(r) = &update.replaced {
             out.push(mk(self.open_id, r));
@@ -178,6 +191,7 @@ mod tests {
             source_text: text.into(),
             translated_text: tr.map(Into::into),
             speaker_key: None,
+            speaker_guess: 0,
         }
     }
 

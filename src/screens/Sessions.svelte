@@ -4,13 +4,18 @@
   import Icon from "../lib/Icon.svelte";
   import TermContext from "../lib/TermContext.svelte";
   import SpeakerChip from "../lib/SpeakerChip.svelte";
+  import SpeakerUndoBar from "../lib/SpeakerUndoBar.svelte";
+  import { makeSpeakerActions } from "../lib/speaker-actions.svelte.ts";
+  import { lineMark } from "../lib/speakers.ts";
   import ExportDialog from "../lib/ExportDialog.svelte";
   import { DEFAULT_DST } from "../lib/langs.ts";
   import { app, fmtClock } from "../lib/app.svelte.ts";
   import * as api from "../lib/api.ts";
+  import { minutesLangs } from "../ai/minutes.ts";
   import { loadShareSpeakerNames } from "../lib/drive-prefs.ts";
   import { sessionSubline, linesLabel } from "../lib/session-meta.ts";
   import type { SessionRow, SessionDetail, SearchOut } from "../lib/api.ts";
+  import { linesToText, matchPercent } from "../lib/glossary-ui.ts";
 
   let rows = $state<SessionRow[]>([]);
   let loading = $state(true);
@@ -26,6 +31,22 @@
   // Cua so Hoi AI noi (ADR-22) uu tien phien dang xem o day; roi man hinh thi tra ve null.
   $effect(() => { app.viewingSession = detail?.session.sessionId ?? null; return () => { app.viewingSession = null; }; });
   let exportOpen = $state(false);
+  // N-2: phien da co bien ban thi nut "Tom tat" doi nhan thanh "Bien ban" va mo bien ban da luu (AC-127.1).
+  let hasMinutes = $state(false);
+  $effect(() => {
+    const id = detail?.session.sessionId;
+    if (!id) { hasMinutes = false; return; }
+    const check = () => { void minutesLangs(id).then(l => { if (detail?.session.sessionId === id) hasMinutes = l.length > 0; }).catch(() => { hasMinutes = false; }); };
+    check();
+    window.addEventListener("focus", check);
+    return () => window.removeEventListener("focus", check);
+  });
+  // N-7: du an cua phien va bao cao "Kiem tra thuat ngu" (uoc luong, khong phai cam ket).
+  let projects = $state<api.ProjectRow[]>([]);
+  let sesProject = $state<number | null>(null);
+  let check = $state<api.CheckRowOut[] | null>(null);
+  let checkLines = $state<{ termId: number; lines: api.CheckLineOut[] } | null>(null);
+  let copied = $state(false);
 
   const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
@@ -67,8 +88,9 @@
   });
 
   async function open(id: string) {
-    error = null; notice = null; drive = null; exportOpen = false;
+    error = null; notice = null; drive = null; exportOpen = false; check = null; checkLines = null; copied = false;
     try { detail = await api.sessionGet(id); } catch (e) { error = api.errCode(e); }
+    try { [projects, sesProject] = await Promise.all([api.glossaryProjects(), api.sessionGetProject(id)]); } catch { projects = []; sesProject = null; }
     caps = [];
     try { caps = await api.sessionCaptures(id); } catch { /* chi tiet van hien du khi khong doc duoc anh */ }
   }
@@ -98,11 +120,27 @@
     await api.speakerRename(detail.session.sessionId, key, name); // loi (trung ten...) quay lai hop doi ten, khong len banner
     detail = await api.sessionGet(detail.session.sessionId);
   };
+  const refreshDetail = async () => { if (detail) detail = await api.sessionGet(detail.session.sessionId); };
+  const spkActions = makeSpeakerActions(() => detail?.session.sessionId ?? null, refreshDetail);
   const star = (lineId: number) => guard(async () => {
     if (!detail) return;
     await api.highlightToggle(detail.session.sessionId, lineId);
     detail = await api.sessionGet(detail.session.sessionId);
   });
+  const setProject = (v: string) => guard(async () => {
+    if (!detail) return;
+    const id = v ? Number(v) : null;
+    await api.sessionSetProject(detail.session.sessionId, id);
+    sesProject = id;
+  });
+  const runCheck = () => guard(async () => { if (detail) { check = await api.glossaryCheck(detail.session.sessionId); checkLines = null; copied = false; } });
+  const showLines = (termId: number) => guard(async () => {
+    if (detail) { checkLines = { termId, lines: await api.glossaryCheckLines(detail.session.sessionId, termId) }; copied = false; }
+  });
+  const copyLines = async () => {
+    if (!checkLines) return;
+    try { await navigator.clipboard.writeText(linesToText(checkLines.lines)); copied = true; } catch { /* sao chep that bai thi nguoi dung van doc duoc danh sach */ }
+  };
   const sync = () => guard(async () => { if (detail) drive = await api.driveSync(detail.session.sessionId, loadShareSpeakerNames()); });
   const rename = (id: string, title: string) => guard(async () => {
     await api.sessionRename(id, title.trim()); renaming = null;
@@ -129,10 +167,50 @@
     </div>
     <div class="tr2">
       <button type="button" class="btn sm" aria-expanded={exportOpen} onclick={() => (exportOpen = !exportOpen)}><Icon name="download" />{$_("exp.open")}</button>
-      <button type="button" class="btn sm" onclick={() => void api.askAiOpen(d.session.sessionId, true).catch(() => {})}><Icon name="list" />{$_("ses.summarize")}</button>
+      <button type="button" class="btn sm" onclick={() => void api.askAiOpen(d.session.sessionId, true).catch(() => {})}><Icon name="list" />{$_(hasMinutes ? "min.open" : "ses.summarize")}</button>
+      <button type="button" class="btn sm" onclick={runCheck}><Icon name="check" />{$_("n7.check.open")}</button>
       <button type="button" class="btn sm" onclick={sync}><Icon name="refresh" />{$_("ses.drive.sync")}</button>
     </div>
   </div>
+  <div class="hint" style="padding:0 18px">
+    <label>{$_("n7.project.of.session")}
+      <select class="sel" aria-label={$_("n7.project.of.session")} value={sesProject ?? ""} disabled={d.session.status === "recording"} onchange={e => setProject(e.currentTarget.value)}>
+        <option value="">{$_("n7.project.none")}</option>
+        {#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+      </select>
+    </label>
+  </div>
+  {#if check}
+    <div class="card" style="margin:8px 18px" data-testid="n7-check">
+      <h4>{$_("n7.check.open")}</h4>
+      {#if !check.length}
+        <div class="hint">{$_("n7.check.empty")}</div>
+      {:else}
+        <table>
+          <thead><tr><th>{$_("n7.check.col.term")}</th><th>{$_("n7.check.col.lines")}</th><th>{$_("n7.check.col.match")}</th><th></th></tr></thead>
+          <tbody>
+            {#each check as r (r.id)}
+              {@const pc = matchPercent(r.sourceLines, r.matchedLines)}
+              <tr>
+                <td>{r.termSource}{r.termTarget ? ` → ${r.termTarget}` : ""}</td>
+                <td>{r.sourceLines}</td>
+                <td>{r.matchedLines}{pc === null ? "" : ` (${$_("n7.check.percent", { values: { p: pc } })})`}</td>
+                <td><button type="button" class="btn sm" disabled={r.sourceLines === 0} onclick={() => showLines(r.id)}>{$_("n7.check.showlines")}</button></td>
+              </tr>
+            {/each}
+          </tbody>
+        </table>
+      {/if}
+      {#if checkLines}
+        {#if checkLines.lines.length}
+          <ul>{#each checkLines.lines as l (l.captionLineId)}<li><span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span> {l.sourceText ?? ""} {"|"} {l.translatedText ?? ""}</li>{/each}</ul>
+          <button type="button" class="btn sm" onclick={copyLines}><Icon name="copy" />{$_("n7.check.copy")}</button>
+          {#if copied}<span class="hint" role="status">{$_("n7.check.copied")}</span>{/if}
+        {:else}<div class="hint">{$_("n7.check.noline")}</div>{/if}
+      {/if}
+      <div class="hint">{$_("n7.check.note")}</div>
+    </div>
+  {/if}
   {#if exportOpen}
     <ExportDialog sessionId={d.session.sessionId} uiLang={loc} hasSpeakers={(d.speakers?.length ?? 0) > 0} onClose={() => (exportOpen = false)} onDone={onExported} onError={c => (error = c)} />
   {/if}
@@ -156,8 +234,9 @@
       {/each}
     </div>
   {/if}
+  <SpeakerUndoBar refresh={refreshDetail} onError={c => (error = c)} />
   {#if d.lines.length}
-    <TermContext dstLang={d.session.targetLang || DEFAULT_DST}>
+    <TermContext dstLang={d.session.targetLang || DEFAULT_DST} sessionId={d.session.sessionId}>
     <div class="tr">
       {#each d.lines as l (l.captionLineId)}
         <div class="ln" data-lang={l.sourceLang ?? ""}>
@@ -166,7 +245,8 @@
             {#if l.lineType === "gap"}<div class="meta"><span class="pv">{$_("ses.gap")}</span></div>
             {:else}
               <div class="meta"><b>{$_(l.source === "mic" ? "src.name.mic" : "src.name.sys")}</b><span class="lg">{l.sourceLang ?? ""}</span>
-                {#if spkOf(l.speakerKey)}<SpeakerChip speaker={spkOf(l.speakerKey)!} all={d.speakers ?? []} onSave={renameSpeaker} />{/if}
+                {#if spkOf(l.speakerKey)}<SpeakerChip speaker={spkOf(l.speakerKey)!} all={d.speakers ?? []} onSave={renameSpeaker} actions={spkActions}
+                  line={{ captionLineIds: [l.captionLineId], edited: lineMark(l) === "edited", guess: lineMark(l) === "guess" }} />{/if}
                 <button type="button" class="btn sm icon" aria-pressed={l.highlighted} aria-label={$_("ses.highlight")} title={$_("ses.highlight")} onclick={() => star(l.captionLineId)}><Icon name={l.highlighted ? "check" : "star"} /></button></div>
               <div class="src">{l.sourceText ?? ""}</div>
               {#if l.translatedText}<div class="dst">{l.translatedText}</div>{/if}

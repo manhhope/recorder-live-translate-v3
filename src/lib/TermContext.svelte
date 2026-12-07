@@ -8,13 +8,17 @@
   import * as api from "./api.ts";
   import { DEFAULT_DST, DEFAULT_SRC, LANGS } from "./langs.ts";
   import { pushLayer } from "./layers.svelte.ts";
+  import { scopeArg, type ScopePick } from "./glossary-ui.ts";
 
-  let { dstLang = DEFAULT_DST, children }: { dstLang?: string; children: Snippet } = $props();
+  let { dstLang = DEFAULT_DST, sessionId = null, children }: { dstLang?: string; sessionId?: string | null; children: Snippet } = $props();
 
   let menu = $state<{ x: number; y: number; text: string; inDst: boolean; lang: string } | null>(null);
   let dlg = $state<{ src: string; dst: string; keep: boolean; srcLang: string; dstLang: string } | null>(null);
   let err = $state<string | null>(null);
   let done = $state(false);
+  // N-7: "Luu vao" - Chung, mot du an, hoac cuoc hop nay (phien dang chay / nhap).
+  let projects = $state<api.ProjectRow[]>([]);
+  let saveTo = $state<ScopePick>("global");
 
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
   const MAX = 200;
@@ -33,13 +37,15 @@
     if (!menu) return;
     dlg = { src: menu.inDst ? "" : menu.text, dst: menu.inDst ? menu.text : "", keep: false, srcLang: menu.lang, dstLang };
     menu = null; err = null; done = false;
+    saveTo = "global";
+    api.glossaryProjects().then(p => (projects = p)).catch(() => (projects = []));
   }
   async function submit() {
     if (!dlg) return;
     if (!dlg.src.trim()) { err = "set.gl.needtext"; return; }
     if (!dlg.keep && !dlg.dst.trim()) { err = "set.gl.need.tr"; return; }
     try {
-      await api.glossaryAdd({ termSource: dlg.src.trim(), termTarget: dlg.keep ? null : dlg.dst.trim(), keepOriginal: dlg.keep, sourceLang: dlg.srcLang, targetLang: dlg.dstLang });
+      await api.glossaryAddIn(scopeArg(saveTo, sessionId), { termSource: dlg.src.trim(), termTarget: dlg.keep ? null : dlg.dst.trim(), keepOriginal: dlg.keep, sourceLang: dlg.srcLang, targetLang: dlg.dstLang });
       done = true; dlg = null; err = null;
     } catch (e) { err = errKey(api.errCode(e)); }
   }
@@ -73,6 +79,15 @@
         <div class="rr">
           <select class="sel" aria-label={$_("set.gl.srclang")} bind:value={dlg.srcLang}>{#each LANGS as l (l.code)}<option value={l.code}>{$_(l.key)}</option>{/each}</select>
           <select class="sel" aria-label={$_("set.gl.dstlang")} bind:value={dlg.dstLang}>{#each LANGS as l (l.code)}<option value={l.code}>{$_(l.key)}</option>{/each}</select>
+        </div>
+      </div>
+      <div class="rw"><b>{$_("n7.term.saveto")}</b>
+        <div class="rr">
+          <select class="sel" aria-label={$_("n7.term.saveto")} value={String(saveTo)} onchange={e => { const v = e.currentTarget.value; saveTo = v === "global" || v === "meeting" ? v : Number(v); }}>
+            <option value="global">{$_("n7.scope.global")}</option>
+            {#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+            <option value="meeting">{$_("n7.scope.meeting")}</option>
+          </select>
         </div>
       </div>
       {#if err}<div class="hint" role="alert"><span class="bd rec"><Icon name="warn" />{$_(err)}</span></div>{/if}

@@ -141,6 +141,7 @@ fn params(mode: RecordMode) -> StartParams {
         listen_langs: vec!["en".into()],
         mode,
         title: Some("Reuniao de teste".into()),
+        project_id: None,
     }
 }
 
@@ -223,21 +224,21 @@ async fn full_flow_start_lines_stop_read_search_export() {
     let tmp = std::env::temp_dir();
     for f in ["md", "txt", "srt"] {
         let (name, bytes, _) =
-            records::export_bytes(&store, &id, f, "both", "en", true, &tmp).unwrap();
+            records::export_bytes(&store, &id, f, "both", "en", true, false, &tmp).unwrap();
         let body = String::from_utf8(bytes).unwrap();
         assert!(name.ends_with(f));
         assert!(body.contains("Good morning everyone."), "{f}: {body}");
         assert!(body.contains("Bom dia a todos."), "{f}");
     }
     let (name, docx, _) =
-        records::export_bytes(&store, &id, "docx", "both", "en", true, &tmp).unwrap();
+        records::export_bytes(&store, &id, "docx", "both", "en", true, false, &tmp).unwrap();
     assert!(name.ends_with(".docx") && docx.starts_with(b"PK"));
     assert_eq!(
-        records::export_bytes(&store, &id, "pdf", "both", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "pdf", "both", "en", true, false, &tmp).unwrap_err(),
         "format_invalid"
     );
     assert_eq!(
-        records::export_bytes(&store, &id, "md", "x", "en", true, &tmp).unwrap_err(),
+        records::export_bytes(&store, &id, "md", "x", "en", true, false, &tmp).unwrap_err(),
         "content_invalid"
     );
     // highlight
@@ -569,6 +570,123 @@ async fn glossary_context_is_size_capped_and_absent_when_empty() {
         ctx["terms"].as_array().unwrap().len(),
         ctx["translation_terms"].as_array().unwrap().len()
     );
+}
+
+/// N-7: thuat ngu cua du an va muc nhap cua cuoc hop di vao `context`; phien nhan muc nhap, ghi du an va so luong.
+#[tokio::test]
+async fn n7_project_and_meeting_terms_reach_soniox_and_session_adopts_drafts() {
+    use rlt_features::glossary::{self as g, NewTerm, Scope};
+    let (url, cfgs) = fake_soniox_capture(false).await;
+    let svc = service(&url, true, true);
+    let (pid, draft_id);
+    {
+        let st = svc.store.lock().unwrap();
+        g::add_term(
+            &st,
+            &NewTerm::translated("latency", "latencia", "en", "pt-PT"),
+        )
+        .unwrap();
+        pid = g::create_project(&st, "Porto", None).unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Project(pid),
+            &NewTerm::translated("port", "porto", "en", "pt-PT"),
+        )
+        .unwrap();
+        draft_id = g::add_term_in(
+            &st,
+            &Scope::Meeting(None),
+            &NewTerm::translated("Costa", "Costa", "en", "pt-PT"),
+        )
+        .unwrap();
+    }
+    let mut p = params(RecordMode::Mic);
+    p.project_id = Some(pid);
+    let (sink, events) = collector();
+    let id = svc.start(p, sink).await.unwrap();
+    assert!(
+        wait_for(&events, |e| matches!(
+            e,
+            UiEvent::Vocabulary {
+                sent: 3,
+                skipped: 0
+            }
+        ))
+        .await,
+        "{:?}",
+        events.lock().unwrap()
+    );
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+    let ctx = cfgs.lock().unwrap()[0]["context"].clone();
+    let terms: Vec<&str> = ctx["terms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(terms.len(), 3, "{ctx}");
+    for want in ["latency", "port", "Costa"] {
+        assert!(terms.contains(&want), "{want} thieu: {ctx}");
+    }
+    let st = svc.store.lock().unwrap();
+    assert_eq!(g::session_project(&st, &id).unwrap(), Some(pid));
+    let t = g::get_term(&st, draft_id).unwrap().unwrap();
+    assert_eq!(
+        t.session_id.as_deref(),
+        Some(id.as_str()),
+        "muc nhap duoc phien nhan"
+    );
+    let (sent, skipped): (i64, i64) = st
+        .conn()
+        .query_row(
+            "SELECT vocabulary_sent_count, vocabulary_skipped_count FROM sessions WHERE session_id = ?1",
+            [&id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!((sent, skipped), (3, 0));
+}
+
+/// N-7: phien khong chon du an khong gui thuat ngu cua du an, va muc nhap da duoc nhan khong vao phien sau.
+#[tokio::test]
+async fn n7_no_project_means_global_only_and_adopted_draft_is_not_reused() {
+    use rlt_features::glossary::{self as g, NewTerm, Scope};
+    let (url, cfgs) = fake_soniox_capture(false).await;
+    let svc = service(&url, true, true);
+    {
+        let st = svc.store.lock().unwrap();
+        g::add_term(
+            &st,
+            &NewTerm::translated("latency", "latencia", "en", "pt-PT"),
+        )
+        .unwrap();
+        let pid = g::create_project(&st, "Porto", None).unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Project(pid),
+            &NewTerm::translated("port", "porto", "en", "pt-PT"),
+        )
+        .unwrap();
+        g::add_term_in(
+            &st,
+            &Scope::Meeting(None),
+            &NewTerm::translated("Costa", "Costa", "en", "pt-PT"),
+        )
+        .unwrap();
+    }
+    run_and_stop(&svc, params(RecordMode::Mic), 1).await;
+    run_and_stop(&svc, params(RecordMode::Mic), 1).await;
+    let cfgs = cfgs.lock().unwrap();
+    let t1: Vec<String> = serde_json::from_value(cfgs[0]["context"]["terms"].clone()).unwrap();
+    let t2: Vec<String> = serde_json::from_value(cfgs[1]["context"]["terms"].clone()).unwrap();
+    assert!(!t1.contains(&"port".to_string()));
+    assert!(t1.contains(&"Costa".to_string()), "muc nhap vao phien dau");
+    assert!(
+        !t2.contains(&"Costa".to_string()),
+        "phien sau khong dung lai muc da nhan"
+    );
+    assert_eq!(t2, vec!["latency".to_string()]);
 }
 
 // ---- che do tron: hai nguon gia, mot nguon noi nua dau, nguon kia noi nua sau
@@ -1269,6 +1387,7 @@ fn owner_params() -> StartParams {
         listen_langs: vec![],
         mode: RecordMode::System,
         title: None,
+        project_id: None,
     }
 }
 
@@ -1640,6 +1759,72 @@ async fn speaker_labels_toggle_on_records_speakers_renames_and_sends_the_flag() 
         "speaker_name_duplicate"
     );
     records::rename_speaker(&store, &id, "mic:0:1", "ANA").unwrap();
+}
+
+#[tokio::test]
+async fn n3_edit_merge_and_overlay_follow_the_effective_label() {
+    let first = Arc::new(Mutex::new(None));
+    let url = fake_soniox_speakers(first.clone()).await;
+    let svc = service(&url, true, true);
+    records::set_prefs(&svc.store.lock().unwrap(), &prefs_with(true)).unwrap();
+    let (sink, events) = collector();
+    let id = svc.start(params(RecordMode::Mic), sink).await.unwrap();
+    assert!(
+        wait_for(
+            &events,
+            |e| matches!(e, UiEvent::Line { line } if line.source_text == "Thank you very much.")
+        )
+        .await
+    );
+    svc.stop().unwrap();
+    assert!(wait_for(&events, |e| matches!(e, UiEvent::Stopped { .. })).await);
+    let store = svc.store.lock().unwrap();
+    let rows = records::get_session(&store, &id).unwrap().lines;
+    let (l1, l2) = (rows[0].caption_line_id, rows[1].caption_line_id);
+    assert!(!rows[0].speaker_edited);
+
+    // Sua tay dong 1 sang nguoi 2: nhan hieu luc doi, nhan goc giu nguyen, dong co dau "da sua" va khong con dau doan.
+    let prev = records::fix_line_speakers(&store, &id, &[l1], Some("mic:0:2")).unwrap();
+    assert_eq!(prev, vec![records::LinePrevSpeaker { caption_line_id: l1, speaker_key_manual: None }]);
+    let d = records::get_session(&store, &id).unwrap();
+    assert_eq!(d.lines[0].speaker_key.as_deref(), Some("mic:0:2"));
+    assert_eq!(d.lines[0].raw_speaker_key.as_deref(), Some("mic:0:1"));
+    assert!(d.lines[0].speaker_edited && d.lines[0].speaker_guess == 0);
+
+    // Dong dang hien cua phien dang ghi (anh chup cu, nhan goc) duoc phu nhan hieu luc.
+    let mk = |id: i64, key: &str| crate::session::service::LineDto {
+        caption_line_id: id,
+        seq: id,
+        offset_ms: 0,
+        source_lang: "en".into(),
+        source_text: "x".into(),
+        translated_text: None,
+        speaker_key: Some(key.into()),
+        fragment_ids: vec![],
+        speaker_guess: 1,
+        speaker_edited: false,
+        fragment_source: None,
+        fragment_translation: None,
+    };
+    let mut live = vec![mk(l1, "mic:0:1"), mk(l2, "mic:0:2")];
+    records::overlay_live_speakers(&store, &id, &mut live);
+    assert_eq!(live[0].speaker_key.as_deref(), Some("mic:0:2"));
+    assert!(live[0].speaker_edited && live[0].speaker_guess == 0);
+    assert!(!live[1].speaker_edited && live[1].speaker_guess == 1);
+
+    // Hoan tac tra ve nhu cu; gop roi tach lai; gop nguoc chieu bi tu choi.
+    records::restore_line_speakers(&store, &id, &prev).unwrap();
+    assert!(!records::get_session(&store, &id).unwrap().lines[0].speaker_edited);
+    records::merge_speakers(&store, &id, "mic:0:1", "mic:0:2").unwrap();
+    let d = records::get_session(&store, &id).unwrap();
+    assert!(d.lines.iter().all(|l| l.speaker_key.as_deref() == Some("mic:0:2")));
+    assert_eq!(
+        records::merge_speakers(&store, &id, "mic:0:2", "mic:0:1").unwrap_err(),
+        "speaker_merge_cycle"
+    );
+    records::unmerge_speaker(&store, &id, "mic:0:1").unwrap();
+    let d = records::get_session(&store, &id).unwrap();
+    assert_eq!(d.lines[0].speaker_key.as_deref(), Some("mic:0:1"));
 }
 
 #[tokio::test]

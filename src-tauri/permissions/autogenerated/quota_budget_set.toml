@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-quota-budget-set"
+description = "Enables the quota_budget_set command without any pre-configured scope."
+commands.allow = ["quota_budget_set"]
+
+[[permission]]
+identifier = "deny-quota-budget-set"
+description = "Denies the quota_budget_set command without any pre-configured scope."
+commands.deny = ["quota_budget_set"]

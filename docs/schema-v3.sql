@@ -1829,3 +1829,160 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (20, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'ADR-25: Hỏi AI gọi Javis bằng token chat (javis_ask_settings, javis_ask_brains, ai_javis_chats, ai_javis_turns)');
 PRAGMA user_version = 20;
 -- @@MIGRATION 20 END
+
+-- @@MIGRATION 21 BEGIN
+-- N-7: thuật ngữ theo dự án và theo cuộc họp (spec-n7-thuat-ngu.md, US-N7-01 tới 11). CHỈ THÊM, không dựng lại bảng cũ:
+--   * bảng mới glossary_projects (dự án, 3 công tắc riêng tư/thừa kế)
+--   * glossary_terms thêm scope (global | project | meeting), project_id, session_id, is_pinned
+--     Mọi dòng cũ nhận scope = 'global', is_pinned = 0 (người dùng cũ không mất mục nào, không phải làm gì).
+--     meeting + session_id NULL = "nháp": thuật ngữ cuộc họp nhập trước khi phiên có; phiên nhận nháp khi Bắt đầu thành công.
+--   * sessions.glossary_project_id: phiên thuộc 0 hoặc 1 dự án (xóa dự án thì phiên còn nguyên, chỉ mất liên kết)
+-- Chạy lại không nhân đôi: mỗi khối chỉ chạy một lần (user_version), và chỉ mục duy nhất mới ngăn trùng theo phạm vi.
+CREATE TABLE glossary_projects (
+    glossary_project_id INTEGER NOT NULL PRIMARY KEY,
+    name                TEXT    NOT NULL COLLATE NOCASE          -- [NHẠY CẢM] thường là tên khách hàng
+                        CHECK (length(trim(name)) BETWEEN 1 AND 80),
+    note                TEXT
+                        CHECK (note IS NULL OR length(note) <= 500),
+    use_global          INTEGER NOT NULL DEFAULT 1               -- 1 = dùng thêm thuật ngữ Chung (AC-N7.4.3)
+                        CHECK (use_global IN (0, 1)),
+    send_to_soniox      INTEGER NOT NULL DEFAULT 1               -- 1 = thuật ngữ của dự án vào context Soniox (AC-N7.11.2)
+                        CHECK (send_to_soniox IN (0, 1)),
+    send_to_ai          INTEGER NOT NULL DEFAULT 0               -- 0 = KHÔNG gửi cho nhà cung cấp AI (AC-N7.11.4)
+                        CHECK (send_to_ai IN (0, 1)),
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL
+);
+CREATE UNIQUE INDEX uq_glossary_projects_name ON glossary_projects (name COLLATE NOCASE);
+
+ALTER TABLE glossary_terms ADD COLUMN scope TEXT NOT NULL DEFAULT 'global'
+    CHECK (scope IN ('global', 'project', 'meeting'));
+ALTER TABLE glossary_terms ADD COLUMN project_id INTEGER
+    REFERENCES glossary_projects (glossary_project_id) ON DELETE CASCADE;
+ALTER TABLE glossary_terms ADD COLUMN session_id TEXT
+    REFERENCES sessions (session_id) ON DELETE CASCADE;
+ALTER TABLE glossary_terms ADD COLUMN is_pinned INTEGER NOT NULL DEFAULT 0
+    CHECK (is_pinned IN (0, 1));
+
+-- Khớp scope với khoá: global không có project/session; project có project_id, không session; meeting không project.
+CREATE TRIGGER trg_glossary_terms_scope_bi BEFORE INSERT ON glossary_terms
+WHEN NOT ((new.scope = 'global' AND new.project_id IS NULL AND new.session_id IS NULL)
+       OR (new.scope = 'project' AND new.project_id IS NOT NULL AND new.session_id IS NULL)
+       OR (new.scope = 'meeting' AND new.project_id IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'glossary_scope');
+END;
+CREATE TRIGGER trg_glossary_terms_scope_bu BEFORE UPDATE OF scope, project_id, session_id ON glossary_terms
+WHEN NOT ((new.scope = 'global' AND new.project_id IS NULL AND new.session_id IS NULL)
+       OR (new.scope = 'project' AND new.project_id IS NOT NULL AND new.session_id IS NULL)
+       OR (new.scope = 'meeting' AND new.project_id IS NULL))
+BEGIN
+    SELECT RAISE(ABORT, 'glossary_scope');
+END;
+
+-- Duy nhất theo (phạm vi, chủ phạm vi, cặp ngôn ngữ, chữ nguồn). 0 và '' thay NULL để chỉ mục bắt được trùng.
+DROP INDEX uq_glossary_terms_lang_term;
+CREATE UNIQUE INDEX uq_glossary_terms_scope_term ON glossary_terms (
+    scope, COALESCE(project_id, 0), COALESCE(session_id, ''),
+    source_lang COLLATE NOCASE, target_lang COLLATE NOCASE, term_source COLLATE NOCASE);
+CREATE INDEX idx_glossary_terms_project ON glossary_terms (project_id) WHERE project_id IS NOT NULL;
+CREATE INDEX idx_glossary_terms_session ON glossary_terms (session_id) WHERE session_id IS NOT NULL;
+
+ALTER TABLE sessions ADD COLUMN glossary_project_id INTEGER
+    REFERENCES glossary_projects (glossary_project_id) ON DELETE SET NULL;
+CREATE INDEX idx_sessions_glossary_project ON sessions (glossary_project_id) WHERE glossary_project_id IS NOT NULL;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (21, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-7: thuật ngữ theo dự án và cuộc họp (glossary_projects, glossary_terms.scope/project_id/session_id/is_pinned, sessions.glossary_project_id)');
+PRAGMA user_version = 21;
+-- @@MIGRATION 21 END
+
+-- @@MIGRATION 22 BEGIN
+-- N-2: biên bản họp thành phẩm (US-120).
+-- Mỗi phiên có tối đa một biên bản cho mỗi ngôn ngữ (en, pt-PT). Tài liệu là JSON văn bản (schema do lớp trên giữ):
+--   doc_json   = bản đang sửa (người dùng sửa, tự lưu)
+--   ai_json    = bản AI gốc, KHÔNG BAO GIỜ đổi sau lần tạo (AC-120.2)
+--   prev_json  = đúng MỘT bản trước, giữ lại khi tạo lại hoặc khôi phục (AC-120.3)
+-- Xoá phiên thì xoá biên bản (AC-120.4, ON DELETE CASCADE). Nội dung là dữ liệu NHẠY CẢM: không vào nhật ký.
+-- Không có đồng bộ lên Drive hay Javis (Q2 = A), nên không có cột trạng thái đồng bộ.
+CREATE TABLE session_minutes (
+    session_id  TEXT    NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,
+    lang        TEXT    NOT NULL CHECK (lang IN ('en', 'pt-PT')),
+    doc_json    TEXT    NOT NULL,                                -- [NHẠY CẢM]
+    ai_json     TEXT,                                            -- [NHẠY CẢM] NULL khi soạn tay (AC-120.5)
+    prev_json   TEXT,                                            -- [NHẠY CẢM]
+    provider    TEXT,                                            -- nhà cung cấp AI đã tạo bản nháp, NULL khi soạn tay
+    created_at  TEXT    NOT NULL,
+    updated_at  TEXT    NOT NULL,
+    PRIMARY KEY (session_id, lang)
+) WITHOUT ROWID;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (22, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-2: biên bản họp (session_minutes)');
+PRAGMA user_version = 22;
+-- @@MIGRATION 22 END
+
+-- @@MIGRATION 23 BEGIN
+-- N-3: nhãn người nói thành phẩm (spec-n3-nhan-nguoi-noi.md mục 11, US-N3-04..06).
+-- Khối CHỈ THÊM. Nhãn gốc của Soniox (caption_lines.speaker_key, speaker_spans_json) KHÔNG BAO GIỜ bị sửa (AC-N3-04.2).
+-- Cài mới và máy cũ đều giữ speaker_labels_default = 0 (AC-N3-01.1, AC-N3-01.2): khối này không đổi giá trị cờ nào.
+--
+-- 1) Nhãn do người dùng chọn cho TỪNG DÒNG, tách khỏi nhãn gốc. NULL = chưa sửa. Luôn thắng khi hiển thị, xuất, gửi đi.
+ALTER TABLE caption_lines ADD COLUMN speaker_key_manual TEXT
+    CHECK (speaker_key_manual IS NULL OR length(speaker_key_manual) BETWEEN 1 AND 64);
+-- 2) Cờ "đoán" tính lúc chốt nhãn (AC-N3-06.1): bit 1 = dòng ngắn đổi nhãn, bit 2 = nhãn kế thừa, bit 4 = thiểu số >= 30%.
+ALTER TABLE caption_lines ADD COLUMN speaker_guess INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_guess BETWEEN 0 AND 7);
+-- 3) Gộp nhãn (AC-N3-05): A gộp vào B thì merged_into_key của A = khoá của B. NULL = không gộp. Cùng phiên, khác chính nó.
+ALTER TABLE session_speakers ADD COLUMN merged_into_key TEXT
+    CHECK (merged_into_key IS NULL OR length(merged_into_key) BETWEEN 1 AND 64);
+-- 4) Cặp đã bấm "No" ở gợi ý gộp (AC-N3-05.3). Lưu theo thứ tự (key_a < key_b) để cặp không phụ thuộc chiều.
+CREATE TABLE speaker_merge_declined (
+    session_id  TEXT NOT NULL REFERENCES sessions (session_id) ON DELETE CASCADE,
+    key_a       TEXT NOT NULL CHECK (length(key_a) BETWEEN 1 AND 64),
+    key_b       TEXT NOT NULL CHECK (length(key_b) BETWEEN 1 AND 64),
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (session_id, key_a, key_b),
+    CHECK (key_a < key_b)
+) WITHOUT ROWID;
+-- 5) Cờ "đã xem thông báo nâng cấp" (AC-N3-01.2). Cục bộ, mặc định 0.
+ALTER TABLE settings ADD COLUMN speaker_notice_seen INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_notice_seen IN (0, 1));
+
+-- 6) Mốc lần cuối nhãn người nói của phiên đổi (đổi tên, sửa nhãn, gộp). Biên bản (session_minutes) có updated_at cũ hơn mốc này
+--    thì được đánh dấu "cũ" (AC-N3-08.5); KHÔNG tự tạo lại. NULL = chưa đổi bao giờ.
+ALTER TABLE sessions ADD COLUMN speakers_changed_at TEXT;
+CREATE TRIGGER trg_session_speakers_changed_name
+AFTER UPDATE OF display_name, merged_into_key ON session_speakers
+BEGIN
+    UPDATE sessions SET speakers_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = new.session_id;
+END;
+CREATE TRIGGER trg_caption_lines_speaker_manual_changed
+AFTER UPDATE OF speaker_key_manual ON caption_lines
+BEGIN
+    UPDATE sessions SET speakers_changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE session_id = new.session_id;
+END;
+
+-- Toàn vẹn: khoá do người dùng chọn và khoá gộp phải là người nói CÓ THẬT của cùng phiên (cùng cách ADR-20 dòng 7).
+CREATE TRIGGER trg_caption_lines_speaker_manual_bu
+BEFORE UPDATE OF speaker_key_manual ON caption_lines
+WHEN new.speaker_key_manual IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_key_unknown')
+    WHERE NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.speaker_key_manual);
+END;
+CREATE TRIGGER trg_session_speakers_merge_bu
+BEFORE UPDATE OF merged_into_key ON session_speakers
+WHEN new.merged_into_key IS NOT NULL
+BEGIN
+    SELECT RAISE(ABORT, 'speaker_merge_invalid')
+    WHERE new.merged_into_key = new.speaker_key
+       OR NOT EXISTS (SELECT 1 FROM session_speakers
+                      WHERE session_id = new.session_id AND speaker_key = new.merged_into_key);
+END;
+
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (23, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-3: nhãn người nói (sửa tay, gộp, đoán, cặp từ chối, cờ thông báo)');
+PRAGMA user_version = 23;
+-- @@MIGRATION 23 END

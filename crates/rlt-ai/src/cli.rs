@@ -13,9 +13,7 @@
 //! lieu chinh thuc nhung chua duoc chay thu.
 
 use crate::error::{AiError, Result};
-use crate::provider::{
-    CancelFlag, ChatRequest, ImagePart, LlmProvider, ProviderKind, Role, Usage,
-};
+use crate::provider::{CancelFlag, ChatRequest, ImagePart, LlmProvider, ProviderKind, Role, Usage};
 use async_trait::async_trait;
 use serde::Serialize;
 use std::path::{Path, PathBuf};
@@ -564,7 +562,11 @@ impl ImageTempDir {
             std::fs::set_permissions(&me.dir, std::fs::Permissions::from_mode(0o700))?;
         }
         for (i, im) in images.iter().enumerate() {
-            let ext = if im.mime == "image/jpeg" { "jpg" } else { "png" };
+            let ext = if im.mime == "image/jpeg" {
+                "jpg"
+            } else {
+                "png"
+            };
             let f = me.dir.join(format!("img-{}.{ext}", i + 1));
             // `me` giu danh sach de `Drop` don du neu ghi that bai giua chung.
             std::fs::write(&f, &im.data)?;
@@ -589,7 +591,8 @@ impl ImageTempDir {
     /// Xoa tung tep roi thu muc. Tra `true` neu khong con tep nao. Thu lai vai lan (Windows giu khoa tep ngan hang).
     pub async fn purge(&mut self) -> bool {
         for attempt in 0..6 {
-            self.files.retain(|f| std::fs::remove_file(f).is_err() && f.exists());
+            self.files
+                .retain(|f| std::fs::remove_file(f).is_err() && f.exists());
             if self.files.is_empty() {
                 let _ = std::fs::remove_dir_all(&self.dir);
                 return true;
@@ -619,7 +622,9 @@ pub fn sweep_stale_workdirs() {
     for e in rd.flatten() {
         let name = e.file_name().to_string_lossy().to_string();
         let is_img = name.starts_with(IMG_PREFIX);
-        if !(is_img || name.starts_with(TMP_PREFIX)) || name.starts_with(&me) || name.starts_with(&me_img)
+        if !(is_img || name.starts_with(TMP_PREFIX))
+            || name.starts_with(&me)
+            || name.starts_with(&me_img)
         {
             continue;
         }
@@ -1719,9 +1724,16 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
                 .unwrap();
             assert!(got.contains("con meo"));
             let l = std::fs::read_to_string(&log).unwrap();
-            assert!(l.contains("-i ") && l.contains("img-1.png") && l.contains("-- -"), "{l}");
+            assert!(
+                l.contains("-i ") && l.contains("img-1.png") && l.contains("-- -"),
+                "{l}"
+            );
             assert!(l.contains("EXISTS:yes"), "tep phai co khi codex chay: {l}");
-            assert!(img_dirs().is_empty(), "thu muc anh con sot: {:?}", img_dirs());
+            assert!(
+                img_dirs().is_empty(),
+                "thu muc anh con sot: {:?}",
+                img_dirs()
+            );
             let _ = std::fs::remove_dir_all(&d);
         }
 
@@ -1730,7 +1742,11 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
             let _g = IMG_LOCK.lock().await;
             let d = holder();
             let log = d.join("log.txt");
-            let bin = codex_script(&d, &log, "cat >/dev/null; echo 'usage limit reached'; exit 1");
+            let bin = codex_script(
+                &d,
+                &log,
+                "cat >/dev/null; echo 'usage limit reached'; exit 1",
+            );
             let mut sink = |_: &str| {};
             let r = codex(&bin, 5000)
                 .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
@@ -1805,7 +1821,9 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
             )
             .with_codex_images(false);
             let mut sink = |_: &str| {};
-            let r = p.stream_chat(&png_req(), &CancelFlag::new(), &mut sink).await;
+            let r = p
+                .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                .await;
             assert!(matches!(r, Err(AiError::VisionUnsupported)));
             assert!(!log.exists(), "CLI khong duoc chay");
             assert!(img_dirs().is_empty());
@@ -1816,7 +1834,10 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
         async fn claude_va_agy_tu_choi_anh_khong_goi_cli() {
             let d = holder();
             let marker = d.join("ran");
-            let bin = script(&d, &format!("touch '{}'; cat >/dev/null; echo ok", marker.display()));
+            let bin = script(
+                &d,
+                &format!("touch '{}'; cat >/dev/null; echo ok", marker.display()),
+            );
             for kind in [ProviderKind::ClaudeCli, ProviderKind::AntigravityCli] {
                 let p = CliProvider::new(
                     kind,
@@ -1824,7 +1845,9 @@ case "$IN" in *"cau hoi"*) echo "TRA LOI: da nhan stdin";; *) echo "KHONG-CO-STD
                     Duration::from_secs(5),
                 );
                 let mut sink = |_: &str| {};
-                let r = p.stream_chat(&png_req(), &CancelFlag::new(), &mut sink).await;
+                let r = p
+                    .stream_chat(&png_req(), &CancelFlag::new(), &mut sink)
+                    .await;
                 assert!(matches!(r, Err(AiError::VisionUnsupported)), "{kind:?}");
             }
             assert!(!marker.exists(), "CLI khong duoc chay");

@@ -3,15 +3,22 @@
 // rlt-platform sẽ được nối vào ở M1; khai báo sớm để workspace đúng chiều phụ thuộc.
 use rlt_platform as _;
 
+mod account;
 mod ai;
 mod ask_ai;
 mod capture;
 mod crashlog;
+mod data_upgrade;
 mod diag;
+mod diskwatch;
+mod external;
+mod meeting;
 mod quick;
+mod quota;
 mod session;
 mod shell;
 mod subtitle;
+mod support;
 mod update;
 
 #[tauri::command]
@@ -42,7 +49,7 @@ fn main() {
         rlt_docs::helper::run_helper_main();
     }
     crashlog::install();
-    shell::plugins(tauri::Builder::default())
+    let app = shell::plugins(tauri::Builder::default())
         .setup(|app| {
             use tauri::Manager;
             let dir = app.path().app_data_dir()?;
@@ -50,12 +57,14 @@ fn main() {
             diag::init(&dir);
             diag::mark("setup_begin");
             let dir_for_shell = dir.clone();
+            app.manage(account::AccountApp::new(dir.clone()));
             app.manage(update::UpdateState::default());
             app.manage(update::UpdateSettings(std::sync::Mutex::new(
                 rlt_store::Store::open(dir.join("rlt.db"))?,
             )));
             app.manage(subtitle::SubtitleState::load(dir.clone()));
             app.manage(ask_ai::AskAiState::load(dir.clone()));
+            app.manage(meeting::MeetingState::load(dir.clone()));
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState {
@@ -83,6 +92,10 @@ fn main() {
             session::service::recover_stuck_sessions(&sess_store);
             let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
             let javis_svc = sess_state.svc.clone();
+            // Canh dia day (D7): bo tham do 5 giay khi dang ghi; tam dung phien (khong dung) khi con < 50 MB.
+            app.manage(diskwatch::DiskState::new(dir_for_shell.clone()));
+            app.manage(quota::QuotaState::new(dir_for_shell.clone()));
+            diskwatch::spawn_watcher(app.handle().clone(), javis_svc.clone());
             app.manage(sess_state);
             // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
             app.manage(session::javis::start(
@@ -93,6 +106,8 @@ fn main() {
             diag::mark("stores_open");
             shell::setup(app.handle(), dir_for_shell)?;
             diag::mark("shell_setup_done");
+            // N-5: bo phat hien chi chay neu nguoi dung da bat (mac dinh tat).
+            meeting::start(app.handle());
             // Tao WebView2 thu hai (prewarm quick) va doi monitor tren luong UI ngay trong `setup`, luc vong lap su kien
             // chua chay, la nghi van treo C (chua kiem tren Windows). Tri hoan: sau khi cua so main da len, chay tren luong UI.
             let qa = app.handle().clone();
@@ -114,6 +129,17 @@ fn main() {
             core_version,
             diag::diag_open_logs,
             diag::diag_js,
+            external::open_external,
+            data_upgrade::upgrade_report,
+            data_upgrade::data_info,
+            data_upgrade::data_delete_backups,
+            data_upgrade::data_open_folder,
+            diskwatch::disk_status,
+            quota::quota_get,
+            quota::quota_budget_set,
+            support::diag_export_logs,
+            support::diag_text,
+            support::notice_text,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,
@@ -128,6 +154,8 @@ fn main() {
             ai::ai_cancel,
             ai::ai_summary_plan,
             ai::ai_summarize,
+            ai::minutes::ai_minutes_draft,
+            ai::minutes::ai_minutes_translate,
             ai::ai_clear_history,
             ai::ai_delete_conversation,
             ai::ai_login_start,
@@ -190,6 +218,15 @@ fn main() {
             quick::deepl::deepl_has_key,
             quick::deepl::deepl_clear_key,
             quick::deepl::deepl_test_connection,
+            meeting::meeting_get,
+            meeting::meeting_set_enabled,
+            meeting::meeting_dismiss_invite,
+            meeting::meeting_note_recording_success,
+            meeting::meeting_set_app_muted,
+            meeting::meeting_respond,
+            meeting::meeting_clear_data,
+            meeting::meeting_reset_silent,
+            meeting::meeting_request_permission,
             shell::shell_set_recording,
             shell::shell_set_keep_awake,
             shell::shell_set_locale,
@@ -258,6 +295,17 @@ fn main() {
             session::record_prefs_set,
             session::speaker_rename,
             session::speakers_list,
+            session::speaker_following_lines,
+            session::speaker_fix_lines,
+            session::speaker_fix_undo,
+            session::speaker_create,
+            session::speaker_merge,
+            session::speaker_unmerge,
+            session::speaker_merge_decline,
+            session::speaker_merge_suggestions,
+            session::speaker_counters_get,
+            session::speaker_notice_get,
+            session::speaker_notice_seen,
             session::sessions_list,
             session::session_get,
             session::session_rename,
@@ -270,6 +318,34 @@ fn main() {
             session::glossary_add,
             session::glossary_delete,
             session::glossary_import_csv,
+            session::glossary_terms,
+            session::glossary_add_in,
+            session::glossary_edit,
+            session::glossary_promote,
+            session::glossary_projects,
+            session::glossary_project_create,
+            session::glossary_project_update,
+            session::glossary_project_flags,
+            session::glossary_project_impact,
+            session::glossary_project_delete,
+            session::glossary_preview,
+            session::glossary_import_csv_in,
+            session::glossary_export_csv,
+            session::glossary_check,
+            session::glossary_check_lines,
+            session::session_set_project,
+            session::session_get_project,
+            session::minutes_get,
+            session::minutes_langs,
+            session::minutes_sessions,
+            session::minutes_blank,
+            session::minutes_save,
+            session::minutes_restore_ai,
+            session::minutes_restore_prev,
+            session::minutes_delete,
+            session::minutes_sources,
+            session::minutes_preview,
+            session::minutes_export,
             session::usage_week,
             session::usage_export_csv,
             session::usage_clear,
@@ -284,6 +360,15 @@ fn main() {
             session::drive_disconnect,
             session::drive_connect_cancel,
             session::drive_sync_now,
+            account::account_status,
+            account::account_refresh,
+            account::account_sign_in,
+            account::account_sign_in_cancel,
+            account::account_sign_in_reopen,
+            account::account_open_google_permissions,
+            account::account_resume_login,
+            account::account_sign_out,
+            account::account_delete,
             session::javis::javis_get_config,
             session::javis::javis_save_config,
             session::javis::javis_action,
@@ -291,8 +376,28 @@ fn main() {
             session::import_dotnet_pick
         ]))
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app, event| {
-            crashlog::guard("run_event", || shell::on_run_event(app, &event));
-        });
+        .expect("error while building tauri application");
+    // Nang cap CSDL co sao luu (D5): sau `build` (da co duong dan, plugin single-instance da loai ban chay thu hai) va TRUOC
+    // `run` (chua co cua so/vong lap su kien, nen hop thoai goc chay dong bo duoc), tuc la truoc moi `Store::open`.
+    let data_dir = {
+        use tauri::Manager;
+        app.path()
+            .app_data_dir()
+            .expect("khong xac dinh duoc thu muc du lieu")
+    };
+    let _ = std::fs::create_dir_all(&data_dir);
+    crashlog::set_dir(&data_dir);
+    diag::init(&data_dir);
+    let gate = data_upgrade::run_gate(&data_dir, &data_upgrade::NativePrompt);
+    if gate.exit {
+        diag::log("upgrade", "exit after upgrade gate");
+        return;
+    }
+    {
+        use tauri::Manager;
+        app.manage(data_upgrade::UpgradeState::new(data_dir, gate.report));
+    }
+    app.run(|app, event| {
+        crashlog::guard("run_event", || shell::on_run_event(app, &event));
+    });
 }

@@ -108,7 +108,10 @@ mod tests {
 
     fn svc() -> rlt_ai::AiService {
         let st = rlt_store::Store::open_in_memory().unwrap();
-        rlt_ai::AiService::new(st, std::sync::Arc::new(rlt_secrets::InMemorySecretStore::new()))
+        rlt_ai::AiService::new(
+            st,
+            std::sync::Arc::new(rlt_secrets::InMemorySecretStore::new()),
+        )
     }
 
     fn tiny_png() -> Vec<u8> {
@@ -130,7 +133,13 @@ mod tests {
         let s = svc();
         let a = add_blocking(&s, &tiny_png()).unwrap();
         assert_eq!((a.width, a.height, a.mime.as_str()), (3, 2, "image/png"));
-        assert!(!a.resized && a.thumb.as_deref().unwrap().starts_with("data:image/png;base64,"));
+        assert!(
+            !a.resized
+                && a.thumb
+                    .as_deref()
+                    .unwrap()
+                    .starts_with("data:image/png;base64,")
+        );
         assert_eq!(s.images().len(), 1);
         let j = serde_json::to_string(&a).unwrap();
         assert!(j.contains("\"image_id\"") && !j.contains("bytes\":["));
@@ -139,7 +148,10 @@ mod tests {
     #[test]
     fn khong_phai_anh_hoac_qua_4_anh_thi_loi_ma_va_khay_khong_doi() {
         let s = svc();
-        assert_eq!(add_blocking(&s, b"khong phai anh").unwrap_err(), "image_format");
+        assert_eq!(
+            add_blocking(&s, b"khong phai anh").unwrap_err(),
+            "image_format"
+        );
         assert!(s.images().is_empty());
         for _ in 0..4 {
             add_blocking(&s, &tiny_png()).unwrap();

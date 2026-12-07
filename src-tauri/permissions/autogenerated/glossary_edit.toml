@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-glossary-edit"
+description = "Enables the glossary_edit command without any pre-configured scope."
+commands.allow = ["glossary_edit"]
+
+[[permission]]
+identifier = "deny-glossary-edit"
+description = "Denies the glossary_edit command without any pre-configured scope."
+commands.deny = ["glossary_edit"]

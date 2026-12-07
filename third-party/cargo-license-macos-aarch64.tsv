@@ -158,6 +158,7 @@ lock_api	0.4.14	Amanieu d'Antras <amanieu@gmail.com>	https://github.com/Amanieu/
 log	0.4.35	The Rust Project Developers	https://github.com/rust-lang/log	Apache-2.0 OR MIT		A lightweight logging facade for Rust
 lopdf	0.42.0	Junfeng Liu <china.liujunfeng@gmail.com>|Emulator <emulator@hotmail.it>	https://github.com/J-F-Liu/lopdf.git	MIT		A Rust library for PDF document manipulation.
 lru-slab	0.1.3	Benjamin Saunders <ben.e.saunders@gmail.com>	https://github.com/Ralith/lru-slab	Apache-2.0 OR MIT OR Zlib		Pre-allocated storage with constant-time LRU tracking
+mac-notification-sys	0.6.15	Felix Döring <development@felixdoering.com>|Hendrik Sollich <hendrik@hoodie.de>	https://github.com/h4llow3En/mac-notification-sys	Apache-2.0 OR MIT		Thin wrapper around macOS Notifications.
 mach2	0.6.0		https://github.com/JohnTitor/mach2	Apache-2.0 OR BSD-2-Clause OR MIT		A Rust interface to the user-space API of the Mach 3.0 kernel that underlies OSX.
 markup5ever	0.39.0	The html5ever Project Developers	https://github.com/servo/html5ever	Apache-2.0 OR MIT		Common code for xml5ever and html5ever
 md-5	0.10.6	RustCrypto Developers	https://github.com/RustCrypto/hashes	Apache-2.0 OR MIT		MD5 hash function
@@ -172,6 +173,7 @@ multiversion_no_op	1.0.0	Henri Sivonen <hsivonen@hsivonen.fi>	https://github.com
 new_debug_unreachable	1.0.6	Matt Brubeck <mbrubeck@limpet.net>|Jonathan Reem <jonathan.reem@gmail.com>	https://github.com/mbrubeck/rust-debug-unreachable	MIT		panic in debug, intrinsics::unreachable() in release (fork of debug_unreachable)
 nix	0.31.3		https://github.com/nix-rust/nix	MIT		Rust friendly bindings to *nix APIs
 nom	8.0.0	contact@geoffroycouprie.com	https://github.com/rust-bakery/nom	MIT		A byte-oriented, zero-copy, parser combinators library
+notify-rust	4.19.0	Hendrik Sollich <hendrik@hoodie.de>	https://github.com/hoodie/notify-rust	Apache-2.0 OR MIT		Show desktop notifications (linux, bsd, mac). Pure Rust dbus client and server.
 num-conv	0.2.2	Jacob Pratt <jacob@jhpratt.dev>	https://github.com/jhpratt/num-conv	Apache-2.0 OR MIT		`num_conv` is a crate to convert between integer types without using `as` casts. This provides better certainty when refactoring, makes the exact behavior of code more explicit, and allows using turbofish syntax.
 num-traits	0.2.19	The Rust Project Developers	https://github.com/rust-num/num-traits	Apache-2.0 OR MIT		Numeric traits for generic mathematics
 objc2	0.6.5	Mads Marquart <mads@marquart.dk>	https://github.com/madsmtm/objc2	MIT		Objective-C interface and runtime bindings
@@ -317,6 +319,7 @@ tauri-plugin-deep-link	2.6.3	Tauri Programme within The Commons Conservancy	http
 tauri-plugin-dialog	2.8.4	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Native system dialogs for opening and saving files along with message dialogs on your Tauri application.
 tauri-plugin-fs	2.7.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Access the file system.
 tauri-plugin-global-shortcut	2.4.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Register global hotkeys listeners on your Tauri application.
+tauri-plugin-notification	2.8.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Send desktop and mobile notifications on your Tauri application.
 tauri-plugin-single-instance	2.5.5	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Ensure a single instance of your tauri app is running.
 tauri-plugin-updater	2.14.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		In-app updates for Tauri applications.
 tauri-runtime	2.12.2	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/tauri	Apache-2.0 OR MIT		Runtime for Tauri applications

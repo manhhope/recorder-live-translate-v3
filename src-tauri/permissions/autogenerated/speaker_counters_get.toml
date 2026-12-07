@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-counters-get"
+description = "Enables the speaker_counters_get command without any pre-configured scope."
+commands.allow = ["speaker_counters_get"]
+
+[[permission]]
+identifier = "deny-speaker-counters-get"
+description = "Denies the speaker_counters_get command without any pre-configured scope."
+commands.deny = ["speaker_counters_get"]

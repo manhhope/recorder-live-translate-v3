@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-save"
+description = "Enables the minutes_save command without any pre-configured scope."
+commands.allow = ["minutes_save"]
+
+[[permission]]
+identifier = "deny-minutes-save"
+description = "Denies the minutes_save command without any pre-configured scope."
+commands.deny = ["minutes_save"]

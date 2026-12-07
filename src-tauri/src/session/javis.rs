@@ -132,7 +132,8 @@ fn open(db: &std::path::Path) -> Res<rlt_store::Store> {
 fn config_out(st: &JavisState, store: &rlt_store::Store) -> Res<ConfigOut> {
     let s = js::load_settings(store).map_err(|_| "javis.storage".to_string())?;
     let has_token = st.secrets.exists(SecretKind::JavisToken).unwrap_or(false);
-    let sum = js::status_summary(store, s.enabled && !has_token).map_err(|_| "javis.storage".to_string())?;
+    let sum = js::status_summary(store, s.enabled && !has_token)
+        .map_err(|_| "javis.storage".to_string())?;
     let mut blocks: Vec<BlockOut> = js::list_rows(store, None)
         .map_err(|_| "javis.storage".to_string())?
         .into_iter()
@@ -167,7 +168,11 @@ fn config_out(st: &JavisState, store: &rlt_store::Store) -> Res<ConfigOut> {
 }
 
 /// Khoi dong thread nen va tao state. Goi mot lan trong `setup`.
-pub fn start(app: tauri::AppHandle, db_path: PathBuf, svc: Arc<SessionService>) -> Result<JavisState, String> {
+pub fn start(
+    app: tauri::AppHandle,
+    db_path: PathBuf,
+    svc: Arc<SessionService>,
+) -> Result<JavisState, String> {
     let secrets = crate::ai::secret_store();
     let names = Arc::new(AtomicBool::new(false));
     let client = Arc::new(js::ReqwestClient::new().map_err(|_| "javis.http_client".to_string())?);
@@ -190,7 +195,14 @@ pub fn start(app: tauri::AppHandle, db_path: PathBuf, svc: Arc<SessionService>) 
     };
     let handle = Arc::new(js::spawn_worker(cfg).map_err(|_| "javis.worker".to_string())?);
     let _ = WORKER.set(handle.clone());
-    Ok(JavisState { db_path, handle, names, secrets, svc, client })
+    Ok(JavisState {
+        db_path,
+        handle,
+        names,
+        secrets,
+        svc,
+        client,
+    })
 }
 
 #[tauri::command]
@@ -213,9 +225,16 @@ fn save_blocking(j: &JavisState, input: ConfigIn) -> Res<ConfigOut> {
         j.names.store(n, Ordering::Relaxed);
     }
     if input.clear_token == Some(true) {
-        j.secrets.delete(SecretKind::JavisToken).map_err(|_| "javis.keychain".to_string())?;
+        j.secrets
+            .delete(SecretKind::JavisToken)
+            .map_err(|_| "javis.keychain".to_string())?;
     }
-    if let Some(t) = input.token.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+    if let Some(t) = input
+        .token
+        .as_deref()
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+    {
         j.secrets
             .set(SecretKind::JavisToken, &SecretValue::new(t.to_string()))
             .map_err(|_| "javis.keychain".to_string())?;
@@ -228,7 +247,11 @@ fn save_blocking(j: &JavisState, input: ConfigIn) -> Res<ConfigOut> {
         interval_sec: input.interval_sec,
         block_minutes: input.block_minutes,
         send_title: input.send_title,
-        enabled: if want_on == Some(false) { Some(false) } else { None },
+        enabled: if want_on == Some(false) {
+            Some(false)
+        } else {
+            None
+        },
     };
     js::save_config(&store, &base)?;
     if input.accept_consent == Some(true) {
@@ -238,12 +261,24 @@ fn save_blocking(j: &JavisState, input: ConfigIn) -> Res<ConfigOut> {
         if !j.secrets.exists(SecretKind::JavisToken).unwrap_or(false) {
             return Err("javis.no_token".into());
         }
-        let out = js::save_config(&store, &js::ConfigInput { enabled: Some(true), ..Default::default() })?;
+        let out = js::save_config(
+            &store,
+            &js::ConfigInput {
+                enabled: Some(true),
+                ..Default::default()
+            },
+        )?;
         if out.turned_on {
             // AC-80.9: day bu phan da ghi cua phien DANG CHAY (khong dong vao phien cu).
             if let Some(sid) = j.svc.active_session_id() {
                 let cfg = js::render_cfg_from(&out.settings, j.names.load(Ordering::Relaxed), None);
-                let _ = js::begin_backfill(&store, &sid, &cfg, js::SystemClock.now_epoch(), out.settings.interval_sec);
+                let _ = js::begin_backfill(
+                    &store,
+                    &sid,
+                    &cfg,
+                    js::SystemClock.now_epoch(),
+                    out.settings.interval_sec,
+                );
             }
         }
     }
@@ -261,10 +296,7 @@ pub async fn javis_action(j: State<'_, JavisState>, op: String) -> Res<ActionOut
 
 /// Ngat ket noi (F-02): xoa token TRUOC va LUON thu ca hai buoc, buoc DB loi khong de token nam lai trong Keychain.
 /// Moi closure tra `true` khi xoa xong. Loi kho bi mat uu tien hon loi DB khi ca hai cung hong.
-fn disconnect_all(
-    delete_token: impl FnOnce() -> bool,
-    reset_db: impl FnOnce() -> bool,
-) -> Res<()> {
+fn disconnect_all(delete_token: impl FnOnce() -> bool, reset_db: impl FnOnce() -> bool) -> Res<()> {
     let token_ok = delete_token();
     let db_ok = reset_db();
     if !token_ok {
@@ -282,19 +314,37 @@ fn action_blocking(j: &JavisState, op: &str) -> Res<ActionOut> {
         "test_connection" => {
             let s = js::load_settings(&store).map_err(|_| "javis.storage".to_string())?;
             let (Some(b), Some(h)) = (s.base_url.clone(), s.hook_id.clone()) else {
-                return Ok(ActionOut { ok: false, code: "javis.not_configured".into(), config: None });
+                return Ok(ActionOut {
+                    ok: false,
+                    code: "javis.not_configured".into(),
+                    config: None,
+                });
             };
             let token = match j.secrets.get(SecretKind::JavisToken) {
                 Ok(Some(t)) if !t.is_empty() => t,
-                _ => return Ok(ActionOut { ok: false, code: "javis.no_token".into(), config: None }),
+                _ => {
+                    return Ok(ActionOut {
+                        ok: false,
+                        code: "javis.no_token".into(),
+                        config: None,
+                    })
+                }
             };
             let r = js::test_connection(j.client.as_ref(), &token, &b, &h, s.consent_valid());
             log_event("javis.test_connection", &[("code", r.code.to_string())]);
-            Ok(ActionOut { ok: r.ok, code: r.code.to_string(), config: Some(config_out(j, &store)?) })
+            Ok(ActionOut {
+                ok: r.ok,
+                code: r.code.to_string(),
+                config: Some(config_out(j, &store)?),
+            })
         }
         "retry_now" => {
             j.handle.wake(js::Wake::RetryNow);
-            Ok(ActionOut { ok: true, code: "javis.ok".into(), config: Some(config_out(j, &store)?) })
+            Ok(ActionOut {
+                ok: true,
+                code: "javis.ok".into(),
+                config: Some(config_out(j, &store)?),
+            })
         }
         "disconnect" => {
             // Xoa hang doi + moi cot `javis_*` va token (AC-85.4). Thread nen duoc danh thuc de thay cong tac da tat.
@@ -303,7 +353,11 @@ fn action_blocking(j: &JavisState, op: &str) -> Res<ActionOut> {
                 || js::disconnect(&store).is_ok(),
             )?;
             j.handle.wake(js::Wake::Poke);
-            Ok(ActionOut { ok: true, code: "javis.ok".into(), config: Some(config_out(j, &store)?) })
+            Ok(ActionOut {
+                ok: true,
+                code: "javis.ok".into(),
+                config: Some(config_out(j, &store)?),
+            })
         }
         _ => Err("javis.bad_op".into()),
     }
@@ -317,7 +371,13 @@ mod tests {
     #[test]
     fn disconnect_xoa_token_ke_ca_khi_buoc_db_loi() {
         let token_deleted = Cell::new(false);
-        let r = disconnect_all(|| { token_deleted.set(true); true }, || false);
+        let r = disconnect_all(
+            || {
+                token_deleted.set(true);
+                true
+            },
+            || false,
+        );
         assert!(token_deleted.get(), "token phai bi xoa du DB loi");
         assert_eq!(r, Err("javis.storage".to_string()));
     }
@@ -325,7 +385,13 @@ mod tests {
     #[test]
     fn disconnect_van_xoa_db_khi_token_loi_va_bao_loi_keychain() {
         let db_reset = Cell::new(false);
-        let r = disconnect_all(|| false, || { db_reset.set(true); true });
+        let r = disconnect_all(
+            || false,
+            || {
+                db_reset.set(true);
+                true
+            },
+        );
         assert!(db_reset.get());
         assert_eq!(r, Err("javis.keychain".to_string()));
     }

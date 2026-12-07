@@ -39,16 +39,16 @@ impl Endpoint {
 pub fn path_allowed(path: &str) -> bool {
     match path {
         "/chat/stream" | "/health" | "/version" | "/sessions" | "/sessions/search" => true,
-        p => p
-            .strip_prefix("/sessions/")
-            .is_some_and(is_session_id_hex),
+        p => p.strip_prefix("/sessions/").is_some_and(is_session_id_hex),
     }
 }
 
 fn pct(out: &mut String, s: &str) {
     for b in s.bytes() {
         match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => out.push(b as char),
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
             b' ' => out.push('+'),
             _ => out.push_str(&format!("%{b:02X}")),
         }
@@ -103,7 +103,10 @@ mod tests {
         assert_eq!(Endpoint::Version.path().unwrap(), "/version");
         assert_eq!(Endpoint::Sessions.path().unwrap(), "/sessions");
         let id = "0123456789abcdef0123456789abcdef";
-        assert_eq!(Endpoint::Session(id.into()).path().unwrap(), format!("/sessions/{id}"));
+        assert_eq!(
+            Endpoint::Session(id.into()).path().unwrap(),
+            format!("/sessions/{id}")
+        );
         assert!(Endpoint::Session("../../files".into()).path().is_none());
         assert!(Endpoint::Session("ABCDEF".into()).path().is_none());
         assert!(Endpoint::ChatStream.is_post() && !Endpoint::Health.is_post());
@@ -111,17 +114,43 @@ mod tests {
 
     #[test]
     fn whitelist_rejects_everything_else() {
-        for ok in ["/chat/stream", "/health", "/version", "/sessions", "/sessions/search", "/sessions/0123456789abcdef0123456789abcdef"] {
+        for ok in [
+            "/chat/stream",
+            "/health",
+            "/version",
+            "/sessions",
+            "/sessions/search",
+            "/sessions/0123456789abcdef0123456789abcdef",
+        ] {
             assert!(path_allowed(ok), "{ok}");
         }
-        for bad in ["/files/raw", "/brains", "/projects", "/chat/jobs", "/sessions/", "/sessions/x", "/sessions/0123456789abcdef0123456789abcdef/delete", "/sessions/0123456789abcdef0123456789abcdef/rename", "/health/", "//chat/stream", "/chat/stream?x=1", ""] {
+        for bad in [
+            "/files/raw",
+            "/brains",
+            "/projects",
+            "/chat/jobs",
+            "/sessions/",
+            "/sessions/x",
+            "/sessions/0123456789abcdef0123456789abcdef/delete",
+            "/sessions/0123456789abcdef0123456789abcdef/rename",
+            "/health/",
+            "//chat/stream",
+            "/chat/stream?x=1",
+            "",
+        ] {
             assert!(!path_allowed(bad), "{bad}");
         }
     }
 
     #[test]
     fn form_sends_required_fields_exactly_and_omits_empty_optionals() {
-        let body = chat_form("hi & bye = ok", "/Users/a b/brain/", "rlt-abcd1234", None, Some("  "));
+        let body = chat_form(
+            "hi & bye = ok",
+            "/Users/a b/brain/",
+            "rlt-abcd1234",
+            None,
+            Some("  "),
+        );
         let f = decode(&body);
         assert_eq!(
             f,
@@ -136,7 +165,13 @@ mod tests {
 
     #[test]
     fn form_sends_agent_and_project_only_when_filled() {
-        let f = decode(&chat_form("q", "/b", "rlt-abcd1234", Some("developer"), Some("proj")));
+        let f = decode(&chat_form(
+            "q",
+            "/b",
+            "rlt-abcd1234",
+            Some("developer"),
+            Some("proj"),
+        ));
         assert!(f.contains(&("agent".into(), "developer".into())));
         assert!(f.contains(&("project".into(), "proj".into())));
     }

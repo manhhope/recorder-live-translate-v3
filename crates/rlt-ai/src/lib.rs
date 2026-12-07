@@ -16,21 +16,21 @@ pub mod help;
 pub mod history;
 mod http;
 pub mod images;
-pub mod javis_ask;
 pub mod install;
+pub mod javis_ask;
 pub mod login;
+pub mod minutes;
 pub mod ollama;
 pub mod openai;
 pub mod provider;
-pub mod ses_context;
-pub mod ses_service;
 pub mod sanitize;
 pub mod service;
+pub mod ses_context;
+pub mod ses_service;
 pub mod settings;
 pub mod summary;
 
 pub use doc_service::{DeleteOutcome, DocStatsDto, DocumentDto, Preview};
-pub use ses_service::{AttachedSessionDto, SesApplyItem, SesApplyResult, SesPreview, SessionBriefDto};
 pub use error::{AiError, Result};
 pub use provider::complete_text;
 pub use provider::{
@@ -38,5 +38,10 @@ pub use provider::{
     ProviderKind, Role, Usage,
 };
 pub use sanitize::sanitize_model_output;
-pub use service::{AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamKind, StreamUpdate};
+pub use service::{
+    AiService, AskOutcome, AskParams, Endpoints, OcrTarget, StreamKind, StreamUpdate,
+};
+pub use ses_service::{
+    AttachedSessionDto, SesApplyItem, SesApplyResult, SesPreview, SessionBriefDto,
+};
 pub use settings::{AiSettings, AiSettingsInput, Chip};

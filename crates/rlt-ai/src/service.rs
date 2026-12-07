@@ -191,10 +191,15 @@ fn clock(ms: i64) -> String {
     format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
 }
 
-pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, names: bool) -> Result<Context> {
+pub(crate) fn build_context(
+    st: &Store,
+    session_id: &str,
+    max_chars: usize,
+    names: bool,
+) -> Result<Context> {
     // Ten nguoi noi CHI vao ngu canh khi cong tac bat; tat thi van ban giu nguyen tung byte (AC-68.20).
     let speakers: std::collections::HashMap<String, (i64, Option<String>)> = if names {
-        st.list_session_speakers(session_id)?
+        st.list_session_speakers_effective(session_id)?
             .into_iter()
             .map(|s| (s.speaker_key, (s.ordinal, s.display_name)))
             .collect()
@@ -202,7 +207,7 @@ pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, name
         Default::default()
     };
     let lines: Vec<_> = st
-        .list_caption_lines(session_id)?
+        .list_caption_lines_effective(session_id)?
         .into_iter()
         .filter(|l| l.line_type == "speech")
         .collect();
@@ -629,6 +634,55 @@ impl AiService {
             progress,
         )
         .await)
+    }
+
+    // ---------- bien ban hop (N-2) ----------
+
+    /// Soan ban nhap bien ban co cau truc bang nha cung cap da chon (can da dong y). Khong ghi gi vao kho: viec
+    /// kiem co hoc va luu la cua tang tren. Tra ve ca nha cung cap da dung de ghi chan trang.
+    pub async fn draft_minutes(
+        &self,
+        session_id: &str,
+        provider: Option<ProviderKind>,
+        out_lang: &str,
+        cancel: &CancelFlag,
+        progress: &mut (dyn FnMut(SummaryProgress) + Send),
+    ) -> Result<(crate::minutes::MinutesOutcome, ProviderKind)> {
+        if out_lang != "en" && out_lang != "pt-PT" {
+            return Err(AiError::InvalidInput("bad_target_lang".into()));
+        }
+        let kind = self.resolve_provider(provider)?;
+        let (prov, model) = self.provider_for(kind)?;
+        let (plan, chunks) = self.summary_inputs(session_id, false)?;
+        let out = crate::minutes::run_minutes(
+            prov.as_ref(),
+            &model,
+            out_lang,
+            plan,
+            &chunks,
+            cancel,
+            progress,
+        )
+        .await;
+        Ok((out, kind))
+    }
+
+    /// Dich cac van ban cua bien ban sang `target`. Chi gui van ban, khong gui ban ghi (AC-126.3).
+    pub async fn translate_minutes(
+        &self,
+        provider: Option<ProviderKind>,
+        target: &str,
+        texts: &[String],
+        cancel: &CancelFlag,
+    ) -> Result<(Vec<String>, ProviderKind)> {
+        if target != "en" && target != "pt-PT" {
+            return Err(AiError::InvalidInput("bad_target_lang".into()));
+        }
+        let kind = self.resolve_provider(provider)?;
+        let (prov, model) = self.provider_for(kind)?;
+        let out =
+            crate::minutes::translate_texts(prov.as_ref(), &model, target, texts, cancel).await?;
+        Ok((out, kind))
     }
 
     // ---------- chat ----------
@@ -1095,11 +1149,25 @@ impl AiService {
                                 .docs
                                 .as_ref()
                                 .ok_or_else(|| AiError::Store("docs_dir_unset".into()))?;
-                            dc = build_doc_context(&st, files, conv, &user_content, intent_for(user_chip), b)?;
+                            dc = build_doc_context(
+                                &st,
+                                files,
+                                conv,
+                                &user_content,
+                                intent_for(user_chip),
+                                b,
+                            )?;
                             self.record_doc_use(&st, user_id, &dc)?;
                         }
                         if let (Some(b), true) = (t.ses_budget, sc.has) {
-                            sc = crate::ses_service::build_ses_context(&st, conv, &user_content, user_chip, b, names)?;
+                            sc = crate::ses_service::build_ses_context(
+                                &st,
+                                conv,
+                                &user_content,
+                                user_chip,
+                                b,
+                                names,
+                            )?;
                             self.record_ses_use(&st, user_id, &sc)?;
                         }
                     }
@@ -1114,9 +1182,8 @@ impl AiService {
         let dc = &dc;
         let sc = &sc;
         // Ollama co cua so ngu canh nho: co tai lieu hoac session khac thi dat `num_ctx` de mo hinh khong cat im lang (ADR-21 muc 4.2).
-        let num_ctx = (kind == ProviderKind::Ollama && (dc.has_docs || sc.has)).then(|| {
-            ollama_num_ctx(system.chars().count() + hist_chars)
-        });
+        let num_ctx = (kind == ProviderKind::Ollama && (dc.has_docs || sc.has))
+            .then(|| ollama_num_ctx(system.chars().count() + hist_chars));
         let req = ChatRequest {
             model: model.to_string(),
             system: Some(system),
@@ -1187,5 +1254,58 @@ impl AiService {
                 })
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod n3_tests {
+    //! N-3 (AC-N3-05.5, AC-N3-07.2): ngu canh Hoi AI dung nhan hieu luc (sua tay, gop) va khong lo ten khi cong tat.
+    use super::*;
+    use rlt_store::{NewCaptionLine, NewSession, NewSessionSpeaker};
+
+    const SID: &str = "11111111-1111-4111-8111-111111111111";
+
+    fn store() -> Store {
+        let s = Store::open_in_memory().unwrap();
+        let mut ns = NewSession::new(SID, "Reuniao", "2026-12-06T10:00:00.000Z", "pt-PT");
+        ns.speaker_labels = true;
+        s.create_session(&ns).unwrap();
+        for (i, l) in ["1", "2", "3"].iter().enumerate() {
+            s.insert_session_speaker(&NewSessionSpeaker {
+                session_id: SID.into(),
+                speaker_key: format!("mix:0:{l}"),
+                stream_tag: "mix".into(),
+                stream_epoch: 0,
+                soniox_label: (*l).into(),
+                ordinal: i as i64 + 1,
+            })
+            .unwrap();
+        }
+        s.rename_session_speaker(SID, "mix:0:1", Some("Ana Ferreira")).unwrap();
+        for (seq, k) in [(1, "mix:0:1"), (2, "mix:0:2"), (3, "mix:0:3")] {
+            let l = NewCaptionLine::speech(SID, seq, "system", seq * 1000, "en", "hello", None, "pt-PT")
+                .with_speaker(Some(k.to_string()), None);
+            s.insert_caption_line(&l).unwrap();
+        }
+        let ids: Vec<i64> = s.list_caption_lines(SID).unwrap().iter().map(|l| l.caption_line_id).collect();
+        s.apply_manual_speakers(SID, &[(ids[1], Some("mix:0:1".into()))]).unwrap();
+        s.merge_speaker(SID, "mix:0:3", "mix:0:2").unwrap();
+        s
+    }
+
+    #[test]
+    fn named_context_uses_effective_labels() {
+        let s = store();
+        let c = build_context(&s, SID, 10_000, true).unwrap().text;
+        assert_eq!(c.matches("Ana Ferreira:").count(), 2, "{c}");
+        assert_eq!(c.matches("Speaker 2:").count(), 1, "{c}");
+        assert!(!c.contains("Speaker 3"), "{c}");
+    }
+
+    #[test]
+    fn switch_off_context_has_no_name_at_all() {
+        let s = store();
+        let c = build_context(&s, SID, 10_000, false).unwrap().text;
+        assert_eq!(c.matches("Ana").count() + c.matches("Ferreira").count(), 0, "{c}");
     }
 }

@@ -38,6 +38,11 @@ pub const KEYS: &[&str] = &[
     "cap.err.allblack",
     "cap.err.limitreached",
     "cap.err.unknown",
+    "meet.notif.title",
+    "meet.notif.body",
+    "meet.tray.tip",
+    "meet.tray.start",
+    "meet.tray.toggle",
 ];
 
 type Table = HashMap<String, String>;

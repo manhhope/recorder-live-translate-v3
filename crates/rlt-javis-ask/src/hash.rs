@@ -11,7 +11,13 @@ fn hex(bytes: &[u8]) -> String {
 pub fn lan_confirm_hash(base_url: &str) -> String {
     let mut h = Sha256::new();
     h.update(b"rlt-javis-ask/lan/v1\0");
-    h.update(base_url.trim().trim_end_matches('/').to_ascii_lowercase().as_bytes());
+    h.update(
+        base_url
+            .trim()
+            .trim_end_matches('/')
+            .to_ascii_lowercase()
+            .as_bytes(),
+    );
     hex(&h.finalize())
 }
 
@@ -19,7 +25,13 @@ pub fn lan_confirm_hash(base_url: &str) -> String {
 pub fn consent_dest_hash(base_url: &str, brain_path_norm: &str) -> String {
     let mut h = Sha256::new();
     h.update(b"rlt-javis-ask/dest/v1\0");
-    h.update(base_url.trim().trim_end_matches('/').to_ascii_lowercase().as_bytes());
+    h.update(
+        base_url
+            .trim()
+            .trim_end_matches('/')
+            .to_ascii_lowercase()
+            .as_bytes(),
+    );
     h.update(b"\0");
     h.update(brain_path_norm.as_bytes());
     hex(&h.finalize())
@@ -33,13 +45,21 @@ mod tests {
     fn hashes_are_64_lowercase_hex() {
         let a = lan_confirm_hash("http://192.168.1.20:8080");
         assert_eq!(a.len(), 64);
-        assert!(a.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
+        assert!(a
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
     }
 
     #[test]
     fn trailing_slash_and_case_do_not_change_the_hash_but_another_address_does() {
-        assert_eq!(lan_confirm_hash("http://192.168.1.20:8080/"), lan_confirm_hash("HTTP://192.168.1.20:8080"));
-        assert_ne!(lan_confirm_hash("http://192.168.1.20:8080"), lan_confirm_hash("http://192.168.1.21:8080"));
+        assert_eq!(
+            lan_confirm_hash("http://192.168.1.20:8080/"),
+            lan_confirm_hash("HTTP://192.168.1.20:8080")
+        );
+        assert_ne!(
+            lan_confirm_hash("http://192.168.1.20:8080"),
+            lan_confirm_hash("http://192.168.1.21:8080")
+        );
     }
 
     #[test]

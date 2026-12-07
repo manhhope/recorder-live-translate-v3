@@ -6,7 +6,7 @@
   import Icon from "../lib/Icon.svelte";
   import { pushLayer } from "../lib/layers.svelte.ts";
   import * as api from "./api.ts";
-  import SummaryCard from "./SummaryCard.svelte";
+  import MinutesCard from "./MinutesCard.svelte";
   import ImageTray from "./ImageTray.svelte";
   import DocTray, { type PendingDoc, type WaitingDoc } from "./DocTray.svelte";
   import DocLibrary from "./DocLibrary.svelte";
@@ -685,7 +685,7 @@
   {#if summary}
     <!-- Tom tat dung chung dong y nha cung cap: lan dau thi hien tam dong y ngay tren the (khong bi an trong che do Tom tat). -->
     {#if needConsent && provider}<div class="sumc">{@render provConsent()}</div>{/if}
-    <SummaryCard sessionId={active} {provider} {lang} canRun={ready && !needConsent && !useJv} onBack={() => (summary = false)} />
+    <MinutesCard sessionId={active} {provider} {lang} canRun={ready && !needConsent && !useJv} onBack={() => (summary = false)} />
   {:else}
   {#if useJv && jvConfigured(jv)}
     <div class="strip" data-testid="jv-strip">

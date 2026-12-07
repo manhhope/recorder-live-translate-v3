@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-restore-ai"
+description = "Enables the minutes_restore_ai command without any pre-configured scope."
+commands.allow = ["minutes_restore_ai"]
+
+[[permission]]
+identifier = "deny-minutes-restore-ai"
+description = "Denies the minutes_restore_ai command without any pre-configured scope."
+commands.deny = ["minutes_restore_ai"]

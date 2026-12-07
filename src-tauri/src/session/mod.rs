@@ -4,7 +4,9 @@
 //! tra bool. Loi gui ra giao dien chi la ma chuoi on dinh.
 
 pub mod display_merge;
+pub mod glossary_api;
 pub mod javis;
+pub mod minutes_api;
 pub mod records;
 pub mod service;
 pub mod usage_soniox;
@@ -12,6 +14,7 @@ pub mod usage_soniox;
 #[cfg(test)]
 mod integration_tests;
 
+use glossary_api::*;
 use records::*;
 use rlt_core::AudioSourceProvider;
 use service::{SessionService, StartParams, UiEvent, UiSink};
@@ -42,6 +45,17 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "record_prefs_set",
     "speaker_rename",
     "speakers_list",
+    "speaker_following_lines",
+    "speaker_fix_lines",
+    "speaker_fix_undo",
+    "speaker_create",
+    "speaker_merge",
+    "speaker_unmerge",
+    "speaker_merge_decline",
+    "speaker_merge_suggestions",
+    "speaker_counters_get",
+    "speaker_notice_get",
+    "speaker_notice_seen",
     "sessions_list",
     "session_get",
     "session_rename",
@@ -53,6 +67,34 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "glossary_add",
     "glossary_delete",
     "glossary_import_csv",
+    "glossary_terms",
+    "glossary_add_in",
+    "glossary_edit",
+    "glossary_promote",
+    "glossary_projects",
+    "glossary_project_create",
+    "glossary_project_update",
+    "glossary_project_flags",
+    "glossary_project_impact",
+    "glossary_project_delete",
+    "glossary_preview",
+    "glossary_import_csv_in",
+    "glossary_export_csv",
+    "glossary_check",
+    "glossary_check_lines",
+    "session_set_project",
+    "session_get_project",
+    "minutes_get",
+    "minutes_langs",
+    "minutes_sessions",
+    "minutes_blank",
+    "minutes_save",
+    "minutes_restore_ai",
+    "minutes_restore_prev",
+    "minutes_delete",
+    "minutes_sources",
+    "minutes_preview",
+    "minutes_export",
     "usage_week",
     "usage_export_csv",
     "usage_clear",
@@ -124,9 +166,18 @@ pub fn session_pause(s: State<'_, SessionState>) -> Res<()> {
     s.svc.pause()
 }
 
+/// Tiep tuc phien. Neu dang tam dung ma o dia con it hon `RESUME_AT_BYTES` thi tu choi voi ma `disk_low`.
 #[tauri::command]
-pub fn session_resume(s: State<'_, SessionState>) -> Res<()> {
-    s.svc.resume()
+pub fn session_resume(
+    s: State<'_, SessionState>,
+    d: State<'_, crate::diskwatch::DiskState>,
+) -> Res<()> {
+    if s.svc.state() == rlt_core::SessionState::Paused {
+        d.check_resume()?;
+    }
+    s.svc.resume()?;
+    d.on_resumed();
+    Ok(())
 }
 
 #[tauri::command]
@@ -155,7 +206,15 @@ pub fn session_state(s: State<'_, SessionState>) -> (String, Option<String>) {
 /// Cac dong da chot cua phien dang chay (xem `SessionService::active_lines`).
 #[tauri::command]
 pub fn session_lines(s: State<'_, SessionState>) -> Vec<service::LineDto> {
-    s.svc.active_lines()
+    let mut lines = s.svc.active_lines();
+    // N-3: nhan sua tay va gop sau khi dong duoc phat ra (anh chup `shown` khong biet) phai hien ngay khi nap lai.
+    if let Some(id) = s.svc.active_session_id() {
+        let _ = s.with_store(|st| {
+            overlay_live_speakers(st, &id, &mut lines);
+            Ok(())
+        });
+    }
+    lines
 }
 
 // ---------------------------------------------------------------- dong y, khoa, quyen
@@ -310,6 +369,99 @@ pub fn speaker_rename(
     s.with_store(|st| rename_speaker(st, &session_id, &speaker_key, &display_name))
 }
 
+/// Id cac dong sau cua cung nguoi noi (goi y khi sua nhan mot dong).
+#[tauri::command]
+pub fn speaker_following_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    caption_line_id: i64,
+) -> Res<Vec<i64>> {
+    s.with_store(|st| following_line_ids(st, &session_id, caption_line_id))
+}
+
+/// Sua nhan tay cho cac dong (hoac xoa nhan tay khi `speaker_key` rong). Tra ve gia tri cu de hoan tac.
+#[tauri::command]
+pub fn speaker_fix_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    caption_line_ids: Vec<i64>,
+    speaker_key: Option<String>,
+) -> Res<Vec<LinePrevSpeaker>> {
+    s.with_store(|st| {
+        fix_line_speakers(st, &session_id, &caption_line_ids, speaker_key.as_deref())
+    })
+}
+
+#[tauri::command]
+pub fn speaker_fix_undo(
+    s: State<'_, SessionState>,
+    session_id: String,
+    prev: Vec<LinePrevSpeaker>,
+) -> Res<()> {
+    s.with_store(|st| restore_line_speakers(st, &session_id, &prev))
+}
+
+#[tauri::command]
+pub fn speaker_create(s: State<'_, SessionState>, session_id: String) -> Res<String> {
+    s.with_store(|st| create_speaker(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_merge(
+    s: State<'_, SessionState>,
+    session_id: String,
+    from_key: String,
+    into_key: String,
+) -> Res<()> {
+    s.with_store(|st| merge_speakers(st, &session_id, &from_key, &into_key))
+}
+
+#[tauri::command]
+pub fn speaker_unmerge(
+    s: State<'_, SessionState>,
+    session_id: String,
+    speaker_key: String,
+) -> Res<()> {
+    s.with_store(|st| unmerge_speaker(st, &session_id, &speaker_key))
+}
+
+/// Nguoi dung bam "No" o goi y gop: khong goi y lai cap nay.
+#[tauri::command]
+pub fn speaker_merge_decline(
+    s: State<'_, SessionState>,
+    session_id: String,
+    key_a: String,
+    key_b: String,
+) -> Res<()> {
+    s.with_store(|st| decline_merge(st, &session_id, &key_a, &key_b))
+}
+
+#[tauri::command]
+pub fn speaker_merge_suggestions(
+    s: State<'_, SessionState>,
+    session_id: String,
+) -> Res<Vec<MergeSuggestion>> {
+    s.with_store(|st| merge_suggestions(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_counters_get(
+    s: State<'_, SessionState>,
+    session_id: String,
+) -> Res<SpeakerCountersDto> {
+    s.with_store(|st| speaker_counters(st, &session_id))
+}
+
+#[tauri::command]
+pub fn speaker_notice_get(s: State<'_, SessionState>) -> Res<bool> {
+    s.with_store(speaker_notice_pending)
+}
+
+#[tauri::command]
+pub fn speaker_notice_seen(s: State<'_, SessionState>) -> Res<()> {
+    s.with_store(speaker_notice_mark_seen)
+}
+
 // ---------------------------------------------------------------- bien ban
 
 #[tauri::command]
@@ -431,6 +583,7 @@ pub async fn session_export(
     ui_lang: String,
     dir: Option<String>,
     with_speakers: Option<bool>,
+    speaker_note: Option<bool>,
 ) -> Res<Option<ExportOut>> {
     use tauri::Manager;
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
@@ -442,6 +595,7 @@ pub async fn session_export(
             &content,
             &ui_lang,
             with_speakers.unwrap_or(true),
+            speaker_note.unwrap_or(true),
             &data_dir,
         )
     })?;
@@ -467,6 +621,131 @@ pub async fn session_export(
         &ext,
     );
     write_export_to(&path, &bytes)?;
+    Ok(Some(ExportOut {
+        path: path.to_string_lossy().into_owned(),
+        missing_images: missing,
+        warning: (missing > 0).then(|| "export_image_missing".to_string()),
+    }))
+}
+
+// ---------------------------------------------------------------- N-2: bien ban hop
+
+#[tauri::command]
+pub fn minutes_get(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<Option<minutes_api::MinutesOut>> {
+    s.with_store(|st| minutes_api::get(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_langs(s: State<'_, SessionState>, session_id: String) -> Res<Vec<String>> {
+    s.with_store(|st| minutes_api::langs(st, &session_id))
+}
+
+#[tauri::command]
+pub fn minutes_sessions(s: State<'_, SessionState>) -> Res<Vec<String>> {
+    s.with_store(minutes_api::sessions)
+}
+
+#[tauri::command]
+pub fn minutes_blank(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::blank(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_save(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    doc: rlt_features::minutes::MinutesDoc,
+) -> Res<()> {
+    s.with_store(|st| minutes_api::save(st, &session_id, &lang, &doc))
+}
+
+#[tauri::command]
+pub fn minutes_restore_ai(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::restore_ai(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_restore_prev(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
+    s.with_store(|st| minutes_api::restore_prev(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_delete(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<bool> {
+    s.with_store(|st| minutes_api::delete(st, &session_id, &lang))
+}
+
+#[tauri::command]
+pub fn minutes_sources(
+    s: State<'_, SessionState>,
+    session_id: String,
+    refs: Vec<String>,
+) -> Res<Vec<minutes_api::SourceOut>> {
+    s.with_store(|st| minutes_api::sources(st, &session_id, &refs))
+}
+
+#[tauri::command]
+pub fn minutes_preview(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    args: minutes_api::ExportArgs,
+) -> Res<String> {
+    s.with_store(|st| minutes_api::preview(st, &session_id, &lang, &args))
+}
+
+/// Xuat bien ban ra .docx/.md qua hop thoai luu (cung cach `session_export`). `Ok(None)` neu nguoi dung huy.
+#[tauri::command]
+pub async fn minutes_export(
+    app: tauri::AppHandle,
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+    args: minutes_api::ExportArgs,
+    dir: Option<String>,
+) -> Res<Option<ExportOut>> {
+    use tauri::Manager;
+    let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
+    let (name, bytes, missing) =
+        s.with_store(|st| minutes_api::export_bytes(st, &session_id, &lang, &args, &data_dir))?;
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_string())
+        .unwrap_or_default();
+    let mut dlg = app
+        .dialog()
+        .file()
+        .set_file_name(&name)
+        .add_filter(ext.to_uppercase(), &[ext.as_str()]);
+    if let Some(d) = start_dir(dir.as_deref(), app.path().document_dir().ok()) {
+        dlg = dlg.set_directory(d);
+    }
+    let Some(picked) = dlg.blocking_save_file() else {
+        return Ok(None);
+    };
+    let path = with_extension(
+        picked
+            .into_path()
+            .map_err(|_| "min_export_failed".to_string())?,
+        &ext,
+    );
+    write_export_to(&path, &bytes).map_err(|_| "min_export_failed".to_string())?;
     Ok(Some(ExportOut {
         path: path.to_string_lossy().into_owned(),
         missing_images: missing,
@@ -509,6 +788,131 @@ pub fn glossary_import_csv(
     target_lang: String,
 ) -> Res<(usize, usize, usize)> {
     s.with_store(|st| import_terms_csv(st, &csv, &source_lang, &target_lang))
+}
+
+// ---------------------------------------------------------------- N-7: thuat ngu theo pham vi
+
+#[tauri::command]
+pub fn glossary_terms(s: State<'_, SessionState>, scope: ScopeArg) -> Res<Vec<ScopedTerm>> {
+    s.with_store(|st| glossary_api::list_in(st, &scope))
+}
+
+#[tauri::command]
+pub fn glossary_add_in(
+    s: State<'_, SessionState>,
+    scope: ScopeArg,
+    term: ScopedTermInput,
+) -> Res<i64> {
+    s.with_store(|st| glossary_api::add_in(st, &scope, &term))
+}
+
+#[tauri::command]
+pub fn glossary_edit(s: State<'_, SessionState>, id: i64, term: TermEditInput) -> Res<()> {
+    s.with_store(|st| glossary_api::edit(st, id, &term))
+}
+
+#[tauri::command]
+pub fn glossary_promote(
+    s: State<'_, SessionState>,
+    id: i64,
+    to: ScopeArg,
+    on_conflict: String,
+) -> Res<PromoteOut> {
+    s.with_store(|st| glossary_api::promote(st, id, &to, &on_conflict))
+}
+
+#[tauri::command]
+pub fn glossary_projects(s: State<'_, SessionState>) -> Res<Vec<ProjectRow>> {
+    s.with_store(glossary_api::projects)
+}
+
+#[tauri::command]
+pub fn glossary_project_create(
+    s: State<'_, SessionState>,
+    name: String,
+    note: Option<String>,
+) -> Res<i64> {
+    s.with_store(|st| glossary_api::project_create(st, &name, note.as_deref()))
+}
+
+#[tauri::command]
+pub fn glossary_project_update(
+    s: State<'_, SessionState>,
+    id: i64,
+    name: String,
+    note: Option<String>,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::project_update(st, id, &name, note.as_deref()))
+}
+
+#[tauri::command]
+pub fn glossary_project_flags(
+    s: State<'_, SessionState>,
+    id: i64,
+    use_global: bool,
+    send_to_soniox: bool,
+    send_to_ai: bool,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::project_flags(st, id, use_global, send_to_soniox, send_to_ai))
+}
+
+#[tauri::command]
+pub fn glossary_project_impact(s: State<'_, SessionState>, id: i64) -> Res<ImpactOut> {
+    s.with_store(|st| glossary_api::project_impact(st, id))
+}
+
+#[tauri::command]
+pub fn glossary_project_delete(s: State<'_, SessionState>, id: i64) -> Res<bool> {
+    s.with_store(|st| glossary_api::project_delete(st, id))
+}
+
+#[tauri::command]
+pub fn glossary_preview(s: State<'_, SessionState>, args: PreviewArgs) -> Res<PreviewOut> {
+    s.with_store(|st| glossary_api::preview(st, &args))
+}
+
+#[tauri::command]
+pub fn glossary_import_csv_in(
+    s: State<'_, SessionState>,
+    scope: ScopeArg,
+    csv: String,
+    source_lang: String,
+    target_lang: String,
+) -> Res<CsvOut> {
+    s.with_store(|st| glossary_api::import_csv(st, &scope, &csv, &source_lang, &target_lang))
+}
+
+#[tauri::command]
+pub fn glossary_export_csv(s: State<'_, SessionState>, scope: ScopeArg) -> Res<String> {
+    s.with_store(|st| glossary_api::export_csv(st, &scope))
+}
+
+#[tauri::command]
+pub fn glossary_check(s: State<'_, SessionState>, session_id: String) -> Res<Vec<CheckRowOut>> {
+    s.with_store(|st| glossary_api::check(st, &session_id))
+}
+
+#[tauri::command]
+pub fn glossary_check_lines(
+    s: State<'_, SessionState>,
+    session_id: String,
+    term_id: i64,
+) -> Res<Vec<CheckLineOut>> {
+    s.with_store(|st| glossary_api::check_lines(st, &session_id, term_id))
+}
+
+#[tauri::command]
+pub fn session_set_project(
+    s: State<'_, SessionState>,
+    session_id: String,
+    project_id: Option<i64>,
+) -> Res<()> {
+    s.with_store(|st| glossary_api::session_set_project(st, &session_id, project_id))
+}
+
+#[tauri::command]
+pub fn session_get_project(s: State<'_, SessionState>, session_id: String) -> Res<Option<i64>> {
+    s.with_store(|st| glossary_api::session_project(st, &session_id))
 }
 
 // ---------------------------------------------------------------- Usage Logs
@@ -614,8 +1018,9 @@ pub fn usage_clear(s: State<'_, SessionState>) -> Res<usize> {
 /// Client ID OAuth dung san, nap LUC BUILD tu bien moi truong `RLT_DRIVE_BUILTIN_CLIENT_ID` (mac dinh rong;
 /// khong commit gia tri that). Khong co thi nut Connect bi khoa cho den khi nguoi dung nhap Client ID o Nang cao.
 const BUILTIN_DRIVE_CLIENT_ID: Option<&str> = option_env!("RLT_DRIVE_BUILTIN_CLIENT_ID");
-/// Client secret dung san (neu loai client cua Google doi hoi), nap luc build tu `RLT_DRIVE_BUILTIN_CLIENT_SECRET`.
-const BUILTIN_DRIVE_CLIENT_SECRET: Option<&str> = option_env!("RLT_DRIVE_BUILTIN_CLIENT_SECRET");
+// App KHONG giu client secret nao cua Drive. Google van doi secret cho loai "Desktop app", nen client dung san doi code
+// va lam moi token qua may chu Sayboth (`/v1/drive/exchange`, `/v1/drive/refresh`), noi secret duy nhat ton tai.
+// Chi con secret do CHINH nguoi dung dan o Nang cao (client rieng cua ho, goi thang Google).
 
 /// Co `true` khi nguoi dung vua bam Huy luc dang cho trinh duyet.
 static DRIVE_CANCEL: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
@@ -626,7 +1031,7 @@ fn google_drive() -> Arc<rlt_features::drive_google::GoogleDrive> {
     Arc::new(
         rlt_features::drive_google::GoogleDrive::new(crate::ai::secret_store())
             .with_builtin_client_id(BUILTIN_DRIVE_CLIENT_ID)
-            .with_builtin_client_secret(BUILTIN_DRIVE_CLIENT_SECRET),
+            .with_exchange_server(crate::account::AccountApp::api_base().as_deref()),
     )
 }
 
@@ -777,20 +1182,46 @@ mod tests {
     /// (status, accept-consent, verify-brain, use-brain-anyway), khong quyen javis nao khac; cac cua so phu con lai khong co quyen javis nao.
     #[test]
     fn javis_commands_are_main_window_only() {
-        for f in ["overlay", "quick-toolbar", "quick-translate", "capture-overlay", "region-capture"] {
-            let raw = std::fs::read_to_string(format!("{}/capabilities/{f}.json", env!("CARGO_MANIFEST_DIR"))).unwrap();
+        for f in [
+            "overlay",
+            "quick-toolbar",
+            "quick-translate",
+            "capture-overlay",
+            "region-capture",
+        ] {
+            let raw = std::fs::read_to_string(format!(
+                "{}/capabilities/{f}.json",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .unwrap();
             assert!(!raw.contains("javis"), "{f}.json khong duoc co quyen javis");
         }
-        let ask: serde_json::Value = serde_json::from_str(include_str!("../../capabilities/ask-ai.json")).unwrap();
-        let mut got: Vec<&str> = ask["permissions"].as_array().unwrap().iter().filter_map(|v| v.as_str()).filter(|p| p.contains("javis")).collect();
+        let ask: serde_json::Value =
+            serde_json::from_str(include_str!("../../capabilities/ask-ai.json")).unwrap();
+        let mut got: Vec<&str> = ask["permissions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|v| v.as_str())
+            .filter(|p| p.contains("javis"))
+            .collect();
         got.sort_unstable();
         assert_eq!(
             got,
-            ["allow-javis-ask-accept-consent", "allow-javis-ask-status", "allow-javis-ask-use-brain-anyway", "allow-javis-ask-verify-brain"],
+            [
+                "allow-javis-ask-accept-consent",
+                "allow-javis-ask-status",
+                "allow-javis-ask-use-brain-anyway",
+                "allow-javis-ask-verify-brain"
+            ],
             "ask-ai.json: dung 4 quyen javis-ask-*, khong them khong bot"
         );
         let main = include_str!("../../capabilities/main.json");
-        for c in ["allow-javis-get-config", "allow-javis-save-config", "allow-javis-action"] {
+        for c in [
+            "allow-javis-get-config",
+            "allow-javis-save-config",
+            "allow-javis-action",
+        ] {
             assert!(main.contains(c), "main.json thieu {c}");
         }
     }

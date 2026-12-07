@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-merge-decline"
+description = "Enables the speaker_merge_decline command without any pre-configured scope."
+commands.allow = ["speaker_merge_decline"]
+
+[[permission]]
+identifier = "deny-speaker-merge-decline"
+description = "Denies the speaker_merge_decline command without any pre-configured scope."
+commands.deny = ["speaker_merge_decline"]

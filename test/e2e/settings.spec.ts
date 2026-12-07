@@ -148,7 +148,8 @@ test.describe("Cai dat: AI Assistant", () => {
   test("luu cai dat: chon mo hinh mac dinh, doi nguong ngu canh, bao Da luu", async ({ page, rlt }) => {
     await rlt.open();
     await openTab(page, rlt, "set.tab.translate");
-    await page.getByRole("radiogroup", { name: rlt.t("ask.model.pick") }).locator('input[value="openai"]').check();
+    await rlt.aiPick("openai");
+    await rlt.aiAdv();
     await page.getByLabel(rlt.t("set.ai.turns")).fill("5");
     await page.getByRole("button", { name: rlt.t("ai.settings.save"), exact: true }).click();
     await expect(page.getByRole("status").filter({ hasText: rlt.t("ai.settings.saved") })).toBeVisible();
@@ -159,6 +160,7 @@ test.describe("Cai dat: AI Assistant", () => {
   test("Ollama: khong can khoa, nut Thu ket noi dung duoc", async ({ page, rlt }) => {
     await rlt.open();
     await openTab(page, rlt, "set.tab.translate");
+    await rlt.aiPick("ollama");
     const card = page.locator(".card", { has: page.getByRole("heading", { name: rlt.t("set.ollama.local") }) }).last();
     await expect(card.getByRole("button", { name: rlt.t("set.test") })).toBeEnabled();
     await expect(card.getByLabel("URL")).toHaveValue("http://localhost:11434");

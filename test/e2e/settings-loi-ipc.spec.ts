@@ -16,6 +16,7 @@ test.describe("Cai dat: lenh IPC loi hoac cham", () => {
     await expect(page.getByText(rlt.t("set.ollama.local"))).toHaveCount(0);
     await rlt.setFail("ai_get_settings", null);
     await retry(page, rlt).click();
+    await rlt.aiPick("ollama");
     await expect(page.getByText(rlt.t("set.ollama.local"))).toBeVisible();
     await expect(page.getByRole("alert").filter({ hasText: rlt.t("set.load.err") })).toHaveCount(0);
     expect((await rlt.calls("ai_get_settings")).length).toBe(2);
@@ -26,6 +27,7 @@ test.describe("Cai dat: lenh IPC loi hoac cham", () => {
     await rlt.setDelay("ai_get_settings", 1200);
     await openTab(page, rlt, "set.tab.translate");
     await expect(page.getByRole("status").filter({ hasText: rlt.t("common.loading") })).toBeVisible();
+    await rlt.aiPick("ollama");
     await expect(page.getByText(rlt.t("set.ollama.local"))).toBeVisible();
   });
 
@@ -43,6 +45,7 @@ test.describe("Cai dat: lenh IPC loi hoac cham", () => {
   test("Dich va AI: luu cai dat loi thi hien loi, khong im lang", async ({ page, rlt }) => {
     await rlt.open();
     await openTab(page, rlt, "set.tab.translate");
+    await rlt.aiPick("ollama");
     await expect(page.getByText(rlt.t("set.ollama.local"))).toBeVisible();
     await rlt.setFail("ai_save_settings", "store_busy");
     await page.getByRole("button", { name: rlt.t("ai.settings.save"), exact: true }).click();

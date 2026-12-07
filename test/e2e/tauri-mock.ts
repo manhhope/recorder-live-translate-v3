@@ -32,6 +32,14 @@ export interface MockSeed {
   exportMissing?: number;
   // Cong tac "Speaker labels (experimental)" luc dau (record_prefs_get); mac dinh tat.
   speakerLabels?: boolean;
+  // N-3 (AC-N3-07.7): true = backend bao 'nguoi dung cu chua xem thong bao nang cap' (Rust tra true chi khi hang so mac dinh BAT, cong tac tat, chua xem).
+  speakerNotice?: boolean;
+  // N-7: du an thuat ngu co san (de test chon du an o man Ghi).
+  glossaryProjects?: { id: number; name: string }[];
+  // N-5: trang thai nhac cuoc hop ban dau (mac dinh TAT, chua xac nhan phap ly, khong co app nao dang cho).
+  meeting?: Partial<{ enabled: boolean; legalAck: boolean; invite: "none" | "pending" | "done"; silent: boolean; pendingApp: "zoom" | "teams" | null; permission: "unknown" | "denied" | "granted" | "elevated" }>;
+  // N-2: bien ban co san theo phien va ngon ngu (mac dinh khong co bien ban nao). `doc` bo trong = ban nhap mau cua AI.
+  minutes?: { sessionId: string; lang: "en" | "pt-PT"; doc?: any; hasAi?: boolean; hasPrev?: boolean }[];
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
   // installNpmMissing = may khong co npm; installFail = lan cai gia thoat loi; installSteps = so lan poll truoc khi xong.
   cli?: Record<string, { path: string | null; version: string | null; status: string }>;
@@ -44,6 +52,9 @@ export interface MockSeed {
   usage?: { cached?: { costUsdMicros: number; fetchedAt: number }; live?: { costUsdMicros: number; fetchedAt: number }; liveFail?: string; hold?: boolean };
   // Google Drive: trang thai ban dau cua drive_connection_status va ket qua cua drive_sync_now.
   drive?: { state?: string; email?: string | null; builtin?: boolean };
+  // Tai khoan (dang nhap Google): trang thai ban dau cua `account_status`. KHONG co Google that, KHONG co khoa that.
+  // `signInResult`: "signed_in" (mac dinh) | "needs_terms" | "device_limit" = ket qua cua account_sign_in; `deleteError` = loi cua account_delete.
+  account?: { configured?: boolean; state?: string; email?: string | null; plan?: string | null; remainingSeconds?: number | null; blockedV1?: boolean; simulated?: boolean; activeLease?: boolean; devices?: { deviceId: string; name: string; current: boolean }[]; signInResult?: string; deleteError?: string };
   // Quyen macOS (Welcome cap quyen). Mac dinh: da cap het (modal khong hien). mic: authorized|notDetermined|denied|restricted;
   // screen: granted|denied (doc nhanh); screenProbe = ket qua do that khi screen khong phai granted (denied|needsrestart|granted); ax: true|false.
   // Doi trong luc chay bang __rlt.setPerm({...}) (mo phong nguoi dung bat cong tac trong Cai dat He thong). micAnswer = ket qua hop thoai xin mic.
@@ -60,6 +71,15 @@ export interface MockSeed {
   askTarget?: { sessionId: string | null; summary?: boolean };
   // Hoi AI qua Javis (ADR-25): cau hinh ban dau cua mock 13 lenh `javis_ask_*` (KHONG phai Javis that, KHONG token that).
   // `token`: true = da luu mot token gia. Token chi vao mock qua javis_ask_set_token va khong bao gio duoc tra ra ngoai.
+  // Huong dan lan dau (hoan-thien-1): true = KHONG danh dau "da xong" truoc khi app chay (mac dinh danh dau, de cac test khac khong bi che).
+  firstRun?: boolean;
+  // Han muc Soniox gia: ngan sach (micro-USD, null = chua dat) va da dung trong thang. Tra qua quota_get; doi trong luc chay bang __rlt.setQuota.
+  quota?: { budgetMicros: number | null; usedMicros: number; stale?: boolean };
+  // Dia gia (disk_status): so byte trong. Doi bang __rlt.setDisk({freeBytes}).
+  disk?: { freeBytes: number | null };
+  // Du lieu va sao luu (data_info) va bao cao nang cap (upgrade_report).
+  dataInfo?: { dataDir: string; backups: { name: string; bytes: number; createdAt: string; keepUntil: string }[] };
+  upgrade?: { fromVersion: number; toVersion: number; backupName: string | null; backupBytes: number; keptUntil: string | null; at: string } | null;
   javisAsk?: { syncOverlap?: boolean; baseUrl?: string; token?: boolean; consent?: boolean; agent?: string | null; project?: string | null; brains?: { label: string; path: string; state?: string }[]; defaultIndex?: number };
 }
 
@@ -75,10 +95,16 @@ export function installTauriMock(seed: MockSeed): void {
     if (wn && localStorage.getItem("rlt.ui.whatsNewSeen") === null) localStorage.setItem("rlt.ui.whatsNewSeen", wn);
   } catch { /* bo qua */ }
 
+  try { if (!seed.firstRun && localStorage.getItem("rlt.ui.firstRunDone") === null) localStorage.setItem("rlt.ui.firstRunDone", "1"); } catch { /* bo qua */ }
+
   const callbacks = new Map<number, (m: unknown) => void>();
   let nextCb = 1;
   const state: any = {
     hasKey: seed.hasKey,
+    quota: { budgetMicros: null, usedMicros: 0, stale: false, ...(seed.quota ?? {}) } as { budgetMicros: number | null; usedMicros: number; stale: boolean },
+    disk: { freeBytes: 120_000_000_000, ...(seed.disk ?? {}) } as { freeBytes: number | null },
+    dataInfo: seed.dataInfo ?? { dataDir: "/Users/a/Library/Application Support/com.mmola.recorderlivetranslate", backups: [] as any[] },
+    upgrade: seed.upgrade ?? null,
     consent: seed.consent,
     run: "idle",
     channelId: null as number | null,
@@ -146,10 +172,22 @@ export function installTauriMock(seed: MockSeed): void {
     // Cai dat cua so phu de (Rust: SubtitleSettings). Tran do trong suot 28 khop OPACITY_MAX (alpha nen >= 0,72).
     subtitle: { display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 28, hidden_from_capture: false } as any,
     speakerLabels: seed.speakerLabels ?? false,
+    speakerNotice: seed.speakerNotice ?? false,
+    // N-7: thuat ngu theo pham vi (Chung / Du an / Cuoc hop). Du lieu gia, nho trong bo nho cua trang.
+    // N-2: bien ban (Rust: minutes_* va ai_minutes_*). Khoa = `${sessionId}|${lang}`; moi muc giu doc hien tai, ban AI goc va ban truoc.
+    // N-5: ban chup MeetingView (nguon su that o Rust `meeting_*`); cac lenh tra ve ban chup moi sau moi thay doi.
+    meeting: { enabled: false, legalAck: false, invite: "none", apps: [{ id: "zoom", name: "Zoom", muted: false }, { id: "teams", name: "Microsoft Teams", muted: false }], silent: false, snoozedUntilMs: null, pendingApp: null, permission: "unknown", ...(seed.meeting ?? {}) } as any,
+    minutes: {} as Record<string, { lang: string; doc: any; aiDoc: any | null; prev: any | null; provider: string | null }>,
+    gloss: { terms: [] as any[], projects: (seed.glossaryProjects ?? []).map(p => ({ ...p, note: null, useGlobal: true, sendToSoniox: true, sendToAi: true })) as any[], nextId: 100, sessionProject: {} as Record<string, number | null> },
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
+    n3: {} as Record<string, { manual: Record<number, string>; merged: Record<string, string> }>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
+    account: {
+      configured: true, state: "signed_out", email: null, plan: null, remainingSeconds: null, blockedV1: true, simulated: true,
+      devices: [] as any[], activeLease: false, signingIn: false, ...(seed.account ?? {}),
+    } as any,
     // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
     javis: {
       enabled: false, baseUrl: null, hookId: null, brainLabel: null, intervalSec: 15, blockMinutes: 30, sendTitle: true,
@@ -165,6 +203,8 @@ export function installTauriMock(seed: MockSeed): void {
   rlt.addLibDoc = (name: string, format = "pdf") => { state.docs.push({ document_id: state.nextDoc++, display_name: name, format, page_count: 3, md_chars: 1200, est_tokens: 400, original_bytes: 900, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null }); };
   rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
+  rlt.setQuota = (q: any) => { Object.assign(state.quota, q); };
+  rlt.setDisk = (d: any) => { Object.assign(state.disk, d); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
 
   rlt.usage = clone(seed.usage ?? {});
@@ -318,6 +358,31 @@ export function installTauriMock(seed: MockSeed): void {
     jvSend(ch, k++, { assistant_message_id: ai.message_id, text: sc === "unconfirmed" ? "unconfirmed" : "match", kind: "brain_check" });
     return fin("completed", null, reply);
   };
+  // N-2: bien ban. Ban AI mau co hai y, mot viec co nguoi phu trach va han nop, moc nguon 00:12.
+  const minBlankDoc = () => ({ version: 1, summary: { text: "", origin: "user", excluded: false }, points: [], actions: [], notes: { text: "", origin: "user", excluded: false }, removed_count: 0, translated: false });
+  const minAiDoc = () => ({
+    version: 1,
+    summary: { text: "The team agreed to ship on Friday. <b>not bold</b>", origin: "ai", excluded: false },
+    points: [
+      { id: 1, text: "Ship Friday", origin: "ai", excluded: false, refs: ["00:12"] },
+      { id: 2, text: "Budget approved", origin: "ai", excluded: false, refs: [] },
+    ],
+    actions: [{ id: 1, task: "Ana sends the release notes", origin: "ai", owner: "Ana", owner_origin: "ai", due: "Friday", due_origin: "ai", removed_owner: null, removed_due: null, excluded: false, refs: ["00:12"] }],
+    notes: { text: "", origin: "ai", excluded: false },
+    removed_count: 0, translated: false,
+  });
+  const minOut = (sessionId: string, lang: string) => {
+    const m = state.minutes[sessionId + "|" + lang];
+    if (!m) return null;
+    const d = m.doc;
+    const unrev = (d.summary.text.trim() !== "" && d.summary.origin === "ai" && !d.summary.excluded ? 1 : 0)
+      + d.points.filter((x: any) => x.origin === "ai" && !x.excluded).length + d.actions.filter((x: any) => x.origin === "ai" && !x.excluded).length;
+    return { lang: m.lang, doc: clone(d), hasAi: !!m.aiDoc, hasPrev: !!m.prev, provider: m.provider, updatedAt: "2026-11-20T10:00:00Z", unreviewed: unrev };
+  };
+  for (const m of seed.minutes ?? []) {
+    const doc = clone(m.doc ?? minAiDoc());
+    state.minutes[m.sessionId + "|" + m.lang] = { lang: m.lang, doc, aiDoc: m.hasAi === false ? null : clone(doc), prev: m.hasPrev ? clone(minBlankDoc()) : null, provider: "gemini" };
+  }
   const handlers: Record<string, (a: any, opt?: any) => unknown> = {
     consent_get: () => state.consent,
     consent_accept: () => { state.consent = true; },
@@ -369,6 +434,51 @@ export function installTauriMock(seed: MockSeed): void {
       if (name && list!.some((x: any) => x.speakerKey !== a.speakerKey && (x.displayName ?? "").toLowerCase() === name.toLowerCase())) throw "speaker_name_duplicate";
       sp.displayName = name || null;
     },
+    // N-3: sua / gop nhan nguoi noi. Du lieu gia: nhan sua tay theo dong va quan he gop theo nguoi noi, session_get tinh nhan hieu luc.
+    speaker_notice_get: () => !!state.speakerNotice,
+    speaker_notice_seen: () => { state.speakerNotice = false; },
+    speaker_merge_suggestions: () => [],
+    speaker_counters_get: (a) => {
+      const n3 = state.n3[a.sessionId] ?? { manual: {}, merged: {} };
+      return { labeledLines: 0, editedLines: Object.keys(n3.manual).length, speakers: (state.details[a.sessionId]?.speakers ?? []).length, merged: Object.keys(n3.merged).length };
+    },
+    speaker_merge_decline: () => undefined,
+    speaker_following_lines: (a) => {
+      const lines: any[] = state.details[a.sessionId]?.lines ?? [];
+      const at = lines.findIndex((l: any) => l.captionLineId === a.captionLineId);
+      return at < 0 ? [] : lines.slice(at + 1).filter((l: any) => l.lineType !== "gap").map((l: any) => l.captionLineId);
+    },
+    speaker_fix_lines: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      const prev = (a.captionLineIds as number[]).map((id) => ({ captionLineId: id, speakerKeyManual: n3.manual[id] ?? null }));
+      for (const id of a.captionLineIds as number[]) { if (a.speakerKey) n3.manual[id] = a.speakerKey; else delete n3.manual[id]; }
+      return prev;
+    },
+    speaker_fix_undo: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      for (const p of a.prev as any[]) { if (p.speakerKeyManual) n3.manual[p.captionLineId] = p.speakerKeyManual; else delete n3.manual[p.captionLineId]; }
+    },
+    speaker_create: (a) => {
+      const list: any[] = state.details[a.sessionId]?.speakers ?? (state.liveSpeakers[a.sessionId] ??= []);
+      const ordinal = Math.max(0, ...list.map((x: any) => x.ordinal)) + 1;
+      const key = `manual:${ordinal}`;
+      list.push({ speakerKey: key, streamTag: "mix", ordinal, displayName: null });
+      return key;
+    },
+    speaker_merge: (a) => {
+      if (a.fromKey === a.intoKey) throw "speaker_merge_self";
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      for (let k: string | undefined = a.intoKey; k; k = n3.merged[k]) if (k === a.fromKey) throw "speaker_merge_cycle";
+      n3.merged[a.fromKey] = a.intoKey;
+      const sp = (state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []).find((x: any) => x.speakerKey === a.fromKey);
+      if (sp) sp.mergedIntoKey = a.intoKey;
+    },
+    speaker_unmerge: (a) => {
+      const n3 = (state.n3[a.sessionId] ??= { manual: {}, merged: {} });
+      delete n3.merged[a.speakerKey];
+      const sp = (state.details[a.sessionId]?.speakers ?? state.liveSpeakers[a.sessionId] ?? []).find((x: any) => x.speakerKey === a.speakerKey);
+      if (sp) sp.mergedIntoKey = null;
+    },
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
     session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
@@ -382,7 +492,6 @@ export function installTauriMock(seed: MockSeed): void {
       return "sess-live";
     },
     session_pause: () => { if (state.run !== "recording") throw "invalid_state"; queueMicrotask(() => emitState("paused")); },
-    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; queueMicrotask(() => emitState("recording")); },
     session_stop: () => {
       if (state.run === "idle") throw "not_recording";
       queueMicrotask(() => {
@@ -400,6 +509,19 @@ export function installTauriMock(seed: MockSeed): void {
       if (!d) throw "not_found";
       const out: any = clone(d);
       out.session.attachedImages = (state.captures[a.sessionId] ?? []).filter((c: any) => c.isAttached).length;
+      // N-3: nhan hieu luc = nhan sua tay neu co, khong thi nhan goc; roi theo chuoi gop (khong vong).
+      const n3 = state.n3[a.sessionId];
+      if (n3) {
+        for (const l of out.lines) {
+          if (l.lineType === "gap") continue;
+          const raw = l.rawSpeakerKey ?? l.speakerKey ?? null;
+          let key = n3.manual[l.captionLineId] ?? raw;
+          for (let i = 0; key && n3.merged[key] && i < 20; i++) key = n3.merged[key];
+          l.rawSpeakerKey = raw;
+          l.speakerKey = key;
+          l.speakerEdited = n3.manual[l.captionLineId] != null;
+        }
+      }
       return out;
     },
     session_rename: (a) => {
@@ -449,6 +571,56 @@ export function installTauriMock(seed: MockSeed): void {
       return l.highlighted;
     },
     glossary_list: () => [],
+    // N-7 (hop dong: src-tauri/src/glossary, api.ts `glossary*`). Pham vi = { kind: "global" | "project" | "meeting", projectId?, sessionId? }.
+    // Mock giu dung hinh dang tra ve; phan chong lop `effective` va gioi han nam o test Rust (glossary_n7), khong lap lai o day.
+    glossary_terms: (a: any) => {
+      const sc = a.scope ?? { kind: "global" };
+      return clone(state.gloss.terms.filter((t: any) => t.scope === sc.kind && (sc.kind !== "project" || t.projectId === (sc.projectId ?? null)) && (sc.kind !== "meeting" || t.sessionId === (sc.sessionId ?? null))));
+    },
+    glossary_add_in: (a: any) => {
+      const sc = a.scope ?? { kind: "global" }, t = a.term;
+      const id = state.gloss.nextId++;
+      state.gloss.terms.push({ id, termSource: t.termSource, termTarget: t.termTarget ?? null, keepOriginal: !!t.keepOriginal, kind: t.kind ?? "term", pinned: !!t.pinned, scope: sc.kind, projectId: sc.projectId ?? null, sessionId: sc.sessionId ?? null, addedFrom: "manual", sourceLang: t.sourceLang, targetLang: t.targetLang });
+      return id;
+    },
+    glossary_edit: (a: any) => {
+      const t = state.gloss.terms.find((x: any) => x.id === a.id);
+      if (!t) throw "not_found";
+      Object.assign(t, { termSource: a.term.termSource, termTarget: a.term.termTarget ?? null, keepOriginal: !!a.term.keepOriginal, kind: a.term.kind, pinned: !!a.term.pinned });
+    },
+    glossary_promote: (a: any) => {
+      const t = state.gloss.terms.find((x: any) => x.id === a.id);
+      if (!t) throw "not_found";
+      const id = state.gloss.nextId++;
+      state.gloss.terms.push({ ...clone(t), id, scope: a.to.kind, projectId: a.to.projectId ?? null, sessionId: a.to.sessionId ?? null, addedFrom: "promoted" });
+      return { status: "copied", id };
+    },
+    glossary_projects: () => clone(state.gloss.projects.map((p: any) => ({ ...p, termCount: state.gloss.terms.filter((t: any) => t.scope === "project" && t.projectId === p.id).length, sessionCount: 0 }))),
+    glossary_project_create: (a: any) => {
+      if (state.gloss.projects.some((p: any) => p.name === a.name)) throw "project_exists";
+      const id = state.gloss.nextId++;
+      state.gloss.projects.push({ id, name: a.name, note: a.note ?? null, useGlobal: true, sendToSoniox: true, sendToAi: true });
+      return id;
+    },
+    glossary_project_update: (a: any) => { const p = state.gloss.projects.find((x: any) => x.id === a.id); if (!p) throw "not_found"; p.name = a.name; p.note = a.note ?? null; },
+    glossary_project_flags: (a: any) => { const p = state.gloss.projects.find((x: any) => x.id === a.id); if (!p) throw "not_found"; Object.assign(p, { useGlobal: !!a.useGlobal, sendToSoniox: !!a.sendToSoniox, sendToAi: !!a.sendToAi }); },
+    glossary_project_impact: (a: any) => ({ terms: state.gloss.terms.filter((t: any) => t.scope === "project" && t.projectId === a.id).length, meetings: 0 }),
+    glossary_project_delete: (a: any) => {
+      const n = state.gloss.projects.length;
+      state.gloss.projects = state.gloss.projects.filter((p: any) => p.id !== a.id);
+      state.gloss.terms = state.gloss.terms.filter((t: any) => !(t.scope === "project" && t.projectId === a.id));
+      return state.gloss.projects.length < n;
+    },
+    glossary_preview: (a: any) => {
+      const n = state.gloss.terms.length;
+      return { sent: n, skipped: 0, total: n, global: state.gloss.terms.filter((t: any) => t.scope === "global").length, project: state.gloss.terms.filter((t: any) => t.scope === "project").length, meeting: state.gloss.terms.filter((t: any) => t.scope === "meeting").length, chars: 0, conflicts: [] };
+    },
+    glossary_import_csv_in: () => ({ imported: 0, duplicateLines: [], invalidLines: [] }),
+    glossary_export_csv: () => "source,target,keep_original,kind,pinned\n",
+    glossary_check: () => [],
+    glossary_check_lines: () => [],
+    session_set_project: (a: any) => { state.gloss.sessionProject[a.sessionId] = a.projectId ?? null; },
+    session_get_project: (a: any) => state.gloss.sessionProject[a.sessionId] ?? null,
     drive_status: () => ["not_connected", null],
     shell_set_locale: () => undefined,
     shell_set_recording: () => undefined,
@@ -456,6 +628,25 @@ export function installTauriMock(seed: MockSeed): void {
     autostart_get: () => false,
     autostart_set: (a: any) => !!a.enabled,
     core_version: () => "0.1.0",
+    // hoan-thien-1: han muc Soniox (uoc tinh), dia, du lieu va sao luu, nhat ky, giay phep. Chi du lieu gia.
+    quota_get: () => {
+      const q = state.quota;
+      return { budgetMicros: q.budgetMicros, usedMicros: q.usedMicros, leftMicros: q.budgetMicros === null ? null : q.budgetMicros - q.usedMicros, source: "local", basis: "estimate", readAt: "2026-12-06T10:12:00Z", stale: !!q.stale, reason: null };
+    },
+    quota_budget_set: (a: any) => { state.quota.budgetMicros = a.micros ?? null; },
+    disk_status: () => {
+      const f = state.disk.freeBytes;
+      return { freeBytes: f, dir: "/Users/a/Library/Application Support/com.mmola.recorderlivetranslate", warnBelowBytes: 500_000_000, resumeAtBytes: 200_000_000, pauseBelowBytes: 50_000_000, low: f !== null && f < 500_000_000, canResume: f !== null && f >= 200_000_000 };
+    },
+    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; if (state.disk.freeBytes !== null && state.disk.freeBytes < 200_000_000) throw "disk_low"; queueMicrotask(() => emitState("recording")); },
+    upgrade_report: () => clone(state.upgrade),
+    data_info: () => clone(state.dataInfo),
+    data_delete_backups: () => { const n = state.dataInfo.backups.length; state.dataInfo.backups = []; return n; },
+    data_open_folder: () => undefined,
+    diag_export_logs: () => ({ path: "/Users/a/Downloads/rlt-logs-20261206.zip", name: "rlt-logs-20261206.zip" }),
+    diag_text: () => "Sayboth 0.1.0\nmacOS 15 arm64",
+    notice_text: () => "RUST\nanyhow 1.0.104 | Apache-2.0 OR MIT | https://github.com/dtolnay/anyhow\ntokio 1.40.0 | MIT | https://tokio.rs\nNPM\nsvelte@5.0.0 | MIT | https://svelte.dev\nFULL LICENCE TEXTS - RUST\n",
+    open_external: () => undefined,
     quick_ax_status: () => state.perms.ax,
     // Dung dang tra ve that cua Rust (shell/shortcuts.rs): 6 hanh dong, phim mac dinh that, co trang thai.
     shortcuts_status: () => clone(state.shortcuts),
@@ -506,6 +697,37 @@ export function installTauriMock(seed: MockSeed): void {
     drive_connect_cancel: () => { rlt.driveFinish?.("drive_auth_cancelled"); },
     drive_disconnect: () => { state.drive = { ...state.drive, state: "disconnected", email: null }; return { revoked: true }; },
     drive_sync_now: () => seed.driveSyncAll ?? { total: 2, synced: 2, failed: 0, waiting: 0, oauthConnected: true },
+    // Hop dong: Rust `account_*` (src-tauri/src/account/mod.rs). `account_sign_in` CHO den khi test goi
+    // `__rlt.accountFinish("ok" | ma loi)`; `account_sign_in_cancel` ket thuc no bang `account_cancelled`.
+    account_status: () => clone(state.account),
+    account_refresh: () => clone(state.account),
+    account_sign_in: () => new Promise((resolve, reject) => {
+      state.account.signingIn = true;
+      rlt.accountFinish = (r: string) => {
+        rlt.accountFinish = null;
+        state.account.signingIn = false;
+        if (r !== "ok") { reject(r); return; }
+        const kind = seed.account?.signInResult ?? "signed_in";
+        if (kind === "needs_terms") { resolve({ result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
+        if (kind === "device_limit") { resolve({ result: "device_limit", termsVersion: null, devices: [{ deviceId: "d1", name: "Office PC", current: false }, { deviceId: "d2", name: "Laptop", current: false }], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
+        state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+        resolve({ result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) });
+      };
+    }),
+    account_sign_in_cancel: () => { rlt.accountFinish?.("account_cancelled"); },
+    account_sign_in_reopen: () => true,
+    account_open_google_permissions: () => true,
+    account_resume_login: (a: any) => {
+      if (!a.acceptTerms && !a.replaceDeviceId) return { result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) };
+      state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+      return { result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) };
+    },
+    account_sign_out: () => { state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false }; return clone(state.account); },
+    account_delete: () => {
+      if (seed.account?.deleteError) throw seed.account.deleteError;
+      state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false };
+      return clone(state.account);
+    },
     javis_get_config: () => clone(state.javis),
     javis_save_config: (a: any) => {
       const i = a.input ?? {}, j = state.javis;
@@ -814,6 +1036,78 @@ export function installTauriMock(seed: MockSeed): void {
       let translated: any = null;
       if (a.translateTo) { send("translate", 1, 1); translated = cfg.translated ?? { summary: "TRANSLATED " + parts.summary, key_points: ["T1"], action_items: ["T2"] }; }
       return out("completed", parts, translated);
+    },
+    // N-5 G1: nhac ghi am cuoc hop. Mock theo luat cua Rust: bat can xac nhan phap ly (loi `legal_required`), khong bao gio tu ghi.
+    meeting_get: () => clone(state.meeting),
+    meeting_set_enabled: (a: any) => {
+      const m = state.meeting;
+      if (a.on && !a.legalAck && !m.legalAck) throw "legal_required";
+      if (a.on && a.legalAck) m.legalAck = true;
+      m.enabled = !!a.on; if (!a.on) m.pendingApp = null;
+      return clone(m);
+    },
+    meeting_dismiss_invite: () => { state.meeting.invite = "done"; return clone(state.meeting); },
+    meeting_note_recording_success: () => { if (!state.meeting.enabled && state.meeting.invite === "none") state.meeting.invite = "pending"; return clone(state.meeting); },
+    meeting_set_app_muted: (a: any) => { const x = state.meeting.apps.find((v: any) => v.id === a.appId); if (x) x.muted = !!a.muted; return clone(state.meeting); },
+    meeting_respond: (a: any) => {
+      const m = state.meeting;
+      if (a.kind === "mute" && a.appId) { const x = m.apps.find((v: any) => v.id === a.appId); if (x) x.muted = true; }
+      if (a.kind === "snooze") m.snoozedUntilMs = 1_900_000_000_000;
+      m.pendingApp = null;
+      return clone(m);
+    },
+    meeting_clear_data: () => { state.meeting.invite = "none"; state.meeting.silent = false; state.meeting.snoozedUntilMs = null; state.meeting.apps.forEach((v: any) => { v.muted = false; }); return clone(state.meeting); },
+    meeting_reset_silent: () => { state.meeting.silent = false; return clone(state.meeting); },
+    meeting_request_permission: () => { state.meeting.permission = "granted"; return clone(state.meeting); },
+    // N-2 (hop dong: src/ai/minutes.ts, Rust `minutes_*`, `ai_minutes_*`). Mock giu dung hinh dang tra ve va ba ban (hien tai, AI goc, ban truoc);
+    // logic bat bien (ban AI goc bat bien, chi giu mot ban truoc) kiem o test Rust `rlt-store/tests/minutes.rs`, khong lap lai o day.
+    minutes_langs: (a: any) => Object.keys(state.minutes).filter(k => k.startsWith(a.sessionId + "|")).map(k => k.split("|")[1]),
+    minutes_sessions: () => [...new Set(Object.keys(state.minutes).map(k => k.split("|")[0]))],
+    minutes_get: (a: any) => minOut(a.sessionId, a.lang),
+    minutes_blank: (a: any) => {
+      state.minutes[a.sessionId + "|" + a.lang] = { lang: a.lang, doc: minBlankDoc(), aiDoc: null, prev: null, provider: null };
+      return minOut(a.sessionId, a.lang);
+    },
+    minutes_save: (a: any) => { const m = state.minutes[a.sessionId + "|" + a.lang]; if (!m) throw "minutes_storage"; m.doc = clone(a.doc); },
+    minutes_restore_ai: (a: any) => {
+      const m = state.minutes[a.sessionId + "|" + a.lang]; if (!m?.aiDoc) throw "minutes_empty";
+      m.prev = m.doc; m.doc = clone(m.aiDoc); return minOut(a.sessionId, a.lang);
+    },
+    minutes_restore_prev: (a: any) => {
+      const m = state.minutes[a.sessionId + "|" + a.lang]; if (!m?.prev) throw "minutes_empty";
+      [m.doc, m.prev] = [m.prev, m.doc]; return minOut(a.sessionId, a.lang);
+    },
+    minutes_delete: (a: any) => delete state.minutes[a.sessionId + "|" + a.lang],
+    minutes_sources: (a: any) => a.refs.map((r: string) => ({ clock: r, source: "Source line at " + r, translation: "Linha de origem " + r })),
+    minutes_preview: (a: any) => `PREVIEW ${a.args.template}/${a.args.format}/${a.args.labelLang}\n` + JSON.stringify(state.minutes[a.sessionId + "|" + a.lang]?.doc?.summary?.text ?? ""),
+    minutes_export: (a: any) => {
+      state.lastSuggest = { name: `${a.sessionId}-minutes.${a.args.format}`, dir: a.dir ?? "/Users/test/Documents" };
+      if (state.savePick === null) return null;
+      return { path: `${state.savePick ?? a.dir ?? "/Users/test/Documents"}/${a.sessionId}-minutes.${a.args.format}`, missingImages: 0, warning: null };
+    },
+    ai_minutes_draft: async (a: any) => {
+      const cfg = rlt.sum ?? (rlt.sum = {});
+      rlt.minRuns = (rlt.minRuns ?? []).concat([{ session_id: a.sessionId, lang: a.lang, provider: a.provider }]);
+      const plan = { total_chars: 12_000, sent_chars: 12_000, input_cut: false, dropped_head: false, cap_chars: 200_000, chunks: 1, calls: 1, ...(cfg.plan ?? {}), translate: false };
+      const out = (status: string, minutes: any, failed_at: number | null = null, error_code: string | null = null) => ({ status, errorCode: error_code, failedAt: failed_at, plan, minutes });
+      const ch = a.onProgress?.id;
+      if (ch !== undefined) callbacks.get(ch)?.({ index: 0, message: { stage: "map", index: 1, total: plan.chunks } });
+      if (cfg.hold) {
+        await new Promise<void>(r => { cfg.release = () => { cfg.release = undefined; r(); }; });
+        return out("cancelled", null, 1);
+      }
+      if (cfg.fail) return out("failed", null, cfg.failAt ?? 1, cfg.fail);
+      const key = a.sessionId + "|" + a.lang, old = state.minutes[key];
+      const doc = clone(cfg.minutesDoc ?? minAiDoc());
+      state.minutes[key] = { lang: a.lang, doc, aiDoc: clone(doc), prev: old ? old.doc : null, provider: a.provider ?? "gemini" };
+      return out("completed", minOut(a.sessionId, a.lang));
+    },
+    ai_minutes_translate: (a: any) => {
+      const from = state.minutes[a.sessionId + "|" + a.fromLang]; if (!from) throw "minutes_empty";
+      const to = a.fromLang === "en" ? "pt-PT" : "en", d = clone(from.doc);
+      d.summary.text = "TRANSLATED " + d.summary.text; d.points.forEach((p: any) => { p.text = "T " + p.text; }); d.translated = true;
+      state.minutes[a.sessionId + "|" + to] = { lang: to, doc: d, aiDoc: null, prev: null, provider: a.provider ?? "gemini" };
+      return minOut(a.sessionId, to);
     },
     ai_ask: async (a) => {
       const p = a.params;

@@ -251,7 +251,11 @@ impl Store {
     }
 
     /// Session da tung dung o mot tin cua chinh cuoc chat nay (cho xem truoc chip da go, AC-68.18).
-    pub fn session_used_in_conversation(&self, conversation_id: i64, session_id: &str) -> Result<bool> {
+    pub fn session_used_in_conversation(
+        &self,
+        conversation_id: i64,
+        session_id: &str,
+    ) -> Result<bool> {
         let n: i64 = self.conn().query_row(
             "SELECT count(*) FROM ai_message_sessions m JOIN ai_messages a ON a.ai_message_id = m.message_id \
              WHERE a.ai_conversation_id = ?1 AND m.session_id = ?2",

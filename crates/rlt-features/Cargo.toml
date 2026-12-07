@@ -8,7 +8,9 @@ description = "Tinh nang M2 tren rlt-store: thuat ngu va tu vung (context Soniox
 [dependencies]
 rlt-store = { path = "../rlt-store" }
 rusqlite = { version = "0.32", features = ["bundled", "functions"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+unicode-normalization = "0.1"
 
 rlt-secrets = { path = "../rlt-secrets" }
 rlt-javis-ask = { path = "../rlt-javis-ask" }
@@ -16,6 +18,10 @@ reqwest = { version = "0.13", default-features = false, features = ["blocking", 
 sha2 = "0.10"
 getrandom = "0.3"
 url = "2"
+
+[dev-dependencies]
+# Test e2e: app that -> may chu that -> Google gia (khong mang that).
+rlt-account-server = { path = "../../server" }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-note-recording-success"
+description = "Enables the meeting_note_recording_success command without any pre-configured scope."
+commands.allow = ["meeting_note_recording_success"]
+
+[[permission]]
+identifier = "deny-meeting-note-recording-success"
+description = "Denies the meeting_note_recording_success command without any pre-configured scope."
+commands.deny = ["meeting_note_recording_success"]

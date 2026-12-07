@@ -73,7 +73,10 @@ fn host_flags(host: &Host<&str>, rules: &UrlRules) -> (bool, bool) {
         ),
         Host::Domain(d) => {
             let d = d.to_ascii_lowercase();
-            (d == "localhost", rules.dot_local_is_lan && d.ends_with(".local"))
+            (
+                d == "localhost",
+                rules.dot_local_is_lan && d.ends_with(".local"),
+            )
         }
     }
 }
@@ -134,61 +137,201 @@ pub mod tests {
     /// Hai cot ket qua chi khac nhau o dong ghi ro ly do.
     pub const TABLE: &[(&str, ClassResult, ClassResult)] = &[
         // F-1: ten mien co tien to giong IP
-        ("http://127.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
-        ("http://127.0.0.1.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
-        ("http://localhost.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
-        ("http://10.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
-        ("http://192.168.1.1.evil.com", Err(UrlError::Insecure), Err(UrlError::Insecure)),
+        (
+            "http://127.evil.com",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://127.0.0.1.evil.com",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://localhost.evil.com",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://10.evil.com",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://192.168.1.1.evil.com",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
         // thong tin dang nhap, duong, fragment gia
-        ("http://127.0.0.1@evil.com", Err(UrlError::Invalid), Err(UrlError::Invalid)),
-        ("http://evil.com/127.0.0.1", Err(UrlError::Insecure), Err(UrlError::Insecure)),
-        ("http://evil.com#127.0.0.1", Err(UrlError::Invalid), Err(UrlError::Invalid)),
-        ("http://user:pw@127.0.0.1:8080", Err(UrlError::Invalid), Err(UrlError::Invalid)),
-        ("http://127.0.0.1:8080?x=1", Err(UrlError::Invalid), Err(UrlError::Invalid)),
+        (
+            "http://127.0.0.1@evil.com",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
+        (
+            "http://evil.com/127.0.0.1",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://evil.com#127.0.0.1",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
+        (
+            "http://user:pw@127.0.0.1:8080",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
+        (
+            "http://127.0.0.1:8080?x=1",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
         // IPv4 viet khong chuan
-        ("http://127.1", Err(UrlError::Invalid), Err(UrlError::Insecure)),
-        ("http://2130706433", Err(UrlError::Invalid), Err(UrlError::Insecure)),
-        ("http://0x7f000001", Err(UrlError::Invalid), Err(UrlError::Insecure)),
-        ("http://017700000001", Err(UrlError::Invalid), Err(UrlError::Insecure)),
-        ("http://127.0.0.01", Err(UrlError::Invalid), Err(UrlError::Insecure)),
+        (
+            "http://127.1",
+            Err(UrlError::Invalid),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://2130706433",
+            Err(UrlError::Invalid),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://0x7f000001",
+            Err(UrlError::Invalid),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://017700000001",
+            Err(UrlError::Invalid),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://127.0.0.01",
+            Err(UrlError::Invalid),
+            Err(UrlError::Insecure),
+        ),
         // https: ma hoa
-        ("https://javis.example.com", Ok(UrlClass::Https), Ok(UrlClass::Https)),
-        ("https://127.0.0.1:8443", Ok(UrlClass::Https), Ok(UrlClass::Https)),
+        (
+            "https://javis.example.com",
+            Ok(UrlClass::Https),
+            Ok(UrlClass::Https),
+        ),
+        (
+            "https://127.0.0.1:8443",
+            Ok(UrlClass::Https),
+            Ok(UrlClass::Https),
+        ),
         // loopback that
-        ("http://127.0.0.1:8080", Ok(UrlClass::Loopback), Ok(UrlClass::Loopback)),
-        ("http://127.5.5.5", Ok(UrlClass::Loopback), Ok(UrlClass::Loopback)),
-        ("http://[::1]:8080", Ok(UrlClass::Loopback), Ok(UrlClass::Loopback)),
-        ("http://localhost:8080", Ok(UrlClass::Loopback), Ok(UrlClass::Loopback)),
-        ("http://LOCALHOST:8080", Ok(UrlClass::Loopback), Ok(UrlClass::Loopback)),
+        (
+            "http://127.0.0.1:8080",
+            Ok(UrlClass::Loopback),
+            Ok(UrlClass::Loopback),
+        ),
+        (
+            "http://127.5.5.5",
+            Ok(UrlClass::Loopback),
+            Ok(UrlClass::Loopback),
+        ),
+        (
+            "http://[::1]:8080",
+            Ok(UrlClass::Loopback),
+            Ok(UrlClass::Loopback),
+        ),
+        (
+            "http://localhost:8080",
+            Ok(UrlClass::Loopback),
+            Ok(UrlClass::Loopback),
+        ),
+        (
+            "http://LOCALHOST:8080",
+            Ok(UrlClass::Loopback),
+            Ok(UrlClass::Loopback),
+        ),
         // `*.localhost` KHONG phai loopback (khac compat.rs cua BYOK)
-        ("http://app.localhost", Err(UrlError::Insecure), Err(UrlError::Insecure)),
+        (
+            "http://app.localhost",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
         // LAN
-        ("http://192.168.1.20:8080", Ok(UrlClass::LanNeedsConfirm), Ok(UrlClass::LanNeedsConfirm)),
-        ("http://10.0.0.5", Ok(UrlClass::LanNeedsConfirm), Ok(UrlClass::LanNeedsConfirm)),
-        ("http://172.16.0.1", Ok(UrlClass::LanNeedsConfirm), Ok(UrlClass::LanNeedsConfirm)),
-        ("http://172.31.255.254", Ok(UrlClass::LanNeedsConfirm), Ok(UrlClass::LanNeedsConfirm)),
-        ("http://172.32.0.1", Err(UrlError::Insecure), Err(UrlError::Insecure)),
+        (
+            "http://192.168.1.20:8080",
+            Ok(UrlClass::LanNeedsConfirm),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
+        (
+            "http://10.0.0.5",
+            Ok(UrlClass::LanNeedsConfirm),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
+        (
+            "http://172.16.0.1",
+            Ok(UrlClass::LanNeedsConfirm),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
+        (
+            "http://172.31.255.254",
+            Ok(UrlClass::LanNeedsConfirm),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
+        (
+            "http://172.32.0.1",
+            Err(UrlError::Insecure),
+            Err(UrlError::Insecure),
+        ),
         // khac nhau co chu dich giua hai noi goi
-        ("http://[fd00::1]:8080", Ok(UrlClass::LanNeedsConfirm), Err(UrlError::Insecure)),
-        ("http://javis.local", Err(UrlError::Insecure), Ok(UrlClass::LanNeedsConfirm)),
-        ("http://169.254.1.1", Err(UrlError::Insecure), Ok(UrlClass::LanNeedsConfirm)),
+        (
+            "http://[fd00::1]:8080",
+            Ok(UrlClass::LanNeedsConfirm),
+            Err(UrlError::Insecure),
+        ),
+        (
+            "http://javis.local",
+            Err(UrlError::Insecure),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
+        (
+            "http://169.254.1.1",
+            Err(UrlError::Insecure),
+            Ok(UrlClass::LanNeedsConfirm),
+        ),
         // giao thuc la
-        ("ftp://127.0.0.1", Err(UrlError::Invalid), Err(UrlError::Invalid)),
-        ("javis.example.com", Err(UrlError::Invalid), Err(UrlError::Invalid)),
+        (
+            "ftp://127.0.0.1",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
+        (
+            "javis.example.com",
+            Err(UrlError::Invalid),
+            Err(UrlError::Invalid),
+        ),
         ("", Err(UrlError::Invalid), Err(UrlError::Invalid)),
     ];
 
     #[test]
     fn address_table_for_ask() {
         for (input, ask, _) in TABLE {
-            assert_eq!(classify_base_url(input, &UrlRules::ASK), *ask, "ASK {input}");
+            assert_eq!(
+                classify_base_url(input, &UrlRules::ASK),
+                *ask,
+                "ASK {input}"
+            );
         }
     }
 
     #[test]
     fn address_table_for_sync() {
         for (input, _, sync) in TABLE {
-            assert_eq!(classify_base_url(input, &UrlRules::SYNC), *sync, "SYNC {input}");
+            assert_eq!(
+                classify_base_url(input, &UrlRules::SYNC),
+                *sync,
+                "SYNC {input}"
+            );
         }
     }
 
@@ -199,7 +342,13 @@ pub mod tests {
 
     #[test]
     fn normalized_base_drops_trailing_slash() {
-        assert_eq!(normalized_base("http://127.0.0.1:8080/").unwrap(), "http://127.0.0.1:8080");
-        assert_eq!(normalized_base(" https://j.example.com ").unwrap(), "https://j.example.com");
+        assert_eq!(
+            normalized_base("http://127.0.0.1:8080/").unwrap(),
+            "http://127.0.0.1:8080"
+        );
+        assert_eq!(
+            normalized_base(" https://j.example.com ").unwrap(),
+            "https://j.example.com"
+        );
     }
 }

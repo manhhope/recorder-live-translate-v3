@@ -1,0 +1,28 @@
+=== cargo-test: cargo test --workspace
+    ma thoat 0, 226 giay -> /Volumes/Node/rlt-release-logs/cargo-test.log
+=== cargo-clippy: cargo clippy --workspace --all-targets -- -D warnings
+    ma thoat 0, 30 giay -> /Volumes/Node/rlt-release-logs/cargo-clippy.log
+=== npm-test-unit: npm run test:unit
+    ma thoat 0, 3 giay -> /Volumes/Node/rlt-release-logs/npm-test-unit.log
+=== npm-test-i18n: npm run test:i18n
+    ma thoat 0, 0 giay -> /Volumes/Node/rlt-release-logs/npm-test-i18n.log
+=== npm-test-api: npm run test:api
+    ma thoat 0, 1 giay -> /Volumes/Node/rlt-release-logs/npm-test-api.log
+=== npm-test-release: npm run test:release
+    ma thoat 0, 0 giay -> /Volumes/Node/rlt-release-logs/npm-test-release.log
+=== check-caps: npm run check:caps
+    ma thoat 0, 0 giay -> /Volumes/Node/rlt-release-logs/check-caps.log
+=== scan-i18n: npm run scan:i18n
+    ma thoat 0, 0 giay -> /Volumes/Node/rlt-release-logs/scan-i18n.log
+=== playwright: npx playwright test
+    ma thoat 0, 90 giay -> /Volumes/Node/rlt-release-logs/playwright.log
+--- tong ket (ma thoat 0 = dat)
+cargo-test 0
+cargo-clippy 0
+npm-test-unit 0
+npm-test-i18n 0
+npm-test-api 0
+npm-test-release 0
+check-caps 0
+scan-i18n 0
+playwright 0

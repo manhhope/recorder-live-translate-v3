@@ -1,0 +1,7 @@
+# cargo clippy --workspace --all-targets
+    Checking rlt-features v3.0.5 (/Volumes/Node/rlt-n5-cuoc-hop/crates/rlt-features)
+    Checking rlt-ai v3.0.5 (/Volumes/Node/rlt-n5-cuoc-hop/crates/rlt-ai)
+    Checking rlt-quick v3.0.5 (/Volumes/Node/rlt-n5-cuoc-hop/crates/rlt-quick)
+    Checking rlt-app v3.0.5 (/Volumes/Node/rlt-n5-cuoc-hop/src-tauri)
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 7.78s
+exit=0

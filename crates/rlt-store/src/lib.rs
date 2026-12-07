@@ -6,20 +6,23 @@
 mod documents;
 mod error;
 mod migrate;
+mod minutes;
 mod models;
 mod quick;
 mod session_links;
+mod speakers;
 mod store;
+pub mod upgrade;
 
 pub use documents::{
     sha256_hex, DocFiles, DocStats, DocUse, Document, NewDocument, SweepReport, DOC_DIR,
     MAX_DOCS_PER_CONVERSATION,
 };
 pub use error::{Result, StoreError};
-pub use migrate::{migrations, SCHEMA_SQL};
+pub use migrate::{migrations, run_with as migrate_with_schema, SCHEMA_SQL};
+pub use minutes::MinutesRow;
 pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
-pub use session_links::{
-    AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS,
-};
+pub use session_links::{AttachedSession, SesUse, SessionBrief, SessionRange, MAX_AUX_SESSIONS};
+pub use speakers::{line_is_guess, SpeakerCounters, SpeakerResolver, SPEAKER_LABELS_DEFAULT_ON};
 pub use store::{fts_query, Store};

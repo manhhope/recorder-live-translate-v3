@@ -19,6 +19,8 @@
   let dir = p0.dir;
   // Ghi ten nguoi noi (ADR-20): mac dinh BAT khi phien co nhan, an khi phien khong co (khong nho giua cac phien).
   let withSpeakers = $state(true);
+  // N-3 (AC-N3-06.3): dong chu thich "nhan do may doan" o dau file, mac dinh bat.
+  let speakerNote = $state(true);
   let busy = $state(false);
   const fmtHint = (f: ExportFormat) => (f === "docx" ? $_("exp.docx.hint") : f === "srt" ? $_("exp.srt.hint") : undefined);
 
@@ -26,7 +28,7 @@
     busy = true;
     saveExportPrefs(localStorage, { format, content, dir });
     try {
-      const out = await api.sessionExport(sessionId, format, content, uiLang, dir, hasSpeakers ? withSpeakers : true);
+      const out = await api.sessionExport(sessionId, format, content, uiLang, dir, hasSpeakers ? withSpeakers : true, speakerNote);
       if (out) { // null = huy hop thoai luu: khong ghi, khong bao loi, dialog van mo
         dir = rememberDir(dir, out.path);
         saveExportPrefs(localStorage, { format, content, dir });
@@ -56,6 +58,7 @@
     </div>
     {#if hasSpeakers}
       <label class="grp"><input type="checkbox" class="chk" data-testid="exp-speakers" bind:checked={withSpeakers} />{$_("exp.speakers")}</label>
+      {#if withSpeakers}<label class="grp"><input type="checkbox" class="chk" data-testid="exp-speaker-note" bind:checked={speakerNote} />{$_("exp.speakernote")}</label>{/if}
     {/if}
     <div class="grp acts">
       <button type="button" class="btn sm" disabled={busy} onclick={go}><Icon name="download" />{$_("exp.go")}</button>

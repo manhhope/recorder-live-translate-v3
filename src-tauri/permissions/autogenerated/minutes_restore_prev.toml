@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-minutes-restore-prev"
+description = "Enables the minutes_restore_prev command without any pre-configured scope."
+commands.allow = ["minutes_restore_prev"]
+
+[[permission]]
+identifier = "deny-minutes-restore-prev"
+description = "Denies the minutes_restore_prev command without any pre-configured scope."
+commands.deny = ["minutes_restore_prev"]

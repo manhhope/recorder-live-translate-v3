@@ -91,7 +91,10 @@ impl AiError {
             AiError::CliQuotaExhausted => "cli_quota_exhausted",
             AiError::CliTimeout => "cli_timeout",
             AiError::CliUnknown(_) => "cli_unknown",
-            AiError::Doc(code) | AiError::Image(code) | AiError::Ses(code) | AiError::Javis(code) => code,
+            AiError::Doc(code)
+            | AiError::Image(code)
+            | AiError::Ses(code)
+            | AiError::Javis(code) => code,
         }
     }
 }

@@ -20,7 +20,11 @@ const CANARY_SESSION: &str = "CANARY-PHIEN";
 #[derive(Clone)]
 enum Chat {
     /// Cac goi tho (`{S}` thay bang `cli:rlt-<khoa>`), moi goi cach nhau `gap`; `hold` = giu ket noi mo them 5 s.
-    Sse { packets: Vec<String>, gap: Duration, hold: bool },
+    Sse {
+        packets: Vec<String>,
+        gap: Duration,
+        hold: bool,
+    },
     Status(u16),
     Redirect(String),
     Silence,
@@ -57,7 +61,12 @@ struct Fake {
 
 impl Fake {
     fn count(&self, method: &str, prefix: &str) -> usize {
-        self.log.lock().unwrap().iter().filter(|r| r.method == method && r.path.starts_with(prefix)).count()
+        self.log
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|r| r.method == method && r.path.starts_with(prefix))
+            .count()
     }
     fn all(&self) -> Vec<Req> {
         self.log.lock().unwrap().clone()
@@ -75,7 +84,11 @@ fn ok_packets(text: &str) -> Vec<String> {
 }
 
 fn sse(packets: Vec<String>) -> Chat {
-    Chat::Sse { packets, gap: Duration::from_millis(5), hold: false }
+    Chat::Sse {
+        packets,
+        gap: Duration::from_millis(5),
+        hold: false,
+    }
 }
 
 fn default_cfg() -> Cfg {
@@ -102,7 +115,11 @@ async fn read_request(sock: &mut tokio::net::TcpStream) -> String {
         if let Some(h) = text.find("\r\n\r\n") {
             let len = text[..h]
                 .lines()
-                .find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap_or(0)))
+                .find_map(|l| {
+                    l.to_ascii_lowercase()
+                        .strip_prefix("content-length:")
+                        .map(|v| v.trim().parse::<usize>().unwrap_or(0))
+                })
                 .unwrap_or(0);
             if buf.len() >= h + 4 + len {
                 break;
@@ -121,9 +138,15 @@ fn parse_req(raw: &str) -> Req {
     let path = p.next().unwrap_or("").to_string();
     let auth = lines.find_map(|l| {
         let low = l.to_ascii_lowercase();
-        low.strip_prefix("authorization:").map(|_| l.split_once(':').unwrap().1.trim().to_string())
+        low.strip_prefix("authorization:")
+            .map(|_| l.split_once(':').unwrap().1.trim().to_string())
     });
-    Req { method, path, auth, body: body.to_string() }
+    Req {
+        method,
+        path,
+        auth,
+        body: body.to_string(),
+    }
 }
 
 /// Lay khoang `rlt-xxxxxxxx` sau `session=` trong form.
@@ -149,7 +172,9 @@ async fn handle(mut sock: tokio::net::TcpStream, cfg: Arc<Mutex<Cfg>>, log: Arc<
             let session = format!("cli:rlt-{}", key.unwrap_or_default());
             match c.chat {
                 Chat::Status(code) => {
-                    let _ = sock.write_all(json_resp(code, "{\"error\":\"x\"}").as_bytes()).await;
+                    let _ = sock
+                        .write_all(json_resp(code, "{\"error\":\"x\"}").as_bytes())
+                        .await;
                 }
                 Chat::Redirect(to) => {
                     let r = format!("HTTP/1.1 302 Found\r\nlocation: {to}\r\ncontent-length: 0\r\nconnection: close\r\n\r\n");
@@ -169,7 +194,11 @@ async fn handle(mut sock: tokio::net::TcpStream, cfg: Arc<Mutex<Cfg>>, log: Arc<
                     let _ = sock.write_all(b"HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\nconnection: close\r\n\r\n").await;
                     for p in packets {
                         tokio::time::sleep(gap).await;
-                        if sock.write_all(p.replace("{S}", &session).as_bytes()).await.is_err() {
+                        if sock
+                            .write_all(p.replace("{S}", &session).as_bytes())
+                            .await
+                            .is_err()
+                        {
                             return;
                         }
                     }
@@ -180,7 +209,10 @@ async fn handle(mut sock: tokio::net::TcpStream, cfg: Arc<Mutex<Cfg>>, log: Arc<
             }
         }
         ("GET", "/sessions") => {
-            let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
             let mut items: Vec<String> = (0..c.noise_sessions)
                 .map(|i| format!("{{\"id\":\"{:032x}\",\"channel\":\"cli\",\"title\":\"{CANARY_SESSION} {i}\",\"created_at\":{now}}}", i + 1))
                 .collect();
@@ -189,7 +221,9 @@ async fn handle(mut sock: tokio::net::TcpStream, cfg: Arc<Mutex<Cfg>>, log: Arc<
                     items.push(format!("{{\"id\":\"{HEX}\",\"channel\":\"cli\",\"title\":\"[rlt-{k}] Question\",\"created_at\":{now}}}"));
                 }
             }
-            let _ = sock.write_all(json_resp(200, &format!("[{}]", items.join(","))).as_bytes()).await;
+            let _ = sock
+                .write_all(json_resp(200, &format!("[{}]", items.join(","))).as_bytes())
+                .await;
         }
         ("GET", "/sessions/search") => {
             let _ = sock.write_all(json_resp(200, "[]").as_bytes()).await;
@@ -202,10 +236,14 @@ async fn handle(mut sock: tokio::net::TcpStream, cfg: Arc<Mutex<Cfg>>, log: Arc<
             let _ = sock.write_all(json_resp(200, &body).as_bytes()).await;
         }
         ("GET", "/health") => {
-            let _ = sock.write_all(json_resp(c.health_status, "{\"ok\":true}").as_bytes()).await;
+            let _ = sock
+                .write_all(json_resp(c.health_status, "{\"ok\":true}").as_bytes())
+                .await;
         }
         ("GET", "/version") => {
-            let _ = sock.write_all(json_resp(200, "{\"version\":\"9.9.9\"}").as_bytes()).await;
+            let _ = sock
+                .write_all(json_resp(200, "{\"version\":\"9.9.9\"}").as_bytes())
+                .await;
         }
         _ => {
             let _ = sock.write_all(json_resp(404, "{}").as_bytes()).await;
@@ -221,7 +259,9 @@ async fn fake() -> Fake {
     let (c2, l2) = (cfg.clone(), log.clone());
     tokio::spawn(async move {
         loop {
-            let Ok((sock, _)) = listener.accept().await else { return };
+            let Ok((sock, _)) = listener.accept().await else {
+                return;
+            };
             tokio::spawn(handle(sock, c2.clone(), l2.clone()));
         }
     });
@@ -264,13 +304,34 @@ fn fast() -> Timings {
 
 fn service() -> (Arc<AiService>, Arc<Counting>) {
     let st = Store::open_in_memory().unwrap();
-    st.create_session(&NewSession::new(SID, "Hop", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
-    for (i, t) in ["Budget approved.", "Ana will send the report on Friday."].iter().enumerate() {
+    st.create_session(&NewSession::new(
+        SID,
+        "Hop",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
+    for (i, t) in ["Budget approved.", "Ana will send the report on Friday."]
+        .iter()
+        .enumerate()
+    {
         let i = i as i64 + 1;
-        st.insert_caption_line(&NewCaptionLine::speech(SID, i, "system", i * 1000, "en", t, Some("traducao"), "pt-PT"))
-            .unwrap();
+        st.insert_caption_line(&NewCaptionLine::speech(
+            SID,
+            i,
+            "system",
+            i * 1000,
+            "en",
+            t,
+            Some("traducao"),
+            "pt-PT",
+        ))
+        .unwrap();
     }
-    let secrets = Arc::new(Counting { inner: InMemorySecretStore::new(), gets: AtomicUsize::new(0) });
+    let secrets = Arc::new(Counting {
+        inner: InMemorySecretStore::new(),
+        gets: AtomicUsize::new(0),
+    });
     let svc = AiService::with_endpoints(st, secrets.clone(), Endpoints::default());
     svc.set_javis_timings(fast());
     (Arc::new(svc), secrets)
@@ -280,7 +341,8 @@ fn service() -> (Arc<AiService>, Arc<Counting>) {
 fn ready(svc: &AiService, url: &str) -> i64 {
     svc.javis_set_token(TOKEN, true).unwrap();
     let id = svc.javis_brain_save(None, "Main", BRAIN).unwrap();
-    svc.javis_save_config(url, None, None, Some(id), false).unwrap();
+    svc.javis_save_config(url, None, None, Some(id), false)
+        .unwrap();
     svc.javis_accept_consent("text", "1").unwrap();
     id
 }
@@ -299,7 +361,11 @@ fn params(text: &str, conv: Option<i64>) -> AskParams {
     }
 }
 
-async fn ask_with(svc: &AiService, p: AskParams, cancel: &CancelFlag) -> (Result<AskOutcome>, Vec<StreamUpdate>) {
+async fn ask_with(
+    svc: &AiService,
+    p: AskParams,
+    cancel: &CancelFlag,
+) -> (Result<AskOutcome>, Vec<StreamUpdate>) {
     let mut ups = Vec::new();
     let r = {
         let mut sink = |u: StreamUpdate| ups.push(u);
@@ -308,7 +374,11 @@ async fn ask_with(svc: &AiService, p: AskParams, cancel: &CancelFlag) -> (Result
     (r, ups)
 }
 
-async fn ask(svc: &AiService, text: &str, conv: Option<i64>) -> (Result<AskOutcome>, Vec<StreamUpdate>) {
+async fn ask(
+    svc: &AiService,
+    text: &str,
+    conv: Option<i64>,
+) -> (Result<AskOutcome>, Vec<StreamUpdate>) {
     ask_with(svc, params(text, conv), &CancelFlag::new()).await
 }
 
@@ -331,8 +401,12 @@ async fn happy_path_saves_once_pairs_session_and_checks_brain() {
     assert_eq!(o.text, "Ana sends the report on Friday.");
     // Su kien: mot dong trang thai, mot ban chu (khong chu gia), ket qua kiem brain.
     assert_eq!(ups.iter().filter(|u| u.kind == StreamKind::Text).count(), 1);
-    assert!(ups.iter().any(|u| u.kind == StreamKind::Status && u.text == "thinking"));
-    assert!(ups.iter().any(|u| u.kind == StreamKind::BrainCheck && u.text == "match"));
+    assert!(ups
+        .iter()
+        .any(|u| u.kind == StreamKind::Status && u.text == "thinking"));
+    assert!(ups
+        .iter()
+        .any(|u| u.kind == StreamKind::BrainCheck && u.text == "match"));
     // Lich su luu MOT lan.
     let msgs = svc.list_messages(o.conversation_id).unwrap();
     assert_eq!(msgs.len(), 2);
@@ -342,13 +416,35 @@ async fn happy_path_saves_once_pairs_session_and_checks_brain() {
     let chat = reqs.iter().find(|r| r.path == "/chat/stream").unwrap();
     assert_eq!(chat.auth.as_deref(), Some(&*format!("Bearer {TOKEN}")));
     assert!(!chat.body.contains(TOKEN));
-    assert!(chat.body.contains("brain=%2Fhome%2Ftest%2Fbrain"), "{}", chat.body);
+    assert!(
+        chat.body.contains("brain=%2Fhome%2Ftest%2Fbrain"),
+        "{}",
+        chat.body
+    );
     assert!(chat.body.contains("session=rlt-"));
-    assert!(chat.body.contains("message=%5Brlt-"), "tin dau phai co dau danh dau: {}", chat.body);
-    assert!(chat.body.contains("meeting-data"), "du lieu phai nam trong khung");
+    assert!(
+        chat.body.contains("message=%5Brlt-"),
+        "tin dau phai co dau danh dau: {}",
+        chat.body
+    );
+    assert!(
+        chat.body.contains("meeting-data"),
+        "du lieu phai nam trong khung"
+    );
     for r in &reqs {
         let p = r.path.split('?').next().unwrap();
-        assert!(["/chat/stream", "/health", "/version", "/sessions", "/sessions/search"].contains(&p) || p.starts_with("/sessions/"), "{p}");
+        assert!(
+            [
+                "/chat/stream",
+                "/health",
+                "/version",
+                "/sessions",
+                "/sessions/search"
+            ]
+            .contains(&p)
+                || p.starts_with("/sessions/"),
+            "{p}"
+        );
     }
     assert_eq!(f.count("GET", &format!("/sessions/{HEX}")), 1);
 }
@@ -359,13 +455,19 @@ async fn second_turn_has_no_marker_and_checks_brain_by_session_id() {
     let (svc, _) = service();
     ready(&svc, &f.url);
     let a = ask(&svc, "First?", None).await.0.unwrap();
-    let b = ask(&svc, "Second?", Some(a.conversation_id)).await.0.unwrap();
+    let b = ask(&svc, "Second?", Some(a.conversation_id))
+        .await
+        .0
+        .unwrap();
     assert_eq!(b.status, "completed", "{b:?}");
     let reqs = f.all();
     let chats: Vec<_> = reqs.iter().filter(|r| r.path == "/chat/stream").collect();
     assert_eq!(chats.len(), 2);
     assert!(chats[0].body.contains("message=%5Brlt-"));
-    assert!(!chats[1].body.contains("message=%5Brlt-"), "tin sau khong co dau danh dau");
+    assert!(
+        !chats[1].body.contains("message=%5Brlt-"),
+        "tin sau khong co dau danh dau"
+    );
     // Phien da ghep: luot 2 khong liet ke phien nua.
     assert_eq!(f.count("GET", "/sessions/search"), 0);
     assert_eq!(f.count("GET", &format!("/sessions/{HEX}")), 2);
@@ -374,13 +476,23 @@ async fn second_turn_has_no_marker_and_checks_brain_by_session_id() {
 #[tokio::test]
 async fn client_closes_after_response_packet_without_waiting_for_server() {
     let f = fake().await;
-    f.set(|c| c.chat = Chat::Sse { packets: ok_packets("Done"), gap: Duration::from_millis(5), hold: true });
+    f.set(|c| {
+        c.chat = Chat::Sse {
+            packets: ok_packets("Done"),
+            gap: Duration::from_millis(5),
+            hold: true,
+        }
+    });
     let (svc, _) = service();
     ready(&svc, &f.url);
     let t = Instant::now();
     let o = ask(&svc, "Hi", None).await.0.unwrap();
     assert_eq!(o.status, "completed");
-    assert!(t.elapsed() < Duration::from_secs(3), "phai tu dong dong sau goi response, mat {:?}", t.elapsed());
+    assert!(
+        t.elapsed() < Duration::from_secs(3),
+        "phai tu dong dong sau goi response, mat {:?}",
+        t.elapsed()
+    );
 }
 
 // ---------- Luong loi ----------
@@ -388,7 +500,10 @@ async fn client_closes_after_response_packet_without_waiting_for_server() {
 #[tokio::test]
 async fn unknown_packet_type_is_ignored_and_one_bad_packet_is_tolerated() {
     let f = fake().await;
-    let mut p = vec!["data: {\"type\":\"telemetry\",\"x\":1}\n\n".to_string(), "data: {not json\n\n".to_string()];
+    let mut p = vec![
+        "data: {\"type\":\"telemetry\",\"x\":1}\n\n".to_string(),
+        "data: {not json\n\n".to_string(),
+    ];
     p.extend(ok_packets("Fine"));
     f.set(|c| c.chat = sse(p));
     let (svc, _) = service();
@@ -401,7 +516,13 @@ async fn unknown_packet_type_is_ignored_and_one_bad_packet_is_tolerated() {
 #[tokio::test]
 async fn three_bad_packets_in_a_row_fail_the_turn() {
     let f = fake().await;
-    f.set(|c| c.chat = sse(vec!["data: {x\n\n".into(), "data: {y\n\n".into(), "data: {z\n\n".into()]));
+    f.set(|c| {
+        c.chat = sse(vec![
+            "data: {x\n\n".into(),
+            "data: {y\n\n".into(),
+            "data: {z\n\n".into(),
+        ])
+    });
     let (svc, _) = service();
     ready(&svc, &f.url);
     let r = ask(&svc, "Hi", None).await.0;
@@ -411,7 +532,11 @@ async fn three_bad_packets_in_a_row_fail_the_turn() {
 #[tokio::test]
 async fn disconnect_without_response_is_connection_lost() {
     let f = fake().await;
-    f.set(|c| c.chat = Chat::Disconnect(vec!["data: {\"type\":\"status\",\"content\":\"a\"}\n\n".into()]));
+    f.set(|c| {
+        c.chat = Chat::Disconnect(vec![
+            "data: {\"type\":\"status\",\"content\":\"a\"}\n\n".into()
+        ])
+    });
     let (svc, _) = service();
     ready(&svc, &f.url);
     let r = ask(&svc, "Hi", None).await.0;
@@ -426,13 +551,23 @@ async fn silence_reports_still_working_then_times_out() {
     ready(&svc, &f.url);
     let (r, ups) = ask(&svc, "Hi", None).await;
     assert_eq!(failed(&r), "javis_timeout");
-    assert_eq!(ups.iter().filter(|u| u.kind == StreamKind::StillWorking).count(), 1);
+    assert_eq!(
+        ups.iter()
+            .filter(|u| u.kind == StreamKind::StillWorking)
+            .count(),
+        1
+    );
 }
 
 #[tokio::test]
 async fn server_error_response_ok_false_is_a_server_error() {
     let f = fake().await;
-    f.set(|c| c.chat = sse(vec!["data: {\"type\":\"response\",\"ok\":false,\"error\":\"boom\",\"session\":\"{S}\"}\n\n".into()]));
+    f.set(|c| {
+        c.chat = sse(vec![
+            "data: {\"type\":\"response\",\"ok\":false,\"error\":\"boom\",\"session\":\"{S}\"}\n\n"
+                .into(),
+        ])
+    });
     let (svc, _) = service();
     ready(&svc, &f.url);
     assert_eq!(failed(&ask(&svc, "Hi", None).await.0), "javis_server_error");
@@ -465,9 +600,16 @@ async fn redirect_is_not_followed_and_second_server_gets_zero_requests() {
     f.set(|c| c.chat = Chat::Redirect(format!("{}/chat/stream", target.url)));
     let (svc, _) = service();
     ready(&svc, &f.url);
-    assert_eq!(failed(&ask(&svc, "Hi", None).await.0), "provider_unreachable");
+    assert_eq!(
+        failed(&ask(&svc, "Hi", None).await.0),
+        "provider_unreachable"
+    );
     tokio::time::sleep(Duration::from_millis(100)).await;
-    assert_eq!(target.all().len(), 0, "khong duoc theo chuyen huong (token khong duoc di sang may khac)");
+    assert_eq!(
+        target.all().len(),
+        0,
+        "khong duoc theo chuyen huong (token khong duoc di sang may khac)"
+    );
 }
 
 #[tokio::test]
@@ -487,7 +629,10 @@ async fn cancel_stops_within_a_second_and_saves_no_answer() {
     let f = fake().await;
     f.set(|c| c.chat = Chat::Silence);
     let (svc, _) = service();
-    svc.set_javis_timings(Timings { deadline: Duration::from_secs(30), ..fast() });
+    svc.set_javis_timings(Timings {
+        deadline: Duration::from_secs(30),
+        ..fast()
+    });
     ready(&svc, &f.url);
     let cancel = CancelFlag::new();
     let c2 = cancel.clone();
@@ -512,8 +657,13 @@ async fn wrong_brain_fails_the_turn_without_saving_text_and_blocks_the_next() {
     let id = ready(&svc, &f.url);
     let (r, ups) = ask(&svc, "Hi", None).await;
     assert_eq!(failed(&r), "javis_wrong_brain");
-    assert!(ups.iter().all(|u| u.kind != StreamKind::Text), "khong hien cau tra loi tu brain khac");
-    assert!(ups.iter().any(|u| u.kind == StreamKind::BrainCheck && u.text == "mismatch"));
+    assert!(
+        ups.iter().all(|u| u.kind != StreamKind::Text),
+        "khong hien cau tra loi tu brain khac"
+    );
+    assert!(ups
+        .iter()
+        .any(|u| u.kind == StreamKind::BrainCheck && u.text == "mismatch"));
     let conv = r.unwrap().conversation_id;
     let msgs = svc.list_messages(conv).unwrap();
     assert_eq!(msgs[1].content, "", "khong luu chu hop le");
@@ -538,7 +688,9 @@ async fn unreadable_brain_is_unconfirmed_but_completes() {
     ready(&svc, &f.url);
     let (r, ups) = ask(&svc, "Hi", None).await;
     assert_eq!(r.unwrap().status, "completed");
-    assert!(ups.iter().any(|u| u.kind == StreamKind::BrainCheck && u.text == "unconfirmed"));
+    assert!(ups
+        .iter()
+        .any(|u| u.kind == StreamKind::BrainCheck && u.text == "unconfirmed"));
 }
 
 #[tokio::test]
@@ -552,10 +704,24 @@ async fn verify_brain_sends_only_the_fixed_message() {
     assert_eq!(f.count("POST", "/chat/stream"), 0);
     let v = svc.javis_verify_brain(id, true).await.unwrap();
     assert_eq!(v.state, "verified");
-    let chat = f.all().into_iter().find(|r| r.path == "/chat/stream").unwrap();
-    assert!(chat.body.contains("Reply+with+the+single+word+OK") || chat.body.contains("Reply%20with"), "{}", chat.body);
-    assert!(!chat.body.contains("Budget") && !chat.body.contains("meeting-data"), "khong kem du lieu cuoc hop");
-    assert_eq!(svc.javis_get_config().unwrap().brains[0].verify_state, "verified");
+    let chat = f
+        .all()
+        .into_iter()
+        .find(|r| r.path == "/chat/stream")
+        .unwrap();
+    assert!(
+        chat.body.contains("Reply+with+the+single+word+OK") || chat.body.contains("Reply%20with"),
+        "{}",
+        chat.body
+    );
+    assert!(
+        !chat.body.contains("Budget") && !chat.body.contains("meeting-data"),
+        "khong kem du lieu cuoc hop"
+    );
+    assert_eq!(
+        svc.javis_get_config().unwrap().brains[0].verify_state,
+        "verified"
+    );
 }
 
 // ---------- Chan truoc khi gui ----------
@@ -567,10 +733,24 @@ async fn images_and_other_sessions_are_rejected_without_network() {
     ready(&svc, &f.url);
     let mut p = params("Hi", None);
     p.attach_image_ids = vec![1];
-    assert_eq!(ask_with(&svc, p, &CancelFlag::new()).await.0.unwrap_err().code(), "javis_no_images");
+    assert_eq!(
+        ask_with(&svc, p, &CancelFlag::new())
+            .await
+            .0
+            .unwrap_err()
+            .code(),
+        "javis_no_images"
+    );
     let mut p = params("Hi", None);
     p.attach_session_ids = vec!["x".into()];
-    assert_eq!(ask_with(&svc, p, &CancelFlag::new()).await.0.unwrap_err().code(), "javis_no_other_sessions");
+    assert_eq!(
+        ask_with(&svc, p, &CancelFlag::new())
+            .await
+            .0
+            .unwrap_err()
+            .code(),
+        "javis_no_other_sessions"
+    );
     assert_eq!(f.all().len(), 0);
     assert_eq!(svc.list_conversations(SID).unwrap().len(), 0);
 }
@@ -593,14 +773,23 @@ async fn changing_default_brain_or_url_invalidates_consent() {
     let (svc, _) = service();
     ready(&svc, &f.url);
     assert!(svc.javis_get_config().unwrap().consent_current);
-    let other = svc.javis_brain_save(None, "Other", "/home/test/other").unwrap();
+    let other = svc
+        .javis_brain_save(None, "Other", "/home/test/other")
+        .unwrap();
     svc.javis_brain_set_default(other).unwrap();
-    assert!(!svc.javis_get_config().unwrap().consent_current, "doi brain mac dinh phai hoi lai (AC-108.3)");
+    assert!(
+        !svc.javis_get_config().unwrap().consent_current,
+        "doi brain mac dinh phai hoi lai (AC-108.3)"
+    );
     svc.javis_accept_consent("text", "1").unwrap();
     assert!(svc.javis_get_config().unwrap().consent_current);
     let f2 = fake().await;
-    svc.javis_save_config(&f2.url, None, None, Some(other), false).unwrap();
-    assert!(!svc.javis_get_config().unwrap().consent_current, "doi dia chi phai hoi lai");
+    svc.javis_save_config(&f2.url, None, None, Some(other), false)
+        .unwrap();
+    assert!(
+        !svc.javis_get_config().unwrap().consent_current,
+        "doi dia chi phai hoi lai"
+    );
 }
 
 #[tokio::test]
@@ -609,7 +798,10 @@ async fn only_one_turn_per_chat_at_a_time() {
     f.set(|c| c.chat = Chat::Silence);
     let (svc, _) = service();
     ready(&svc, &f.url);
-    svc.set_javis_timings(Timings { deadline: Duration::from_millis(400), ..fast() });
+    svc.set_javis_timings(Timings {
+        deadline: Duration::from_millis(400),
+        ..fast()
+    });
     // Mot cuoc chat that bai de co chat cu, roi hai luot cung luc tren chat do.
     f.set(|c| c.chat = sse(ok_packets("A")));
     let conv = ask(&svc, "One", None).await.0.unwrap().conversation_id;
@@ -634,16 +826,39 @@ async fn status_flags_overlap_only_when_sync_is_on_and_same_server() {
                 rusqlite::params![sync_on, sync_url, sync_url.map(|_| "hook")],
             )
             .unwrap();
-        let secrets = Arc::new(Counting { inner: InMemorySecretStore::new(), gets: AtomicUsize::new(0) });
+        let secrets = Arc::new(Counting {
+            inner: InMemorySecretStore::new(),
+            gets: AtomicUsize::new(0),
+        });
         let svc = AiService::with_endpoints(st, secrets, Endpoints::default());
         svc.set_javis_timings(fast());
         ready(&svc, "https://javis.example.com");
         svc
     };
-    assert!(mk(1, Some("https://JAVIS.example.com/")).javis_status().unwrap().sync_overlap);
-    assert!(!mk(0, Some("https://javis.example.com")).javis_status().unwrap().sync_overlap, "dong bo tat");
-    assert!(!mk(1, Some("https://other.example.com")).javis_status().unwrap().sync_overlap, "khac may chu");
-    assert!(!mk(0, None).javis_status().unwrap().sync_overlap, "chua cau hinh dong bo");
+    assert!(
+        mk(1, Some("https://JAVIS.example.com/"))
+            .javis_status()
+            .unwrap()
+            .sync_overlap
+    );
+    assert!(
+        !mk(0, Some("https://javis.example.com"))
+            .javis_status()
+            .unwrap()
+            .sync_overlap,
+        "dong bo tat"
+    );
+    assert!(
+        !mk(1, Some("https://other.example.com"))
+            .javis_status()
+            .unwrap()
+            .sync_overlap,
+        "khac may chu"
+    );
+    assert!(
+        !mk(0, None).javis_status().unwrap().sync_overlap,
+        "chua cau hinh dong bo"
+    );
 }
 
 /// Review 🟡-1: loi ghi DB SAU khi da chiem cho (`javis_start`) khong duoc de cuoc chat ket o `javis_busy`.
@@ -651,18 +866,30 @@ async fn status_flags_overlap_only_when_sync_is_on_and_same_server() {
 async fn db_error_after_taking_the_slot_does_not_leave_the_chat_busy() {
     let f = fake().await;
     let st = Store::open_in_memory().unwrap();
-    st.create_session(&NewSession::new(SID, "Hop", "2026-11-14T10:00:00.000Z", "pt-PT")).unwrap();
+    st.create_session(&NewSession::new(
+        SID,
+        "Hop",
+        "2026-11-14T10:00:00.000Z",
+        "pt-PT",
+    ))
+    .unwrap();
     // Lam hong dung buoc `upsert_turn` (nam sau `javis_start`, truoc luc chay luot) bang bay chan INSERT;
     // doc bang van chay, nen luot sau toi duoc `javis_start` va lo ra cho bi ro ri.
     st.conn()
         .execute_batch("CREATE TRIGGER boom BEFORE INSERT ON ai_javis_turns BEGIN SELECT RAISE(ABORT, 'boom'); END;")
         .unwrap();
-    let secrets = Arc::new(Counting { inner: InMemorySecretStore::new(), gets: AtomicUsize::new(0) });
+    let secrets = Arc::new(Counting {
+        inner: InMemorySecretStore::new(),
+        gets: AtomicUsize::new(0),
+    });
     let svc = AiService::with_endpoints(st, secrets, Endpoints::default());
     svc.set_javis_timings(fast());
     ready(&svc, &f.url);
     let first = ask(&svc, "One", None).await.0;
-    assert!(first.is_err(), "loi DB phai tra ra ngoai, khong gui di: {first:?}");
+    assert!(
+        first.is_err(),
+        "loi DB phai tra ra ngoai, khong gui di: {first:?}"
+    );
     let conv = svc.list_conversations(SID).unwrap()[0].conversation_id;
     let second = ask(&svc, "Two", Some(conv)).await.0;
     let code = second.unwrap_err().code();
@@ -688,15 +915,33 @@ async fn at_most_six_turns_a_minute() {
 #[tokio::test]
 async fn unsafe_or_credentialed_urls_are_rejected_on_save() {
     let (svc, _) = service();
-    for u in ["http://example.com", "https://user:pw@example.com", "ftp://x", "not a url"] {
-        assert!(svc.javis_save_config(u, None, None, None, true).is_err(), "{u}");
+    for u in [
+        "http://example.com",
+        "https://user:pw@example.com",
+        "ftp://x",
+        "not a url",
+    ] {
+        assert!(
+            svc.javis_save_config(u, None, None, None, true).is_err(),
+            "{u}"
+        );
     }
     // LAN can xac nhan ro rang.
-    let e = svc.javis_save_config("http://192.168.1.20:8080", None, None, None, false).unwrap_err();
+    let e = svc
+        .javis_save_config("http://192.168.1.20:8080", None, None, None, false)
+        .unwrap_err();
     assert_eq!(e.code(), "javis_lan_confirm_required");
-    svc.javis_save_config("http://192.168.1.20:8080", None, None, None, true).unwrap();
+    svc.javis_save_config("http://192.168.1.20:8080", None, None, None, true)
+        .unwrap();
     assert!(svc.javis_get_config().unwrap().lan_confirmed);
-    svc.javis_save_config("https://javis.example.com/", Some(" agent1 "), Some(""), None, false).unwrap();
+    svc.javis_save_config(
+        "https://javis.example.com/",
+        Some(" agent1 "),
+        Some(""),
+        None,
+        false,
+    )
+    .unwrap();
     let c = svc.javis_get_config().unwrap();
     assert_eq!(c.base_url.as_deref(), Some("https://javis.example.com"));
     assert_eq!(c.agent.as_deref(), Some("agent1"));
@@ -709,10 +954,22 @@ async fn unsafe_or_credentialed_urls_are_rejected_on_save() {
 #[tokio::test]
 async fn token_rules_format_sync_clash_and_keychain_first() {
     let (svc, secrets) = service();
-    assert_eq!(svc.javis_set_token(TOKEN, false).unwrap_err().code(), "javis_ack_required");
-    assert_eq!(svc.javis_set_token("short", true).unwrap_err().code(), "javis_token_format");
-    secrets.inner.set(SecretKind::JavisToken, &SecretValue::new(TOKEN)).unwrap();
-    assert_eq!(svc.javis_set_token(TOKEN, true).unwrap_err().code(), "javis_token_same_as_sync");
+    assert_eq!(
+        svc.javis_set_token(TOKEN, false).unwrap_err().code(),
+        "javis_ack_required"
+    );
+    assert_eq!(
+        svc.javis_set_token("short", true).unwrap_err().code(),
+        "javis_token_format"
+    );
+    secrets
+        .inner
+        .set(SecretKind::JavisToken, &SecretValue::new(TOKEN))
+        .unwrap();
+    assert_eq!(
+        svc.javis_set_token(TOKEN, true).unwrap_err().code(),
+        "javis_token_same_as_sync"
+    );
     secrets.inner.delete(SecretKind::JavisToken).unwrap();
     svc.javis_set_token(TOKEN, true).unwrap();
     assert!(svc.javis_get_config().unwrap().token_saved);
@@ -730,7 +987,11 @@ async fn opening_settings_never_reads_the_keychain() {
     let before = secrets.gets.load(Ordering::SeqCst);
     let _ = svc.javis_get_config().unwrap();
     let _ = svc.javis_status().unwrap();
-    assert_eq!(secrets.gets.load(Ordering::SeqCst), before, "mo Cai dat = 0 lan get Keychain");
+    assert_eq!(
+        secrets.gets.load(Ordering::SeqCst),
+        before,
+        "mo Cai dat = 0 lan get Keychain"
+    );
 }
 
 #[tokio::test]
@@ -750,7 +1011,12 @@ async fn token_canary_never_appears_in_history_errors_events_or_settings() {
     let o = r.unwrap();
     let mut seen = vec![format!("{o:?}")];
     seen.extend(ups.iter().map(|u| format!("{u:?}")));
-    seen.extend(svc.list_messages(o.conversation_id).unwrap().iter().map(|m| format!("{m:?}")));
+    seen.extend(
+        svc.list_messages(o.conversation_id)
+            .unwrap()
+            .iter()
+            .map(|m| format!("{m:?}")),
+    );
     seen.push(format!("{:?}", svc.javis_get_config().unwrap()));
     seen.push(format!("{:?}", svc.javis_status().unwrap()));
     // Cac duong loi.
@@ -778,14 +1044,28 @@ async fn session_canary_only_the_paired_id_is_kept_among_fifty() {
     assert_eq!(o.status, "completed");
     let mut seen = vec![format!("{o:?}")];
     seen.extend(ups.iter().map(|u| format!("{u:?}")));
-    seen.extend(svc.list_messages(o.conversation_id).unwrap().iter().map(|m| format!("{m:?}")));
+    seen.extend(
+        svc.list_messages(o.conversation_id)
+            .unwrap()
+            .iter()
+            .map(|m| format!("{m:?}")),
+    );
     seen.push(format!("{:?}", svc.javis_get_config().unwrap()));
     for s in &seen {
         assert!(!s.contains(CANARY_SESSION), "phien khac ro ri: {s}");
-        assert!(!s.contains("/secret/"), "files/ctx_path phai bi bo qua: {s}");
+        assert!(
+            !s.contains("/secret/"),
+            "files/ctx_path phai bi bo qua: {s}"
+        );
     }
     // Chi phien da ghep duoc doc chi tiet.
-    let details: Vec<_> = f.all().into_iter().filter(|r| r.method == "GET" && r.path.starts_with("/sessions/") && r.path != "/sessions/search").collect();
+    let details: Vec<_> = f
+        .all()
+        .into_iter()
+        .filter(|r| {
+            r.method == "GET" && r.path.starts_with("/sessions/") && r.path != "/sessions/search"
+        })
+        .collect();
     assert_eq!(details.len(), 1);
     assert!(details[0].path.ends_with(HEX));
 }
@@ -798,8 +1078,14 @@ async fn session_pairing_with_no_match_is_unconfirmed_not_a_failure() {
     ready(&svc, &f.url);
     let (r, ups) = ask(&svc, "Hi", None).await;
     assert_eq!(r.unwrap().status, "completed");
-    assert!(ups.iter().any(|u| u.kind == StreamKind::BrainCheck && u.text == "unconfirmed"));
-    assert_eq!(f.count("GET", "/sessions/search"), 1, "du phong tim theo dau danh dau");
+    assert!(ups
+        .iter()
+        .any(|u| u.kind == StreamKind::BrainCheck && u.text == "unconfirmed"));
+    assert_eq!(
+        f.count("GET", "/sessions/search"),
+        1,
+        "du phong tim theo dau danh dau"
+    );
 }
 
 // ---------- Kiem tra ket noi ----------
@@ -812,12 +1098,28 @@ async fn test_connection_reads_health_and_version_and_locks_after_429() {
     let t = svc.javis_test_connection().await.unwrap();
     assert!(t.ok);
     assert_eq!(t.server_version.as_deref(), Some("9.9.9"));
-    assert_eq!(svc.javis_get_config().unwrap().last_server_version.as_deref(), Some("9.9.9"));
-    assert_eq!(f.count("POST", "/chat/stream"), 0, "kiem tra ket noi khong goi /chat/stream");
+    assert_eq!(
+        svc.javis_get_config()
+            .unwrap()
+            .last_server_version
+            .as_deref(),
+        Some("9.9.9")
+    );
+    assert_eq!(
+        f.count("POST", "/chat/stream"),
+        0,
+        "kiem tra ket noi khong goi /chat/stream"
+    );
     f.set(|c| c.health_status = 429);
-    assert_eq!(svc.javis_test_connection().await.unwrap_err().code(), "provider_rate_limited");
+    assert_eq!(
+        svc.javis_test_connection().await.unwrap_err().code(),
+        "provider_rate_limited"
+    );
     let n = f.all().len();
-    assert_eq!(svc.javis_test_connection().await.unwrap_err().code(), "provider_rate_limited");
+    assert_eq!(
+        svc.javis_test_connection().await.unwrap_err().code(),
+        "provider_rate_limited"
+    );
     assert_eq!(f.all().len(), n, "dang khoa 60 s: khong goi them");
 }
 
@@ -825,13 +1127,29 @@ async fn test_connection_reads_health_and_version_and_locks_after_429() {
 async fn brain_list_rules() {
     let (svc, _) = service();
     let a = svc.javis_brain_save(None, "A", "/home/a").unwrap();
-    assert_eq!(svc.javis_brain_save(None, "Dup", "/home/a/").unwrap_err().code(), "javis_brain_duplicate");
-    assert_eq!(svc.javis_brain_save(None, "Rel", "relative/path").unwrap_err().code(), "javis_brain_path_invalid");
+    assert_eq!(
+        svc.javis_brain_save(None, "Dup", "/home/a/")
+            .unwrap_err()
+            .code(),
+        "javis_brain_duplicate"
+    );
+    assert_eq!(
+        svc.javis_brain_save(None, "Rel", "relative/path")
+            .unwrap_err()
+            .code(),
+        "javis_brain_path_invalid"
+    );
     assert!(svc.javis_brain_save(None, "", "/home/x").is_err());
     for i in 0..9 {
-        svc.javis_brain_save(None, &format!("B{i}"), &format!("/home/b{i}")).unwrap();
+        svc.javis_brain_save(None, &format!("B{i}"), &format!("/home/b{i}"))
+            .unwrap();
     }
-    assert_eq!(svc.javis_brain_save(None, "Eleven", "/home/eleven").unwrap_err().code(), "javis_brain_limit_reached");
+    assert_eq!(
+        svc.javis_brain_save(None, "Eleven", "/home/eleven")
+            .unwrap_err()
+            .code(),
+        "javis_brain_limit_reached"
+    );
     svc.javis_brain_remove(a).unwrap();
     assert_eq!(svc.javis_get_config().unwrap().brains.len(), 9);
 }

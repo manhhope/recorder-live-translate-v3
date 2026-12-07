@@ -10,7 +10,7 @@ pub mod error;
 pub mod parser;
 pub mod session;
 
-pub use config::SonioxConfig;
+pub use config::{trim_context, SonioxConfig, CONTEXT_BACKOFF_STEPS};
 pub use error::{classify, SonioxError};
 pub use parser::{parse_response, SonioxResponse};
 pub use session::{run_session, Auth, Event, ReconnectPolicy, SessionSettings};

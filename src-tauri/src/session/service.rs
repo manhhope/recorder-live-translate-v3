@@ -42,6 +42,13 @@ pub struct StartParams {
     pub listen_langs: Vec<String>,
     pub mode: RecordMode,
     pub title: Option<String>,
+    /// Du an thuat ngu cua phien (N-7); `None` = chi thuat ngu Chung va muc cua cuoc hop.
+    #[serde(default)]
+    pub project_id: Option<i64>,
+}
+
+fn is_zero_u8(v: &u8) -> bool {
+    *v == 0
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
@@ -55,6 +62,15 @@ pub struct LineDto {
     pub translated_text: Option<String>,
     /// Khoa nguoi noi (ADR-20); `None` khi phien khong bat nhan. Ten hien thi doc qua `speakers_list`.
     pub speaker_key: Option<String>,
+    /// Id cac dong da luu cua dong hien thi (N-3: sua nhan nguoi noi ap cho tung dong da luu).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fragment_ids: Vec<i64>,
+    /// Co "doan" nhan (bit: 1 ngan, 2 ke thua, 4 thieu so); 0 = chac chan.
+    #[serde(default, skip_serializing_if = "is_zero_u8")]
+    pub speaker_guess: u8,
+    /// Nguoi dung da sua nhan tay (chi dien khi giao dien nap lai dong giua phien; su kien dong moi luon la false).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub speaker_edited: bool,
     /// Chu cua CHINH mau vua chot (dong hien thi co the gom nhieu mau): giao dien cat phan nay khoi chu tam dang noi.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fragment_source: Option<String>,
@@ -153,6 +169,11 @@ pub enum UiEvent {
     /// khong co micro), `translation_quota` (het quota Soniox: van ghi am cuc bo, khong co ban dich).
     Notice {
         code: &'static str,
+    },
+    /// So thuat ngu da gui Soniox luc mo phien va so khong gui duoc vi gioi han (AC-N7.9.2). Chi so, khong co chu.
+    Vocabulary {
+        sent: usize,
+        skipped: usize,
     },
 }
 
@@ -290,7 +311,8 @@ pub fn rejected_detail(e: &SonioxError) -> Option<String> {
 pub fn classify_soniox(e: &SonioxError) -> ErrKind {
     match e {
         SonioxError::Auth { .. } => ErrKind::Auth,
-        SonioxError::Rejected { .. } => ErrKind::Rejected,
+        // Khoa tam het han khong phai khoa sai: khong duoc bao "khoa sai".
+        SonioxError::Rejected { .. } | SonioxError::TempKeySessionExpired => ErrKind::Rejected,
         SonioxError::QuotaExhausted { .. } => ErrKind::Quota,
         SonioxError::Timeout => ErrKind::Timeout,
         _ => ErrKind::Network,
@@ -350,7 +372,9 @@ fn mask_bearer(s: &str) -> String {
     let mut i = 0;
     while i < s.len() {
         let rest = &lower[i..];
-        let key = ["bearer ", "authorization:", "authorization="].into_iter().find(|k| rest.starts_with(k));
+        let key = ["bearer ", "authorization:", "authorization="]
+            .into_iter()
+            .find(|k| rest.starts_with(k));
         if let Some(k) = key {
             out.push_str(&s[i..i + k.len()]);
             i += k.len();
@@ -362,7 +386,11 @@ fn mask_bearer(s: &str) -> String {
             if lower[i..].starts_with("bearer ") {
                 continue;
             }
-            while i < s.len() && !s.as_bytes()[i].is_ascii_whitespace() && s.as_bytes()[i] != b'"' && s.as_bytes()[i] != b'\'' {
+            while i < s.len()
+                && !s.as_bytes()[i].is_ascii_whitespace()
+                && s.as_bytes()[i] != b'"'
+                && s.as_bytes()[i] != b'\''
+            {
                 i += 1;
             }
             out.push_str("[che]");
@@ -775,15 +803,29 @@ impl SessionService {
         }
     }
 
-    /// Chup glossary LUC MO PHIEN thanh `context` gui Soniox (AC-04.1, gioi han ky tu theo Soniox) va danh dau
-    /// cac muc da gui. Cau hinh da chot vao `SessionSettings` nen doi thuat ngu giua phien chi co hieu luc o phien sau
-    /// (ke ca khi Soniox noi lai giua phien: van gui lai ban chup cu).
-    fn glossary_context(&self, target: &str, listen: &[String]) -> Option<serde_json::Value> {
+    /// Chup thuat ngu hieu luc LUC MO PHIEN (Chung + du an + muc nhap cua cuoc hop) thanh `context` gui Soniox
+    /// (AC-04.1, AC-N7.4) va danh dau cac muc da gui. Cau hinh da chot vao `SessionSettings` nen doi thuat ngu giua phien
+    /// chi co hieu luc o phien sau (ke ca khi Soniox noi lai giua phien: van gui lai ban chup cu).
+    /// Tra them (so da gui, so khong gui duoc) de ghi vao phien sau khi mo thanh cong; khong ghi chu thuat ngu.
+    fn glossary_context(
+        &self,
+        target: &str,
+        listen: &[String],
+        project_id: Option<i64>,
+    ) -> (Option<serde_json::Value>, usize, usize) {
         let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
-        let built = glossary::build_soniox_context(&store, target, listen).ok()?;
-        let ctx = built.context?;
+        let req = glossary::Request {
+            target_lang: target.into(),
+            listen_langs: listen.to_vec(),
+            project_id,
+            meeting: glossary::Meeting::Draft,
+            for_soniox: true,
+        };
+        let Ok(built) = glossary::build_context(&store, &req) else {
+            return (None, 0, 0);
+        };
         let _ = glossary::mark_used(&store, &built.sent_ids, &rlt_core::session::iso_now());
-        Some(ctx)
+        (built.context, built.sent, built.skipped)
     }
 
     fn build_source(&self, mode: RecordMode, on_level: LevelFn) -> Result<BuiltSource, AudioError> {
@@ -881,16 +923,13 @@ impl SessionService {
                 rlt_core::session::iso_now()[..16].replace('T', " ")
             )
         });
+        let (context, vocab_sent, vocab_skipped) =
+            self.glossary_context(&p.target_lang, &p.listen_langs, p.project_id);
         let mut cfg = SessionConfig::new(
             &id,
             title,
             &p.target_lang,
-            self.soniox_settings(
-                &p.target_lang,
-                &p.listen_langs,
-                self.glossary_context(&p.target_lang, &p.listen_langs),
-                speaker_labels,
-            ),
+            self.soniox_settings(&p.target_lang, &p.listen_langs, context, speaker_labels),
             auth,
         );
         cfg.speaker_labels = speaker_labels;
@@ -927,6 +966,21 @@ impl SessionService {
                 return Err(start_error_string(code, &e));
             }
         };
+        {
+            // Phien da co dong trong CSDL: gan du an, nhan muc nhap cua cuoc hop, ghi so muc gui/khong gui (chi SO).
+            let store = self.store.lock().unwrap_or_else(|e| e.into_inner());
+            let _ = glossary::set_session_project(&store, &id, p.project_id);
+            let _ = glossary::adopt_drafts(&store, &id);
+            let _ = glossary::set_vocabulary_counts(&store, &id, vocab_sent, vocab_skipped);
+        }
+        log_event(
+            "glossary_context_sent",
+            &[
+                ("session", id.clone()),
+                ("sent", vocab_sent.to_string()),
+                ("skipped", vocab_skipped.to_string()),
+            ],
+        );
         let shown: Arc<Mutex<Vec<LineDto>>> = Arc::default();
         *self.active.lock().unwrap_or_else(|e| e.into_inner()) = Some(Active {
             handle,
@@ -935,6 +989,12 @@ impl SessionService {
         });
         if let Some(code) = notice {
             sink(UiEvent::Notice { code });
+        }
+        if vocab_sent + vocab_skipped > 0 {
+            sink(UiEvent::Vocabulary {
+                sent: vocab_sent,
+                skipped: vocab_skipped,
+            });
         }
         tokio::spawn(pump(
             rx,
@@ -957,6 +1017,21 @@ impl SessionService {
             CoreError::Transition(_) => "invalid_state".to_string(),
             _ => "session_closed".to_string(),
         })
+    }
+
+    /// Do dai am thanh da ghi cua phien dang chay (ms), xap xi theo moc cuoi cung cua cac dong da luu. None khi khong co phien
+    /// hoac chua co dong nao. Chi doc, khoa kho trong khoang rat ngan.
+    pub fn recorded_ms(&self) -> Option<i64> {
+        let id = self.active_session_id()?;
+        let s = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        s.conn()
+            .query_row(
+                "SELECT MAX(COALESCE(end_offset_ms, offset_ms)) FROM caption_lines WHERE session_id = ?1",
+                [id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .ok()
+            .flatten()
     }
 
     pub fn pause(&self) -> Result<(), String> {
@@ -1036,6 +1111,9 @@ async fn pump(
                         source_text: d.source_text,
                         translated_text: d.translated_text,
                         speaker_key: d.speaker_key,
+                        fragment_ids: d.fragment_ids,
+                        speaker_guess: d.speaker_guess,
+                        speaker_edited: false,
                         fragment_source: Some(d.fragment_source),
                         fragment_translation: d.fragment_translation,
                     };
@@ -1080,6 +1158,23 @@ async fn pump(
                 errs.raise(k);
                 update(&sink, &mut shown, errs.current(), &why);
             }
+            CoreEvent::ContextReduced {
+                percent_kept,
+                terms_kept,
+            } => {
+                // Chi ghi so luong, khong ghi chu thuat ngu (AC-N7.9.2).
+                log_event(
+                    "glossary_context_reduced",
+                    &[
+                        ("session", session_id.clone()),
+                        ("percent_kept", percent_kept.to_string()),
+                        ("terms_kept", terms_kept.to_string()),
+                    ],
+                );
+                sink(UiEvent::Notice {
+                    code: "context_reduced",
+                });
+            }
             CoreEvent::Device(DeviceEvent::PermissionRevoked) => {
                 crate::diag::log("device", "permission_revoked");
                 errs.raise(ErrKind::Permission);
@@ -1119,10 +1214,16 @@ async fn pump(
                     code: "translation_quota",
                 });
             }
-            CoreEvent::StoreError(m) => log_event(
-                "store_error",
-                &[("session", session_id.clone()), ("detail", m)],
-            ),
+            CoreEvent::StoreError(m) => {
+                // Loi ghi do het cho (SQLITE_FULL, ENOSPC, ERROR_DISK_FULL): bao cho bo canh dia de tam dung phien.
+                if rlt_platform::disk::is_disk_full_text(&m) {
+                    rlt_platform::disk::note_write_failed();
+                }
+                log_event(
+                    "store_error",
+                    &[("session", session_id.clone()), ("detail", m)],
+                )
+            }
             CoreEvent::Stopped {
                 lines,
                 duration_ms,
@@ -1350,6 +1451,17 @@ mod tests {
         t.raise(ErrKind::Quota);
         assert!(t.recovered());
         assert_eq!(t.current(), Some(ErrKind::Quota));
+    }
+
+    /// US-B21 / ADR-26: khoa tam het han (403 `temp_api_key_session_expired`) KHONG la "khoa sai" va khong thu lai.
+    #[test]
+    fn expired_temp_key_is_not_reported_as_a_wrong_key() {
+        let e = rlt_soniox::classify(403, Some("temp_api_key_session_expired"), "expired");
+        assert_eq!(classify_soniox(&e), ErrKind::Rejected);
+        assert_ne!(classify_soniox(&e), ErrKind::Auth);
+        // 403 khac van la khoa sai (BYOK khong doi).
+        assert_eq!(classify_soniox(&rlt_soniox::classify(403, None, "")), ErrKind::Auth);
+        assert_eq!(classify_soniox(&rlt_soniox::classify(401, None, "")), ErrKind::Auth);
     }
 
     #[test]

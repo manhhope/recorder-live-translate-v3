@@ -1,0 +1,1020 @@
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.ts:7:60). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/screens/Record.svelte:68:13 This reference only captures the initial value of `tp`. Did you mean to reference it inside a closure instead?
+[WebServer] https://svelte.dev/e/state_referenced_locally
+[WebServer] 66:   // Tuy chinh hien thi transcript: nho lan sau, ap ngay. `view` dung chung voi bo chuyen Both/Dich/Nguon (app.view).
+[WebServer] 67:   let tp = $state(loadPrefs());
+[WebServer] 68:   app.view = tp.view;
+[WebServer]                    ^
+[WebServer] 69:   const mq = typeof matchMedia === "function" ? matchMedia("(prefers-color-scheme: dark)") : null;
+[WebServer] 70:   let sysDark = $state(mq?.matches ?? false);
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/screens/Sessions.svelte:231:10 `<figcaption>` must be first or last child of `<figure>`
+[WebServer] https://svelte.dev/e/a11y_figcaption_index
+[WebServer] 229:         <figure class="cap">
+[WebServer] 230:           {#if c.thumbDataUrl}<img src={c.thumbDataUrl} alt={fmtClock(Math.floor(c.offsetMs / 1000))} />{/if}
+[WebServer] 231:           <figcaption class="ts">{fmtClock(Math.floor(c.offsetMs / 1000))}</figcaption>
+[WebServer]                                                                                             ^
+[WebServer] 232:           <button type="button" class="btn sm" aria-pressed={c.isAttached} onclick={() => attach(c)}>{$_(c.isAttached ? "ses.detach" : "ses.attach")}</button>
+[WebServer] 233:         </figure>
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/lib/WhatsNew.svelte:35:4 noninteractive element cannot have nonnegative tabIndex value
+[WebServer] https://svelte.dev/e/a11y_no_noninteractive_tabindex
+[WebServer] 33:       <button type="button" class="btn icon ghost" bind:this={xBtn} aria-label={$_("wn.close")} title={$_("wn.close")} onclick={closeWhatsNew}><Icon name="close" /></button>
+[WebServer] 34:     </header>
+[WebServer] 35:     <div class="wn-b" tabindex="0">
+[WebServer]               ^
+[WebServer] 36:       {#each whatsNew.notes as g (g.group)}
+[WebServer] 37:         <h4 class="wn-g">{$_("wn.group." + g.group)}</h4>
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/lib/FirstRun.svelte:96:4 noninteractive element cannot have nonnegative tabIndex value
+[WebServer] https://svelte.dev/e/a11y_no_noninteractive_tabindex
+[WebServer] 94:       <button type="button" class="btn icon ghost" aria-label={t("g.close")} title={t("g.close")} data-testid="fr-close" onclick={closeFirstRun}><Icon name="close" /></button>
+[WebServer] 95:     </header>
+[WebServer] 96:     <div class="wn-b" tabindex="0">
+[WebServer]               ^
+[WebServer] 97:       <p class="hint fr-sub">{t("fr.sub")}</p>
+[WebServer] 98:       <ol class="fr-steps" aria-label={t("fr.step", { n: step + 1, m: 3 })}>
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/lib/PermWelcome.svelte:53:4 noninteractive element cannot have nonnegative tabIndex value
+[WebServer] https://svelte.dev/e/a11y_no_noninteractive_tabindex
+[WebServer] 51:       <button type="button" class="btn icon ghost" aria-label={$_("pw.close")} title={$_("pw.close")} onclick={closePermWelcome}><Icon name="close" /></button>
+[WebServer] 52:     </header>
+[WebServer] 53:     <div class="wn-b" tabindex="0">
+[WebServer]               ^
+[WebServer] 54:       <p class="hint pw-intro">{$_("pw.intro")}</p>
+[WebServer] 55:       {#each permWelcome.keys as k (k)}
+[WebServer] 8:31:58 am [vite-plugin-svelte] src/ai/ModelHelpDialog.svelte:95:2 Elements with the 'dialog' interactive role must have a tabindex value
+[WebServer] https://svelte.dev/e/a11y_interactive_supports_focus
+[WebServer] 93: <div use:portal class="hm-lh" role="presentation" data-testid="model-help-layer" onpointerdown={(e) => { downOnScrim = e.target === e.currentTarget; }} onclick={(e) => { if (downOnScrim && e.target === e.currentTarget) onClose(); downOnScrim = false; }}>
+[WebServer] 94:   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+[WebServer] 95:   <div class="hm-dlg" role="dialog" aria-modal="true" aria-labelledby="hmt-{uid}" data-testid="help-dialog-{topic}" bind:this={root} onkeydown={onKey}>
+[WebServer]             ^
+[WebServer] 96:     <header>
+[WebServer] 97:       <div class="hd">
+[WebServer] (!) Your Vite config uses features that are unsupported by `configLoader: 'native'`, which is planned to become the default in a future major version of Vite:
+[WebServer]   - `__dirname` (vite.config.ts:7:60). Use `import.meta.dirname` instead
+[WebServer] Set `VITE_CONFIG_NATIVE_IGNORE_WARNING=true` to suppress this warning.
+
+Running 958 tests using 4 workers
+
+  ✓    4 [chromium] › test/e2e/account.spec.ts:15:3 › Cai dat: Tai khoan (dang nhap Google) › chua cau hinh may chu: nut dang nhap khong hien, co giai thich, khong goi lenh dang nhap (571ms)
+  ✓    2 [chromium] › test/e2e/account.spec.ts:56:3 › Cai dat: Tai khoan (dang nhap Google) › tu choi dieu khoan: khong goi may chu them, quay ve nut dang nhap (633ms)
+  ✓    3 [chromium] › test/e2e/account.spec.ts:23:3 › Cai dat: Tai khoan (dang nhap Google) › chua dang nhap: nut chu chinh thuc, ghi chu chi nhan email, bam -> cho -> huy khong tao tai khoan (653ms)
+  ✓    1 [chromium] › test/e2e/account.spec.ts:38:3 › Cai dat: Tai khoan (dang nhap Google) › dang nhap lan dau: dieu khoan -> chap nhan -> da dang nhap, goi 3600 giay, goi tra phi chua mo (655ms)
+  ✓    6 [chromium] › test/e2e/account.spec.ts:84:3 › Cai dat: Tai khoan (dang nhap Google) › da dang nhap san: hien email, thiet bi, ghi chu dang xuat khong rut quyen o Google, mo trang quan ly quyen (307ms)
+  ✓    8 [chromium] › test/e2e/account.spec.ts:108:3 › Cai dat: Tai khoan (dang nhap Google) › dang xuat khong co phien: lam ngay, khong hoi; dang xuat moi thiet bi gui allDevices (323ms)
+  ✓    7 [chromium] › test/e2e/account.spec.ts:96:3 › Cai dat: Tai khoan (dang nhap Google) › dang xuat: khong hoi khi khong co phien; co phien dang chay thi hoi truoc roi moi dang xuat (337ms)
+  ✓    5 [chromium] › test/e2e/account.spec.ts:66:3 › Cai dat: Tai khoan (dang nhap Google) › het ma loi dang nhap hien dung chu: tu choi, email chua xac minh, het gio, offline, dich vu khong tra loi (511ms)
+  ✓    9 [chromium] › test/e2e/account.spec.ts:118:3 › Cai dat: Tai khoan (dang nhap Google) › het phien: hien yeu cau dang nhap lai bang chu cua spec va van co nut dang nhap (307ms)
+  ✓   10 [chromium] › test/e2e/account.spec.ts:125:3 › Cai dat: Tai khoan (dang nhap Google) › may thu 6: hien danh sach de thay mot may, goi lai voi replaceDeviceId (352ms)
+  ✓   11 [chromium] › test/e2e/account.spec.ts:137:3 › Cai dat: Tai khoan (dang nhap Google) › xoa tai khoan: ghi chu khong rut quyen o Google, xac nhan bang Google, xong ve man chua dang nhap (353ms)
+  ✓   12 [chromium] › test/e2e/account.spec.ts:148:3 › Cai dat: Tai khoan (dang nhap Google) › xoa nham tai khoan Google: bao dung chu, van con dang nhap (352ms)
+  ✓   13 [chromium] › test/e2e/account.spec.ts:157:3 › Cai dat: Tai khoan (dang nhap Google) › BYOK khong doi: dang nhap va dang xuat khong ghi hay xoa khoa Soniox cua nguoi dung (291ms)
+  ✓   15 [chromium] › test/e2e/ai-cli.spec.ts:29:5 › Hoi AI qua CLI (en) › Codex BAT mac dinh (3.0.6): co the Codex trong cai dat va trong o chon mac dinh, canh Claude (323ms)
+  ✓   14 [chromium] › test/e2e/ai-cli.spec.ts:7:5 › Hoi AI qua CLI (en) › dong y lan dau: phai tick o rui ro moi bam Dong y duoc, va luc nao cung co ghi chu rui ro (349ms)
+  ✓   16 [chromium] › test/e2e/ai-cli.spec.ts:41:5 › Hoi AI qua CLI (en) › tu do CLI khi mo tab: hien duong dan, phien ban, trang thai; o duong dan nam trong muc Nang cao dang dong (432ms)
+  ✓   17 [chromium] › test/e2e/ai-cli.spec.ts:61:5 › Hoi AI qua CLI (en) › cai dat: the Claude CLI co ghi chu rui ro, duong dan tuong doi bi chan Luu, thu ket noi chay (425ms)
+  ✓   18 [chromium] › test/e2e/ai-cli.spec.ts:81:5 › Hoi AI qua CLI (en) › dang nhap Claude trong app: hien link gia, mo/chep, dan ma, xong; ma khong hien lai; Huy duoc (532ms)
+  ✓   21 [chromium] › test/e2e/ai-cli.spec.ts:7:5 › Hoi AI qua CLI (pt-PT) › dong y lan dau: phai tick o rui ro moi bam Dong y duoc, va luc nao cung co ghi chu rui ro (266ms)
+  ✓   20 [chromium] › test/e2e/ai-cli.spec.ts:129:5 › Hoi AI qua CLI (en) › the Antigravity (agy): chua cai thi hien huong dan cai, khong co nut dang nhap trong app, co ghi chu dang nhap o terminal (410ms)
+  ✓   22 [chromium] › test/e2e/ai-cli.spec.ts:29:5 › Hoi AI qua CLI (pt-PT) › Codex BAT mac dinh (3.0.6): co the Codex trong cai dat va trong o chon mac dinh, canh Claude (293ms)
+  ✓   23 [chromium] › test/e2e/ai-cli.spec.ts:41:5 › Hoi AI qua CLI (pt-PT) › tu do CLI khi mo tab: hien duong dan, phien ban, trang thai; o duong dan nam trong muc Nang cao dang dong (384ms)
+  ✓   24 [chromium] › test/e2e/ai-cli.spec.ts:61:5 › Hoi AI qua CLI (pt-PT) › cai dat: the Claude CLI co ghi chu rui ro, duong dan tuong doi bi chan Luu, thu ket noi chay (389ms)
+  ✓   25 [chromium] › test/e2e/ai-cli.spec.ts:81:5 › Hoi AI qua CLI (pt-PT) › dang nhap Claude trong app: hien link gia, mo/chep, dan ma, xong; ma khong hien lai; Huy duoc (510ms)
+  ✓   27 [chromium] › test/e2e/ai-cli.spec.ts:129:5 › Hoi AI qua CLI (pt-PT) › the Antigravity (agy): chua cai thi hien huong dan cai, khong co nut dang nhap trong app, co ghi chu dang nhap o terminal (365ms)
+  ✓   29 [chromium] › test/e2e/ai-cli.spec.ts:181:5 › Cai CLI trong app (en) › da cai thi KHONG co nut cai (267ms)
+  ✓   28 [chromium] › test/e2e/ai-cli.spec.ts:166:5 › Cai CLI trong app (en) › 3 trang thai nut: Codex va agy co Cai giup + Chep lenh; Claude CHI co Chep lenh (323ms)
+  ✓   19 [chromium] › test/e2e/ai-cli.spec.ts:110:5 › Hoi AI qua CLI (en) › dang nhap Codex trong app: ma 9 ky tu chu to co nut chep, link trang thiet bi co nut mo, roi Da dang nhap (3.8s)
+  ✓   32 [chromium] › test/e2e/ai-cli.spec.ts:227:5 › Cai CLI trong app (en) › Huy khi dang cai (362ms)
+  ✓   31 [chromium] › test/e2e/ai-cli.spec.ts:217:5 › Cai CLI trong app (en) › Cai giup agy: hop xac nhan hien lenh curl; dong y thi goi dung nha cung cap (2.6s)
+  ✓   30 [chromium] › test/e2e/ai-cli.spec.ts:187:5 › Cai CLI trong app (en) › Cai giup Codex: hop xac nhan hien DUNG lenh; Khong phai bam thi khong chay; dong y thi chay, xong tu Re-check (2.8s)
+  ✓   34 [chromium] › test/e2e/ai-cli.spec.ts:249:5 › Cai CLI trong app (en) › Codex khong co npm: bao ro, nut Cai giup tat, van chep lenh duoc (287ms)
+  ✓   26 [chromium] › test/e2e/ai-cli.spec.ts:110:5 › Hoi AI qua CLI (pt-PT) › dang nhap Codex trong app: ma 9 ky tu chu to co nut chep, link trang thiet bi co nut mo, roi Da dang nhap (3.8s)
+  ✓   36 [chromium] › test/e2e/ai-cli.spec.ts:166:5 › Cai CLI trong app (pt-PT) › 3 trang thai nut: Codex va agy co Cai giup + Chep lenh; Claude CHI co Chep lenh (328ms)
+  ✓   35 [chromium] › test/e2e/ai-cli.spec.ts:257:5 › Cai CLI trong app (en) › Chep lenh va mo trang cai: clipboard co dung lenh, trang mo qua lenh co dinh (khong gui URL) (509ms)
+  ✓   37 [chromium] › test/e2e/ai-cli.spec.ts:181:5 › Cai CLI trong app (pt-PT) › da cai thi KHONG co nut cai (289ms)
+  ✓   40 [chromium] › test/e2e/ai-cli.spec.ts:227:5 › Cai CLI trong app (pt-PT) › Huy khi dang cai (381ms)
+  ✓   33 [chromium] › test/e2e/ai-cli.spec.ts:238:5 › Cai CLI trong app (en) › Cai loi: bao loi ro va hien dong cuoi cua dau ra; con nut thu lai (2.7s)
+  ✓   42 [chromium] › test/e2e/ai-cli.spec.ts:249:5 › Cai CLI trong app (pt-PT) › Codex khong co npm: bao ro, nut Cai giup tat, van chep lenh duoc (269ms)
+  ✓   39 [chromium] › test/e2e/ai-cli.spec.ts:217:5 › Cai CLI trong app (pt-PT) › Cai giup agy: hop xac nhan hien lenh curl; dong y thi goi dung nha cung cap (2.6s)
+  ✓   43 [chromium] › test/e2e/ai-cli.spec.ts:257:5 › Cai CLI trong app (pt-PT) › Chep lenh va mo trang cai: clipboard co dung lenh, trang mo qua lenh co dinh (khong gui URL) (476ms)
+  ✓   38 [chromium] › test/e2e/ai-cli.spec.ts:187:5 › Cai CLI trong app (pt-PT) › Cai giup Codex: hop xac nhan hien DUNG lenh; Khong phai bam thi khong chay; dong y thi chay, xong tu Re-check (2.8s)
+  ✓   44 [chromium] › test/e2e/ai-summary.spec.ts:24:5 › Bien ban cuoc ghi (en) › man Phien: nut Tom tat o thanh tren goi ask_ai_open(phien, summary), KHONG con nut Hoi AI o do; nut noi van co (231ms)
+  ✓   45 [chromium] › test/e2e/ai-summary.spec.ts:35:5 › Bien ban cuoc ghi (en) › the hien uoc tinh truoc khi chay (chua goi nha cung cap), chay ra ban nhap AI co nhan, noi dung la van ban thuan (218ms)
+  ✓   46 [chromium] › test/e2e/ai-summary.spec.ts:55:5 › Bien ban cuoc ghi (en) › tran 200.000 ky tu va cat cac doan dau: co thong bao ro truoc khi chay (172ms)
+  ✓   48 [chromium] › test/e2e/ai-summary.spec.ts:82:5 › Bien ban cuoc ghi (en) › loi giua chung: bao ma loi, khong co ban nhap gia, khong ghi gi (203ms)
+  ✓   47 [chromium] › test/e2e/ai-summary.spec.ts:66:5 › Bien ban cuoc ghi (en) › huy giua chung: nut Huy dung lenh, khong hien ban gia, ghi ro da huy, van chay lai duoc (241ms)
+  ✓   41 [chromium] › test/e2e/ai-cli.spec.ts:238:5 › Cai CLI trong app (pt-PT) › Cai loi: bao loi ro va hien dong cuoi cua dau ra; con nut thu lai (2.7s)
+  ✓   49 [chromium] › test/e2e/ai-summary.spec.ts:95:5 › Bien ban cuoc ghi (en) › dich bien ban: nut dich tao ban o ngon ngu con lai co nhan do AI dich, khong dung ban dich cua Soniox (286ms)
+  ✓   52 [chromium] › test/e2e/ai-summary.spec.ts:140:5 › Bien ban cuoc ghi (en) › xuat: xem truoc va luu file ghi ten mac dinh, bao ro duong dan da luu (277ms)
+  ✓   51 [chromium] › test/e2e/ai-summary.spec.ts:124:5 › Bien ban cuoc ghi (en) › Soan lai khi da sua phai hoi xac nhan, giu ban hien tai lam ban truoc va cho khoi phuc (329ms)
+  ✓   53 [chromium] › test/e2e/ai-summary.spec.ts:24:5 › Bien ban cuoc ghi (pt-PT) › man Phien: nut Tom tat o thanh tren goi ask_ai_open(phien, summary), KHONG con nut Hoi AI o do; nut noi van co (275ms)
+  ✓   55 [chromium] › test/e2e/ai-summary.spec.ts:55:5 › Bien ban cuoc ghi (pt-PT) › tran 200.000 ky tu va cat cac doan dau: co thong bao ro truoc khi chay (171ms)
+  ✓   54 [chromium] › test/e2e/ai-summary.spec.ts:35:5 › Bien ban cuoc ghi (pt-PT) › the hien uoc tinh truoc khi chay (chua goi nha cung cap), chay ra ban nhap AI co nhan, noi dung la van ban thuan (237ms)
+  ✓   56 [chromium] › test/e2e/ai-summary.spec.ts:66:5 › Bien ban cuoc ghi (pt-PT) › huy giua chung: nut Huy dung lenh, khong hien ban gia, ghi ro da huy, van chay lai duoc (241ms)
+  ✓   57 [chromium] › test/e2e/ai-summary.spec.ts:82:5 › Bien ban cuoc ghi (pt-PT) › loi giua chung: bao ma loi, khong co ban nhap gia, khong ghi gi (205ms)
+  ✓   58 [chromium] › test/e2e/ai-summary.spec.ts:95:5 › Bien ban cuoc ghi (pt-PT) › dich bien ban: nut dich tao ban o ngon ngu con lai co nhan do AI dich, khong dung ban dich cua Soniox (251ms)
+  ✓   60 [chromium] › test/e2e/ai-summary.spec.ts:124:5 › Bien ban cuoc ghi (pt-PT) › Soan lai khi da sua phai hoi xac nhan, giu ban hien tai lam ban truoc va cho khoi phuc (301ms)
+  ✓   61 [chromium] › test/e2e/ai-summary.spec.ts:140:5 › Bien ban cuoc ghi (pt-PT) › xuat: xem truoc va luu file ghi ten mac dinh, bao ro duong dan da luu (218ms)
+  ✓   62 [chromium] › test/e2e/ai-summary.spec.ts:162:1 › dung nha cung cap CLI: phai co dong y (hop thoai dong y co san) truoc khi chay duoc (196ms)
+  ✓   63 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:28:7 › Hoi AI can trai chu tra loi (en, 1100x760) › tra loi xong + cau hoi nguoi dung: bong bong AI can trai, cau hoi van o ben phai (201ms)
+  ✓   64 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:46:7 › Hoi AI can trai chu tra loi (en, 1100x760) › dang stream (doan do): can trai (216ms)
+  ✓   65 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:58:7 › Hoi AI can trai chu tra loi (en, 1100x760) › tra loi loi: khung loi can trai (217ms)
+  ✓   67 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:28:7 › Hoi AI can trai chu tra loi (en, 640x480) › tra loi xong + cau hoi nguoi dung: bong bong AI can trai, cau hoi van o ben phai (212ms)
+  ✓   66 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:69:7 › Hoi AI can trai chu tra loi (en, 1100x760) › co chip trich dan tai lieu: bong bong (chua chip) va dong tai lieu da dung can trai (248ms)
+  ✓   68 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:46:7 › Hoi AI can trai chu tra loi (en, 640x480) › dang stream (doan do): can trai (194ms)
+  ✓   69 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:58:7 › Hoi AI can trai chu tra loi (en, 640x480) › tra loi loi: khung loi can trai (191ms)
+  ✓   71 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:28:7 › Hoi AI can trai chu tra loi (pt-PT, 1100x760) › tra loi xong + cau hoi nguoi dung: bong bong AI can trai, cau hoi van o ben phai (215ms)
+  ✓   70 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:69:7 › Hoi AI can trai chu tra loi (en, 640x480) › co chip trich dan tai lieu: bong bong (chua chip) va dong tai lieu da dung can trai (229ms)
+  ✓   72 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:46:7 › Hoi AI can trai chu tra loi (pt-PT, 1100x760) › dang stream (doan do): can trai (213ms)
+  ✓   73 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:58:7 › Hoi AI can trai chu tra loi (pt-PT, 1100x760) › tra loi loi: khung loi can trai (201ms)
+  ✓   50 [chromium] › test/e2e/ai-summary.spec.ts:111:5 › Bien ban cuoc ghi (en) › sua tay doi nguon goc sang 'Da sua', tu luu sau 2 giay va khong goi nha cung cap (2.5s)
+  ✓   75 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:28:7 › Hoi AI can trai chu tra loi (pt-PT, 640x480) › tra loi xong + cau hoi nguoi dung: bong bong AI can trai, cau hoi van o ben phai (226ms)
+  ✓   74 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:69:7 › Hoi AI can trai chu tra loi (pt-PT, 1100x760) › co chip trich dan tai lieu: bong bong (chua chip) va dong tai lieu da dung can trai (251ms)
+  ✓   76 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:46:7 › Hoi AI can trai chu tra loi (pt-PT, 640x480) › dang stream (doan do): can trai (229ms)
+  ✓   77 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:58:7 › Hoi AI can trai chu tra loi (pt-PT, 640x480) › tra loi loi: khung loi can trai (198ms)
+  ✓   78 [chromium] › test/e2e/ask-ai-can-trai.spec.ts:69:7 › Hoi AI can trai chu tra loi (pt-PT, 640x480) › co chip trich dan tai lieu: bong bong (chua chip) va dong tai lieu da dung can trai (271ms)
+  ✓   79 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:15:5 › Chi con nut noi Hoi AI (en) › man Ghi: thanh tren khong co nut Hoi AI (nghi va dang ghi); nut noi van mo cua so noi (242ms)
+  ✓   80 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:30:5 › Chi con nut noi Hoi AI (en) › chi tiet Phien: thanh tren khong co nut Hoi AI (con Tom tat); nut noi mo cua so noi, phien dang xem la muc tieu (257ms)
+  ✓   81 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:43:5 › Chi con nut noi Hoi AI (en) › cua so noi: muc tieu s-weekly, bam tom tat thi hoi dung bien ban do (200ms)
+  ✓   59 [chromium] › test/e2e/ai-summary.spec.ts:111:5 › Bien ban cuoc ghi (pt-PT) › sua tay doi nguon goc sang 'Da sua', tu luu sau 2 giay va khong goi nha cung cap (2.5s)
+  ✓   82 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:15:5 › Chi con nut noi Hoi AI (pt-PT) › man Ghi: thanh tren khong co nut Hoi AI (nghi va dang ghi); nut noi van mo cua so noi (241ms)
+  ✓   84 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:43:5 › Chi con nut noi Hoi AI (pt-PT) › cua so noi: muc tieu s-weekly, bam tom tat thi hoi dung bien ban do (231ms)
+  ✓   83 [chromium] › test/e2e/ask-ai-chi-nut-noi.spec.ts:30:5 › Chi con nut noi Hoi AI (pt-PT) › chi tiet Phien: thanh tren khong co nut Hoi AI (con Tom tat); nut noi mo cua so noi, phien dang xem la muc tieu (287ms)
+  ✓   86 [chromium] › test/e2e/ask-ai-copy.spec.ts:56:5 › Nut sao chep bong bong AI (en) › cua so nho nhat 720x520: icon trong khung nhin, khong che chu (chua padding duoi) (285ms)
+  ✓   87 [chromium] › test/e2e/ask-ai-copy.spec.ts:76:5 › Nut sao chep bong bong AI (en) › panel Hoi AI o chi tiet bien ban (Sessions): cung nut icon, chep dung noi dung (307ms)
+  ✓   90 [chromium] › test/e2e/ask-ai-copy.spec.ts:56:5 › Nut sao chep bong bong AI (pt-PT) › cua so nho nhat 720x520: icon trong khung nhin, khong che chu (chua padding duoi) (242ms)
+  ✓   91 [chromium] › test/e2e/ask-ai-copy.spec.ts:76:5 › Nut sao chep bong bong AI (pt-PT) › panel Hoi AI o chi tiet bien ban (Sessions): cung nut icon, chep dung noi dung (262ms)
+  ✓   88 [chromium] › test/e2e/ask-ai-copy.spec.ts:91:5 › Nut sao chep bong bong AI (en) › focus-visible va mau tuong phan AA o nen sang va toi (2.1s)
+  ✓   93 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:46:5 › Dan anh vao Hoi AI (en) › T-74 dan PNG: khay hien anh thu nho, dem 1/4, byte di sang Rust dang nhi phan, dan mac dinh bi chan; go anh thi khay mat (215ms)
+  ✓   94 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:61:5 › Dan anh vao Hoi AI (en) › T-74b chi PNG/JPEG: GIF, chu, hoac chu kem anh thi KHONG lam gi (giu dan chu mac dinh) (177ms)
+  ✓   95 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:73:5 › Dan anh vao Hoi AI (en) › T-75 gioi han: toi da 4 anh (anh thu 5 bao loi, khay giu 4); byte sai thi bao dinh dang; qua 32 MB thi bao qua lon (277ms)
+  ✓   92 [chromium] › test/e2e/ask-ai-copy.spec.ts:91:5 › Nut sao chep bong bong AI (pt-PT) › focus-visible va mau tuong phan AA o nen sang va toi (2.1s)
+  ✓   96 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:91:5 › Dan anh vao Hoi AI (en) › T-75b anh lon bi thu nho: bao thong tin (khong phai loi), kem kich thuoc moi (177ms)
+  ✓   98 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:123:5 › Dan anh vao Hoi AI (en) › T-77 anh KHONG vao lich su: tin chi co image_count; nap lai tin nhan khong co byte hay data URL; tin cu co dong 'khong gui lai' (238ms)
+  ✓   97 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:98:5 › Dan anh vao Hoi AI (en) › T-76 chua dong y gui anh: Gui mo hop dong y, KHONG goi ai_ask; Huy giu anh; Dong y thi gui kem image_id, khay trong, tin co chu thich (330ms)
+  ✓   99 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:142:5 › Dan anh vao Hoi AI (en) › T-78 nha cung cap khong doc duoc anh (CLI): canh bao ro, khoa Gui, giu anh, KHONG goi ai_ask (khong gui chu khong) (279ms)
+  ✓  100 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:162:1 › Dan anh vao Hoi AI (en) › T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho Codex, roi moi gui kem image_id; dong y cua Gemini khong mo Codex (347ms)
+  ✓  101 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:188:9 › Dan anh vao Hoi AI (en) › T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong (229ms)
+  ✓   85 [chromium] › test/e2e/ask-ai-copy.spec.ts:23:5 › Nut sao chep bong bong AI (en) › man Hoi AI: icon o goc duoi phai, khong con nut chu, bam chep dung bong bong, doi dau tich roi tro lai (4.0s)
+  ✓  102 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:203:5 › Dan anh vao Hoi AI (en) › T-79 menu kep giay co goi y dan anh; chon nha cung cap khi co anh thi hien 'Doc duoc anh' (231ms)
+  ✓  104 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:46:5 › Dan anh vao Hoi AI (pt-PT) › T-74 dan PNG: khay hien anh thu nho, dem 1/4, byte di sang Rust dang nhi phan, dan mac dinh bi chan; go anh thi khay mat (239ms)
+  ✓  105 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:61:5 › Dan anh vao Hoi AI (pt-PT) › T-74b chi PNG/JPEG: GIF, chu, hoac chu kem anh thi KHONG lam gi (giu dan chu mac dinh) (224ms)
+  ✓   89 [chromium] › test/e2e/ask-ai-copy.spec.ts:23:5 › Nut sao chep bong bong AI (pt-PT) › man Hoi AI: icon o goc duoi phai, khong con nut chu, bam chep dung bong bong, doi dau tich roi tro lai (3.9s)
+  ✓  103 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:215:5 › Dan anh vao Hoi AI (en) › cai dat: thu hoi dong y gui anh (chi o cua so main) (441ms)
+  ✓  107 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:91:5 › Dan anh vao Hoi AI (pt-PT) › T-75b anh lon bi thu nho: bao thong tin (khong phai loi), kem kich thuoc moi (206ms)
+  ✓  106 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:73:5 › Dan anh vao Hoi AI (pt-PT) › T-75 gioi han: toi da 4 anh (anh thu 5 bao loi, khay giu 4); byte sai thi bao dinh dang; qua 32 MB thi bao qua lon (333ms)
+  ✓  109 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:123:5 › Dan anh vao Hoi AI (pt-PT) › T-77 anh KHONG vao lich su: tin chi co image_count; nap lai tin nhan khong co byte hay data URL; tin cu co dong 'khong gui lai' (277ms)
+  ✓  108 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:98:5 › Dan anh vao Hoi AI (pt-PT) › T-76 chua dong y gui anh: Gui mo hop dong y, KHONG goi ai_ask; Huy giu anh; Dong y thi gui kem image_id, khay trong, tin co chu thich (378ms)
+  ✓  110 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:142:5 › Dan anh vao Hoi AI (pt-PT) › T-78 nha cung cap khong doc duoc anh (CLI): canh bao ro, khoa Gui, giu anh, KHONG goi ai_ask (khong gui chu khong) (310ms)
+  ✓  113 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:203:5 › Dan anh vao Hoi AI (pt-PT) › T-79 menu kep giay co goi y dan anh; chon nha cung cap khi co anh thi hien 'Doc duoc anh' (244ms)
+  ✓  115 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:235:1 › i18n: moi khoa ask.img.* co o en va pt-PT, cung bien, khong dau gach ngang dai, khong tieng Viet (14ms)
+  ✓  112 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:188:9 › Dan anh vao Hoi AI (pt-PT) › T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong (290ms)
+  ✓  111 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:162:1 › Dan anh vao Hoi AI (pt-PT) › T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho Codex, roi moi gui kem image_id; dong y cua Gemini khong mo Codex (407ms)
+  ✓  114 [chromium] › test/e2e/ask-ai-dan-anh.spec.ts:215:5 › Dan anh vao Hoi AI (pt-PT) › cai dat: thu hoi dong y gui anh (chi o cua so main) (449ms)
+  ✓  116 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:35:7 › Ket dong y tai lieu (en) › Gemini chua dong y, cuoc chat da co, tai len lan dau (1100x760): hop Agree hien, bam thi tai lieu tu dinh kem (383ms)
+  ✓  117 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:35:7 › Ket dong y tai lieu (en) › Gemini chua dong y, cuoc chat da co, tai len lan dau (640x480): hop Agree hien, bam thi tai lieu tu dinh kem (386ms)
+  ✓  118 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:59:5 › Ket dong y tai lieu (en) › Codex CLI chua dong y: hop dong y co o tick rui ro CLI, khong tick thi Agree bi khoa, tick roi Agree thi tai lieu dinh kem (461ms)
+  ✓  119 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:79:5 › Ket dong y tai lieu (en) › nut Add trong Saved documents (cuoc chat da co, chua dong y): hop dong y hien, bam Agree thi tai lieu duoc gan (399ms)
+  ✓  120 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:35:7 › Ket dong y tai lieu (pt-PT) › Gemini chua dong y, cuoc chat da co, tai len lan dau (1100x760): hop Agree hien, bam thi tai lieu tu dinh kem (397ms)
+  ✓  121 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:35:7 › Ket dong y tai lieu (pt-PT) › Gemini chua dong y, cuoc chat da co, tai len lan dau (640x480): hop Agree hien, bam thi tai lieu tu dinh kem (392ms)
+  ✓  122 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:59:5 › Ket dong y tai lieu (pt-PT) › Codex CLI chua dong y: hop dong y co o tick rui ro CLI, khong tick thi Agree bi khoa, tick roi Agree thi tai lieu dinh kem (463ms)
+  ✓  124 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:101:1 › Cancel o hop dong y: bo viec dinh kem dang cho, khong gui gi, khong dong y (250ms)
+  ✓  125 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:112:1 › cuoc chat chua co (chat moi): cung hoi dong y truoc khi nhap tai lieu (307ms)
+  ✓  123 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:79:5 › Ket dong y tai lieu (pt-PT) › nut Add trong Saved documents (cuoc chat da co, chua dong y): hop dong y hien, bam Agree thi tai lieu duoc gan (433ms)
+  ✓  126 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:124:1 › endpoint tuong thich tren may nay (loopback) khong bi hoi dong y tai lieu (205ms)
+  ✓  127 [chromium] › test/e2e/ask-ai-doc-consent.spec.ts:134:1 › da dong y tu truoc (Cai dat): tai len khong hoi lai (253ms)
+  ✓  128 [chromium] › test/e2e/ask-ai-documents.spec.ts:98:3 › Hoi AI kem tai lieu › hop dong y tai lieu theo nha cung cap: doi sang OpenAI thi hoi lai dung ten OpenAI (295ms)
+  ✓  130 [chromium] › test/e2e/ask-ai-documents.spec.ts:112:3 › Hoi AI kem tai lieu › loi tung dong: dinh dang la, tep quet (khong co chu), tep khoa mat khau; bo qua dong loi (282ms)
+  ✓  129 [chromium] › test/e2e/ask-ai-documents.spec.ts:32:3 › Hoi AI kem tai lieu › dinh kem PDF, PPTX, DOCX that: khay 3 dong, hop dong y dung nha cung cap, hoi, chip trich dan, xem truoc (510ms)
+  ✓  132 [chromium] › test/e2e/ask-ai-documents.spec.ts:182:3 › Hoi AI kem tai lieu › cuoc chat da co: nhap kem conversation_id va go thi goi ai_doc_detach (289ms)
+  ✓  133 [chromium] › test/e2e/ask-ai-documents.spec.ts:199:3 › Hoi AI kem tai lieu › cai dat Tai lieu AI: dung luong, thu hoi dong y, luu gioi han ky tu (358ms)
+  ✓  131 [chromium] › test/e2e/ask-ai-documents.spec.ts:136:3 › Hoi AI kem tai lieu › toi da 5 tai lieu, go mot tai lieu khoi cuoc chat, thu vien da luu them lai va xoa co xac nhan (606ms)
+  ✓  137 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:95:5 › Session phu trong Hoi AI (en) › AC-68.33 chon het trong ket qua: toi da 3, bao so bi bo; dem 3/3; dong thu 4 bi khoa (288ms)
+  ✓  134 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:44:5 › Session phu trong Hoi AI (en) › AC-68.1/3 menu mo bo chon; phien dang hoi va phien rong khong chon duoc; tim theo ten (654ms)
+  ✓  136 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:77:5 › Session phu trong Hoi AI (en) › AC-68.30 ngay sai: loi tren o, giu danh sach; sai thu tu: loi rieng; ngay dung loc lai (625ms)
+  ✓  139 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:137:5 › Session phu trong Hoi AI (en) › AC-68.7/12/16/20 hoi: gui attach_session_ids; tra loi co chip S2/S3 (nhan la khong thanh chip), Used n/m lines, xem truoc (398ms)
+  ✓  135 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:61:5 › Session phu trong Hoi AI (en) › AC-68.29 loc nhanh theo ngay: Hom nay, 7 ngay, 30 ngay, Tat ca (1.1s)
+  ✓  138 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:108:5 › Session phu trong Hoi AI (en) › AC-68.4/5/6 chua dong y: hop dong y liet ke ten; Huy khong gan gi; Dong y gan khay, dai gui, nhan S2/S3 (565ms)
+  ✓  140 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:162:5 › Session phu trong Hoi AI (en) › AC-68.8 gan them: nut Update khi chi bo tick; go mot session thi khay cap nhat, nhan doi lai (499ms)
+  ✓  141 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:180:5 › Session phu trong Hoi AI (en) › AC-68.14 endpoint tuong thich o may nay (loopback) khong can dong y: khong co hop dong y, dai noi xu ly tren may (350ms)
+  ✓  143 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:208:5 › Session phu trong Hoi AI (en) › AC-68.24/25 cai dat: ngan sach rieng, cong tac ten nguoi noi can xac nhan, thu hoi dong y (412ms)
+  ✓  142 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:192:5 › Session phu trong Hoi AI (en) › AC-68.22 session bi xoa sau khi hoi: tin cu giu ten, chip thanh chu dang (khong bam duoc) (462ms)
+  ✓  144 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:230:5 › Session phu trong Hoi AI (en) › loi tu lop loi: ses_missing hien thong bao dung ngon ngu, khay duoc nap lai (371ms)
+  ✓  148 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:95:5 › Session phu trong Hoi AI (pt-PT) › AC-68.33 chon het trong ket qua: toi da 3, bao so bi bo; dem 3/3; dong thu 4 bi khoa (289ms)
+  ✓  145 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:44:5 › Session phu trong Hoi AI (pt-PT) › AC-68.1/3 menu mo bo chon; phien dang hoi va phien rong khong chon duoc; tim theo ten (646ms)
+  ✓  147 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:77:5 › Session phu trong Hoi AI (pt-PT) › AC-68.30 ngay sai: loi tren o, giu danh sach; sai thu tu: loi rieng; ngay dung loc lai (615ms)
+  ✓  150 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:137:5 › Session phu trong Hoi AI (pt-PT) › AC-68.7/12/16/20 hoi: gui attach_session_ids; tra loi co chip S2/S3 (nhan la khong thanh chip), Used n/m lines, xem truoc (417ms)
+  ✓  146 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:61:5 › Session phu trong Hoi AI (pt-PT) › AC-68.29 loc nhanh theo ngay: Hom nay, 7 ngay, 30 ngay, Tat ca (1.0s)
+  ✓  149 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:108:5 › Session phu trong Hoi AI (pt-PT) › AC-68.4/5/6 chua dong y: hop dong y liet ke ten; Huy khong gan gi; Dong y gan khay, dai gui, nhan S2/S3 (615ms)
+  ✓  151 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:162:5 › Session phu trong Hoi AI (pt-PT) › AC-68.8 gan them: nut Update khi chi bo tick; go mot session thi khay cap nhat, nhan doi lai (501ms)
+  ✓  152 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:180:5 › Session phu trong Hoi AI (pt-PT) › AC-68.14 endpoint tuong thich o may nay (loopback) khong can dong y: khong co hop dong y, dai noi xu ly tren may (317ms)
+  ✓  153 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:192:5 › Session phu trong Hoi AI (pt-PT) › AC-68.22 session bi xoa sau khi hoi: tin cu giu ten, chip thanh chu dang (khong bam duoc) (458ms)
+MEASURE sau en {"popW":718,"popH":558,"head":42,"log":428,"foot":88}
+  ✓  156 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:24:5 › Popup Hoi AI gon (en) › tieu de MOT hang: sao, chip nha cung cap co cham trang thai, +, danh sach chat, thu nho, dong; do chieu cao dau (242ms)
+  ✓  154 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:208:5 › Session phu trong Hoi AI (pt-PT) › AC-68.24/25 cai dat: ngan sach rieng, cong tac ten nguoi noi can xac nhan, thu hoi dong y (455ms)
+  ✓  155 [chromium] › test/e2e/ask-ai-nhieu-session.spec.ts:230:5 › Session phu trong Hoi AI (pt-PT) › loi tu lop loi: ses_missing hien thong bao dung ngon ngu, khay duoc nap lai (343ms)
+  ✓  158 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:92:5 › Popup Hoi AI gon (en) › nut (i): giu canh bao CLI va cau 'tai lieu duoc gui toi ...'; mo bang nut, Esc dong va tra tieu diem (297ms)
+  ✓  160 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:150:5 › Popup Hoi AI gon (en) › bam kep giay lan dau: hop Agree hien ngay phia tren o nhap, bam Agree moi mo menu dinh kem (281ms)
+  ✓  157 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:59:5 › Popup Hoi AI gon (en) › tai lieu: mac dinh chi MOT dong + chip +N, danh sach an; bam dong hoac +N mo, Esc dong; moi muc go duoc (404ms)
+  ✓  162 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:206:5 › Popup Hoi AI gon (en) › ban tab: dau -> khung chat -> hang chip -> o nhap theo thu tu, kep giay dung truoc o nhap (202ms)
+  ✓  159 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:112:5 › Popup Hoi AI gon (en) › Clear chat history nam trong menu danh sach, can xac nhan; Huy/Esc khong xoa, Xoa moi xoa (531ms)
+MEASURE sau pt-PT {"popW":718,"popH":558,"head":42,"log":428,"foot":88}
+  ✓  161 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:168:5 › Popup Hoi AI gon (en) › cua so nho nhat 360x480: khong tran ngang/doc, o nhap va nut gui nam trong popup, ke ca khi co tai lieu va hop Agree (335ms)
+  ✓  163 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:24:5 › Popup Hoi AI gon (pt-PT) › tieu de MOT hang: sao, chip nha cung cap co cham trang thai, +, danh sach chat, thu nho, dong; do chieu cao dau (276ms)
+  ✓  165 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:92:5 › Popup Hoi AI gon (pt-PT) › nut (i): giu canh bao CLI va cau 'tai lieu duoc gui toi ...'; mo bang nut, Esc dong va tra tieu diem (279ms)
+  ✓  164 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:59:5 › Popup Hoi AI gon (pt-PT) › tai lieu: mac dinh chi MOT dong + chip +N, danh sach an; bam dong hoac +N mo, Esc dong; moi muc go duoc (408ms)
+  ✓  167 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:150:5 › Popup Hoi AI gon (pt-PT) › bam kep giay lan dau: hop Agree hien ngay phia tren o nhap, bam Agree moi mo menu dinh kem (289ms)
+  ✓  169 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:206:5 › Popup Hoi AI gon (pt-PT) › ban tab: dau -> khung chat -> hang chip -> o nhap theo thu tu, kep giay dung truoc o nhap (203ms)
+  ✓  166 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:112:5 › Popup Hoi AI gon (pt-PT) › Clear chat history nam trong menu danh sach, can xac nhan; Huy/Esc khong xoa, Xoa moi xoa (496ms)
+  ✓  168 [chromium] › test/e2e/ask-ai-popup-gon.spec.ts:168:5 › Popup Hoi AI gon (pt-PT) › cua so nho nhat 360x480: khong tran ngang/doc, o nhap va nut gui nam trong popup, ke ca khi co tai lieu va hop Agree (319ms)
+  ✓  170 [chromium] › test/e2e/ask-ai.spec.ts:19:3 › Loi vao Hoi AI › man Ghi: nut noi hien luc nghi va luc dang ghi; luc dang ghi muc tieu la dung phien dang chay (269ms)
+  ✓  171 [chromium] › test/e2e/ask-ai.spec.ts:32:3 › Loi vao Hoi AI › cua so noi: hoi phien dang ghi (sess-live) thi chip Explain gui dung phien do (226ms)
+  ✓  173 [chromium] › test/e2e/ask-ai.spec.ts:50:3 › Loi vao Hoi AI › cua so noi sau khi ghi: chip Summarise hoi dung phien vua ghi (253ms)
+  ✓  172 [chromium] › test/e2e/ask-ai.spec.ts:39:3 › Loi vao Hoi AI › man Ghi: sau khi ghi xong nut Hoi AI van con va muc tieu la phien vua ghi; cua so noi hoi dung phien do (312ms)
+  ✓  174 [chromium] › test/e2e/ask-ai.spec.ts:57:3 › Loi vao Hoi AI › man Ghi chua tung ghi: muc tieu la bien ban moi nhat, man Ghi van o do; cua so noi hoi dung bien ban do (222ms)
+  ✓  175 [chromium] › test/e2e/ask-ai.spec.ts:65:3 › Loi vao Hoi AI › cua so noi (bien ban moi nhat): chip Summarise hoi dung bien ban (205ms)
+  ✓  176 [chromium] › test/e2e/ask-ai.spec.ts:73:3 › Loi vao Hoi AI › chi tiet bien ban: xem bien ban thi cua so chinh khong co chat va muc tieu la bien ban do (248ms)
+  ✓  178 [chromium] › test/e2e/ask-ai.spec.ts:104:3 › Loi vao Hoi AI › thanh ben khong con muc Hoi AI; chi nut noi goi ask_ai_toggle va khong doi man hinh (213ms)
+  ✓  177 [chromium] › test/e2e/ask-ai.spec.ts:81:3 › Loi vao Hoi AI › cua so noi: chat nhieu luot gan bien ban, co chip Explain, Summarise, Action items (318ms)
+  ✓  179 [chromium] › test/e2e/ask-ai.spec.ts:113:3 › Loi vao Hoi AI › deeplink: shell://deeplink {action: settings, tab} mo Cai dat dung muc; hanh dong khac (ask_ai) cua so chinh bo qua (258ms)
+  ✓  180 [chromium] › test/e2e/ask-ai.spec.ts:127:3 › Loi vao Hoi AI › chua co khoa AI: huong dan ro, o nhap bi khoa; nut nhay toi Cai dat goi ask_ai_open_settings (cua so chinh mo muc Dich va AI) (191ms)
+  ✓  181 [chromium] › test/e2e/ask-ai.spec.ts:138:3 › Loi vao Hoi AI › chua co khoa AI (cua so chinh): Rust phat deeplink settings/translate thi Cai dat mo muc Dich va AI (213ms)
+  ✓  182 [chromium] › test/e2e/ask-ai.spec.ts:146:3 › Loi vao Hoi AI › chua co bien ban nao: cua so chinh bao muc tieu rong; cua so noi bao mo mot bien ban truoc, dong duoc (198ms)
+  ✓  183 [chromium] › test/e2e/ask-ai.spec.ts:152:3 › Loi vao Hoi AI › cua so noi khi chua co bien ban nao: noi ro, co nut dong (176ms)
+  ✓  184 [chromium] › test/e2e/ask-ai.spec.ts:159:3 › Loi vao Hoi AI › pt-PT: nut noi va cua so noi dung chuoi tieng Bo Dao Nha, khong co khoa i18n thieu (183ms)
+  ✓  185 [chromium] › test/e2e/ask-ai.spec.ts:164:3 › Loi vao Hoi AI › pt-PT: cua so noi co chip dung chuoi tieng Bo Dao Nha (168ms)
+  ✓  188 [chromium] › test/e2e/ask-bubble.spec.ts:45:3 › Nut noi Hoi AI o cua so chinh › cua so nho nhat 720x520: nut noi nam tron trong cua so, khong de len .foot (179ms)
+  ✓  187 [chromium] › test/e2e/ask-bubble.spec.ts:37:3 › Nut noi Hoi AI o cua so chinh › nut noi khong de len thanh trang thai .foot o man Ghi (201ms)
+  ✓  186 [chromium] › test/e2e/ask-bubble.spec.ts:20:3 › Nut noi Hoi AI o cua so chinh › nut noi hien o man Ghi, bam chi goi ask_ai_toggle (khong mo popup trong cua so); ten truy cap, kich thuoc, z-index dung mockup (265ms)
+  ✓  189 [chromium] › test/e2e/ask-bubble.spec.ts:55:3 › Nut noi Hoi AI o cua so chinh › Esc o cua so chinh khi khong co lop nao: khong lam gi va khong goi ask_ai_hide (194ms)
+  ✓  192 [chromium] › test/e2e/ask-bubble.spec.ts:100:3 › Nut noi Hoi AI o cua so chinh › o man Phien dang xem mot bien ban: muc tieu cua cua so noi la bien ban do, roi ra khoi thi quay lai phien dang ghi (326ms)
+  ✓  193 [chromium] › test/e2e/ask-bubble.spec.ts:111:3 › Nut noi Hoi AI o cua so chinh › tat nut noi o Cai dat: nut an di va nho qua lan tai lai; bat lai thi hien (356ms)
+  ✓  195 [chromium] › test/e2e/ask-bubble.spec.ts:146:3 › Cua so Hoi AI noi (ask-ai.html) › lan dau chua dong y: o nhap bi khoa; dong y roi su kien ask-ai://focus dua con tro vao o nhap; cua so la vung keo duoc (170ms)
+  ✓  194 [chromium] › test/e2e/ask-bubble.spec.ts:127:3 › Nut noi Hoi AI o cua so chinh › B-1: bam menu chuot phai thuat ngu va hop thoai them thuat ngu hoat dong khi nut noi hien (khong con popup de dong) (300ms)
+  ✓  196 [chromium] › test/e2e/ask-bubble.spec.ts:158:3 › Cua so Hoi AI noi (ask-ai.html) › bam trong cua so thi giu, bam ra ngoai khung chat cung KHONG an cua so; ban nhap con nguyen; chi Esc/nut dong goi ask_ai_hide (210ms)
+  ✓  197 [chromium] › test/e2e/ask-bubble.spec.ts:174:3 › Cua so Hoi AI noi (ask-ai.html) › Esc dong dung mot lop: danh sach cuoc tro chuyen truoc, cua so sau (155ms)
+  ✓  199 [chromium] › test/e2e/ask-bubble.spec.ts:193:3 › Cua so Hoi AI noi (ask-ai.html) › chua co bien ban nao: cua so noi bao mo mot bien ban truoc, co nut dong (144ms)
+  ✓  198 [chromium] › test/e2e/ask-bubble.spec.ts:185:3 › Cua so Hoi AI noi (ask-ai.html) › khong con thu nho thanh vien thuoc: chi co nut dong; khong co vien thuoc (156ms)
+  ✓  201 [chromium] › test/e2e/ask-bubble.spec.ts:227:3 › Cua so Hoi AI noi (ask-ai.html) › B-2: doi muc tieu khi khong co cau tra loi dang chay thi doi phien ngay va giu ban nhap (197ms)
+  ✓  200 [chromium] › test/e2e/ask-bubble.spec.ts:200:3 › Cua so Hoi AI noi (ask-ai.html) › B-2: doi muc tieu khong mat ban nhap, va cho cau tra loi dang chay xong roi moi doi phien (247ms)
+  ✓  202 [chromium] › test/e2e/ask-bubble.spec.ts:241:3 › Hoi AI noi (pt-PT) › nut noi o cua so chinh dung chuoi tieng Bo Dao Nha (152ms)
+  ✓  203 [chromium] › test/e2e/ask-bubble.spec.ts:246:3 › Hoi AI noi (pt-PT) › cua so noi: ten vung va nut dong dung chuoi tieng Bo Dao Nha (151ms)
+  ✓  204 [chromium] › test/e2e/ask-javis.spec.ts:50:5 › Hoi AI qua Javis: Cai dat (en) › trang thai trong: hop co dinh 'token mo moi brain', dong nhac luon hien, Test va Xac minh bi khoa (225ms)
+  ✓  205 [chromium] › test/e2e/ask-javis.spec.ts:62:5 › Hoi AI qua Javis: Cai dat (en) › token chi di mot chieu: hop xac nhan, o nhap xoa sach, chi hien 'Token saved', khong lenh nao tra token (337ms)
+  ✓  206 [chromium] › test/e2e/ask-javis.spec.ts:95:5 › Hoi AI qua Javis: Cai dat (en) › token sai dinh dang / trung token dong bo: bao loi, khong luu (355ms)
+  ✓  207 [chromium] › test/e2e/ask-javis.spec.ts:108:5 › Hoi AI qua Javis: Cai dat (en) › dia chi: https luu ngay; http ngoai bi tu choi; mang noi bo hoi xac nhan ngay trong luong luu (khong them buoc) (406ms)
+  ✓  190 [chromium] › test/e2e/ask-bubble.spec.ts:62:3 › Nut noi Hoi AI o cua so chinh › dang ghi: bam nut noi khong mat dong ho va cac dong chu; muc tieu la phien dang ghi (2.2s)
+  ✓  191 [chromium] › test/e2e/ask-bubble.spec.ts:82:3 › Nut noi Hoi AI o cua so chinh › dang ghi: roi man Ghi sang Phien roi quay lai van con dong chu va dong ho (T-P7) (2.4s)
+  ✓  208 [chromium] › test/e2e/ask-javis.spec.ts:129:5 › Hoi AI qua Javis: Cai dat (en) › brain: them, ten ngan bi tu choi, trung bi tu choi, dat mac dinh, sua, xoa; Agent va Project la tuy chon (622ms)
+  ✓  209 [chromium] › test/e2e/ask-javis.spec.ts:174:5 › Hoi AI qua Javis: Cai dat (en) › thu ket noi: thanh cong, 401, 403, 429 khoa nut 60 giay co dem nguoc, 5xx, mat mang, 400 (agent) (504ms)
+  ✓  211 [chromium] › test/e2e/ask-javis.spec.ts:50:5 › Hoi AI qua Javis: Cai dat (pt-PT) › trang thai trong: hop co dinh 'token mo moi brain', dong nhac luon hien, Test va Xac minh bi khoa (278ms)
+  ✓  210 [chromium] › test/e2e/ask-javis.spec.ts:202:5 › Hoi AI qua Javis: Cai dat (en) › xac minh brain: hop dong y co duong dan, ket qua da xac minh / sai brain (Dung brain nay) / chua xac nhan (491ms)
+  ✓  212 [chromium] › test/e2e/ask-javis.spec.ts:62:5 › Hoi AI qua Javis: Cai dat (pt-PT) › token chi di mot chieu: hop xac nhan, o nhap xoa sach, chi hien 'Token saved', khong lenh nao tra token (391ms)
+  ✓  213 [chromium] › test/e2e/ask-javis.spec.ts:95:5 › Hoi AI qua Javis: Cai dat (pt-PT) › token sai dinh dang / trung token dong bo: bao loi, khong luu (404ms)
+  ✓  214 [chromium] › test/e2e/ask-javis.spec.ts:108:5 › Hoi AI qua Javis: Cai dat (pt-PT) › dia chi: https luu ngay; http ngoai bi tu choi; mang noi bo hoi xac nhan ngay trong luong luu (khong them buoc) (387ms)
+  ✓  215 [chromium] › test/e2e/ask-javis.spec.ts:129:5 › Hoi AI qua Javis: Cai dat (pt-PT) › brain: them, ten ngan bi tu choi, trung bi tu choi, dat mac dinh, sua, xoa; Agent va Project la tuy chon (691ms)
+  ✓  218 [chromium] › test/e2e/ask-javis.spec.ts:231:5 › Hoi AI qua Javis: the pt-PT khong tran nut › Cai dat o 640px: moi nut nam gon trong the va khong bi cat chu (350ms)
+  ✓  216 [chromium] › test/e2e/ask-javis.spec.ts:174:5 › Hoi AI qua Javis: Cai dat (pt-PT) › thu ket noi: thanh cong, 401, 403, 429 khoa nut 60 giay co dem nguoc, 5xx, mat mang, 400 (agent) (532ms)
+  ✓  217 [chromium] › test/e2e/ask-javis.spec.ts:202:5 › Hoi AI qua Javis: Cai dat (pt-PT) › xac minh brain: hop dong y co duong dan, ket qua da xac minh / sai brain (Dung brain nay) / chua xac nhan (509ms)
+  ✓  221 [chromium] › test/e2e/ask-javis.spec.ts:279:5 › Hoi AI qua Javis: cua so Hoi AI (en) › hop dong y: dong bo Javis bat va cung may chu thi hien canh bao trung noi dung (AC-110.1); khong trung thi khong hien (197ms)
+  ✓  220 [chromium] › test/e2e/ask-javis.spec.ts:258:5 › Hoi AI qua Javis: cua so Hoi AI (en) › chon Javis: nhan 'Chay tren Javis cua ban', hop dong y 5 y + quyen day du + dau vet; dong y roi moi nhap duoc (241ms)
+  ✓  222 [chromium] › test/e2e/ask-javis.spec.ts:286:5 › Hoi AI qua Javis: cua so Hoi AI (en) › hop dong y: khong co canh bao trung dong bo khi dong bo tat hoac khac may chu (189ms)
+  ✓  219 [chromium] › test/e2e/ask-javis.spec.ts:231:5 › Hoi AI qua Javis: the pt-PT khong tran nut › Cai dat o 460px: moi nut nam gon trong the va khong bi cat chu (364ms)
+  ✓  223 [chromium] › test/e2e/ask-javis.spec.ts:294:5 › Hoi AI qua Javis: cua so Hoi AI (en) › tu choi dong y: quay lai nha cung cap thuong, khong gui gi (212ms)
+  ✓  224 [chromium] › test/e2e/ask-javis.spec.ts:301:5 › Hoi AI qua Javis: cua so Hoi AI (en) › chua cau hinh: tin nhan 'Cai dat Javis truoc' va nut mo Cai dat; khong gui duoc (212ms)
+  ✓  225 [chromium] › test/e2e/ask-javis.spec.ts:311:5 › Hoi AI qua Javis: cua so Hoi AI (en) › brain chua xac minh: hop 'Xac minh truoc / Van gui'; Van gui moi gui; dong cho THAY the, khong xep chong; chu den nguyen ven, khong hieu ung go (281ms)
+  ✓  226 [chromium] › test/e2e/ask-javis.spec.ts:352:5 › Hoi AI qua Javis: cua so Hoi AI (en) › dong 'Dang lam viec' THAY the qua nhieu cap nhat; 'Huy cho' dung han va noi Javis co the van dang chay (261ms)
+  ✓  228 [chromium] › test/e2e/ask-javis.spec.ts:383:5 › Hoi AI qua Javis: cua so Hoi AI (en) › khong xac nhan duoc brain: the vang va nut Xac minh brain (264ms)
+  ✓  227 [chromium] › test/e2e/ask-javis.spec.ts:369:5 › Hoi AI qua Javis: cua so Hoi AI (en) › Javis tra loi tu brain khac: khung do + duong may chu bao + 'Dung brain nay'; cau tra loi KHONG duoc luu (280ms)
+  ✓  229 [chromium] › test/e2e/ask-javis.spec.ts:395:5 › Hoi AI qua Javis: cua so Hoi AI (en) › nhan Agent hien khi co dat; khong dat Agent thi khong co nhan (tuy chon) (234ms)
+  ✓  230 [chromium] › test/e2e/ask-javis.spec.ts:404:5 › Hoi AI qua Javis: cua so Hoi AI (en) › khong co Agent: khong co nhan Agent va van gui binh thuong (213ms)
+  ✓  231 [chromium] › test/e2e/ask-javis.spec.ts:412:5 › Hoi AI qua Javis: cua so Hoi AI (en) › Javis chi nhan chu: menu dinh kem tat het, dan anh bi chan, khong gui anh/tai lieu/session (250ms)
+  ✓  233 [chromium] › test/e2e/ask-javis.spec.ts:449:5 › Hoi AI qua Javis: cua so Hoi AI (en) › D-4: cua so Hoi AI chi goi dung 4 lenh javis_ask_*, lenh nao cung khong tra token hay cau hinh (248ms)
+  ✓  234 [chromium] › test/e2e/ask-javis.spec.ts:258:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › chon Javis: nhan 'Chay tren Javis cua ban', hop dong y 5 y + quyen day du + dau vet; dong y roi moi nhap duoc (235ms)
+  ✓  232 [chromium] › test/e2e/ask-javis.spec.ts:433:5 › Hoi AI qua Javis: cua so Hoi AI (en) › loi cua Javis hien bang chu cua khoa i18n, khong co chu tho tu may chu; mot so loi khong cho Thu lai (435ms)
+  ✓  235 [chromium] › test/e2e/ask-javis.spec.ts:279:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › hop dong y: dong bo Javis bat va cung may chu thi hien canh bao trung noi dung (AC-110.1); khong trung thi khong hien (186ms)
+  ✓  236 [chromium] › test/e2e/ask-javis.spec.ts:286:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › hop dong y: khong co canh bao trung dong bo khi dong bo tat hoac khac may chu (197ms)
+  ✓  237 [chromium] › test/e2e/ask-javis.spec.ts:294:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › tu choi dong y: quay lai nha cung cap thuong, khong gui gi (234ms)
+  ✓  238 [chromium] › test/e2e/ask-javis.spec.ts:301:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › chua cau hinh: tin nhan 'Cai dat Javis truoc' va nut mo Cai dat; khong gui duoc (209ms)
+  ✓  239 [chromium] › test/e2e/ask-javis.spec.ts:311:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › brain chua xac minh: hop 'Xac minh truoc / Van gui'; Van gui moi gui; dong cho THAY the, khong xep chong; chu den nguyen ven, khong hieu ung go (316ms)
+  ✓  240 [chromium] › test/e2e/ask-javis.spec.ts:352:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › dong 'Dang lam viec' THAY the qua nhieu cap nhat; 'Huy cho' dung han va noi Javis co the van dang chay (250ms)
+  ✓  241 [chromium] › test/e2e/ask-javis.spec.ts:369:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › Javis tra loi tu brain khac: khung do + duong may chu bao + 'Dung brain nay'; cau tra loi KHONG duoc luu (264ms)
+  ✓  242 [chromium] › test/e2e/ask-javis.spec.ts:383:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › khong xac nhan duoc brain: the vang va nut Xac minh brain (251ms)
+  ✓  243 [chromium] › test/e2e/ask-javis.spec.ts:395:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › nhan Agent hien khi co dat; khong dat Agent thi khong co nhan (tuy chon) (261ms)
+  ✓  244 [chromium] › test/e2e/ask-javis.spec.ts:404:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › khong co Agent: khong co nhan Agent va van gui binh thuong (232ms)
+  ✓  245 [chromium] › test/e2e/ask-javis.spec.ts:412:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › Javis chi nhan chu: menu dinh kem tat het, dan anh bi chan, khong gui anh/tai lieu/session (252ms)
+  ✓  247 [chromium] › test/e2e/ask-javis.spec.ts:449:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › D-4: cua so Hoi AI chi goi dung 4 lenh javis_ask_*, lenh nao cung khong tra token hay cau hinh (246ms)
+  ✓  246 [chromium] › test/e2e/ask-javis.spec.ts:433:5 › Hoi AI qua Javis: cua so Hoi AI (pt-PT) › loi cua Javis hien bang chu cua khoa i18n, khong co chu tho tu may chu; mot so loi khong cho Thu lai (403ms)
+  ✓  248 [chromium] › test/e2e/ask-javis.spec.ts:464:3 › Hoi AI qua Javis: pt-PT khong tran nut trong cua so Hoi AI › cua so nho 360x480: hop dong y, hop xac minh truoc, hop sai brain khong tran (315ms)
+  ✓  249 [chromium] › test/e2e/chuyen-man-khi-ghi.spec.ts:10:3 › Chuyen man khi dang ghi › Cai dat roi ve: phu de, chu tam, dong ho con nguyen (331ms)
+  ✓  252 [chromium] › test/e2e/chuyen-man-khi-ghi.spec.ts:65:3 › Chuyen man khi dang ghi › phien ket thuc luc dang o man khac: ve lai thay Idle, khong ket o Recording (273ms)
+  ✓  253 [chromium] › test/e2e/chuyen-man-khi-ghi.spec.ts:77:3 › Chuyen man khi dang ghi › backend bao not_recording trong khi giao dien tuong dang ghi: tu dong bo ve Idle, khong ket (227ms)
+  ✓  254 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:12:5 › Cuon va thanh co dinh en › Ghi: them nhieu dong thi vung chu cuon toi cuoi, header khong di chuyen en (337ms)
+  ✓  251 [chromium] › test/e2e/chuyen-man-khi-ghi.spec.ts:38:3 › Chuyen man khi dang ghi › chuyen Cai dat/Phien nhieu lan lien tiep roi Pause, Resume, Stop deu dung phien dang chay (663ms)
+  ✓  257 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:81:5 › Cuon va thanh co dinh en › Cau truc layout: chi .trs la phan tu overflow-y auto trong man Ghi, co min-height 0 en (225ms)
+  ✓  256 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:62:5 › Cuon va thanh co dinh en › Ghi: prefers-reduced-motion thi nut Jump nhay thang khong cuon muot en (272ms)
+  ✓  259 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:12:5 › Cuon va thanh co dinh pt-PT › Ghi: them nhieu dong thi vung chu cuon toi cuoi, header khong di chuyen pt-PT (287ms)
+  ✓  255 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:30:5 › Cuon va thanh co dinh en › Ghi: cuon len thi khong bi keo xuong, hien nut en; bam nut hoac cuon toi cuoi thi bam lai en (1.3s)
+  ✓  261 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:62:5 › Cuon va thanh co dinh pt-PT › Ghi: prefers-reduced-motion thi nut Jump nhay thang khong cuon muot pt-PT (267ms)
+  ✓  258 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:98:5 › Cuon va thanh co dinh en › Phu de: vung chu cuon, thanh nut co dinh sat mep tren, nut Jump hien khi cuon len en (1.1s)
+  ✓  262 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:81:5 › Cuon va thanh co dinh pt-PT › Cau truc layout: chi .trs la phan tu overflow-y auto trong man Ghi, co min-height 0 pt-PT (199ms)
+  ✓  264 [chromium] › test/e2e/drive.spec.ts:15:3 › Cai dat: Google Drive (nut Connect) › chua co Client ID: nut Connect hien nhung khoa, co giai thich va nut Mo Nang cao mo o nhap (288ms)
+  ✓  260 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:30:5 › Cuon va thanh co dinh pt-PT › Ghi: cuon len thi khong bi keo xuong, hien nut pt-PT; bam nut hoac cuon toi cuoi thi bam lai pt-PT (1.2s)
+  ✓  265 [chromium] › test/e2e/drive.spec.ts:36:3 › Cai dat: Google Drive (nut Connect) › co Client ID dung san: Connect bat san, o Client ID van thu gon trong Nang cao (239ms)
+  ✓  266 [chromium] › test/e2e/drive.spec.ts:50:3 › Cai dat: Google Drive (nut Connect) › Connect -> Dang cho xac nhan -> Da ket noi kem email -> Sync ngay -> Ngat ket noi (318ms)
+  ✓  267 [chromium] › test/e2e/drive.spec.ts:75:3 › Cai dat: Google Drive (nut Connect) › bam Huy luc dang cho: ve trang thai san sang, bao da huy, khong bao loi (267ms)
+  ✓  268 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi drive_auth_timeout: hien thong bao dung va cho ket noi lai (234ms)
+  ✓  263 [chromium] › test/e2e/cuon-va-thanh-co-dinh.spec.ts:98:5 › Cuon va thanh co dinh pt-PT › Phu de: vung chu cuon, thanh nut co dinh sat mep tren, nut Jump hien khi cuon len pt-PT (1.1s)
+  ✓  269 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi drive_auth_denied: hien thong bao dung va cho ket noi lai (237ms)
+  ✓  270 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi drive_network: hien thong bao dung va cho ket noi lai (268ms)
+  ✓  271 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi drive_browser_failed: hien thong bao dung va cho ket noi lai (258ms)
+  ✓  272 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi drive_no_refresh_token: hien thong bao dung va cho ket noi lai (255ms)
+  ✓  273 [chromium] › test/e2e/drive.spec.ts:94:5 › Cai dat: Google Drive (nut Connect) › loi keychain_error: hien thong bao dung va cho ket noi lai (255ms)
+  ✓  275 [chromium] › test/e2e/drive.spec.ts:112:3 › Cai dat: Google Drive (nut Connect) › Sync ngay khi khong co gi de gui (242ms)
+  ✓  274 [chromium] › test/e2e/drive.spec.ts:105:3 › Cai dat: Google Drive (nut Connect) › Sync ngay: mot phan loi / cho mang thi bao so lieu (259ms)
+  ✓  276 [chromium] › test/e2e/drive.spec.ts:120:3 › Cai dat: Google Drive (nut Connect) › pt-PT: cac chuoi moi hien dung ngon ngu (236ms)
+  ✓  250 [chromium] › test/e2e/chuyen-man-khi-ghi.spec.ts:26:3 › Chuyen man khi dang ghi › dong ho tiep tuc chay sau khi ve, ke ca khi roi man nhieu giay (4.0s)
+  ✓  278 [chromium] › test/e2e/gop-dong.spec.ts:14:3 › Cai dat gop dong › mac dinh theo spec: bat, 10 giay, 70 tu, 60 giay, va nho lua chon sau khi mo lai (399ms)
+  ✓  277 [chromium] › test/e2e/drive.spec.ts:128:3 › Cai dat: Google Drive (nut Connect) › S-1: cong tac gui ten nguoi noi mac dinh TAT, bat thi Sync ngay moi gui co ten, nho lai (439ms)
+  ✓  279 [chromium] › test/e2e/gop-dong.spec.ts:38:3 › Cai dat gop dong › tat gop dong giu cac thong so, bat lai thi hien lai (342ms)
+  ✓  280 [chromium] › test/e2e/gop-dong.spec.ts:49:3 › Cai dat gop dong › doi duoc luc dang ghi (khong bi khoa nhu nhan nguoi noi) va dong dang hien khong doi (382ms)
+  ✓  281 [chromium] › test/e2e/gop-dong.spec.ts:64:3 › Cai dat gop dong › Rust tu choi gia tri ngoai khoang: giao dien tra ve gia tri cu va bao loi (280ms)
+  ✓  282 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:13:3 › cac o gach dut ten phap nhan, email, website, dieu khoan chua co noi dung that en (287ms)
+  ✓  283 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:13:3 › cac o gach dut ten phap nhan, email, website, dieu khoan chua co noi dung that pt-PT (275ms)
+  ✓  284 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:24:1 › giay phep ben thu ba: mo, tim theo ten, khong khop, sao chep ca danh sach (309ms)
+  ✓  285 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:43:1 › bao loi: nhat ky KHONG duoc dinh kem mac dinh, chua co email ho tro thi khong mo thu duoc, van sao chep duoc (358ms)
+  ✓  286 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:64:1 › xuat nhat ky: thanh cong hien ten tep; loi hien bao loi (332ms)
+  ✓  287 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:75:1 › thong tin chan doan: sao chep bang mot lan bam (306ms)
+  ✓  289 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:103:1 › khong co ban sao luu: the noi ro, khong co nut xoa (246ms)
+  ✓  288 [chromium] › test/e2e/hoan-thien-1-about.spec.ts:85:1 › the Du lieu va sao luu: hien thu muc, so ban sao luu, xoa can xac nhan hai buoc (363ms)
+  ✓  290 [chromium] › test/e2e/hoan-thien-1-ai-tab.spec.ts:11:3 › mac dinh gon: chi chon mo hinh, phan nang cao dong en (286ms)
+  ✓  291 [chromium] › test/e2e/hoan-thien-1-ai-tab.spec.ts:11:3 › mac dinh gon: chi chon mo hinh, phan nang cao dong pt-PT (300ms)
+  ✓  294 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:11:1 › dia con tren 500 MB: khong co banner (185ms)
+  ✓  295 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:18:3 › dia con duoi 500 MB: banner canh bao en (191ms)
+  ✓  293 [chromium] › test/e2e/hoan-thien-1-ai-tab.spec.ts:33:1 › mo Nang cao: thay canh bao rui ro CLI (309ms)
+  ✓  292 [chromium] › test/e2e/hoan-thien-1-ai-tab.spec.ts:23:1 › chon mo hinh khac: the cua mo hinh do hien ra, cai kia an (369ms)
+  ✓  296 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:18:3 › dia con duoi 500 MB: banner canh bao pt-PT (207ms)
+  ✓  297 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:26:1 › het cho khi dang ghi: tam dung, banner do, chua cho tiep tuc cho den khi du 200 MB, roi tiep tuc ghi (282ms)
+  ✓  298 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:43:1 › tiep tuc khi du cho: goi session_resume, banner bien mat, ghi tiep (318ms)
+  ✓  299 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:60:1 › tiep tuc nhung backend van tu choi disk_low: giu banner, bao thieu cho, khong ghi tiep (298ms)
+  ✓  300 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:73:1 › het cho: Dung va luu van dung duoc (320ms)
+  ✓  302 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:98:1 › nang cap CSDL khi chu chon tiep tuc khong sao luu: hop thoai noi ro khong co ban sao luu (218ms)
+  ✓  301 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:84:1 › nang cap CSDL xong co sao luu: hop thoai bao ten ban sao luu va han giu, chi hien mot lan (301ms)
+  ✓  303 [chromium] › test/e2e/hoan-thien-1-disk-upgrade.spec.ts:105:1 › khong co nang cap: khong co hop thoai (220ms)
+  ✓  306 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:45:1 › khoa bi tu choi: bao loi, xoa khoa vua luu, o lai buoc 2 (310ms)
+  ✓  307 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:57:1 › mat mang luc thu: khoa da luu, cho luu khong can thu (327ms)
+  ✓  304 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:10:3 › lan dau khong co khoa: di het 3 buoc, thu va luu khoa, chon nguon am thanh, ket thuc en (505ms)
+  ✓  305 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:10:3 › lan dau khong co khoa: di het 3 buoc, thu va luu khoa, chon nguon am thanh, ket thuc pt-PT (462ms)
+  ✓  309 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:79:1 › khong nhap khoa ma bam Thu: nhac dan khoa truoc, khong goi luu (235ms)
+  ✓  308 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:68:1 › bo qua khoa: hien ghi chu khong ghi am duoc, ket thuc van duoc (274ms)
+  ✓  311 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:97:1 › Esc dong huong dan va danh dau da xong: mo lai app khong hien nua (225ms)
+  ✓  310 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:87:1 › chon ngon ngu o dau hop thoai: doi sang pt-PT ngay, khong mat buoc dang o (303ms)
+  ✓  312 [chromium] › test/e2e/hoan-thien-1-first-run.spec.ts:108:1 › da co khoa san: khong hien huong dan lan dau va danh dau da xong (191ms)
+  ✓  313 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: du (50% con lai) -> ok (277ms)
+  ✓  315 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: 19% con lai: sap het -> low (267ms)
+  ✓  314 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: dung 20% con lai: chua canh bao -> ok (270ms)
+  ✓  316 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: 5% con lai: chua gan het -> low (285ms)
+  ✓  317 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: 4% con lai: gan het -> crit (253ms)
+  ✓  319 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: dung vuot ngan sach -> out (287ms)
+  ✓  318 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: het sach -> out (301ms)
+  ✓  320 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:26:3 › nguong han muc: chua dat ngan sach -> nodata (265ms)
+  ✓  321 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:35:1 › trang thai ok: the hien con lai va tong, vien thuoc o man Ghi bam vao mo tab Soniox (239ms)
+  ✓  325 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:79:1 › khong co khoa Soniox: khong hien vien han muc o man Ghi (176ms)
+  ✓  324 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:72:1 › doc loi: van giu so cu, bao khong cap nhat duoc (270ms)
+  ✓  323 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:57:1 › dat ngan sach: luu bang micro-USD, so am hoac chu bi tu choi, doi dau phay (340ms)
+  ✓  322 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:45:1 › sap het va gan het: loi nhac khac nhau, co noi 'am thanh van duoc luu' khi gan het (402ms)
+  ✓  326 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:84:1 › pt-PT: chuoi va tien te theo ngon ngu (247ms)
+  ✓  327 [chromium] › test/e2e/hoan-thien-1-quota.spec.ts:91:1 › o chua co du lieu: khong co so gia, co huong dan dat ngan sach (270ms)
+  ✓  328 [chromium] › test/e2e/huong-dan-model.spec.ts:24:5 › Huong dan model (en) › AC-HM-01/02: 7 nut ? (dong Khong chon khong co), ten truy cap, aria-haspopup, vung bam >= 24 px (459ms)
+  ✓  330 [chromium] › test/e2e/huong-dan-model.spec.ts:62:5 › Huong dan model (en) › AC-HM-05/06: Esc chi dong hop thoai va tra tieu diem ve dung nut ?; nut Dong va nen mo cung dong (595ms)
+  ✓  331 [chromium] › test/e2e/huong-dan-model.spec.ts:81:5 › Huong dan model (en) › AC-HM-07: Tab toi duoc nut ?, Enter va Space deu mo; tieu diem vao tieu de; Tab/Shift+Tab xoay vong trong hop; nen bi khoa (681ms)
+  ✓  329 [chromium] › test/e2e/huong-dan-model.spec.ts:40:5 › Huong dan model (en) › AC-HM-03/04: bam ? mo dung hop thoai co tieu de, khong goi luu, khong doi radio, khong goi mang (955ms)
+  ✓  333 [chromium] › test/e2e/huong-dan-model.spec.ts:128:5 › Huong dan model (en) › AC-HM-10/11/12: buoc dung thu tu, dung ngon ngu, he dieu hanh mo dau theo may, tab kia doi ngay, URL la chu chon duoc (406ms)
+  ✓  335 [chromium] › test/e2e/huong-dan-model.spec.ts:163:5 › Huong dan model (en) › AC-HM-13/14/15: ghi chu khoa theo he dieu hanh, khong co o nhap, ngay kiem; nut Den o khoa dong hop va dua tieu diem vao dung o (741ms)
+  ✓  336 [chromium] › test/e2e/huong-dan-model.spec.ts:186:5 › Huong dan model (en) › AC-HM-16: the CLI hien lai canh bao rui ro o dau hop; agy co them ghi chu khoa yeu (561ms)
+  ✓  334 [chromium] › test/e2e/huong-dan-model.spec.ts:150:5 › Huong dan model (en) › AC-HM-10: du buoc cho ca 7 chu de va hai he dieu hanh, ngon ngu giao dien (1.0s)
+  ✓  337 [chromium] › test/e2e/huong-dan-model.spec.ts:202:5 › Huong dan model (en) › AC-HM-17: Open in browser chi gui TEN chu de; loi thi hien cau bao loi, dia chi van doc duoc (378ms)
+  ✓  339 [chromium] › test/e2e/huong-dan-model.spec.ts:230:5 › Huong dan model (en) › AC-HM-19: rong toi da 560 px, cao toi da 80% cua so, noi dung cuon ben trong; 360 px khong tran ngang trong hop (354ms)
+  ✓  338 [chromium] › test/e2e/huong-dan-model.spec.ts:218:5 › Huong dan model (en) › AC-HM-18: ngoai tuyen van mo va hien du noi dung (589ms)
+  ✓  332 [chromium] › test/e2e/huong-dan-model.spec.ts:105:5 › Huong dan model (en) › AC-HM-08/09: ol that, lenh trong code, nut chep co ten theo buoc, status, tablist co nhan, ghi chu role=note (1.9s)
+  ✓  340 [chromium] › test/e2e/huong-dan-model.spec.ts:24:5 › Huong dan model (pt-PT) › AC-HM-01/02: 7 nut ? (dong Khong chon khong co), ten truy cap, aria-haspopup, vung bam >= 24 px (433ms)
+  ✓  342 [chromium] › test/e2e/huong-dan-model.spec.ts:62:5 › Huong dan model (pt-PT) › AC-HM-05/06: Esc chi dong hop thoai va tra tieu diem ve dung nut ?; nut Dong va nen mo cung dong (556ms)
+  ✓  343 [chromium] › test/e2e/huong-dan-model.spec.ts:81:5 › Huong dan model (pt-PT) › AC-HM-07: Tab toi duoc nut ?, Enter va Space deu mo; tieu diem vao tieu de; Tab/Shift+Tab xoay vong trong hop; nen bi khoa (660ms)
+  ✓  341 [chromium] › test/e2e/huong-dan-model.spec.ts:40:5 › Huong dan model (pt-PT) › AC-HM-03/04: bam ? mo dung hop thoai co tieu de, khong goi luu, khong doi radio, khong goi mang (932ms)
+  ✓  345 [chromium] › test/e2e/huong-dan-model.spec.ts:128:5 › Huong dan model (pt-PT) › AC-HM-10/11/12: buoc dung thu tu, dung ngon ngu, he dieu hanh mo dau theo may, tab kia doi ngay, URL la chu chon duoc (404ms)
+  ✓  348 [chromium] › test/e2e/huong-dan-model.spec.ts:186:5 › Huong dan model (pt-PT) › AC-HM-16: the CLI hien lai canh bao rui ro o dau hop; agy co them ghi chu khoa yeu (560ms)
+  ✓  347 [chromium] › test/e2e/huong-dan-model.spec.ts:163:5 › Huong dan model (pt-PT) › AC-HM-13/14/15: ghi chu khoa theo he dieu hanh, khong co o nhap, ngay kiem; nut Den o khoa dong hop va dua tieu diem vao dung o (762ms)
+  ✓  346 [chromium] › test/e2e/huong-dan-model.spec.ts:150:5 › Huong dan model (pt-PT) › AC-HM-10: du buoc cho ca 7 chu de va hai he dieu hanh, ngon ngu giao dien (987ms)
+  ✓  349 [chromium] › test/e2e/huong-dan-model.spec.ts:202:5 › Huong dan model (pt-PT) › AC-HM-17: Open in browser chi gui TEN chu de; loi thi hien cau bao loi, dia chi van doc duoc (412ms)
+  ✓  351 [chromium] › test/e2e/huong-dan-model.spec.ts:230:5 › Huong dan model (pt-PT) › AC-HM-19: rong toi da 560 px, cao toi da 80% cua so, noi dung cuon ben trong; 360 px khong tran ngang trong hop (356ms)
+  ✓  344 [chromium] › test/e2e/huong-dan-model.spec.ts:105:5 › Huong dan model (pt-PT) › AC-HM-08/09: ol that, lenh trong code, nut chep co ten theo buoc, status, tablist co nhan, ghi chu role=note (1.9s)
+  ✓  352 [chromium] › test/e2e/i18n.spec.ts:4:3 › Doi ngon ngu giao dien en <-> pt-PT › lan dau mo la pt-PT, doi sang en roi quay lai, nho lua chon sau khi tai lai (297ms)
+  ✓  350 [chromium] › test/e2e/huong-dan-model.spec.ts:218:5 › Huong dan model (pt-PT) › AC-HM-18: ngoai tuyen van mo va hien du noi dung (628ms)
+  ✓  354 [chromium] › test/e2e/i18n.spec.ts:54:3 › Doi ngon ngu giao dien en <-> pt-PT › moi khoa giao dien dung o man Ghi cua pt-PT khong bi nguyen khoa (khong thieu khoa) (262ms)
+  ✓  355 [chromium] › test/e2e/i18n.spec.ts:66:3 › Doi ngon ngu giao dien en <-> pt-PT › thong bao loi theo ngon ngu pt-PT (213ms)
+  ✓  353 [chromium] › test/e2e/i18n.spec.ts:26:3 › Doi ngon ngu giao dien en <-> pt-PT › doi ngon ngu o moi man: Ghi, Phien, Cai dat (Usage + AI) deu doi het chu (475ms)
+  ✓  356 [chromium] › test/e2e/javis.spec.ts:32:3 › Cai dat: Javis › mac dinh: cong tac TAT va khoa, nhan 'dong bo tat', khong goi lenh ghi nao (262ms)
+  ✓  357 [chromium] › test/e2e/javis.spec.ts:48:3 › Cai dat: Javis › tab Javis nam sau Google Drive trong nhom Nang cao (240ms)
+  ✓  358 [chromium] › test/e2e/javis.spec.ts:56:3 › Cai dat: Javis › luu cau hinh: token chi di mot chieu, giao dien chi thay 'da luu', DOM va localStorage khong chua token (368ms)
+  ✓  361 [chromium] › test/e2e/javis.spec.ts:129:3 › Cai dat: Javis › dia chi http: canh bao khong ma hoa (286ms)
+  ✓  360 [chromium] › test/e2e/javis.spec.ts:99:3 › Cai dat: Javis › bat dong bo lan dau: hop thoai dong y; 'Agree' bat va ghi dong y, 'Not now' giu TAT (538ms)
+  ✓  362 [chromium] › test/e2e/javis.spec.ts:139:3 › Cai dat: Javis › trang thai: dang gui bu k/n, cho mang, loi token; nut Thu lai goi retry_now; chi noi 'Last push', khong noi 'da luu trong brain' (325ms)
+  ✓  363 [chromium] › test/e2e/javis.spec.ts:161:3 › Cai dat: Javis › hang doi hien cac khoi gan nhat kem trang thai va ma loi (266ms)
+  ✓  364 [chromium] › test/e2e/javis.spec.ts:175:3 › Cai dat: Javis › ngat ket noi: hoi xac nhan, roi xoa cau hinh, token va tat dong bo (327ms)
+  ✓  359 [chromium] › test/e2e/javis.spec.ts:81:3 › Cai dat: Javis › thu ket noi: ok, token bi tu choi, khong toi duoc may chu, ket qua khac (976ms)
+  ✓  365 [chromium] › test/e2e/javis.spec.ts:189:3 › Cai dat: Javis › gia tri ngoai khoang bi tu choi voi thong bao ro (370ms)
+  ✓  366 [chromium] › test/e2e/javis.spec.ts:203:3 › Cai dat: Javis › lua chon ten nguoi noi duoc day sang thread dong bo va dung chung voi Drive (321ms)
+  ✓  367 [chromium] › test/e2e/javis.spec.ts:213:3 › Cai dat: Javis › pt-PT: chuoi hien dung ngon ngu, khong thieu khoa i18n (267ms)
+  ✓  368 [chromium] › test/e2e/known-bugs.spec.ts:15:3 › Loi da biet › P-01 (da sua) tuan 0 cua Muc dung gui so tuan, khong gui ngay (264ms)
+  ✘  369 [chromium] › test/e2e/known-bugs.spec.ts:24:3 › Loi da biet › P-02 ma loi la khong sinh canh bao i18n 'missing key' (234ms)
+  ✓  370 [chromium] › test/e2e/known-bugs.spec.ts:34:3 › Loi da biet › P-03 (da sua) tab Dich va AI chi co mot tieu de (302ms)
+  ✓  371 [chromium] › test/e2e/known-bugs.spec.ts:44:5 › Loi da biet › P-04 tab set.tab.translate: the khong bi cat o cua so 820 px (273ms)
+  ✓  372 [chromium] › test/e2e/known-bugs.spec.ts:59:3 › Loi da biet › P-05 so it: '1 lines' phai la '1 line' (232ms)
+  ✘  373 [chromium] › test/e2e/known-bugs.spec.ts:67:3 › Loi da biet › P-06 o 820 px khi dang ghi, o ngon ngu dich khong bi nut nguon am thanh de len (245ms)
+  ✓  374 [chromium] › test/e2e/n7-thuat-ngu.spec.ts:7:3 › N-7: thuat ngu theo du an o man Ghi › co o chon du an, mac dinh la khong du an va phien bat dau voi projectId null (243ms)
+  ✓  375 [chromium] › test/e2e/n7-thuat-ngu.spec.ts:19:3 › N-7: thuat ngu theo du an o man Ghi › chon du an thi session_start gui dung projectId va xem truoc duoc tinh lai (240ms)
+  ✓  377 [chromium] › test/e2e/n7-thuat-ngu.spec.ts:43:5 › N-7: thuat ngu theo du an o man Ghi › hang chon du an khong lam man Ghi tran ngang @720 en (236ms)
+  ✓  376 [chromium] › test/e2e/n7-thuat-ngu.spec.ts:30:3 › N-7: thuat ngu theo du an o man Ghi › them thuat ngu cuoc hop vao pham vi meeting (262ms)
+  ✓  378 [chromium] › test/e2e/n7-thuat-ngu.spec.ts:43:5 › N-7: thuat ngu theo du an o man Ghi › hang chon du an khong lam man Ghi tran ngang @720 pt-PT (222ms)
+  ✓  379 [chromium] › test/e2e/perm-welcome.spec.ts:24:3 › lan mo dau thieu quyen: hien Welcome voi ba quyen, ly do, trang thai, Continue bam duoc en (255ms)
+  ✓  380 [chromium] › test/e2e/perm-welcome.spec.ts:46:1 › trang thai Allowed / Not asked / Denied hien dung theo tung quyen (220ms)
+  ✓  381 [chromium] › test/e2e/perm-welcome.spec.ts:24:3 › lan mo dau thieu quyen: hien Welcome voi ba quyen, ly do, trang thai, Continue bam duoc pt-PT (254ms)
+  ✓  382 [chromium] › test/e2e/perm-welcome.spec.ts:56:1 › Microphone: Allow goi hop thoai xin quyen he thong roi doi thanh Allowed (259ms)
+  ✓  383 [chromium] › test/e2e/perm-welcome.spec.ts:65:1 › Microphone bi tu choi tu hop thoai: thanh Denied, nut mo Cai dat dung muc microphone (243ms)
+  ✓  384 [chromium] › test/e2e/perm-welcome.spec.ts:73:1 › Screen Recording: mo dung muc, quay lai app van thieu thi bao can khoi dong lai, nut Restart goi restart_app, khong bat hinh (294ms)
+  ✓  385 [chromium] › test/e2e/perm-welcome.spec.ts:91:1 › Screen Recording: sau khi mo Cai dat ma van tu choi thi la Denied (258ms)
+  ✓  386 [chromium] › test/e2e/perm-welcome.spec.ts:98:1 › tu cap nhat khi app lay lai tieu diem (khong can bam gi) (193ms)
+  ✓  387 [chromium] › test/e2e/perm-welcome.spec.ts:106:1 › Accessibility: nut mo dung muc accessibility (329ms)
+  ✓  391 [chromium] › test/e2e/perm-welcome.spec.ts:150:1 › Esc va X dong Welcome (199ms)
+  ✓  392 [chromium] › test/e2e/perm-welcome.spec.ts:160:1 › Tab xoay vong trong hop thoai; bam ra ngoai khong dong (150ms)
+  ✓  388 [chromium] › test/e2e/perm-welcome.spec.ts:117:1 › du quyen bat buoc: khong hien Welcome o lan mo app (1.2s)
+  ✓  389 [chromium] › test/e2e/perm-welcome.spec.ts:123:1 › da chon Dung hien lai: khong hien du con thieu quyen (1.2s)
+  ✓  390 [chromium] › test/e2e/perm-welcome.spec.ts:129:1 › Dung hien lai + Continue: luu lai, mo lai app khong hien; Skip for now khong luu nen lan sau van hien (1.4s)
+  ✓  395 [chromium] › test/e2e/perm-welcome.spec.ts:189:1 › du quyen: chi hien What's New nhu cu (195ms)
+  ✓  394 [chromium] › test/e2e/perm-welcome.spec.ts:183:1 › Skip for now cung nhuong cho What's New; du quyen thi chi co What's New (231ms)
+  ✓  397 [chromium] › test/e2e/perm-welcome.spec.ts:214:1 › bam Bat dau thieu micro: nhac dung quyen micro; thieu quyen khac van nhac rieng (264ms)
+  ✓  398 [chromium] › test/e2e/perm-welcome.spec.ts:227:1 › da hien Welcome luc mo app roi Skip: bam Bat dau khong nhac lai quyen do (thong nhat voi mot lan moi quyen) (739ms)
+  ✓  396 [chromium] › test/e2e/perm-welcome.spec.ts:195:1 › bam Bat dau thieu quyen man hinh: nhac dung quyen thieu mot lan, lan sau chi con thong bao loi va nut xem lai (809ms)
+  ✓  393 [chromium] › test/e2e/perm-welcome.spec.ts:170:1 › thu tu voi What's New: Welcome truoc, What's New sau khi dong, khong bao gio chong hai hop thoai (1.7s)
+  ✓  399 [chromium] › test/e2e/perm-welcome.spec.ts:236:1 › Dung hien lai thi bam Bat dau thieu quyen khong mo Welcome, van co thong bao loi (671ms)
+  ✓  400 [chromium] › test/e2e/perm-welcome.spec.ts:245:3 › mo lai thu cong tu Cai dat > Quyen khi du quyen: ba quyen deu Allowed en (306ms)
+  ✓  401 [chromium] › test/e2e/perm-welcome.spec.ts:245:3 › mo lai thu cong tu Cai dat > Quyen khi du quyen: ba quyen deu Allowed pt-PT (292ms)
+  ✓  403 [chromium] › test/e2e/perm-welcome.spec.ts:259:3 › cua so nho 720x520: noi dung cuon, Continue, Skip va X khong bi cat pt-PT (244ms)
+  ✓  402 [chromium] › test/e2e/perm-welcome.spec.ts:259:3 › cua so nho 720x520: noi dung cuon, Continue, Skip va X khong bi cat en (275ms)
+  ✓  404 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:8:3 › Phim tat record_toggle (QD-4) › chua ghi: sang man Ghi va bat dau ghi voi cai dat hien tai (240ms)
+  ✓  405 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:18:3 › Phim tat record_toggle (QD-4) › dang ghi: dung phien (session_stop) (247ms)
+  ✓  406 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:26:3 › Phim tat record_toggle (QD-4) › thieu khoa API: khong ghi, hien cua so chinh (shell_show_main) de nguoi dung xu ly (169ms)
+  ✓  407 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:33:3 › Phim tat record_toggle (QD-4) › thieu dong y: khong ghi, hien cua so chinh (191ms)
+  ✓  410 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:59:3 › Toast thong bao tu vo ung dung (QD-5) › khong co chu: dung cau chung, khong bao gio lo khoa tho (190ms)
+  ✓  409 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:49:3 › Toast thong bao tu vo ung dung (QD-5) › hien cau da dich cua Rust, co chi tiet ngan; nut dong an toast (232ms)
+  ✓  411 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:68:3 › Toast thong bao tu vo ung dung (QD-5) › tu an sau ~5 giay; thong bao moi thay thong bao cu (193ms)
+  ✓  412 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:84:3 › Tab Chung: Hoi AI noi › cong tac chia se man hinh goi ask_ai_prefs_set; nut dat lai vi tri goi ask_ai_reset_position (273ms)
+  ✓  408 [chromium] › test/e2e/phim-tat-record-toast.spec.ts:40:3 › Phim tat record_toggle (QD-4) › hanh dong khac cua shell://shortcut khong kich hoat ghi (508ms)
+  ✓  413 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:14:3 › thanh truot do trong (tab Cai dat): toi da 28 (alpha nen 0,72), buoc 2 en (283ms)
+  ✓  414 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:31:3 › tab Cai dat > Phu de: co ghi chu loi ban phim va moi dieu khien cua thanh cong cu chay bang ban phim en (400ms)
+  ✓  416 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:82:3 › cua so phu de noi: thanh truot do trong cung toi da 28 va khong the dat nen nhat hon alpha 0,72 en (234ms)
+  ✓  417 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:14:3 › thanh truot do trong (tab Cai dat): toi da 28 (alpha nen 0,72), buoc 2 pt-PT (319ms)
+  ✓  415 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:67:3 › tab Cai dat > Phu de: Tab di qua het cac dieu khien theo thu tu, khong bay focus en (359ms)
+  ✓  420 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:82:3 › cua so phu de noi: thanh truot do trong cung toi da 28 va khong the dat nen nhat hon alpha 0,72 pt-PT (242ms)
+  ✓  419 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:67:3 › tab Cai dat > Phu de: Tab di qua het cac dieu khien theo thu tu, khong bay focus pt-PT (354ms)
+  ✓  418 [chromium] › test/e2e/phu-de-ban-phim-do-trong.spec.ts:31:3 › tab Cai dat > Phu de: co ghi chu loi ban phim va moi dieu khien cua thanh cong cu chay bang ban phim pt-PT (419ms)
+  ✓  424 [chromium] › test/e2e/popup-click-outside.spec.ts:76:3 › Popup dong khi bam ra ngoai › dang ghi: phan khoa ngon ngu khong mo, popup dang mo dong khi bat dau ghi (265ms)
+  ✓  422 [chromium] › test/e2e/popup-click-outside.spec.ts:44:3 › Popup dong khi bam ra ngoai › mo popup khac thi popup cu dong (nguon <-> dich) (281ms)
+  ✓  423 [chromium] › test/e2e/popup-click-outside.spec.ts:58:3 › Popup dong khi bam ra ngoai › popup Aa (man hep, khi dang ghi): click ngoai dong, click trong giu, Esc dong va tra focus (307ms)
+  ✓  421 [chromium] › test/e2e/popup-click-outside.spec.ts:6:3 › Popup dong khi bam ra ngoai › click ngoai dong, click trong va nut mo giu dung, Esc dong va tra focus (560ms)
+  ✓  426 [chromium] › test/e2e/popup-phu-de.spec.ts:32:5 › Popup phu de en › popup mo luc chua co dong nao: hien "cho chu", dong dau tien den thi thay cho en (207ms)
+  ✓  425 [chromium] › test/e2e/popup-phu-de.spec.ts:19:5 › Popup phu de en › mo giua chung: hien cac dong da co (replay) roi nhan dong moi realtime, chu chot thay chu tam en (244ms)
+  ✓  428 [chromium] › test/e2e/popup-phu-de.spec.ts:60:5 › Popup phu de en › thanh nut: bam duoc nut va keo duoc cua so khi dang hien en (646ms)
+  ✓  427 [chromium] › test/e2e/popup-phu-de.spec.ts:40:5 › Popup phu de en › thanh nut: an bang opacity, hien khi re chuot, an lai khi roi ra, khong nhay layout en (988ms)
+  ✓  429 [chromium] › test/e2e/popup-phu-de.spec.ts:72:5 › Popup phu de en › thanh nut: Rust bao con tro (NSPanel khong nhan hover cua trang) cung hien/an thanh en (917ms)
+  ✓  430 [chromium] › test/e2e/popup-phu-de.spec.ts:81:5 › Popup phu de en › thanh nut: Tab vao nut lam thanh hien, roi tieu diem ra ngoai thi an en (919ms)
+  ✓  433 [chromium] › test/e2e/popup-phu-de.spec.ts:116:5 › Popup phu de en › thanh nut: moi nut co tooltip theo en (194ms)
+  ✓  434 [chromium] › test/e2e/popup-phu-de.spec.ts:122:5 › Popup phu de en › prefers-reduced-motion: thanh doi opacity ngay, khong chuyen en (195ms)
+  ✓  435 [chromium] › test/e2e/popup-phu-de.spec.ts:19:5 › Popup phu de pt-PT › mo giua chung: hien cac dong da co (replay) roi nhan dong moi realtime, chu chot thay chu tam pt-PT (180ms)
+  ✓  436 [chromium] › test/e2e/popup-phu-de.spec.ts:32:5 › Popup phu de pt-PT › popup mo luc chua co dong nao: hien "cho chu", dong dau tien den thi thay cho pt-PT (162ms)
+  ✓  432 [chromium] › test/e2e/popup-phu-de.spec.ts:106:5 › Popup phu de en › thanh nut: bam phim Tab vao nut thi thanh van hien du con tro o ngoai en (537ms)
+  ✓  431 [chromium] › test/e2e/popup-phu-de.spec.ts:91:5 › Popup phu de en › thanh nut: chon mau, doi co chu bang chuot roi con tro roi di thi thanh van tu an en (1.0s)
+  ✓  438 [chromium] › test/e2e/popup-phu-de.spec.ts:60:5 › Popup phu de pt-PT › thanh nut: bam duoc nut va keo duoc cua so khi dang hien pt-PT (591ms)
+  ✓  437 [chromium] › test/e2e/popup-phu-de.spec.ts:40:5 › Popup phu de pt-PT › thanh nut: an bang opacity, hien khi re chuot, an lai khi roi ra, khong nhay layout pt-PT (918ms)
+  ✓  439 [chromium] › test/e2e/popup-phu-de.spec.ts:72:5 › Popup phu de pt-PT › thanh nut: Rust bao con tro (NSPanel khong nhan hover cua trang) cung hien/an thanh pt-PT (910ms)
+  ✓  440 [chromium] › test/e2e/popup-phu-de.spec.ts:81:5 › Popup phu de pt-PT › thanh nut: Tab vao nut lam thanh hien, roi tieu diem ra ngoai thi an pt-PT (874ms)
+  ✓  443 [chromium] › test/e2e/popup-phu-de.spec.ts:116:5 › Popup phu de pt-PT › thanh nut: moi nut co tooltip theo pt-PT (156ms)
+  ✓  444 [chromium] › test/e2e/popup-phu-de.spec.ts:122:5 › Popup phu de pt-PT › prefers-reduced-motion: thanh doi opacity ngay, khong chuyen pt-PT (191ms)
+  ✓  445 [chromium] › test/e2e/record.spec.ts:4:3 › Man Ghi: bat dau, tam dung, dung › man hinh trong, bat dau gui dung tham so va vao trang thai Dang ghi (217ms)
+  ✓  442 [chromium] › test/e2e/popup-phu-de.spec.ts:106:5 › Popup phu de pt-PT › thanh nut: bam phim Tab vao nut thi thanh van hien du con tro o ngoai pt-PT (548ms)
+  ✓  446 [chromium] › test/e2e/record.spec.ts:23:5 › Man Ghi: bat dau, tam dung, dung › thong bao mixed_no_mic hien ro cho nguoi dung va xoa khi bat dau phien moi (266ms)
+  ✓  441 [chromium] › test/e2e/popup-phu-de.spec.ts:91:5 › Popup phu de pt-PT › thanh nut: chon mau, doi co chu bang chuot roi con tro roi di thi thanh van tu an pt-PT (1.0s)
+  ✓  447 [chromium] › test/e2e/record.spec.ts:23:5 › Man Ghi: bat dau, tam dung, dung › thong bao translation_quota hien ro cho nguoi dung va xoa khi bat dau phien moi (266ms)
+  ✓  448 [chromium] › test/e2e/record.spec.ts:35:3 › Man Ghi: bat dau, tam dung, dung › tam dung roi tiep tuc (334ms)
+  ✓  449 [chromium] › test/e2e/record.spec.ts:50:3 › Man Ghi: bat dau, tam dung, dung › dung ghi: ve man Bat dau, bao so dong da luu (269ms)
+  ✓  451 [chromium] › test/e2e/record.spec.ts:66:3 › Man Ghi: bat dau, tam dung, dung › dung khi chua het (drained=false) hien canh bao mat chu cuoi (259ms)
+  ✓  450 [chromium] › test/e2e/record.spec.ts:73:3 › Man Ghi: bat dau, tam dung, dung › Phien moi khi dang ghi dung phien va xoa man hinh (316ms)
+  ✓  452 [chromium] › test/e2e/record.spec.ts:84:3 › Man Ghi: bat dau, tam dung, dung › tat ca hai nguon am thanh thi khong the bat dau (242ms)
+  ✓  453 [chromium] › test/e2e/record.spec.ts:94:3 › Man Ghi: hop thoai dieu kien truoc khi ghi › chua co khoa Soniox: hoi khoa, luu xong thi tu bat dau (314ms)
+  ✓  454 [chromium] › test/e2e/record.spec.ts:110:3 › Man Ghi: hop thoai dieu kien truoc khi ghi › chua dong y thong bao ghi am: hoi dong y roi bat dau (248ms)
+  ✓  455 [chromium] › test/e2e/record.spec.ts:120:3 › Man Ghi: hop thoai dieu kien truoc khi ghi › huy hop thoai dong y thi khong ghi (267ms)
+  ✓  456 [chromium] › test/e2e/record.spec.ts:131:3 › Chu chay truc tiep › cau tam (chua dich) doi thanh ban dich khi cap nhat cung id, thu tu giu nguyen (260ms)
+  ✓  458 [chromium] › test/e2e/record.spec.ts:172:3 › Chu chay truc tiep › tin hieu am luong dong huy hieu nguon (dang nghe / im lang) (239ms)
+  ✓  457 [chromium] › test/e2e/record.spec.ts:155:3 › Chu chay truc tiep › ba che do xem: ca hai, chi ban dich, chi nguon (298ms)
+  ✓  459 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang en @720 (521ms)
+  ✓  460 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang en @800 (532ms)
+  ✓  461 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang en @1000 (510ms)
+  ✓  462 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang pt-PT @720 (510ms)
+  ✓  463 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang pt-PT @800 (503ms)
+  ✓  464 [chromium] › test/e2e/responsive.spec.ts:30:3 › khong tran ngang pt-PT @1000 (527ms)
+  ✓  465 [chromium] › test/e2e/select-khong-cat-chu.spec.ts:38:3 › Ghi: bo chon ngon ngu nguon va dich khong cat chu en @720 (576ms)
+  ✓  469 [chromium] › test/e2e/sessions.spec.ts:9:3 › Danh sach phien, tim kiem, xuat › liet ke phien kem huy hieu trang thai va so dong (200ms)
+  ✓  467 [chromium] › test/e2e/select-khong-cat-chu.spec.ts:38:3 › Ghi: bo chon ngon ngu nguon va dich khong cat chu pt-PT @720 (568ms)
+  ✓  470 [chromium] › test/e2e/sessions.spec.ts:22:3 › Danh sach phien, tim kiem, xuat › danh sach trong: thong bao huong dan (173ms)
+  ✓  471 [chromium] › test/e2e/sessions.spec.ts:28:3 › Danh sach phien, tim kiem, xuat › tim kiem: ket qua theo tu khoa, khong co ket qua, xoa o tim thi ve danh sach (201ms)
+  ✓  466 [chromium] › test/e2e/select-khong-cat-chu.spec.ts:63:3 › Select goc (Tu dien/Quick/Phu de) khong cat chu en (1.1s)
+  ✓  472 [chromium] › test/e2e/sessions.spec.ts:45:3 › Danh sach phien, tim kiem, xuat › mo ket qua tim kiem vao dung phien, xem bien ban co dong gap (235ms)
+  ✓  473 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat MD / both: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (356ms)
+  ✓  474 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat MD / translation: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (353ms)
+  ✓  468 [chromium] › test/e2e/select-khong-cat-chu.spec.ts:63:3 › Select goc (Tu dien/Quick/Phu de) khong cat chu pt-PT (1.1s)
+  ✓  475 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat MD / source: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (372ms)
+  ✓  476 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat TXT / both: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (372ms)
+  ✓  477 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat TXT / translation: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (372ms)
+  ✓  478 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat TXT / source: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (379ms)
+  ✓  479 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat SRT / both: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (397ms)
+  ✓  480 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat SRT / translation: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (356ms)
+  ✓  481 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat SRT / source: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (371ms)
+  ✓  482 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat DOCX / both: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (381ms)
+  ✓  483 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat DOCX / translation: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (387ms)
+  ✓  484 [chromium] › test/e2e/sessions.spec.ts:68:7 › Danh sach phien, tim kiem, xuat › xuat DOCX / source: goi lenh dung dinh dang, noi dung, ngon ngu, thu muc khoi dau mac dinh (chua nho) (353ms)
+  ✓  486 [chromium] › test/e2e/sessions.spec.ts:101:3 › Danh sach phien, tim kiem, xuat › dialog gon: khong con dong Save to / nut Change (285ms)
+  ✓  485 [chromium] › test/e2e/sessions.spec.ts:81:3 › Danh sach phien, tim kiem, xuat › mac dinh Md + Ca nguon va dich; nho lua chon va thu muc luu lan truoc (496ms)
+  ✓  487 [chromium] › test/e2e/sessions.spec.ts:111:5 › Danh sach phien, tim kiem, xuat › Format, Content va Export/Cancel nam tren mot hang o cua so chuan 1000x700 en (358ms)
+  ✓  489 [chromium] › test/e2e/sessions.spec.ts:128:3 › Danh sach phien, tim kiem, xuat › cua so nho toi thieu 720x520: cho phep gap dong, khong tran ngang, nut van bam duoc (292ms)
+  ✓  488 [chromium] › test/e2e/sessions.spec.ts:111:5 › Danh sach phien, tim kiem, xuat › Format, Content va Export/Cancel nam tren mot hang o cua so chuan 1000x700 pt-PT (340ms)
+  ✓  490 [chromium] › test/e2e/sessions.spec.ts:140:3 › Danh sach phien, tim kiem, xuat › Export mo hop thoai luu, chon xong moi ghi: hien Saved to duong dan da chon (324ms)
+  ✓  491 [chromium] › test/e2e/sessions.spec.ts:149:3 › Danh sach phien, tim kiem, xuat › huy hop thoai luu: khong ghi, khong bao loi, khong luu thu muc, dialog van mo (321ms)
+  ✓  493 [chromium] › test/e2e/sessions.spec.ts:168:3 › Danh sach phien, tim kiem, xuat › dialog xuat hien nhan theo pt-PT (306ms)
+  ✓  492 [chromium] › test/e2e/sessions.spec.ts:161:3 › Danh sach phien, tim kiem, xuat › hop thoai luu bao loi (vd ACL tu choi): hien loi, khong ghi nho thu muc (325ms)
+  ✓  495 [chromium] › test/e2e/sessions.spec.ts:184:3 › Danh sach phien, tim kiem, xuat › xuat docx thieu anh: canh bao theo pt-PT (291ms)
+  ✓  494 [chromium] › test/e2e/sessions.spec.ts:176:3 › Danh sach phien, tim kiem, xuat › xuat docx thieu anh: hien canh bao export_image_missing voi so anh thieu (en) (342ms)
+  ✓  496 [chromium] › test/e2e/sessions.spec.ts:190:3 › Danh sach phien, tim kiem, xuat › xuat that bai (loi luu tru) hien thong bao loi (311ms)
+  ✓  497 [chromium] › test/e2e/sessions.spec.ts:196:3 › Danh sach phien, tim kiem, xuat › thu muc xuat khong ton tai hien loi rieng (299ms)
+  ✓  498 [chromium] › test/e2e/sessions.spec.ts:202:3 › Danh sach phien, tim kiem, xuat › dinh kem / go dinh kem anh chup goi lenh dung va doi nhan nut (293ms)
+  ✓  499 [chromium] › test/e2e/sessions.spec.ts:215:3 › Danh sach phien, tim kiem, xuat › dong phu: phien co anh dinh kem hien "N images", phien 0 anh khong hien; cap nhat khi dinh kem/go (318ms)
+  ✓  501 [chromium] › test/e2e/sessions.spec.ts:256:3 › Danh sach phien, tim kiem, xuat › danh dau dong, dong bo Drive chua ket noi (292ms)
+  ✓  502 [chromium] › test/e2e/sessions.spec.ts:269:3 › Danh sach phien, tim kiem, xuat › phien khong co dong: thong bao trong (222ms)
+  ✓  503 [chromium] › test/e2e/sessions.spec.ts:276:3 › Danh sach phien, tim kiem, xuat › doi ten roi xoa phien (co xac nhan) (310ms)
+  ✓  504 [chromium] › test/e2e/sessions.spec.ts:294:3 › Danh sach phien, tim kiem, xuat › nhap tu ung dung cu hien so dong da nhap (221ms)
+  ✓  505 [chromium] › test/e2e/settings-compat.spec.ts:14:5 › Endpoint tuong thich OpenAI (en) › mac dinh LM Studio, khong co model gia, Thu ket noi bi khoa den khi nhap model (325ms)
+  ✓  507 [chromium] › test/e2e/settings-compat.spec.ts:47:5 › Endpoint tuong thich OpenAI (en) › Tai model: liet ke tu may chu, chon xong luu dung URL va model (392ms)
+  ✓  506 [chromium] › test/e2e/settings-compat.spec.ts:29:5 › Endpoint tuong thich OpenAI (en) › URL sai: bao loi, khoa Thu ket noi, Tai model va Luu (440ms)
+  ✓  508 [chromium] › test/e2e/settings-compat.spec.ts:64:5 › Endpoint tuong thich OpenAI (en) › Tai model loi: khong bao do, cho nhap tay (344ms)
+  ✓  509 [chromium] › test/e2e/settings-compat.spec.ts:76:5 › Endpoint tuong thich OpenAI (en) › Thu ket noi loi: cau rieng cua endpoint, khong phai cau chung cua dich vu AI (375ms)
+  ✓  510 [chromium] › test/e2e/settings-compat.spec.ts:89:5 › Endpoint tuong thich OpenAI (en) › khoa tuy chon: luu chi gui di, o nhap bi xoa, go duoc; khong doc lai khoa (384ms)
+  ✓  511 [chromium] › test/e2e/settings-compat.spec.ts:106:5 › Endpoint tuong thich OpenAI (en) › khong lo khoa vao cai dat luu: input.providers khong chua truong khoa (335ms)
+  ✓  512 [chromium] › test/e2e/settings-compat.spec.ts:117:5 › Endpoint tuong thich OpenAI (en) › Dat lai tab: URL ve mac dinh LM Studio, model ve trong (359ms)
+  ✓  513 [chromium] › test/e2e/settings-compat.spec.ts:129:5 › Endpoint tuong thich OpenAI (en) › co mat o danh sach mo hinh mac dinh, hien that Hoi AI dung nhan (328ms)
+  ✓  514 [chromium] › test/e2e/settings-compat.spec.ts:14:5 › Endpoint tuong thich OpenAI (pt-PT) › mac dinh LM Studio, khong co model gia, Thu ket noi bi khoa den khi nhap model (302ms)
+  ✓  517 [chromium] › test/e2e/settings-compat.spec.ts:64:5 › Endpoint tuong thich OpenAI (pt-PT) › Tai model loi: khong bao do, cho nhap tay (322ms)
+  ✓  516 [chromium] › test/e2e/settings-compat.spec.ts:47:5 › Endpoint tuong thich OpenAI (pt-PT) › Tai model: liet ke tu may chu, chon xong luu dung URL va model (400ms)
+  ✓  515 [chromium] › test/e2e/settings-compat.spec.ts:29:5 › Endpoint tuong thich OpenAI (pt-PT) › URL sai: bao loi, khoa Thu ket noi, Tai model va Luu (426ms)
+  ✓  518 [chromium] › test/e2e/settings-compat.spec.ts:76:5 › Endpoint tuong thich OpenAI (pt-PT) › Thu ket noi loi: cau rieng cua endpoint, khong phai cau chung cua dich vu AI (346ms)
+  ✓  520 [chromium] › test/e2e/settings-compat.spec.ts:106:5 › Endpoint tuong thich OpenAI (pt-PT) › khong lo khoa vao cai dat luu: input.providers khong chua truong khoa (333ms)
+  ✓  519 [chromium] › test/e2e/settings-compat.spec.ts:89:5 › Endpoint tuong thich OpenAI (pt-PT) › khoa tuy chon: luu chi gui di, o nhap bi xoa, go duoc; khong doc lai khoa (362ms)
+  ✓  521 [chromium] › test/e2e/settings-compat.spec.ts:117:5 › Endpoint tuong thich OpenAI (pt-PT) › Dat lai tab: URL ve mac dinh LM Studio, model ve trong (373ms)
+  ✓  522 [chromium] › test/e2e/settings-compat.spec.ts:129:5 › Endpoint tuong thich OpenAI (pt-PT) › co mat o danh sach mo hinh mac dinh, hien that Hoi AI dung nhan (327ms)
+  ✓  523 [chromium] › test/e2e/settings-loi-ipc.spec.ts:12:3 › Cai dat: lenh IPC loi hoac cham › Dich va AI: ai_get_settings loi -> bao loi + Thu lai, bam la hien ra form day du (334ms)
+  ✓  525 [chromium] › test/e2e/settings-loi-ipc.spec.ts:34:3 › Cai dat: lenh IPC loi hoac cham › Dich va AI: ai_get_settings treo han -> het 8 giay bao loi timeout + Thu lai (247ms)
+  ✓  526 [chromium] › test/e2e/settings-loi-ipc.spec.ts:45:3 › Cai dat: lenh IPC loi hoac cham › Dich va AI: luu cai dat loi thi hien loi, khong im lang (321ms)
+  ✓  527 [chromium] › test/e2e/settings-loi-ipc.spec.ts:55:3 › Cai dat: lenh IPC loi hoac cham › Phu de: subtitle_get loi -> bao loi + Thu lai, bam la hien cai dat (235ms)
+  ✓  528 [chromium] › test/e2e/settings-loi-ipc.spec.ts:65:3 › Cai dat: lenh IPC loi hoac cham › Phu de: subtitle_get treo han -> timeout + Thu lai (255ms)
+  ✓  529 [chromium] › test/e2e/settings-loi-ipc.spec.ts:78:3 › Cai dat: lenh IPC loi hoac cham › Khoi dong cung may: autostart_get loi -> cong tat khoa + bao loi + Thu lai mo lai cong tat (238ms)
+  ✓  530 [chromium] › test/e2e/settings-loi-ipc.spec.ts:90:3 › Cai dat: lenh IPC loi hoac cham › Khoi dong cung may: autostart_get treo han -> timeout + Thu lai (254ms)
+  ✓  531 [chromium] › test/e2e/settings-loi-ipc.spec.ts:102:3 › Cai dat: lenh IPC loi hoac cham › Khoi dong cung may: autostart_set loi -> bao loi va cong tat tro ve trang thai that (239ms)
+  ✓  532 [chromium] › test/e2e/settings-loi-ipc.spec.ts:114:3 › Cai dat: lenh IPC loi hoac cham › Thong bao ghi am: cong tat bi khoa kem ghi chu ro rang (chua co o backend), khong im lang (201ms)
+  ✓  533 [chromium] › test/e2e/settings.spec.ts:10:3 › Cai dat: Soniox (trong Usage Logs) › co khoa: hien Da luu, Thu ket noi ok, Go khoa roi nhap lai (308ms)
+  ✓  534 [chromium] › test/e2e/settings.spec.ts:34:3 › Cai dat: Soniox (trong Usage Logs) › chua co khoa: o nhap bao loi mau do, o la mat khau (218ms)
+  ✓  524 [chromium] › test/e2e/settings-loi-ipc.spec.ts:25:3 › Cai dat: lenh IPC loi hoac cham › Dich va AI: ai_get_settings cham van hien Dang tai roi hien form (1.5s)
+  ✓  535 [chromium] › test/e2e/settings.spec.ts:44:3 › Cai dat: nhat ky chan doan › nut Test realtime goi soniox_diag_realtime va hien ly do ky thuat (256ms)
+  ✓  536 [chromium] › test/e2e/settings.spec.ts:52:3 › Cai dat: nhat ky chan doan › nut Mo thu muc nhat ky goi lenh diag_open_logs va hien duong dan (243ms)
+  ✓  537 [chromium] › test/e2e/settings.spec.ts:61:3 › Cai dat: nhat ky chan doan › mo thu muc that bai: hien loi co khoa i18n, khong vang loi chung (263ms)
+  ✓  538 [chromium] › test/e2e/settings.spec.ts:71:3 › Cai dat: Usage Logs › tuan nay co du lieu: tong thoi luong, chi phi uoc tinh, bieu do 7 cot (250ms)
+  ✓  539 [chromium] › test/e2e/settings.spec.ts:80:3 › Cai dat: Usage Logs › tuan khong co du lieu: khong hien $0 nhu da do (300ms)
+  ✓  540 [chromium] › test/e2e/settings.spec.ts:91:3 › Cai dat: Usage Logs › xuat CSV tai file usage-logs.csv (260ms)
+  ✓  541 [chromium] › test/e2e/settings.spec.ts:99:3 › Cai dat: Usage Logs › xoa du lieu muc dung co xac nhan, sau do hien trang thai trong (306ms)
+  ✓  542 [chromium] › test/e2e/settings.spec.ts:110:3 › Cai dat: AI Assistant › man hinh mac dinh: chua co khoa, nut Luu khoa bi khoa, Thu bi khoa (261ms)
+  ✓  544 [chromium] › test/e2e/settings.spec.ts:140:3 › Cai dat: AI Assistant › thu ket noi AI that bai: khoa bi tu choi (278ms)
+  ✓  543 [chromium] › test/e2e/settings.spec.ts:120:3 › Cai dat: AI Assistant › luu khoa Gemini: o nhap bi xoa, hien Da luu, thu ket noi ok (359ms)
+  ✓  545 [chromium] › test/e2e/settings.spec.ts:148:3 › Cai dat: AI Assistant › luu cai dat: chon mo hinh mac dinh, doi nguong ngu canh, bao Da luu (360ms)
+  ✓  546 [chromium] › test/e2e/settings.spec.ts:160:3 › Cai dat: AI Assistant › Ollama: khong can khoa, nut Thu ket noi dung duoc (287ms)
+  ✓  547 [chromium] › test/e2e/shortcuts.spec.ts:12:3 › Cai dat: Phim tat › hien du 8 hanh dong cua Rust, khong loi trang, khong lo khoa i18n tho (264ms)
+  ✓  548 [chromium] › test/e2e/shortcuts.spec.ts:23:3 › Cai dat: Phim tat › doi phim: bam Doi, bam to hop moi -> goi shortcut_rebind voi chuoi Tauri (296ms)
+  ✓  549 [chromium] › test/e2e/shortcuts.spec.ts:35:3 › Cai dat: Phim tat › tat tung phim: goi shortcut_set_enabled (258ms)
+  ✓  550 [chromium] › test/e2e/shortcuts.spec.ts:44:3 › Cai dat: Phim tat › hanh dong la tu Rust (chua co mac dinh trong giao dien) khong lam trong ca tab (247ms)
+  ✓  551 [chromium] › test/e2e/shortcuts.spec.ts:52:3 › Cai dat: Phim tat › phim mac dinh moi: Hien/an cua so chinh va Dich anh chup man hinh co dung to hop mac dinh (229ms)
+  ✓  552 [chromium] › test/e2e/shortcuts.spec.ts:59:3 › Cai dat: Phim tat › xoa phim bang nut Xoa: goi shortcut_clear, hang thanh Chua gan, nut Xoa va cong tac bi khoa (292ms)
+  ✓  553 [chromium] › test/e2e/shortcuts.spec.ts:77:3 › Cai dat: Phim tat › dang gan phim: Backspace tran xoa phim; Esc huy khong xoa (307ms)
+  ✓  554 [chromium] › test/e2e/shortcuts.spec.ts:92:3 › Cai dat: Phim tat › tam ngung phim toan cuc khi bat dau gan phim va dang ky lai khi xong (AC-70.1) (312ms)
+  ✓  556 [chromium] › test/e2e/shortcuts.spec.ts:122:3 › Cai dat: Phim tat › to hop he dieu hanh giu rieng bi chan ngay o giao dien (AC-70.4) (267ms)
+  ✓  555 [chromium] › test/e2e/shortcuts.spec.ts:108:3 › Cai dat: Phim tat › luat 2 phim bo tro: chu/so chi co mot phim bo tro bi chan, khong goi shortcut_rebind (295ms)
+  ✓  557 [chromium] › test/e2e/shortcuts.spec.ts:132:3 › Cai dat: Phim tat › trung phim voi hanh dong khac: bao ten hanh dong kia; Dung o day goi xoa roi gan lai (328ms)
+  ✓  559 [chromium] › test/e2e/shortcuts.spec.ts:161:3 › Cai dat: Phim tat › doi tu noi khac (shell://shortcuts-changed): bang doc lai tu Rust (240ms)
+  ✓  558 [chromium] › test/e2e/shortcuts.spec.ts:148:3 › Cai dat: Phim tat › khoi phuc tat ca mac dinh: can xac nhan; khong xac nhan thi khong goi (343ms)
+  ✓  500 [chromium] › test/e2e/sessions.spec.ts:238:3 › Danh sach phien, tim kiem, xuat › dong 'Saved to ...' tu an sau khoang 6 giay va khong dinh lai khi quay ve danh sach (6.7s)
+  ✓  560 [chromium] › test/e2e/speaker-labels-n3.spec.ts:18:3 › Nhan nguoi noi N-3: Lich su › doi nguoi noi cua mot dong: chip doi, co dau da sua, hoan tac tra lai nhan cu (333ms)
+  ✓  561 [chromium] › test/e2e/speaker-labels-n3.spec.ts:34:3 › Nhan nguoi noi N-3: Lich su › gop hai nguoi noi roi tach lai: nhan theo nguoi dich, tach ve nhan goc (419ms)
+  ✓  564 [chromium] › test/e2e/speaker-labels-n3.spec.ts:84:3 › Nhan nguoi noi N-3: cai dat › thong bao nang cap khong hien khi backend tra false, doan rieng tu luon hien (229ms)
+  ✓  563 [chromium] › test/e2e/speaker-labels-n3.spec.ts:65:3 › Nhan nguoi noi N-3: xuat file › o ghi chu 'nhan do may doan' mac dinh bat, bo chon thi gui speakerNote=false (345ms)
+  ✓  562 [chromium] › test/e2e/speaker-labels-n3.spec.ts:52:3 › Nhan nguoi noi N-3: Lich su › chi con mot nguoi noi sau khi gop: nut Gop khong con de gop tiep (416ms)
+  ✓  565 [chromium] › test/e2e/speaker-labels-n3.spec.ts:94:3 › Nhan nguoi noi N-3: cai dat › thong bao nang cap: hien khi backend bao chua xem; 'Bat' bat cong tac roi danh dau da xem (295ms)
+  ✓  567 [chromium] › test/e2e/speaker-labels.spec.ts:22:3 › Nhan nguoi noi: man Ghi › chip hien ma S1/S2 canh ten nguon, khong co chip khi dong khong co nguoi noi (255ms)
+  ✓  568 [chromium] › test/e2e/speaker-labels.spec.ts:41:3 › Nhan nguoi noi: man Ghi › bam chip mo hop doi ten, Esc dong dung hop do va tra tieu diem ve chip (271ms)
+  ✓  566 [chromium] › test/e2e/speaker-labels-n3.spec.ts:106:3 › Nhan nguoi noi N-3: cai dat › thong bao nang cap: 'De tat' giu cong tac tat, danh dau da xem, khong hien lai khi mo lai tab (432ms)
+  ✓  569 [chromium] › test/e2e/speaker-labels.spec.ts:56:3 › Nhan nguoi noi: man Ghi › doi ten: gui dung lenh, chip doi thanh chu cai dau + ten, ten rong ve mac dinh (362ms)
+  ✓  570 [chromium] › test/e2e/speaker-labels.spec.ts:76:3 › Nhan nguoi noi: man Ghi › trung ten nguoi khac bi chan (khong gui), ten qua 24 ky tu bi chan (372ms)
+  ✓  572 [chromium] › test/e2e/speaker-labels.spec.ts:111:3 › Nhan nguoi noi: man Ghi › bat nhan thi gui speakerLabels khi Bat dau; mac dinh gui false (233ms)
+  ✓  571 [chromium] › test/e2e/speaker-labels.spec.ts:98:3 › Nhan nguoi noi: man Ghi › loi tu backend (trung ten) hien trong hop, khong dong hop (332ms)
+  ✓  575 [chromium] › test/e2e/speaker-labels.spec.ts:151:3 › Nhan nguoi noi: cong tac thu nghiem › backend tu choi doi khi dang ghi: cong tac quay ve gia tri cu va bao loi (292ms)
+  ✓  573 [chromium] › test/e2e/speaker-labels.spec.ts:120:3 › Nhan nguoi noi: cong tac thu nghiem › mac dinh TAT, bat duoc khi khong ghi, giu qua lan mo lai tab (404ms)
+  ✓  576 [chromium] › test/e2e/speaker-labels.spec.ts:162:3 › Nhan nguoi noi: Lich su › bien ban co nhan hien chip cung mau voi luc ghi; doi ten cap nhat moi dong cung nguoi (358ms)
+  ✓  574 [chromium] › test/e2e/speaker-labels.spec.ts:136:3 › Nhan nguoi noi: cong tac thu nghiem › bi khoa khi dang ghi (co thong bao), mo khoa khi dung; Bat dau giu gia tri dang bat (470ms)
+  ✓  577 [chromium] › test/e2e/speaker-labels.spec.ts:180:3 › Nhan nguoi noi: Lich su › phien cu khong co nhan: khong co chip nao (256ms)
+  ✓  579 [chromium] › test/e2e/speaker-labels.spec.ts:212:3 › Nhan nguoi noi: xuat file › phien khong co nhan: khong hien o chon ten nguoi noi (288ms)
+  ✓  580 [chromium] › test/e2e/states.spec.ts:13:5 › Trang thai loi tren thanh trang thai khi dang ghi › permission: hien nhan "status.perm" va het khi trang thai ve null (223ms)
+  ✓  578 [chromium] › test/e2e/speaker-labels.spec.ts:197:3 › Nhan nguoi noi: xuat file › phien co nhan: o 'Bao gom ten nguoi noi' mac dinh bat, bo chon thi goi lenh voi withSpeakers=false (410ms)
+  ✓  581 [chromium] › test/e2e/states.spec.ts:13:5 › Trang thai loi tren thanh trang thai khi dang ghi › auth: hien nhan "status.badkey" va het khi trang thai ve null (231ms)
+  ✓  582 [chromium] › test/e2e/states.spec.ts:13:5 › Trang thai loi tren thanh trang thai khi dang ghi › quota: hien nhan "status.quota" va het khi trang thai ve null (245ms)
+  ✓  583 [chromium] › test/e2e/states.spec.ts:13:5 › Trang thai loi tren thanh trang thai khi dang ghi › network: hien nhan "status.offline" va het khi trang thai ve null (244ms)
+  ✓  585 [chromium] › test/e2e/states.spec.ts:44:5 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra "auth" (228ms)
+  ✓  584 [chromium] › test/e2e/states.spec.ts:25:3 › Trang thai loi tren thanh trang thai khi dang ghi › thieu quyen: nguon He thong chuyen sang trang thai khong co tin hieu (265ms)
+  ✓  587 [chromium] › test/e2e/states.spec.ts:44:5 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra "network" (238ms)
+  ✓  586 [chromium] › test/e2e/states.spec.ts:44:5 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra "quota" (253ms)
+  ✓  589 [chromium] › test/e2e/states.spec.ts:54:3 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › ma loi la thi dung thong bao chung (262ms)
+  ✓  588 [chromium] › test/e2e/states.spec.ts:44:5 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra "permission" (291ms)
+  ✓  590 [chromium] › test/e2e/states.spec.ts:62:3 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra storage kem dong ky thuat: KHONG hien 'Khong ket noi Soniox' (262ms)
+  ✓  591 [chromium] › test/e2e/states.spec.ts:72:3 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › session_start tra internal kem dong ky thuat (271ms)
+  ✓  592 [chromium] › test/e2e/states.spec.ts:80:3 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › storage va internal co nhan trang thai rieng tren thanh trang thai (khong phai Offline) (265ms)
+  ✓  593 [chromium] › test/e2e/states.spec.ts:90:3 › Bat dau that bai: thong bao loi ro rang, khong mat du lieu › sau khi loi, bo loi roi bat dau lai thanh cong va xoa thong bao (276ms)
+  ✓  594 [chromium] › test/e2e/states.spec.ts:102:3 › Trang thai loi o Phien va Muc dung › danh sach phien loi mang: hien loi va Thu lai khoi phuc (266ms)
+  ✓  598 [chromium] › test/e2e/tac-gia.spec.ts:9:1 › hang so tac gia la hope (khong doi chu hoa/thuong) (0ms)
+  ✓  595 [chromium] › test/e2e/states.spec.ts:111:3 › Trang thai loi o Phien va Muc dung › Muc dung loi: Thu lai khoi phuc (291ms)
+  ✓  597 [chromium] › test/e2e/states.spec.ts:135:3 › Trang thai loi o Phien va Muc dung › rejected (400): hien thong diep rieng kem ly do Soniox, KHONG phai 'khoa sai' (245ms)
+  ✓  600 [chromium] › test/e2e/tac-gia.spec.ts:25:3 › Welcome cap quyen hien tac gia hope en (209ms)
+  ✓  599 [chromium] › test/e2e/tac-gia.spec.ts:14:3 › Gioi thieu va quyen hien tac gia hope en (245ms)
+  ✓  596 [chromium] › test/e2e/states.spec.ts:121:3 › Trang thai loi o Phien va Muc dung › Thu ket noi Soniox: khoa sai, bi tu choi (khong phai khoa), het quota, mat mang (413ms)
+  ✓  601 [chromium] › test/e2e/tac-gia.spec.ts:14:3 › Gioi thieu va quyen hien tac gia hope pt-PT (268ms)
+  ✓  602 [chromium] › test/e2e/tac-gia.spec.ts:25:3 › Welcome cap quyen hien tac gia hope pt-PT (188ms)
+  ✓  603 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:22:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › nhom nam cung hang voi chu Ready, khong them thanh, khong lam thanh cao hon (279ms)
+  ✓  605 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:64:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › mau chu nguon va dich: chon ma, 'Mac dinh' tra ve mau he thong, dat AA o nen sang va toi (365ms)
+  ✓  606 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:87:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › luu ben: mo lai van giu lua chon (co chu, mau, che do xem) (400ms)
+  ✓  604 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:40:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › co chu: tang/giam doi ngay chu dang chay, hien muc, chan o hai dau, va duoc luu (625ms)
+  ✓  607 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:106:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › cong tac 'Hien ban nguon' dong bo hai chieu voi bo chuyen Both/Dich/Nguon (386ms)
+  ✓  608 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:124:3 › Tuy chinh transcript: man rong (nhom nam ngang thanh duoi) › pham vi: khong goi lenh phu de, khong dong vao cai dat phu de (342ms)
+  ✓  609 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:136:5 › Tuy chinh transcript: cua so hep (popover Aa) › en @720: Aa thay nhom, popover khong tran, khong che chu Ready, dong bang Escape/bam ngoai (411ms)
+  ✓  611 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:136:5 › Tuy chinh transcript: cua so hep (popover Aa) › pt-PT @720: Aa thay nhom, popover khong tran, khong che chu Ready, dong bang Escape/bam ngoai (357ms)
+  ✓  610 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:136:5 › Tuy chinh transcript: cua so hep (popover Aa) › en @860: Aa thay nhom, popover khong tran, khong che chu Ready, dong bang Escape/bam ngoai (379ms)
+  ✓  612 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:136:5 › Tuy chinh transcript: cua so hep (popover Aa) › pt-PT @860: Aa thay nhom, popover khong tran, khong che chu Ready, dong bang Escape/bam ngoai (391ms)
+  ✓  614 [chromium] › test/e2e/update.spec.ts:14:3 › ban moi: hien phien ban hien tai va moi, ghi chu, tai co tien do, Cai va khoi dong lai en (341ms)
+  ✓  615 [chromium] › test/e2e/update.spec.ts:14:3 › ban moi: hien phien ban hien tai va moi, ghi chu, tai co tien do, Cai va khoi dong lai pt-PT (371ms)
+  ✓  613 [chromium] › test/e2e/transcript-tuy-chinh.spec.ts:176:3 › Tuy chinh transcript: cua so hep (popover Aa) › nut dat lai khoi phuc mac dinh (co chu, mau, che do xem) (427ms)
+  ✓  616 [chromium] › test/e2e/update.spec.ts:33:1 › khong co ban moi: bao da moi nhat, khong co nut tai (293ms)
+  ✓  617 [chromium] › test/e2e/update.spec.ts:43:1 › chu ky sai khi tai: bao loi, KHONG cho cai, nut Thu lai van co (318ms)
+  ✓  618 [chromium] › test/e2e/update.spec.ts:56:1 › chu ky sai ngay khi kiem: bao loi chu ky (293ms)
+  ✓  619 [chromium] › test/e2e/update.spec.ts:64:1 › loi mang khi kiem: bao loi, Thu lai kiem lai va thanh cong khi mang tro lai (331ms)
+  ✓  621 [chromium] › test/e2e/update.spec.ts:94:1 › Rust tu choi cai khi dang ghi (update_recording): bao loi, khong mat ban da tai (351ms)
+  ✓  620 [chromium] › test/e2e/update.spec.ts:74:1 › dang ghi am: tai duoc nhung Cai bi khoa va hien ly do; Dung xong thi Cai duoc (508ms)
+  ✓  623 [chromium] › test/e2e/update.spec.ts:120:1 › banner nhac khi ban tai xong va dang o man khac; Mai sau an banner (365ms)
+  ✓  624 [chromium] › test/e2e/usage-compact.spec.ts:16:3 › Usage Logs gon @chuan 1100px (274ms)
+  ✓  625 [chromium] › test/e2e/usage-compact.spec.ts:16:3 › Usage Logs gon @nho 720px (258ms)
+  ✓  622 [chromium] › test/e2e/update.spec.ts:104:1 › tat tu dong kiem: luu lai sau khi tai lai, khong goi update_check neu khong bam Check (867ms)
+  ✓  627 [chromium] › test/e2e/usage-swr.spec.ts:35:3 › Usage Logs: stale-while-revalidate › 2. khong cache: skeleton kem so cuc bo du phong va nhan nguon ro rang (255ms)
+  ✓  626 [chromium] › test/e2e/usage-swr.spec.ts:20:3 › Usage Logs: stale-while-revalidate › 1. co cache: hien ngay so cu kem 'Cap nhat luc', chi bao Dang cap nhat, khong skeleton, khong trong (461ms)
+  ✓  628 [chromium] › test/e2e/usage-swr.spec.ts:50:3 › Usage Logs: stale-while-revalidate › 3. loi mang: giu so cu, canh bao gon kem Thu lai, bam Thu lai thi cap nhat (353ms)
+  ✓  629 [chromium] › test/e2e/usage-swr.spec.ts:74:3 › Usage Logs: stale-while-revalidate › 4. tai xong: so moi thay so cu va nhan gio doi, chi bao bien mat (282ms)
+  -  633 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › en-light › ghi
+  -  634 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › en-light › ghi-truoc-khi-bat-dau
+  -  635 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › en-light › ghi-consent
+  -  636 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › en-light › ghi-khong-nguon
+  -  637 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › en-light › ghi-start-loi
+  -  638 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › en-light › menu-ngon-ngu
+  -  639 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › en-light › first-run
+  -  640 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › en-light › whats-new
+  -  641 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › en-light › phien
+  -  642 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › en-light › phien-rong-va-loi
+  -  643 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › en-light › phien-khong-dong
+  -  644 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › en-light › phien-load-loi
+  -  645 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-general
+  -  646 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-translate
+  -  647 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-shortcuts
+  -  648 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-glossary
+  -  649 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-subtitle
+  -  650 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-sonioxusage
+  -  651 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-drive
+  -  652 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light › cai-dat-permissions
+  -  653 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › en-light › hoi-ai-tab
+  -  654 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › en-light › hoi-ai-tab-cai-cli
+  -  655 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › en-light › hoi-ai-tab-cai-loi
+  -  656 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › en-light › hoi-ai-tab-npm-thieu
+  -  657 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › en-light › hoi-ai-tab-san-sang
+  -  658 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › en-light › hoi-ai-tab-chua-dang-nhap-api
+  -  659 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › en-light › hoi-ai-man
+  -  660 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › en-light › hoi-ai-man-cau-hinh
+  -  661 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › en-light › cap-nhat
+  -  662 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › en-light › cap-nhat-loi
+  -  663 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › en-light › usage-loi
+  -  664 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › en-light › drive
+  -  665 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › en-light › popup-phu-de
+  -  666 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › en-light › quick
+  -  667 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › en-light-720 › ghi
+  -  668 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › en-light-720 › ghi-truoc-khi-bat-dau
+  -  669 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › en-light-720 › ghi-consent
+  -  670 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › en-light-720 › ghi-khong-nguon
+  -  671 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › en-light-720 › ghi-start-loi
+  -  672 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › en-light-720 › menu-ngon-ngu
+  -  673 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › en-light-720 › first-run
+  -  674 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › en-light-720 › whats-new
+  -  675 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › en-light-720 › phien
+  -  676 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › en-light-720 › phien-rong-va-loi
+  -  677 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › en-light-720 › phien-khong-dong
+  -  678 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › en-light-720 › phien-load-loi
+  -  679 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-general
+  -  680 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-translate
+  -  681 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-shortcuts
+  -  682 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-glossary
+  -  683 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-subtitle
+  -  684 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-sonioxusage
+  -  685 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-drive
+  -  686 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-light-720 › cai-dat-permissions
+  -  687 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › en-light-720 › hoi-ai-tab
+  -  688 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › en-light-720 › hoi-ai-tab-cai-cli
+  -  689 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › en-light-720 › hoi-ai-tab-cai-loi
+  -  690 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › en-light-720 › hoi-ai-tab-npm-thieu
+  -  691 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › en-light-720 › hoi-ai-tab-san-sang
+  -  692 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › en-light-720 › hoi-ai-tab-chua-dang-nhap-api
+  -  693 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › en-light-720 › hoi-ai-man
+  -  694 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › en-light-720 › hoi-ai-man-cau-hinh
+  -  695 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › en-light-720 › cap-nhat
+  -  696 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › en-light-720 › cap-nhat-loi
+  -  697 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › en-light-720 › usage-loi
+  -  698 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › en-light-720 › drive
+  -  699 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › en-light-720 › popup-phu-de
+  -  700 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › en-light-720 › quick
+  -  701 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › pt-PT-light › ghi
+  -  702 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › pt-PT-light › ghi-truoc-khi-bat-dau
+  -  703 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › pt-PT-light › ghi-consent
+  -  704 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › pt-PT-light › ghi-khong-nguon
+  -  705 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › pt-PT-light › ghi-start-loi
+  -  706 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › pt-PT-light › menu-ngon-ngu
+  -  707 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › pt-PT-light › first-run
+  -  708 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › pt-PT-light › whats-new
+  -  709 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › pt-PT-light › phien
+  -  710 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › pt-PT-light › phien-rong-va-loi
+  -  711 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › pt-PT-light › phien-khong-dong
+  -  712 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › pt-PT-light › phien-load-loi
+  -  713 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-general
+  -  714 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-translate
+  -  715 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-shortcuts
+  -  716 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-glossary
+  -  717 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-subtitle
+  -  718 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-sonioxusage
+  -  719 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-drive
+  -  720 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light › cai-dat-permissions
+  -  721 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › pt-PT-light › hoi-ai-tab
+  -  722 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › pt-PT-light › hoi-ai-tab-cai-cli
+  -  723 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › pt-PT-light › hoi-ai-tab-cai-loi
+  -  724 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › pt-PT-light › hoi-ai-tab-npm-thieu
+  -  725 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › pt-PT-light › hoi-ai-tab-san-sang
+  -  726 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › pt-PT-light › hoi-ai-tab-chua-dang-nhap-api
+  -  727 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › pt-PT-light › hoi-ai-man
+  -  728 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › pt-PT-light › hoi-ai-man-cau-hinh
+  -  729 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › pt-PT-light › cap-nhat
+  -  730 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › pt-PT-light › cap-nhat-loi
+  -  731 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › pt-PT-light › usage-loi
+  -  732 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › pt-PT-light › drive
+  -  733 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › pt-PT-light › popup-phu-de
+  -  734 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › pt-PT-light › quick
+  -  735 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › pt-PT-light-720 › ghi
+  -  736 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › pt-PT-light-720 › ghi-truoc-khi-bat-dau
+  -  737 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › pt-PT-light-720 › ghi-consent
+  -  738 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › pt-PT-light-720 › ghi-khong-nguon
+  -  739 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › pt-PT-light-720 › ghi-start-loi
+  -  740 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › pt-PT-light-720 › menu-ngon-ngu
+  -  741 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › pt-PT-light-720 › first-run
+  -  742 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › pt-PT-light-720 › whats-new
+  -  743 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › pt-PT-light-720 › phien
+  -  744 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › pt-PT-light-720 › phien-rong-va-loi
+  -  745 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › pt-PT-light-720 › phien-khong-dong
+  -  746 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › pt-PT-light-720 › phien-load-loi
+  -  747 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-general
+  -  748 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-translate
+  -  749 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-shortcuts
+  -  750 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-glossary
+  -  751 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-subtitle
+  -  752 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-sonioxusage
+  -  753 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-drive
+  -  754 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-light-720 › cai-dat-permissions
+  -  755 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › pt-PT-light-720 › hoi-ai-tab
+  -  756 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › pt-PT-light-720 › hoi-ai-tab-cai-cli
+  -  757 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › pt-PT-light-720 › hoi-ai-tab-cai-loi
+  -  758 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › pt-PT-light-720 › hoi-ai-tab-npm-thieu
+  -  759 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › pt-PT-light-720 › hoi-ai-tab-san-sang
+  -  760 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › pt-PT-light-720 › hoi-ai-tab-chua-dang-nhap-api
+  -  761 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › pt-PT-light-720 › hoi-ai-man
+  -  762 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › pt-PT-light-720 › hoi-ai-man-cau-hinh
+  -  763 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › pt-PT-light-720 › cap-nhat
+  -  764 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › pt-PT-light-720 › cap-nhat-loi
+  -  765 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › pt-PT-light-720 › usage-loi
+  -  766 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › pt-PT-light-720 › drive
+  -  767 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › pt-PT-light-720 › popup-phu-de
+  -  768 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › pt-PT-light-720 › quick
+  -  769 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › en-dark › ghi
+  -  770 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › en-dark › ghi-truoc-khi-bat-dau
+  -  771 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › en-dark › ghi-consent
+  -  772 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › en-dark › ghi-khong-nguon
+  -  773 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › en-dark › ghi-start-loi
+  -  774 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › en-dark › menu-ngon-ngu
+  -  775 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › en-dark › first-run
+  -  776 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › en-dark › whats-new
+  -  777 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › en-dark › phien
+  -  778 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › en-dark › phien-rong-va-loi
+  -  779 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › en-dark › phien-khong-dong
+  -  780 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › en-dark › phien-load-loi
+  -  781 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-general
+  -  782 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-translate
+  -  783 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-shortcuts
+  -  784 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-glossary
+  -  785 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-subtitle
+  -  786 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-sonioxusage
+  -  787 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-drive
+  -  788 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › en-dark › cai-dat-permissions
+  -  789 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › en-dark › hoi-ai-tab
+  -  790 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › en-dark › hoi-ai-tab-cai-cli
+  -  791 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › en-dark › hoi-ai-tab-cai-loi
+  -  792 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › en-dark › hoi-ai-tab-npm-thieu
+  -  793 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › en-dark › hoi-ai-tab-san-sang
+  -  794 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › en-dark › hoi-ai-tab-chua-dang-nhap-api
+  -  795 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › en-dark › hoi-ai-man
+  -  796 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › en-dark › hoi-ai-man-cau-hinh
+  -  797 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › en-dark › cap-nhat
+  -  798 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › en-dark › cap-nhat-loi
+  -  799 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › en-dark › usage-loi
+  -  800 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › en-dark › drive
+  -  801 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › en-dark › popup-phu-de
+  -  802 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › en-dark › quick
+  -  803 [chromium] › test/e2e/ux-shots.spec.ts:43:5 › pt-PT-dark › ghi
+  -  804 [chromium] › test/e2e/ux-shots.spec.ts:64:5 › pt-PT-dark › ghi-truoc-khi-bat-dau
+  -  805 [chromium] › test/e2e/ux-shots.spec.ts:68:5 › pt-PT-dark › ghi-consent
+  -  806 [chromium] › test/e2e/ux-shots.spec.ts:72:5 › pt-PT-dark › ghi-khong-nguon
+  -  807 [chromium] › test/e2e/ux-shots.spec.ts:79:5 › pt-PT-dark › ghi-start-loi
+  -  808 [chromium] › test/e2e/ux-shots.spec.ts:83:5 › pt-PT-dark › menu-ngon-ngu
+  -  809 [chromium] › test/e2e/ux-shots.spec.ts:88:5 › pt-PT-dark › first-run
+  -  810 [chromium] › test/e2e/ux-shots.spec.ts:93:5 › pt-PT-dark › whats-new
+  -  811 [chromium] › test/e2e/ux-shots.spec.ts:98:5 › pt-PT-dark › phien
+  -  812 [chromium] › test/e2e/ux-shots.spec.ts:108:5 › pt-PT-dark › phien-rong-va-loi
+  -  813 [chromium] › test/e2e/ux-shots.spec.ts:113:5 › pt-PT-dark › phien-khong-dong
+  -  814 [chromium] › test/e2e/ux-shots.spec.ts:118:5 › pt-PT-dark › phien-load-loi
+  -  815 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-general
+  -  816 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-translate
+  -  817 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-shortcuts
+  -  818 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-glossary
+  -  819 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-subtitle
+  -  820 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-sonioxusage
+  -  821 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-drive
+  -  822 [chromium] › test/e2e/ux-shots.spec.ts:125:7 › pt-PT-dark › cai-dat-permissions
+  -  823 [chromium] › test/e2e/ux-shots.spec.ts:131:5 › pt-PT-dark › hoi-ai-tab
+  -  824 [chromium] › test/e2e/ux-shots.spec.ts:146:5 › pt-PT-dark › hoi-ai-tab-cai-cli
+  -  825 [chromium] › test/e2e/ux-shots.spec.ts:152:5 › pt-PT-dark › hoi-ai-tab-cai-loi
+  -  826 [chromium] › test/e2e/ux-shots.spec.ts:160:5 › pt-PT-dark › hoi-ai-tab-npm-thieu
+  -  827 [chromium] › test/e2e/ux-shots.spec.ts:168:5 › pt-PT-dark › hoi-ai-tab-san-sang
+  -  828 [chromium] › test/e2e/ux-shots.spec.ts:173:5 › pt-PT-dark › hoi-ai-tab-chua-dang-nhap-api
+  -  829 [chromium] › test/e2e/ux-shots.spec.ts:178:5 › pt-PT-dark › hoi-ai-man
+  -  830 [chromium] › test/e2e/ux-shots.spec.ts:182:5 › pt-PT-dark › hoi-ai-man-cau-hinh
+  -  831 [chromium] › test/e2e/ux-shots.spec.ts:188:5 › pt-PT-dark › cap-nhat
+  -  832 [chromium] › test/e2e/ux-shots.spec.ts:193:5 › pt-PT-dark › cap-nhat-loi
+  -  833 [chromium] › test/e2e/ux-shots.spec.ts:197:5 › pt-PT-dark › usage-loi
+  -  834 [chromium] › test/e2e/ux-shots.spec.ts:201:5 › pt-PT-dark › drive
+  -  835 [chromium] › test/e2e/ux-shots.spec.ts:206:5 › pt-PT-dark › popup-phu-de
+  -  836 [chromium] › test/e2e/ux-shots.spec.ts:211:5 › pt-PT-dark › quick
+  ✓  631 [chromium] › test/e2e/usage-swr.spec.ts:86:3 › Usage Logs: stale-while-revalidate › moi tuan co cache rieng: doi tuan goi usage_week_cached theo so tuan (282ms)
+  ✓  630 [chromium] › test/e2e/usage-swr.spec.ts:95:3 › Usage Logs: stale-while-revalidate › Xoa du lieu muc dung xoa ca cache: mo lai chua co ban luu, hien skeleton + so cuc bo (AC-32.6, AC-32.12) (367ms)
+  ✓  632 [chromium] › test/e2e/usage-swr.spec.ts:112:3 › Usage Logs: stale-while-revalidate › pt-PT: nhan gio va chi bao co ban dich (277ms)
+  ✓  837 [chromium] › test/e2e/ux-u01-permiso-the-loi.spec.ts:8:3 › U-01 the loi thieu quyen man hinh co nut mo Cai dat va cau huong dan en (242ms)
+  ✓  838 [chromium] › test/e2e/ux-u01-permiso-the-loi.spec.ts:19:3 › U-01 the loi thieu micro mo ngan Micro en (239ms)
+  ✓  839 [chromium] › test/e2e/ux-u01-permiso-the-loi.spec.ts:8:3 › U-01 the loi thieu quyen man hinh co nut mo Cai dat va cau huong dan pt-PT (261ms)
+  ✓  840 [chromium] › test/e2e/ux-u01-permiso-the-loi.spec.ts:19:3 › U-01 the loi thieu micro mo ngan Micro pt-PT (256ms)
+  ✓  841 [chromium] › test/e2e/ux-u01-permiso-the-loi.spec.ts:27:1 › U-01 loi khong phai quyen thi khong hien nut mo Cai dat (230ms)
+  ✓  842 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:5:3 › U-02 sem chave: lista mostra passo da chave pendente e botao primario desativado en (225ms)
+  ✓  844 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:28:3 › U-02 permissao em falta: passo pendente com botao para rever en (232ms)
+  ✓  843 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:21:3 › U-02 tudo pronto: botao primario ativo e inicia a gravacao como antes en (249ms)
+  ✓  846 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:21:3 › U-02 tudo pronto: botao primario ativo e inicia a gravacao como antes pt-PT (228ms)
+  ✓  845 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:5:3 › U-02 sem chave: lista mostra passo da chave pendente e botao primario desativado pt-PT (252ms)
+  ✓  847 [chromium] › test/e2e/ux-u02-lista-primeiro-uso.spec.ts:28:3 › U-02 permissao em falta: passo pendente com botao para rever pt-PT (231ms)
+  ✓  848 [chromium] › test/e2e/ux-u03-u25-ai-gon.spec.ts:7:3 › U-03 canh bao CLI gop mot lan, khong icon canh bao trong tieu de the en (327ms)
+  ✓  850 [chromium] › test/e2e/ux-u03-u25-ai-gon.spec.ts:7:3 › U-03 canh bao CLI gop mot lan, khong icon canh bao trong tieu de the pt-PT (337ms)
+  ✓  852 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:5:3 › U-04 vong focus ban phim: outline 2px ro rang en (168ms)
+  ✓  853 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:18:3 › U-08 nut nguon am co aria-label ngan va nhan hien thi o cua so rong en (153ms)
+  ✓  854 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:32:3 › U-08 cua so hep an nhan, chi con aria-label en (159ms)
+  ✓  855 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:40:3 › U-09 12 o mau phu de co ten truy cap va dau tich o o dang chon en (167ms)
+  ✓  856 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:56:3 › U-18 nut ngon ngu va giao dien co ten la hanh dong en (192ms)
+  ✓  857 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:5:3 › U-04 vong focus ban phim: outline 2px ro rang pt-PT (148ms)
+  ✓  858 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:18:3 › U-08 nut nguon am co aria-label ngan va nhan hien thi o cua so rong pt-PT (157ms)
+  ✓  859 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:32:3 › U-08 cua so hep an nhan, chi con aria-label pt-PT (146ms)
+  ✓  860 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:40:3 › U-09 12 o mau phu de co ten truy cap va dau tich o o dang chon pt-PT (169ms)
+  ✓  861 [chromium] › test/e2e/ux-u04-u08-u09-u18-acceso.spec.ts:56:3 › U-18 nut ngon ngu va giao dien co ten la hanh dong pt-PT (192ms)
+  ✓  862 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:5:3 › U-06 dong meta phien: 1 dong la so it, co nhan cho dong meta en (177ms)
+  ✓  863 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:16:3 › U-14 phien rong co nut Bat dau phien dau tien, dua ve man Ghi en (203ms)
+  ✓  864 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:25:3 › U-21 gio kiem tra cap nhat theo dinh dang 24h cua ngon ngu UI, khong AM/PM en (239ms)
+  ✓  865 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:5:3 › U-06 dong meta phien: 1 dong la so it, co nhan cho dong meta pt-PT (197ms)
+  ✓  866 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:16:3 › U-14 phien rong co nut Bat dau phien dau tien, dua ve man Ghi pt-PT (217ms)
+  ✓  867 [chromium] › test/e2e/ux-u06-u14-u21-dia-phuong-hoa.spec.ts:25:3 › U-21 gio kiem tra cap nhat theo dinh dang 24h cua ngon ngu UI, khong AM/PM pt-PT (255ms)
+  ✓  868 [chromium] › test/e2e/visual.spec.ts:24:3 › Chup man hinh de doi chieu thiet ke (pt-PT, 820 x 640) › Ghi: cho va dang ghi (241ms)
+  ✓  869 [chromium] › test/e2e/visual.spec.ts:35:3 › Chup man hinh de doi chieu thiet ke (pt-PT, 820 x 640) › Phien: danh sach va chi tiet (263ms)
+  ✓  870 [chromium] › test/e2e/visual.spec.ts:45:3 › Chup man hinh de doi chieu thiet ke (pt-PT, 820 x 640) › Cai dat: tab AI (247ms)
+  ✓  871 [chromium] › test/e2e/visual.spec.ts:53:3 › Chup man hinh de doi chieu thiet ke (pt-PT, 820 x 640) › Cai dat: tab Usage Logs (247ms)
+  ✓  872 [chromium] › test/e2e/whats-new.spec.ts:15:3 › doi phien ban: hien mot lan, Got it dong va ghi nho, mo lai khong hien en (211ms)
+  ✓  873 [chromium] › test/e2e/whats-new.spec.ts:15:3 › doi phien ban: hien mot lan, Got it dong va ghi nho, mo lai khong hien pt-PT (210ms)
+  ✓  849 [chromium] › test/e2e/ux-u03-u25-ai-gon.spec.ts:22:3 › U-25 loi cai dat hien trong khung loi rieng en (2.6s)
+  ✓  874 [chromium] › test/e2e/whats-new.spec.ts:36:1 › nut X dong va ghi phien ban da xem (180ms)
+  ✓  851 [chromium] › test/e2e/ux-u03-u25-ai-gon.spec.ts:22:3 › U-25 loi cai dat hien trong khung loi rieng pt-PT (2.6s)
+  ✓  875 [chromium] › test/e2e/whats-new.spec.ts:43:1 › Esc dong va ghi phien ban da xem (191ms)
+  ✓  876 [chromium] › test/e2e/whats-new.spec.ts:51:1 › bam ra ngoai khong dong; Tab xoay vong trong hop thoai (204ms)
+  ✓  879 [chromium] › test/e2e/whats-new.spec.ts:81:1 › nguoi moi: hop Welcome (cap quyen) xong cung khong co What's New noi tiep (1.4s)
+  ✓  880 [chromium] › test/e2e/whats-new.spec.ts:90:1 › Esc dong What's New; dong y/xin quyen dang mo thi doi xong moi hien (1.4s)
+  ✓  881 [chromium] › test/e2e/whats-new.spec.ts:109:1 › cung phien ban da xem: khong hien (147ms)
+  ✓  882 [chromium] › test/e2e/whats-new.spec.ts:115:3 › mo lai thu cong tu Cai dat > About en (239ms)
+  ✓  883 [chromium] › test/e2e/whats-new.spec.ts:115:3 › mo lai thu cong tu Cai dat > About pt-PT (250ms)
+  ✓  884 [chromium] › test/e2e/whats-new.spec.ts:129:3 › cua so nho 720x520: noi dung cuon, Got it va X khong bi cat en (164ms)
+  ✓  877 [chromium] › test/e2e/whats-new.spec.ts:62:3 › lan mo dau tien (chua co phien ban da xem): KHONG hien What's New, chi ghi nho phien ban, mo thu cong tu About van co en (2.1s)
+  ✓  885 [chromium] › test/e2e/whats-new.spec.ts:129:3 › cua so nho 720x520: noi dung cuon, Got it va X khong bi cat pt-PT (206ms)
+  ✓  878 [chromium] › test/e2e/whats-new.spec.ts:62:3 › lan mo dau tien (chua co phien ban da xem): KHONG hien What's New, chi ghi nho phien ban, mo thu cong tu About van co pt-PT (2.1s)
+  ✓  886 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:46:5 › Dan anh vao Hoi AI (en) › T-74 dan PNG: khay hien anh thu nho, dem 1/4, byte di sang Rust dang nhi phan, dan mac dinh bi chan; go anh thi khay mat (315ms)
+  ✓  887 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:61:5 › Dan anh vao Hoi AI (en) › T-74b chi PNG/JPEG: GIF, chu, hoac chu kem anh thi KHONG lam gi (giu dan chu mac dinh) (348ms)
+  ✓  889 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:91:5 › Dan anh vao Hoi AI (en) › T-75b anh lon bi thu nho: bao thong tin (khong phai loi), kem kich thuoc moi (321ms)
+  ✓  888 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:73:5 › Dan anh vao Hoi AI (en) › T-75 gioi han: toi da 4 anh (anh thu 5 bao loi, khay giu 4); byte sai thi bao dinh dang; qua 32 MB thi bao qua lon (452ms)
+  ✓  891 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:123:5 › Dan anh vao Hoi AI (en) › T-77 anh KHONG vao lich su: tin chi co image_count; nap lai tin nhan khong co byte hay data URL; tin cu co dong 'khong gui lai' (340ms)
+  ✓  890 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:98:5 › Dan anh vao Hoi AI (en) › T-76 chua dong y gui anh: Gui mo hop dong y, KHONG goi ai_ask; Huy giu anh; Dong y thi gui kem image_id, khay trong, tin co chu thich (474ms)
+  ✓  892 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:142:5 › Dan anh vao Hoi AI (en) › T-78 nha cung cap khong doc duoc anh (CLI): canh bao ro, khoa Gui, giu anh, KHONG goi ai_ask (khong gui chu khong) (325ms)
+  ✓  894 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:203:5 › Dan anh vao Hoi AI (en) › T-79 menu kep giay co goi y dan anh; chon nha cung cap khi co anh thi hien 'Doc duoc anh' (259ms)
+  ✓  895 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:188:9 › Dan anh vao Hoi AI (en) › T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong (295ms)
+  ✓  893 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:162:1 › Dan anh vao Hoi AI (en) › T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho Codex, roi moi gui kem image_id; dong y cua Gemini khong mo Codex (439ms)
+  ✓  897 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:46:5 › Dan anh vao Hoi AI (pt-PT) › T-74 dan PNG: khay hien anh thu nho, dem 1/4, byte di sang Rust dang nhi phan, dan mac dinh bi chan; go anh thi khay mat (261ms)
+  ✓  898 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:61:5 › Dan anh vao Hoi AI (pt-PT) › T-74b chi PNG/JPEG: GIF, chu, hoac chu kem anh thi KHONG lam gi (giu dan chu mac dinh) (236ms)
+  ✓  896 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:215:5 › Dan anh vao Hoi AI (en) › cai dat: thu hoi dong y gui anh (chi o cua so main) (501ms)
+  ✓  899 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:73:5 › Dan anh vao Hoi AI (pt-PT) › T-75 gioi han: toi da 4 anh (anh thu 5 bao loi, khay giu 4); byte sai thi bao dinh dang; qua 32 MB thi bao qua lon (363ms)
+  ✓  900 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:91:5 › Dan anh vao Hoi AI (pt-PT) › T-75b anh lon bi thu nho: bao thong tin (khong phai loi), kem kich thuoc moi (230ms)
+  ✓  901 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:98:5 › Dan anh vao Hoi AI (pt-PT) › T-76 chua dong y gui anh: Gui mo hop dong y, KHONG goi ai_ask; Huy giu anh; Dong y thi gui kem image_id, khay trong, tin co chu thich (369ms)
+  ✓  902 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:123:5 › Dan anh vao Hoi AI (pt-PT) › T-77 anh KHONG vao lich su: tin chi co image_count; nap lai tin nhan khong co byte hay data URL; tin cu co dong 'khong gui lai' (298ms)
+  ✓  903 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:142:5 › Dan anh vao Hoi AI (pt-PT) › T-78 nha cung cap khong doc duoc anh (CLI): canh bao ro, khoa Gui, giu anh, KHONG goi ai_ask (khong gui chu khong) (335ms)
+  ✓  904 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:162:1 › Dan anh vao Hoi AI (pt-PT) › T-78c Codex CLI doc duoc anh (spike S4): van phai dong y gui anh rieng cho Codex, roi moi gui kem image_id; dong y cua Gemini khong mo Codex (424ms)
+  ✓  908 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:235:1 › i18n: moi khoa ask.img.* co o en va pt-PT, cung bien, khong dau gach ngang dai, khong tieng Viet (14ms)
+  ✓  906 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:203:5 › Dan anh vao Hoi AI (pt-PT) › T-79 menu kep giay co goi y dan anh; chon nha cung cap khi co anh thi hien 'Doc duoc anh' (243ms)
+  ✓  905 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:188:9 › Dan anh vao Hoi AI (pt-PT) › T-78b anh het han (da bi go o Rust): Gui bao 'khong con' va don khay, khong gui chu khong (307ms)
+  ✓  907 [chromium-win] › test/e2e/ask-ai-dan-anh.spec.ts:215:5 › Dan anh vao Hoi AI (pt-PT) › cai dat: thu hoi dong y gui anh (chi o cua so main) (466ms)
+  ✓  912 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:95:5 › Session phu trong Hoi AI (en) › AC-68.33 chon het trong ket qua: toi da 3, bao so bi bo; dem 3/3; dong thu 4 bi khoa (300ms)
+  ✓  911 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:77:5 › Session phu trong Hoi AI (en) › AC-68.30 ngay sai: loi tren o, giu danh sach; sai thu tu: loi rieng; ngay dung loc lai (639ms)
+  ✓  909 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:44:5 › Session phu trong Hoi AI (en) › AC-68.1/3 menu mo bo chon; phien dang hoi va phien rong khong chon duoc; tim theo ten (662ms)
+  ✓  910 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:61:5 › Session phu trong Hoi AI (en) › AC-68.29 loc nhanh theo ngay: Hom nay, 7 ngay, 30 ngay, Tat ca (1.1s)
+  ✓  914 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:137:5 › Session phu trong Hoi AI (en) › AC-68.7/12/16/20 hoi: gui attach_session_ids; tra loi co chip S2/S3 (nhan la khong thanh chip), Used n/m lines, xem truoc (445ms)
+  ✓  913 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:108:5 › Session phu trong Hoi AI (en) › AC-68.4/5/6 chua dong y: hop dong y liet ke ten; Huy khong gan gi; Dong y gan khay, dai gui, nhan S2/S3 (602ms)
+  ✓  915 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:162:5 › Session phu trong Hoi AI (en) › AC-68.8 gan them: nut Update khi chi bo tick; go mot session thi khay cap nhat, nhan doi lai (548ms)
+  ✓  916 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:180:5 › Session phu trong Hoi AI (en) › AC-68.14 endpoint tuong thich o may nay (loopback) khong can dong y: khong co hop dong y, dai noi xu ly tren may (354ms)
+  ✓  917 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:192:5 › Session phu trong Hoi AI (en) › AC-68.22 session bi xoa sau khi hoi: tin cu giu ten, chip thanh chu dang (khong bam duoc) (475ms)
+  ✓  919 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:230:5 › Session phu trong Hoi AI (en) › loi tu lop loi: ses_missing hien thong bao dung ngon ngu, khay duoc nap lai (389ms)
+  ✓  918 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:208:5 › Session phu trong Hoi AI (en) › AC-68.24/25 cai dat: ngan sach rieng, cong tac ten nguoi noi can xac nhan, thu hoi dong y (451ms)
+  ✓  923 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:95:5 › Session phu trong Hoi AI (pt-PT) › AC-68.33 chon het trong ket qua: toi da 3, bao so bi bo; dem 3/3; dong thu 4 bi khoa (322ms)
+  ✓  920 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:44:5 › Session phu trong Hoi AI (pt-PT) › AC-68.1/3 menu mo bo chon; phien dang hoi va phien rong khong chon duoc; tim theo ten (660ms)
+  ✓  922 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:77:5 › Session phu trong Hoi AI (pt-PT) › AC-68.30 ngay sai: loi tren o, giu danh sach; sai thu tu: loi rieng; ngay dung loc lai (633ms)
+  ✓  925 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:137:5 › Session phu trong Hoi AI (pt-PT) › AC-68.7/12/16/20 hoi: gui attach_session_ids; tra loi co chip S2/S3 (nhan la khong thanh chip), Used n/m lines, xem truoc (419ms)
+  ✓  924 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:108:5 › Session phu trong Hoi AI (pt-PT) › AC-68.4/5/6 chua dong y: hop dong y liet ke ten; Huy khong gan gi; Dong y gan khay, dai gui, nhan S2/S3 (599ms)
+  ✓  921 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:61:5 › Session phu trong Hoi AI (pt-PT) › AC-68.29 loc nhanh theo ngay: Hom nay, 7 ngay, 30 ngay, Tat ca (1.0s)
+  ✓  926 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:162:5 › Session phu trong Hoi AI (pt-PT) › AC-68.8 gan them: nut Update khi chi bo tick; go mot session thi khay cap nhat, nhan doi lai (517ms)
+  ✓  927 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:180:5 › Session phu trong Hoi AI (pt-PT) › AC-68.14 endpoint tuong thich o may nay (loopback) khong can dong y: khong co hop dong y, dai noi xu ly tren may (335ms)
+  ✓  928 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:192:5 › Session phu trong Hoi AI (pt-PT) › AC-68.22 session bi xoa sau khi hoi: tin cu giu ten, chip thanh chu dang (khong bam duoc) (458ms)
+  ✓  929 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:208:5 › Session phu trong Hoi AI (pt-PT) › AC-68.24/25 cai dat: ngan sach rieng, cong tac ten nguoi noi can xac nhan, thu hoi dong y (453ms)
+  ✓  930 [chromium-win] › test/e2e/ask-ai-nhieu-session.spec.ts:230:5 › Session phu trong Hoi AI (pt-PT) › loi tu lop loi: ses_missing hien thong bao dung ngon ngu, khay duoc nap lai (387ms)
+  ✓  931 [chromium-win] › test/e2e/huong-dan-model.spec.ts:24:5 › Huong dan model (en) › AC-HM-01/02: 7 nut ? (dong Khong chon khong co), ten truy cap, aria-haspopup, vung bam >= 24 px (429ms)
+  ✓  933 [chromium-win] › test/e2e/huong-dan-model.spec.ts:62:5 › Huong dan model (en) › AC-HM-05/06: Esc chi dong hop thoai va tra tieu diem ve dung nut ?; nut Dong va nen mo cung dong (583ms)
+  ✓  934 [chromium-win] › test/e2e/huong-dan-model.spec.ts:81:5 › Huong dan model (en) › AC-HM-07: Tab toi duoc nut ?, Enter va Space deu mo; tieu diem vao tieu de; Tab/Shift+Tab xoay vong trong hop; nen bi khoa (616ms)
+  ✓  932 [chromium-win] › test/e2e/huong-dan-model.spec.ts:40:5 › Huong dan model (en) › AC-HM-03/04: bam ? mo dung hop thoai co tieu de, khong goi luu, khong doi radio, khong goi mang (918ms)
+  ✓  936 [chromium-win] › test/e2e/huong-dan-model.spec.ts:128:5 › Huong dan model (en) › AC-HM-10/11/12: buoc dung thu tu, dung ngon ngu, he dieu hanh mo dau theo may, tab kia doi ngay, URL la chu chon duoc (401ms)
+  ✓  939 [chromium-win] › test/e2e/huong-dan-model.spec.ts:186:5 › Huong dan model (en) › AC-HM-16: the CLI hien lai canh bao rui ro o dau hop; agy co them ghi chu khoa yeu (560ms)
+  ✓  938 [chromium-win] › test/e2e/huong-dan-model.spec.ts:163:5 › Huong dan model (en) › AC-HM-13/14/15: ghi chu khoa theo he dieu hanh, khong co o nhap, ngay kiem; nut Den o khoa dong hop va dua tieu diem vao dung o (828ms)
+  ✓  937 [chromium-win] › test/e2e/huong-dan-model.spec.ts:150:5 › Huong dan model (en) › AC-HM-10: du buoc cho ca 7 chu de va hai he dieu hanh, ngon ngu giao dien (1.0s)
+  ✓  940 [chromium-win] › test/e2e/huong-dan-model.spec.ts:202:5 › Huong dan model (en) › AC-HM-17: Open in browser chi gui TEN chu de; loi thi hien cau bao loi, dia chi van doc duoc (428ms)
+  ✓  942 [chromium-win] › test/e2e/huong-dan-model.spec.ts:230:5 › Huong dan model (en) › AC-HM-19: rong toi da 560 px, cao toi da 80% cua so, noi dung cuon ben trong; 360 px khong tran ngang trong hop (371ms)
+  ✓  935 [chromium-win] › test/e2e/huong-dan-model.spec.ts:105:5 › Huong dan model (en) › AC-HM-08/09: ol that, lenh trong code, nut chep co ten theo buoc, status, tablist co nhan, ghi chu role=note (1.9s)
+  ✓  941 [chromium-win] › test/e2e/huong-dan-model.spec.ts:218:5 › Huong dan model (en) › AC-HM-18: ngoai tuyen van mo va hien du noi dung (645ms)
+  ✓  943 [chromium-win] › test/e2e/huong-dan-model.spec.ts:24:5 › Huong dan model (pt-PT) › AC-HM-01/02: 7 nut ? (dong Khong chon khong co), ten truy cap, aria-haspopup, vung bam >= 24 px (429ms)
+  ✓  945 [chromium-win] › test/e2e/huong-dan-model.spec.ts:62:5 › Huong dan model (pt-PT) › AC-HM-05/06: Esc chi dong hop thoai va tra tieu diem ve dung nut ?; nut Dong va nen mo cung dong (554ms)
+  ✓  946 [chromium-win] › test/e2e/huong-dan-model.spec.ts:81:5 › Huong dan model (pt-PT) › AC-HM-07: Tab toi duoc nut ?, Enter va Space deu mo; tieu diem vao tieu de; Tab/Shift+Tab xoay vong trong hop; nen bi khoa (633ms)
+  ✓  944 [chromium-win] › test/e2e/huong-dan-model.spec.ts:40:5 › Huong dan model (pt-PT) › AC-HM-03/04: bam ? mo dung hop thoai co tieu de, khong goi luu, khong doi radio, khong goi mang (952ms)
+  ✓  948 [chromium-win] › test/e2e/huong-dan-model.spec.ts:128:5 › Huong dan model (pt-PT) › AC-HM-10/11/12: buoc dung thu tu, dung ngon ngu, he dieu hanh mo dau theo may, tab kia doi ngay, URL la chu chon duoc (421ms)
+  ✓  951 [chromium-win] › test/e2e/huong-dan-model.spec.ts:186:5 › Huong dan model (pt-PT) › AC-HM-16: the CLI hien lai canh bao rui ro o dau hop; agy co them ghi chu khoa yeu (540ms)
+  ✓  950 [chromium-win] › test/e2e/huong-dan-model.spec.ts:163:5 › Huong dan model (pt-PT) › AC-HM-13/14/15: ghi chu khoa theo he dieu hanh, khong co o nhap, ngay kiem; nut Den o khoa dong hop va dua tieu diem vao dung o (765ms)
+  ✓  949 [chromium-win] › test/e2e/huong-dan-model.spec.ts:150:5 › Huong dan model (pt-PT) › AC-HM-10: du buoc cho ca 7 chu de va hai he dieu hanh, ngon ngu giao dien (1.1s)
+  ✓  952 [chromium-win] › test/e2e/huong-dan-model.spec.ts:202:5 › Huong dan model (pt-PT) › AC-HM-17: Open in browser chi gui TEN chu de; loi thi hien cau bao loi, dia chi van doc duoc (410ms)
+  ✓  955 [chromium-win] › test/e2e/windows.spec.ts:7:3 › Windows › thanh ben khong in nhan phim (khong co trinh xu ly), khong con ky hieu Mac (163ms)
+  ✓  947 [chromium-win] › test/e2e/huong-dan-model.spec.ts:105:5 › Huong dan model (pt-PT) › AC-HM-08/09: ol that, lenh trong code, nut chep co ten theo buoc, status, tablist co nhan, ghi chu role=note (2.0s)
+  ✓  956 [chromium-win] › test/e2e/windows.spec.ts:14:3 › Windows › khong chuoi nao tren man Ghi con ⌘ hay macOS (171ms)
+  ✓  953 [chromium-win] › test/e2e/huong-dan-model.spec.ts:218:5 › Huong dan model (pt-PT) › AC-HM-18: ngoai tuyen van mo va hien du noi dung (624ms)
+  ✓  954 [chromium-win] › test/e2e/huong-dan-model.spec.ts:230:5 › Huong dan model (pt-PT) › AC-HM-19: rong toi da 560 px, cao toi da 80% cua so, noi dung cuon ben trong; 360 px khong tran ngang trong hop (386ms)
+  ✓  957 [chromium-win] › test/e2e/windows.spec.ts:22:3 › Windows: cap nhat (US-33) › ban moi tai va cai duoc, khong co loi nhac TCC/Keychain cua macOS (330ms)
+  ✓  958 [chromium-win] › test/e2e/windows.spec.ts:34:3 › Windows: cap nhat (US-33) › chu ky sai: khong cai (317ms)
+
+  204 skipped
+  754 passed (1.5m)

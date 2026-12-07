@@ -1,0 +1,39 @@
+# cargo test --workspace (tom tat: dong 'test result' va exit)
+  14 test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+  14 running 0 tests
+   6 running 6 tests
+   4 running 8 tests
+   4 running 12 tests
+tong test pass: 1590
+tong test fail: 0
+test meeting::tests::a_hundred_detections_only_raise_reminders_and_no_code_path_starts_a_session ... ok
+test meeting::tests::a_meeting_raises_one_reminder_after_t_hold_and_never_a_recording ... ok
+test meeting::tests::a_new_recording_clears_the_pending_card ... ok
+test meeting::tests::a_signal_error_backs_off_five_minutes_and_does_not_panic ... ok
+test meeting::tests::caps_hold_through_the_core_loop ... ok
+test meeting::tests::corrupt_prefs_file_falls_back_to_off ... ok
+test meeting::tests::enabling_requires_the_legal_ack_and_turning_off_clears_state ... ok
+test meeting::tests::feature_is_off_by_default_and_nothing_runs ... ok
+test meeting::tests::nothing_is_read_while_recording_or_paused ... ok
+test meeting::tests::pending_expires_when_the_meeting_is_gone_for_t_gap ... ok
+test meeting::tests::prefs_file_holds_only_the_minimum_and_no_meeting_history ... ok
+test meeting::tests::prefs_survive_three_restarts_and_the_invite_is_shown_once ... ok
+test meeting::tests::processes_outside_the_allowlist_never_raise_anything ... ok
+test meeting::tests::recording_in_a_meeting_does_not_remind_for_that_meeting_but_a_later_one_does ... ok
+test meeting::tests::snooze_dismiss_and_mute_clear_the_pending_reminder_and_mute_persists ... ok
+test meeting::tests::the_view_names_only_allowlisted_apps_and_no_titles ... ok
+test meeting::tests::to_sample_drops_unknown_names_and_dedups ... ok
+test session::integration_tests::n7_project_and_meeting_terms_reach_soniox_and_session_adopts_drafts ... ok
+test meeting::tests::a_response_resets_the_ignore_streak ... ok
+test meeting::tests::active_requires_process_and_audio ... ok
+test meeting::tests::alert_comes_within_t_latency ... ok
+test meeting::tests::alert_texts_never_contain_titles ... ok
+test meeting::tests::allowlist_is_exact_and_closed ... ok
+test meeting::tests::default_is_off ... ok
+test meeting::tests::detector_does_nothing_while_disabled ... ok
+test meeting::tests::disabling_resets_detector_state ... ok
+test meeting::tests::dismiss_is_five_minutes_and_not_an_ignore ... ok
+test meeting::tests::enable_needs_the_legal_acknowledgement ... ok
+test meeting::tests::enabling_clears_the_invite_and_disabling_clears_state ... ok
+test meeting::tests::error_injection_never_panics_and_pauses_detection ... ok
+exit=0

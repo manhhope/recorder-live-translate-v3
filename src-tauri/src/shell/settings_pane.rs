@@ -7,6 +7,8 @@
 pub fn pane_url(pane: &str) -> Option<&'static str> {
     match pane {
         "microphone" => Some("ms-settings:privacy-microphone"),
+        // N-5 (AC-N5-07.3): trang Thong bao. Chua kiem tren Windows that.
+        "notifications" => Some("ms-settings:notifications"),
         _ => None,
     }
 }
@@ -23,6 +25,10 @@ pub fn pane_url(pane: &str) -> Option<&'static str> {
         }
         "screen_recording" => {
             Some("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        }
+        // N-5 (AC-N5-07.3): ngan Thong bao (macOS 13 tro len). Chua kiem tren macOS that, xem bao cao N-5.
+        "notifications" => {
+            Some("x-apple.systempreferences:com.apple.Notifications-Settings.extension")
         }
         _ => None,
     }
@@ -45,17 +51,21 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn windows_whitelist_has_only_microphone() {
+    fn windows_whitelist_has_only_microphone_and_notifications() {
         assert_eq!(
             pane_url("microphone"),
             Some("ms-settings:privacy-microphone")
         );
+        assert_eq!(pane_url("notifications"), Some("ms-settings:notifications"));
         assert!(pane_url("accessibility").is_none() && pane_url("screen_recording").is_none());
     }
 
     #[cfg(not(windows))]
     #[test]
-    fn whitelist_maps_the_three_panes() {
+    fn whitelist_maps_the_four_panes() {
+        assert!(pane_url("notifications")
+            .unwrap()
+            .contains("Notifications-Settings"));
         assert!(pane_url("accessibility")
             .unwrap()
             .ends_with("Privacy_Accessibility"));

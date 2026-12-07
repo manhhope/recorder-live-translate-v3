@@ -96,7 +96,14 @@ pub struct LineRow {
     pub source_lang: Option<String>,
     pub source_text: Option<String>,
     pub translated_text: Option<String>,
+    /// Khoa nguoi noi HIEU LUC (nhan tay > nhan goc, theo chuoi gop; N-3).
     pub speaker_key: Option<String>,
+    /// Khoa goc Soniox gan cho dong (khong doi khi sua tay).
+    pub raw_speaker_key: Option<String>,
+    /// Dong da duoc nguoi dung sua tay (hien dau "da sua", khong bao gio hien dau "doan").
+    pub speaker_edited: bool,
+    /// Co "doan" nhan (bit 1 ngan, 2 ke thua, 4 thieu so); 0 khi da sua tay hoac chac chan.
+    pub speaker_guess: u8,
     pub highlighted: bool,
     pub note: Option<String>,
 }
@@ -119,6 +126,8 @@ pub struct SpeakerRow {
     pub ordinal: i64,
     /// Ten do chu nhap (du lieu ca nhan); `None` = hien `Speaker N`.
     pub display_name: Option<String>,
+    /// Nhan nay dang duoc gop vao nhan khac (N-3); `None` = dung rieng.
+    pub merged_into_key: Option<String>,
 }
 
 pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
@@ -131,8 +140,168 @@ pub fn list_speakers(store: &Store, session_id: &str) -> Res<Vec<SpeakerRow>> {
             stream_tag: s.stream_tag,
             ordinal: s.ordinal,
             display_name: s.display_name,
+            merged_into_key: s.merged_into_key,
         })
         .collect())
+}
+
+/// Gia tri nhan tay truoc khi sua cua mot dong, de hoan tac (AC-N3-04.3).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LinePrevSpeaker {
+    pub caption_line_id: i64,
+    pub speaker_key_manual: Option<String>,
+}
+
+/// Phu nhan hieu luc (tay > goc, theo chuoi gop) len cac dong dang hien cua phien dang ghi. Dong hien thi co the gom
+/// nhieu cau: lay nhan cua cau dau, dong coi la "da sua" neu cau nao bi sua; dong da sua bo dau "doan".
+pub fn overlay_live_speakers(store: &Store, session_id: &str, lines: &mut [super::service::LineDto]) {
+    let (Ok(eff), Ok(raw)) = (
+        store.list_caption_lines_effective(session_id),
+        store.list_caption_lines(session_id),
+    ) else {
+        return;
+    };
+    let eff: std::collections::HashMap<i64, Option<String>> =
+        eff.into_iter().map(|l| (l.caption_line_id, l.speaker_key)).collect();
+    let edited: std::collections::HashSet<i64> = raw
+        .iter()
+        .filter(|l| l.speaker_key_manual.is_some())
+        .map(|l| l.caption_line_id)
+        .collect();
+    for l in lines {
+        let ids: Vec<i64> = if l.fragment_ids.is_empty() { vec![l.caption_line_id] } else { l.fragment_ids.clone() };
+        if let Some(k) = ids.first().and_then(|i| eff.get(i)) {
+            if k.is_some() {
+                l.speaker_key = k.clone();
+            }
+        }
+        if ids.iter().any(|i| edited.contains(i)) {
+            l.speaker_edited = true;
+            l.speaker_guess = 0;
+        }
+    }
+}
+
+/// Cap nhan co the gop (goi y, AC-N3-05.3).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct MergeSuggestion {
+    pub from_key: String,
+    pub into_key: String,
+}
+
+/// Bo dem cuc bo: chi la so (AC-N3-04.8, AC-N3-07.6).
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerCountersDto {
+    pub labeled_lines: i64,
+    pub edited_lines: i64,
+    pub speakers: i64,
+    pub merged: i64,
+}
+
+fn speaker_err(e: rlt_store::StoreError) -> String {
+    match e {
+        rlt_store::StoreError::Speaker(code) => code.to_string(),
+        rlt_store::StoreError::NotFound(_) => "not_found".into(),
+        _ => "store_error".into(),
+    }
+}
+
+/// Dong lien sau co cung khoa goc (goi y "cac dong sau cua nguoi nay", AC-N3-04.4).
+pub fn following_line_ids(store: &Store, session_id: &str, line_id: i64) -> Res<Vec<i64>> {
+    store
+        .following_same_speaker_ids(session_id, line_id)
+        .map_err(se)
+}
+
+/// Dat (hoac xoa, `None`) nhan tay cho cac dong. Khoa phai la nguoi noi cua chinh phien nay.
+pub fn fix_line_speakers(
+    store: &Store,
+    session_id: &str,
+    line_ids: &[i64],
+    speaker_key: Option<&str>,
+) -> Res<Vec<LinePrevSpeaker>> {
+    let changes: Vec<(i64, Option<String>)> = line_ids
+        .iter()
+        .map(|id| (*id, speaker_key.map(str::to_string)))
+        .collect();
+    Ok(store
+        .apply_manual_speakers(session_id, &changes)
+        .map_err(speaker_err)?
+        .into_iter()
+        .map(|(caption_line_id, speaker_key_manual)| LinePrevSpeaker {
+            caption_line_id,
+            speaker_key_manual,
+        })
+        .collect())
+}
+
+/// Hoan tac mot lan sua: tra lai tung gia tri cu cua tung dong.
+pub fn restore_line_speakers(
+    store: &Store,
+    session_id: &str,
+    prev: &[LinePrevSpeaker],
+) -> Res<()> {
+    let changes: Vec<(i64, Option<String>)> = prev
+        .iter()
+        .map(|p| (p.caption_line_id, p.speaker_key_manual.clone()))
+        .collect();
+    store
+        .apply_manual_speakers(session_id, &changes)
+        .map(|_| ())
+        .map_err(speaker_err)
+}
+
+pub fn create_speaker(store: &Store, session_id: &str) -> Res<String> {
+    store.create_manual_speaker(session_id).map_err(speaker_err)
+}
+
+pub fn merge_speakers(store: &Store, session_id: &str, from: &str, into: &str) -> Res<()> {
+    store
+        .merge_speaker(session_id, from, into)
+        .map_err(speaker_err)
+}
+
+pub fn unmerge_speaker(store: &Store, session_id: &str, key: &str) -> Res<()> {
+    store.unmerge_speaker(session_id, key).map_err(speaker_err)
+}
+
+pub fn decline_merge(store: &Store, session_id: &str, a: &str, b: &str) -> Res<()> {
+    store
+        .decline_speaker_merge(session_id, a, b)
+        .map_err(speaker_err)
+}
+
+pub fn merge_suggestions(store: &Store, session_id: &str) -> Res<Vec<MergeSuggestion>> {
+    Ok(store
+        .suggest_speaker_merges(session_id)
+        .map_err(speaker_err)?
+        .into_iter()
+        .map(|(from_key, into_key)| MergeSuggestion { from_key, into_key })
+        .collect())
+}
+
+pub fn speaker_counters(store: &Store, session_id: &str) -> Res<SpeakerCountersDto> {
+    let c = store.speaker_counters(session_id).map_err(se)?;
+    Ok(SpeakerCountersDto {
+        labeled_lines: c.labeled_lines,
+        edited_lines: c.edited_lines,
+        speakers: c.speakers,
+        merged: c.merged,
+    })
+}
+
+/// Co hien thong bao nang cap khong (chi khi hang so mac dinh bat, may dang tat, chua xem; hien tai luon false).
+pub fn speaker_notice_pending(store: &Store) -> Res<bool> {
+    store
+        .speaker_notice_pending(rlt_store::SPEAKER_LABELS_DEFAULT_ON)
+        .map_err(se)
+}
+
+pub fn speaker_notice_mark_seen(store: &Store) -> Res<()> {
+    store.set_speaker_notice_seen(true).map_err(se)
 }
 
 /// Doi ten nguoi noi. Chuoi rong sau khi cat khoang trang = xoa ten (ve `Speaker N`); toi da 24 ky tu (thiet ke SP-09),
@@ -184,11 +353,16 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
         .into_iter()
         .filter_map(|h| h.caption_line_id.map(|l| (l, h.note)))
         .collect();
+    let resolver = store.speaker_resolver(id).map_err(se)?;
     let lines = store
         .list_caption_lines(id)
         .map_err(se)?
         .into_iter()
         .map(|l| LineRow {
+            speaker_key: resolver.effective_line(&l),
+            speaker_edited: l.speaker_key_manual.is_some(),
+            speaker_guess: if rlt_store::line_is_guess(&l) { l.speaker_guess } else { 0 },
+            raw_speaker_key: l.speaker_key.clone(),
             highlighted: marks.contains_key(&l.caption_line_id),
             note: marks.get(&l.caption_line_id).cloned().flatten(),
             caption_line_id: l.caption_line_id,
@@ -199,7 +373,6 @@ pub fn get_session(store: &Store, id: &str) -> Res<SessionDetail> {
             source_lang: l.source_lang,
             source_text: l.source_text,
             translated_text: l.translated_text,
-            speaker_key: l.speaker_key,
         })
         .collect::<Vec<_>>();
     let (sync_status, sync_last_at) =
@@ -353,6 +526,7 @@ pub fn safe_name(title: &str) -> String {
 
 /// Xuat ra byte (van ban UTF-8 hoac goi .docx) + so anh docx khong doc duoc (ma `export_image_missing` o UI khi > 0).
 /// `data_dir` chi can cho docx (doc anh da dinh kem).
+#[allow(clippy::too_many_arguments)]
 pub fn export_bytes(
     store: &Store,
     id: &str,
@@ -360,12 +534,13 @@ pub fn export_bytes(
     content: &str,
     ui_lang: &str,
     with_speakers: bool,
+    speaker_note: bool,
     data_dir: &std::path::Path,
 ) -> Res<(String, Vec<u8>, usize)> {
     let fmt = parse_format(format)?;
     let mode = parse_content(content)?;
     let s = store.get_session(id).map_err(se)?.ok_or("not_found")?;
-    let lb = labels(ui_lang);
+    let lb = labels(ui_lang).with_speaker_note(speaker_note);
     let (bytes, missing) = if fmt == ExportFormat::Docx {
         rlt_features::docx::export_docx_opts(store, id, &lb, mode, data_dir, with_speakers)
             .map_err(err)?

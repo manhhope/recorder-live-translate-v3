@@ -99,7 +99,7 @@ jobs:
           # Ten tep on dinh theo nen tang de latest.json tro dung.
           mv dist-release/*.app.tar.gz "dist-release/RLT-${{ matrix.key }}.app.tar.gz"
           mv dist-release/*.app.tar.gz.sig "dist-release/RLT-${{ matrix.key }}.app.tar.gz.sig"
-          hdiutil create -volname "Recorder Live Translate" -srcfolder "$APP" -ov -format UDZO "dist-release/RLT-${{ matrix.key }}.dmg"
+          hdiutil create -volname "Sayboth" -srcfolder "$APP" -ov -format UDZO "dist-release/RLT-${{ matrix.key }}.dmg"
 
       # ---- Windows: NSIS (installMode currentUser, khong can quyen admin); bundler tu ky goi cap nhat bang bien moi truong ----
       - name: Build (Windows)
@@ -150,7 +150,7 @@ jobs:
             [ -f "assets/RLT-$k.app.tar.gz.sig" ] && args+=(--platform "$k=assets/RLT-$k.app.tar.gz.sig=$BASE/RLT-$k.app.tar.gz")
           done
           [ -f "assets/RLT-windows-x86_64-setup.exe.sig" ] && args+=(--platform "windows-x86_64=assets/RLT-windows-x86_64-setup.exe.sig=$BASE/RLT-windows-x86_64-setup.exe")
-          node scripts/make-latest-json.mjs --version "$VERSION" --notes "Recorder Live Translate $VERSION" --out assets/latest.json "${args[@]}"
+          node scripts/make-latest-json.mjs --version "$VERSION" --notes "Sayboth $VERSION" --out assets/latest.json "${args[@]}"
           cat assets/latest.json
       - name: Tao Release va tai tep len
         env:
@@ -160,5 +160,5 @@ jobs:
         run: |
           set -euo pipefail
           if [ -z "${GH_TOKEN:-}" ]; then echo "Thieu secret RELEASES_REPO_TOKEN" >&2; exit 1; fi
-          gh release create "${GITHUB_REF_NAME}" --repo "$RELEASES_REPO" --title "${GITHUB_REF_NAME}" --notes "Recorder Live Translate ${GITHUB_REF_NAME#v}" assets/* \
+          gh release create "${GITHUB_REF_NAME}" --repo "$RELEASES_REPO" --title "${GITHUB_REF_NAME}" --notes "Sayboth ${GITHUB_REF_NAME#v}" assets/* \
             || gh release upload "${GITHUB_REF_NAME}" --repo "$RELEASES_REPO" assets/* --clobber

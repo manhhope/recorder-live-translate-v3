@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-following-lines"
+description = "Enables the speaker_following_lines command without any pre-configured scope."
+commands.allow = ["speaker_following_lines"]
+
+[[permission]]
+identifier = "deny-speaker-following-lines"
+description = "Denies the speaker_following_lines command without any pre-configured scope."
+commands.deny = ["speaker_following_lines"]

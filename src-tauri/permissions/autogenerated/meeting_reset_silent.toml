@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-meeting-reset-silent"
+description = "Enables the meeting_reset_silent command without any pre-configured scope."
+commands.allow = ["meeting_reset_silent"]
+
+[[permission]]
+identifier = "deny-meeting-reset-silent"
+description = "Denies the meeting_reset_silent command without any pre-configured scope."
+commands.deny = ["meeting_reset_silent"]

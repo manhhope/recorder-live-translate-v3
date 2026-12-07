@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-diag-text"
+description = "Enables the diag_text command without any pre-configured scope."
+commands.allow = ["diag_text"]
+
+[[permission]]
+identifier = "deny-diag-text"
+description = "Denies the diag_text command without any pre-configured scope."
+commands.deny = ["diag_text"]

@@ -8,6 +8,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     await rlt.open({ locale: loc });
     await rlt.nav("nav.settings").click();
     await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+    await rlt.aiAdv();
     await expect(page.getByTestId("cli-risk")).toHaveCount(1);
     await expect(page.getByText(rlt.t("set.cli.risk"))).toHaveCount(1);
     for (const p of ["claude_cli", "codex_cli", "antigravity_cli"]) {
@@ -22,6 +23,7 @@ for (const loc of ["en", "pt-PT"] as const) {
     await rlt.open({ locale: loc, cli: missing, installFail: true } as never);
     await rlt.nav("nav.settings").click();
     await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+    await rlt.aiAdv();
     const c = page.getByTestId("cli-card-codex_cli");
     await c.getByTestId("install-run-codex_cli").click();
     await c.getByTestId("install-confirm-ok-codex_cli").click();

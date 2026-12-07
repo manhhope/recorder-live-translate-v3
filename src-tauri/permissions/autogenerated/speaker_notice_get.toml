@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-speaker-notice-get"
+description = "Enables the speaker_notice_get command without any pre-configured scope."
+commands.allow = ["speaker_notice_get"]
+
+[[permission]]
+identifier = "deny-speaker-notice-get"
+description = "Denies the speaker_notice_get command without any pre-configured scope."
+commands.deny = ["speaker_notice_get"]

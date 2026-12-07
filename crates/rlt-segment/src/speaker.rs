@@ -92,6 +92,15 @@ pub fn push_token(
     }
 }
 
+/// Cờ "đoán" (N-3, AC-N3-06.1): bit 1 = câu ngắn mà nhãn riêng khác nhãn câu trước (nhãn bị kéo về nhãn trước),
+/// bit 2 = nhãn kế thừa vì token thiếu `speaker`, bit 4 = trong câu có nhãn thiểu số chiếm từ 30% trở lên.
+/// Trùng giá trị với `rlt_store::SPEAKER_GUESS_*`; hai crate không phụ thuộc nhau nên giữ hằng riêng và có test khớp.
+pub const GUESS_SHORT: u8 = 1;
+pub const GUESS_INHERITED: u8 = 2;
+pub const GUESS_MINORITY: u8 = 4;
+/// Ngưỡng nhãn thiểu số (phần trăm của tổng). Mức khởi điểm CHƯA dựa trên số đo (spec mục 8).
+pub const MINORITY_PERCENT: i64 = 30;
+
 /// Chọn nhãn cho một câu. `segment_start_ms` là mốc đầu câu (để đo nghỉ so với `prev`).
 pub fn resolve_label(
     spans: &[SpeakerSpan],
@@ -99,11 +108,25 @@ pub fn resolve_label(
     prev: Option<&PrevLabel>,
     cfg: &SmoothingConfig,
 ) -> Option<String> {
+    resolve_label_guess(spans, segment_start_ms, prev, cfg).map(|(l, _)| l)
+}
+
+/// Như [`resolve_label`] kèm cờ "đoán". Nhãn trả về GIỐNG HỆT `resolve_label` (cờ không đổi nhãn).
+pub fn resolve_label_guess(
+    spans: &[SpeakerSpan],
+    segment_start_ms: Option<i64>,
+    prev: Option<&PrevLabel>,
+    cfg: &SmoothingConfig,
+) -> Option<(String, u8)> {
     if spans.is_empty() {
-        return inherit_after_gap(segment_start_ms, prev, cfg);
+        return inherit_after_gap(segment_start_ms, prev, cfg).map(|l| (l, GUESS_INHERITED));
     }
     let spans = smooth(spans, cfg);
     let label = majority(&spans, prev);
+    let mut guess = 0u8;
+    if minority_share_percent(&spans, &label) >= MINORITY_PERCENT {
+        guess |= GUESS_MINORITY;
+    }
     // Quy tắc 3: câu ngắn mà khác nhãn câu trước thì giữ nhãn câu trước.
     let total_chars: usize = spans.iter().map(|s| s.chars).sum();
     let total_ms = spans
@@ -113,11 +136,36 @@ pub fn resolve_label(
     if cfg.is_short(total_ms, total_chars) {
         if let Some(p) = prev {
             if p.label != label {
-                return Some(p.label.clone());
+                return Some((p.label.clone(), guess | GUESS_SHORT));
             }
         }
     }
-    Some(label)
+    Some((label, guess))
+}
+
+/// Phần trăm (làm tròn xuống) của nhãn thiểu số LỚN NHẤT so với tổng, tính theo thời lượng nếu mọi đoạn có mốc,
+/// không thì theo số ký tự. 0 khi chỉ có một nhãn.
+fn minority_share_percent(spans: &[SpeakerSpan], chosen: &str) -> i64 {
+    let by_time = spans.iter().all(|s| s.duration_ms().is_some());
+    let w = |s: &SpeakerSpan| {
+        if by_time {
+            s.duration_ms().unwrap_or(0)
+        } else {
+            s.chars as i64
+        }
+    };
+    let total: i64 = spans.iter().map(w).sum();
+    if total <= 0 {
+        return 0;
+    }
+    let mut per: Vec<(&str, i64)> = Vec::new();
+    for s in spans.iter().filter(|s| s.label != chosen) {
+        match per.iter_mut().find(|(l, _)| *l == s.label) {
+            Some((_, t)) => *t += w(s),
+            None => per.push((&s.label, w(s))),
+        }
+    }
+    per.iter().map(|(_, t)| *t).max().unwrap_or(0) * 100 / total
 }
 
 /// Quy tắc 4: câu không có token nào mang nhãn.
@@ -424,5 +472,79 @@ mod tests {
             resolve_label(&[], None, None, &SmoothingConfig::default()),
             None
         );
+    }
+
+    fn guess(spans: &[SpeakerSpan], start: i64, p: Option<&PrevLabel>) -> Option<(String, u8)> {
+        resolve_label_guess(spans, Some(start), p, &SmoothingConfig::default())
+    }
+
+    #[test]
+    fn guess_flag_never_changes_the_chosen_label() {
+        let p = prev("1", 5000);
+        let cases: Vec<(Vec<SpeakerSpan>, i64, Option<&PrevLabel>)> = vec![
+            (vec![span("2", 5200, 5800, 4)], 5200, Some(&p)),
+            (vec![span("2", 5200, 9200, 60)], 5200, Some(&p)),
+            (vec![], 8000, Some(&p)),
+            (vec![], 20_000, Some(&p)),
+            (vec![span("1", 0, 2000, 30), span("2", 2000, 4000, 30)], 0, None),
+        ];
+        for (s, start, pv) in cases {
+            assert_eq!(
+                resolve(&s, start, pv),
+                guess(&s, start, pv).map(|(l, _)| l)
+            );
+        }
+    }
+
+    #[test]
+    fn guess_a_short_line_pulled_back_to_previous_label() {
+        let p = prev("1", 5000);
+        assert_eq!(
+            guess(&[span("2", 5200, 5800, 4)], 5200, Some(&p)),
+            Some(("1".into(), GUESS_SHORT))
+        );
+        // Dòng ngắn nhưng cùng nhãn câu trước, hay không có câu trước: chắc chắn, không đoán.
+        assert_eq!(guess(&[span("1", 5200, 5800, 4)], 5200, Some(&p)), Some(("1".into(), 0)));
+        assert_eq!(guess(&[span("2", 5200, 5800, 4)], 5200, None), Some(("2".into(), 0)));
+        // Dòng dài đổi nhãn: nhãn mới được tin, không đoán.
+        assert_eq!(guess(&[span("2", 5200, 9200, 60)], 5200, Some(&p)), Some(("2".into(), 0)));
+    }
+
+    #[test]
+    fn guess_b_inherited_label() {
+        let p = prev("1", 5000);
+        assert_eq!(guess(&[], 8000, Some(&p)), Some(("1".into(), GUESS_INHERITED)));
+        assert_eq!(guess(&[], 20_000, Some(&p)), None, "khong ke thua duoc: khong chip, khong co co");
+    }
+
+    #[test]
+    fn guess_c_minority_at_least_thirty_percent() {
+        // 3000 ms nhãn 1, 1300 ms nhãn 2 (30,2%): nhãn thiểu số >= 30%.
+        let s = [span("1", 0, 3000, 40), span("2", 3000, 4300, 20)];
+        assert_eq!(guess(&s, 0, None), Some(("1".into(), GUESS_MINORITY)));
+        // 3000 ms và 1000 ms (25%): không đoán.
+        let s = [span("1", 0, 3000, 40), span("2", 3000, 4000, 20)];
+        assert_eq!(guess(&s, 0, None), Some(("1".into(), 0)));
+        // Đúng ranh giới 30%: 7000 ms và 3000 ms.
+        let s = [span("1", 0, 7000, 90), span("2", 7000, 10_000, 40)];
+        assert_eq!(guess(&s, 0, None), Some(("1".into(), GUESS_MINORITY)));
+        // Thiếu mốc: tính theo ký tự (70 và 30).
+        let s = [no_marks("1", 70), no_marks("2", 30)];
+        assert_eq!(guess(&s, 0, None), Some(("1".into(), GUESS_MINORITY)));
+    }
+
+    #[test]
+    fn guess_c_ignores_a_blip_that_smoothing_absorbed() {
+        // Đoạn "2" 400 ms kẹp giữa hai đoạn "1": làm mượt hợp vào "1", câu chỉ còn một nhãn nên không đoán.
+        let s = [span("1", 0, 3000, 40), span("2", 3000, 3400, 5), span("1", 3400, 6000, 35)];
+        assert_eq!(guess(&s, 0, None), Some(("1".into(), 0)));
+    }
+
+    #[test]
+    fn guess_bits_can_combine() {
+        let p = prev("1", 5000);
+        // Ngắn (dưới 1 s), nhãn riêng "2" thắng (500 ms so 300 ms): thiểu số 300/800 = 37% và bị kéo về "1".
+        let s = [span("2", 5200, 5700, 4), span("3", 5700, 6000, 3)];
+        assert_eq!(guess(&s, 5200, Some(&p)), Some(("1".into(), GUESS_SHORT | GUESS_MINORITY)));
     }
 }
