@@ -51,6 +51,18 @@ pub struct Config {
     /// Diem doi `code` cua Google. Mac dinh `GOOGLE_TOKEN_URL`; KHONG doc tu bien moi truong (de khong ai chuyen
     /// huong bi mat sang may khac). Chi kiem thu dat lai duoc, va chi voi dia chi loopback.
     pub google_token_url: String,
+    /// OAuth client ID Drive (client RIENG, khac client dang nhap). Mac dinh RONG: khong tu tao client trong ma.
+    /// Dat bang `RLT_DRIVE_OAUTH_CLIENT_ID`. Rong thi `/v1/drive/*` tra 503 `drive_not_configured`.
+    pub drive_client_id: String,
+    /// Bi mat cua client Drive. CHI o may chu (`RLT_DRIVE_OAUTH_CLIENT_SECRET` hoac `RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE`),
+    /// ngoai repo; app khong bao gio giu.
+    pub drive_client_secret: Option<Secret>,
+    /// Gioi han `POST /v1/drive/exchange` trong 60 giay: theo IP va toan he thong.
+    pub drive_exchange_per_ip_per_min: i64,
+    pub drive_exchange_global_per_min: i64,
+    /// Gioi han `POST /v1/drive/refresh` trong 60 giay: theo IP va toan he thong.
+    pub drive_refresh_per_ip_per_min: i64,
+    pub drive_refresh_global_per_min: i64,
     /// Chi hieu luc o ban debug; ban release bo qua (khong the doi huong dang nhap).
     pub fake_provider: bool,
     pub fake_secret: Vec<u8>,
@@ -83,6 +95,12 @@ impl std::fmt::Debug for Config {
             .field("google_client_id", &self.google_client_id)
             .field("google_client_secret", &self.google_client_secret)
             .field("google_token_url", &self.google_token_url)
+            .field("drive_client_id", &self.drive_client_id)
+            .field("drive_client_secret", &self.drive_client_secret)
+            .field("drive_exchange_per_ip_per_min", &self.drive_exchange_per_ip_per_min)
+            .field("drive_exchange_global_per_min", &self.drive_exchange_global_per_min)
+            .field("drive_refresh_per_ip_per_min", &self.drive_refresh_per_ip_per_min)
+            .field("drive_refresh_global_per_min", &self.drive_refresh_global_per_min)
             .field("fake_provider", &self.fake_provider)
             .field("fake_secret", &format_args!("***({} byte)", self.fake_secret.len()))
             .field("terms_version", &self.terms_version)
@@ -124,6 +142,12 @@ impl Default for Config {
             google_client_id: GOOGLE_DESKTOP_CLIENT_ID.into(),
             google_client_secret: None,
             google_token_url: GOOGLE_TOKEN_URL.into(),
+            drive_client_id: String::new(),
+            drive_client_secret: None,
+            drive_exchange_per_ip_per_min: 10,
+            drive_exchange_global_per_min: 60,
+            drive_refresh_per_ip_per_min: 30,
+            drive_refresh_global_per_min: 600,
             fake_provider: false,
             fake_secret: b"dev-fake-idp-secret".to_vec(),
             terms_version: "2026-12".into(),
@@ -155,13 +179,23 @@ fn flag(name: &str, default: bool) -> bool {
 /// Khong dat gi: `Ok(None)` (may chu van chay, chi duong dang nhap Google bi tu choi). Dat file ma doc khong duoc,
 /// rong, hoac (unix) nhom/nguoi khac doc duoc: loi cau hinh. Thong bao loi KHONG chua gia tri bi mat.
 fn read_google_secret() -> Result<Option<Secret>, String> {
-    if let Some(s) = env::var("RLT_GOOGLE_CLIENT_SECRET").ok().and_then(Secret::new) {
+    read_secret_env("RLT_GOOGLE_CLIENT_SECRET", "RLT_GOOGLE_CLIENT_SECRET_FILE")
+}
+
+/// Cung co che cho client Drive: `RLT_DRIVE_OAUTH_CLIENT_SECRET` truoc, roi `RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE`.
+fn read_drive_secret() -> Result<Option<Secret>, String> {
+    read_secret_env("RLT_DRIVE_OAUTH_CLIENT_SECRET", "RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE")
+}
+
+/// Bien truoc, file sau. Thong bao loi chi mang TEN bien.
+fn read_secret_env(var: &str, file_var: &str) -> Result<Option<Secret>, String> {
+    if let Some(s) = env::var(var).ok().and_then(Secret::new) {
         return Ok(Some(s));
     }
-    let Some(path) = env::var("RLT_GOOGLE_CLIENT_SECRET_FILE").ok().filter(|p| !p.trim().is_empty()) else {
+    let Some(path) = env::var(file_var).ok().filter(|p| !p.trim().is_empty()) else {
         return Ok(None);
     };
-    read_secret_file(std::path::Path::new(path.trim())).map(Some)
+    read_secret_file_named(std::path::Path::new(path.trim()), file_var).map(Some)
 }
 
 pub fn read_secret_file(path: &std::path::Path) -> Result<Secret, String> {
@@ -219,6 +253,12 @@ impl Config {
         self.fake_idp_active() || self.google_client_secret.is_some()
     }
 
+    /// Co the doi code / lam moi token Drive khong: can client ID Drive RIENG (khac client dang nhap) va bi mat.
+    pub fn drive_ready(&self) -> bool {
+        let id = self.drive_client_id.trim();
+        !id.is_empty() && id != self.google_client_id && self.drive_client_secret.is_some()
+    }
+
     /// Doc tu bien moi truong. Ban release bat buoc co `RLT_ACCOUNT_PEPPER` hoac `RLT_ACCOUNT_PEPPER_FILE`.
     pub fn from_env() -> Result<Config, String> {
         let mut c = Config {
@@ -236,6 +276,10 @@ impl Config {
             c.google_client_id = id;
         }
         c.google_client_secret = read_google_secret()?;
+        if let Ok(id) = env::var("RLT_DRIVE_OAUTH_CLIENT_ID") {
+            c.drive_client_id = id.trim().to_string();
+        }
+        c.drive_client_secret = read_drive_secret()?;
         c.fake_provider = flag("RLT_ACCOUNT_FAKE_IDP", false) && cfg!(debug_assertions);
         if c.fake_provider && c.google_client_id.is_empty() {
             c.google_client_id = "fake-client-id.apps.invalid".into();

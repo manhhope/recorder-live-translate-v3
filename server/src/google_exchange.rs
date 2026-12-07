@@ -21,7 +21,7 @@ use std::time::Duration;
 
 /// So lan doi code toi da cho mot nonce (chong dung may chu lam cong goi Google vo han).
 const MAX_ATTEMPTS_PER_NONCE: u8 = 3;
-const MAX_CODE_LEN: usize = 2048;
+pub(crate) const MAX_CODE_LEN: usize = 2048;
 const MAX_UPSTREAM_BODY: usize = 64 * 1024;
 
 #[derive(Debug, Clone)]
@@ -50,7 +50,7 @@ pub fn redact(text: &str, secret: &str) -> String {
 }
 
 /// `http://127.0.0.1:<cong>/callback` va khong gi khac (khong userinfo, query, fragment).
-fn loopback_redirect_ok(uri: &str) -> bool {
+pub(crate) fn loopback_redirect_ok(uri: &str) -> bool {
     let Ok(u) = url::Url::parse(uri) else { return false };
     u.scheme() == "http"
         && u.host_str() == Some("127.0.0.1")
@@ -63,11 +63,11 @@ fn loopback_redirect_ok(uri: &str) -> bool {
 }
 
 /// RFC 7636: 43..128 ky tu `[A-Za-z0-9-._~]`.
-fn verifier_ok(v: &str) -> bool {
+pub(crate) fn verifier_ok(v: &str) -> bool {
     (43..=128).contains(&v.len()) && v.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'.' | b'_' | b'~'))
 }
 
-fn token_url_ok(url: &str) -> bool {
+pub(crate) fn token_url_ok(url: &str) -> bool {
     if url.starts_with("https://") {
         return true;
     }
@@ -75,7 +75,7 @@ fn token_url_ok(url: &str) -> bool {
     cfg!(debug_assertions) && url.starts_with("http://127.0.0.1:")
 }
 
-fn upstream_error(secret: &Secret, status: u16, body: &str) -> ApiError {
+pub(crate) fn upstream_error(secret: &Secret, status: u16, body: &str) -> ApiError {
     let v: Value = serde_json::from_str(body).unwrap_or(Value::Null);
     let code: String = v["error"].as_str().unwrap_or("").chars().filter(|c| c.is_ascii_lowercase() || *c == '_').take(48).collect();
     let desc = redact(v["error_description"].as_str().unwrap_or(""), secret.expose());
@@ -95,8 +95,9 @@ fn upstream_error(secret: &Secret, status: u16, body: &str) -> ApiError {
 }
 
 impl Service {
-    /// Gui `code` + `code_verifier` + `redirect_uri` kem `client_id` va bi mat toi Google, tra ve ID token (chua xac minh).
-    fn google_token_call(&self, secret: &Secret, req: &ExchangeReq) -> ApiResult<String> {
+    /// POST mot form toi diem token cua Google va tra JSON (da kiem trang thai 200). Dung chung cho dang nhap va Drive.
+    /// `also_redact`: cac gia tri khac cua yeu cau (code, refresh token) cung bi che neu Google lap lai trong loi.
+    pub(crate) fn google_token_form(&self, secret: &Secret, pairs: &[(&str, &str)], also_redact: &[&str]) -> ApiResult<Value> {
         if !token_url_ok(&self.cfg.google_token_url) {
             return Err(ApiError::new(503, "idp_not_configured", "diem doi token khong hop le"));
         }
@@ -107,12 +108,10 @@ impl Service {
             .build()
             .map_err(|_| ApiError::new(500, "internal", "loi noi bo"))?;
         let mut form = url::form_urlencoded::Serializer::new(String::new());
-        form.append_pair("grant_type", "authorization_code");
-        form.append_pair("code", &req.code);
-        form.append_pair("client_id", &self.cfg.google_client_id);
+        for (k, v) in pairs {
+            form.append_pair(k, v);
+        }
         form.append_pair("client_secret", secret.expose());
-        form.append_pair("redirect_uri", &req.redirect_uri);
-        form.append_pair("code_verifier", &req.code_verifier);
         let resp = client
             .post(&self.cfg.google_token_url)
             .header("Content-Type", "application/x-www-form-urlencoded")
@@ -126,9 +125,28 @@ impl Service {
         }
         let body = String::from_utf8_lossy(&bytes).into_owned();
         if status != 200 {
-            return Err(upstream_error(secret, status, &body));
+            let mut e = upstream_error(secret, status, &body);
+            for v in also_redact {
+                e.message = redact(&e.message, v);
+            }
+            return Err(e);
         }
-        let v: Value = serde_json::from_str(&body).map_err(|_| ApiError::new(502, "idp_error", "tra loi cua Google khong phai JSON"))?;
+        serde_json::from_str(&body).map_err(|_| ApiError::new(502, "idp_error", "tra loi cua Google khong phai JSON"))
+    }
+
+    /// Gui `code` + `code_verifier` + `redirect_uri` kem `client_id` va bi mat toi Google, tra ve ID token (chua xac minh).
+    fn google_token_call(&self, secret: &Secret, req: &ExchangeReq) -> ApiResult<String> {
+        let v = self.google_token_form(
+            secret,
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &req.code),
+                ("client_id", &self.cfg.google_client_id),
+                ("redirect_uri", &req.redirect_uri),
+                ("code_verifier", &req.code_verifier),
+            ],
+            &[],
+        )?;
         v["id_token"]
             .as_str()
             .filter(|t| !t.is_empty())

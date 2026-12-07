@@ -1,6 +1,7 @@
 //! May chu HTTP toi gian (std::net) cho dich vu gia lap. Chi bind 127.0.0.1 theo mac dinh.
 //! Nhat ky truy cap chi ghi "METHOD DUONG-DAN TRANG-THAI": khong than yeu cau, khong query (AC-B18.7, NF-9).
 
+use crate::drive_exchange::{DriveExchangeReq, DriveRefreshReq};
 use crate::google_exchange::ExchangeReq;
 use crate::service::{ApiError, ApiResult, AuthCtx, Intent, LoginOutcome, LoginReq, Service};
 use serde_json::{json, Value};
@@ -95,6 +96,19 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
                 redirect_uri: s(&b, "redirect_uri"),
                 nonce: s(&b, "nonce"),
             })?)
+        }
+        ("POST", "/v1/drive/exchange") => {
+            let b = parse_json(&r.body)?;
+            let ip = r.peer.map_or_else(|| "unknown".to_string(), |ip| ip.to_string());
+            ok(svc.drive_exchange(
+                &ip,
+                &DriveExchangeReq { client_id: s(&b, "client_id"), code: s(&b, "code"), code_verifier: s(&b, "code_verifier"), redirect_uri: s(&b, "redirect_uri") },
+            )?)
+        }
+        ("POST", "/v1/drive/refresh") => {
+            let b = parse_json(&r.body)?;
+            let ip = r.peer.map_or_else(|| "unknown".to_string(), |ip| ip.to_string());
+            ok(svc.drive_refresh(&ip, &DriveRefreshReq { client_id: s(&b, "client_id"), refresh_token: s(&b, "refresh_token") })?)
         }
         ("POST", "/v1/auth/google") => {
             let b = parse_json(&r.body)?;
