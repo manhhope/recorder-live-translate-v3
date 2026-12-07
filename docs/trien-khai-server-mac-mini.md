@@ -71,7 +71,9 @@ Biến môi trường (chỉ đường dẫn, không có giá trị bí mật), 
 | `RLT_ACCOUNT_BIND` | `127.0.0.1:8787` |
 | `RLT_ACCOUNT_DB` | `/Users/Shared/rlt-server/data/account.sqlite3` |
 | `RLT_ACCOUNT_BLOCKED_V1` | `true` |
-| `RLT_ACCOUNT_LEASE_BACKEND` | `simulated` |
+| `RLT_ACCOUNT_LEASE_BACKEND` | `real` (từ nhánh feat/noi-lease; với `BLOCKED_V1=true` là chế độ nội bộ, chỉ email trong `RLT_INTERNAL_ALLOWLIST_FILE` được cấp lease) |
+| `RLT_INTERNAL_ALLOWLIST_FILE` | `/Users/Shared/rlt-server/etc/internal-allowlist.txt` (chmod 600, sửa được, đọc lại mỗi request, thiếu file thì chặn tất cả) |
+| `RLT_SONIOX_API_KEY_FILE` | `/Users/Shared/rlt-server/secrets/.soniox-key` (chmod 600; chỉ ở bộ nhớ server, app chỉ nhận khoá tạm) |
 | `RLT_ACCOUNT_PEPPER_FILE` | `/Users/Shared/rlt-server/secrets/.account-pepper` |
 | `RLT_GOOGLE_CLIENT_SECRET_FILE` | `/Users/Shared/rlt-server/secrets/.google-oauth-secret` |
 | `RLT_ACCOUNT_ALLOWED_EMAILS_FILE` | `/Users/Shared/rlt-server/etc/allowed-emails.txt` (1 email của chủ, sửa được) |
@@ -95,7 +97,9 @@ Không đặt `RLT_ACCOUNT_FAKE_IDP` (bản release cũng bỏ qua), không đ�
     <key>RLT_ACCOUNT_BIND</key><string>127.0.0.1:8787</string>
     <key>RLT_ACCOUNT_DB</key><string>/Users/Shared/rlt-server/data/account.sqlite3</string>
     <key>RLT_ACCOUNT_BLOCKED_V1</key><string>true</string>
-    <key>RLT_ACCOUNT_LEASE_BACKEND</key><string>simulated</string>
+    <key>RLT_ACCOUNT_LEASE_BACKEND</key><string>real</string>
+    <key>RLT_INTERNAL_ALLOWLIST_FILE</key><string>/Users/Shared/rlt-server/etc/internal-allowlist.txt</string>
+    <key>RLT_SONIOX_API_KEY_FILE</key><string>/Users/Shared/rlt-server/secrets/.soniox-key</string>
     <key>RLT_ACCOUNT_PEPPER_FILE</key><string>/Users/Shared/rlt-server/secrets/.account-pepper</string>
     <key>RLT_GOOGLE_CLIENT_SECRET_FILE</key><string>/Users/Shared/rlt-server/secrets/.google-oauth-secret</string>
     <key>RLT_ACCOUNT_ALLOWED_EMAILS_FILE</key><string>/Users/Shared/rlt-server/etc/allowed-emails.txt</string>

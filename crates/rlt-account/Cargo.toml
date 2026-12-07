@@ -17,3 +17,5 @@ url = "2"
 [dev-dependencies]
 rlt-account-server = { path = "../../server" }
 ring = "0.17"
+rlt-soniox = { path = "../rlt-soniox" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }

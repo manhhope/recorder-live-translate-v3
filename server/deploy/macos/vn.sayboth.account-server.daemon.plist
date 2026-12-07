@@ -11,10 +11,13 @@
     <key>RLT_ACCOUNT_BIND</key><string>127.0.0.1:8787</string>
     <key>RLT_ACCOUNT_DB</key><string>/Users/Shared/rlt-server/data/account.sqlite3</string>
     <key>RLT_ACCOUNT_BLOCKED_V1</key><string>true</string>
-    <key>RLT_ACCOUNT_LEASE_BACKEND</key><string>simulated</string>
+    <key>RLT_ACCOUNT_LEASE_BACKEND</key><string>real</string>
     <key>RLT_ACCOUNT_PEPPER_FILE</key><string>/Users/Shared/rlt-server/secrets/.account-pepper</string>
     <key>RLT_GOOGLE_CLIENT_SECRET_FILE</key><string>/Users/Shared/rlt-server/secrets/.google-oauth-secret</string>
     <key>RLT_ACCOUNT_ALLOWED_EMAILS_FILE</key><string>/Users/Shared/rlt-server/etc/allowed-emails.txt</string>
+    <!-- Che do test noi bo (ADR-26): backend real + blocked_v1 bat. Chi email trong file nay moi duoc cap lease va khoa Soniox tam that. -->
+    <key>RLT_INTERNAL_ALLOWLIST_FILE</key><string>/Users/Shared/rlt-server/etc/internal-allowlist.txt</string>
+    <key>RLT_SONIOX_API_KEY_FILE</key><string>/Users/Shared/rlt-server/secrets/.soniox-key</string>
   </dict>
   <key>WorkingDirectory</key><string>/Users/Shared/rlt-server/data</string>
   <key>RunAtLoad</key><true/>
