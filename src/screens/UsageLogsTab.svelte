@@ -4,6 +4,7 @@
   import Icon from "../lib/Icon.svelte";
   import * as api from "../lib/api.ts";
   import type { UsageSourceOut } from "../lib/api.ts";
+  import QuotaCard from "../lib/QuotaCard.svelte";
   import { applyFailure, applyRefresh, hasSoniox, shortDate, showsUpdatedAt, updatedTime, weekdayIndex, type UsageWarning } from "../lib/usage-swr.ts";
 
   const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
@@ -137,6 +138,8 @@
     </div>
   </div>
 </div>
+
+{#if hasKey}<QuotaCard />{/if}
 
 <div class="card" data-testid="diag-card">
   <h4>{$_("set.diag.title")}</h4>

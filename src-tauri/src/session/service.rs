@@ -959,6 +959,21 @@ impl SessionService {
         })
     }
 
+    /// Do dai am thanh da ghi cua phien dang chay (ms), xap xi theo moc cuoi cung cua cac dong da luu. None khi khong co phien
+    /// hoac chua co dong nao. Chi doc, khoa kho trong khoang rat ngan.
+    pub fn recorded_ms(&self) -> Option<i64> {
+        let id = self.active_session_id()?;
+        let s = self.store.lock().unwrap_or_else(|e| e.into_inner());
+        s.conn()
+            .query_row(
+                "SELECT MAX(COALESCE(end_offset_ms, offset_ms)) FROM caption_lines WHERE session_id = ?1",
+                [id],
+                |r| r.get::<_, Option<i64>>(0),
+            )
+            .ok()
+            .flatten()
+    }
+
     pub fn pause(&self) -> Result<(), String> {
         self.with_handle(|h| h.pause())
     }
@@ -1119,10 +1134,16 @@ async fn pump(
                     code: "translation_quota",
                 });
             }
-            CoreEvent::StoreError(m) => log_event(
-                "store_error",
-                &[("session", session_id.clone()), ("detail", m)],
-            ),
+            CoreEvent::StoreError(m) => {
+                // Loi ghi do het cho (SQLITE_FULL, ENOSPC, ERROR_DISK_FULL): bao cho bo canh dia de tam dung phien.
+                if rlt_platform::disk::is_disk_full_text(&m) {
+                    rlt_platform::disk::note_write_failed();
+                }
+                log_event(
+                    "store_error",
+                    &[("session", session_id.clone()), ("detail", m)],
+                )
+            }
             CoreEvent::Stopped {
                 lines,
                 duration_ms,

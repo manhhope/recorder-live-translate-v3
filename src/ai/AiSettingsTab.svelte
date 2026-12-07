@@ -44,6 +44,14 @@
   let error = $state<string | null>(null);
   let loading = $state(true);
   let loadErr = $state<string | null>(null);
+  // Mac dinh don gian (hoan-thien-1 muc 3): 1 danh sach chon model + 1 the cua model dang chon; phan con lai nam trong "Nang cao" (dong san).
+  const SIMPLE: Provider[] = ["gemini", "openai", "ollama", "compat"];
+  let shownProv = $state<Provider | null>(null);
+  let advOpen = $state(false);
+  const simpleProvs = $derived(SIMPLE.filter(p => provs.includes(p)));
+  const card = $derived(shownProv && simpleProvs.includes(shownProv) ? shownProv : (simpleProvs[0] ?? null));
+  const keyedState = (p: Provider) => (KEYED.includes(p) ? (hasKey(p) ? ["ok", "h1.ai.st.saved"] : ["warn", "h1.ai.st.none"]) : ["ok", "h1.ai.st.local"]);
+  function pickProv(p: Provider) { shownProv = p; defaultProvider = p; }
 
   // Nha cung cap hien/chon duoc do backend quyet; Codex TAT mac dinh nen khong nam trong cac danh sach nay (RV 🔴-2).
   const provs = $derived(api.enabledProviders(api.PROVIDERS, s));
@@ -64,7 +72,10 @@
   const defPrompt = (k: ChipKind) => $_(CHIPS.find(c => c.kind === k)!.def);
 
   function load(v: AiSettings) {
-    s = v; defaultProvider = v.default_provider; chars = v.context_max_chars; turns = v.context_max_turns; docChars = v.doc_context_max_chars;
+    s = v; defaultProvider = v.default_provider;
+    if (v.default_provider && SIMPLE.includes(v.default_provider)) shownProv = v.default_provider;
+    else if (v.default_provider) advOpen = true; // mac dinh la CLI: mo "Nang cao" de thay no
+ chars = v.context_max_chars; turns = v.context_max_turns; docChars = v.doc_context_max_chars;
     sesChars = v.ses_context_max_chars; namesOn = v.send_speaker_names; namesAsk = false;
     for (const p of v.providers) models[p.provider] = p.model_name;
     ollamaUrl = v.providers.find(p => p.provider === "ollama")?.base_url ?? "";
@@ -216,7 +227,7 @@
     try { await persist(); await refresh(); saved = true; } catch (e) { error = String(e); }
   }
   function resetTab() {
-    defaultProvider = null; chars = 60000; docChars = 40000; sesChars = 40000; namesOn = false; namesAsk = false; turns = 10;
+    defaultProvider = null; shownProv = null; chars = 60000; docChars = 40000; sesChars = 40000; namesOn = false; namesAsk = false; turns = 10;
     for (const p of provs) models[p] = defModel(p);
     ollamaUrl = "http://localhost:11434";
     compatUrl = api.COMPAT_DEFAULT_URL; compatModels = []; compatList = "idle";
@@ -249,6 +260,7 @@
   function goKeyField(t: HelpTopic) {
     const p = TOPIC_PROVIDER[t];
     helpTopic_ = null; helpOpener = null;
+    if (SIMPLE.includes(p)) shownProv = p; // the key card of a simple provider shows only while it is the shown one
     void tick().then(() => { const f = document.querySelector<HTMLInputElement>(`[data-keyfield="${p}"]`); f?.scrollIntoView({ block: "center" }); f?.focus(); });
   }
 
@@ -257,29 +269,21 @@
 
 {#if s}
 <div class="card">
-  <h4>{$_("set.ai.default")}</h4>
-  <div class="rw">
-    <div><b>{$_("set.ai.default.hint")}</b><small>{$_("set.ai.default.note")}</small></div>
-  </div>
-  <div class="mrows" role="radiogroup" aria-label={$_("ask.model.pick")} data-testid="model-radiogroup">
-    <div class="mrow" class:on={defaultProvider === null}>
-      <label><input type="radio" name="default-model" value="" checked={defaultProvider === null} onchange={() => (defaultProvider = null)} /><span class="nm">{$_("ask.model.none")}</span></label>
-      <span class="ph"></span>
-    </div>
-    {#each provs as p (p)}
-      {@const t = helpTopic(p)}
-      <div class="mrow" class:on={defaultProvider === p}>
-        <label><input type="radio" name="default-model" value={p} checked={defaultProvider === p} onchange={() => (defaultProvider = p)} />
-          <span class="nm">{$_(api.providerLabelKey(p))}</span><span class="tp">{$_("help.model.kind." + kindOf(p))}</span></label>
-        {#if t}
-          {@const lab = $_("help.model.btn", { values: { provider: $_(api.providerLabelKey(p)) } })}
-          <button type="button" class="qbtn" data-testid="model-help-{t}" aria-haspopup="dialog" aria-label={lab} title={lab} onclick={(e) => openHelp(t, e.currentTarget)}><Icon name="help" /></button>
-        {/if}
+  <h4>{$_("h1.ai.title")}</h4>
+  <fieldset class="aifs" data-testid="ai-simple">
+    <legend>{$_("h1.ai.default")}</legend>
+    <p class="hint">{$_("h1.ai.default.hint")}</p>
+    {#each simpleProvs as p (p)}
+      {@const st = keyedState(p)}
+      <div class="aipick {card === p ? 'sel' : ''}">
+        <label><input type="radio" name="ai-prov" value={p} checked={defaultProvider === p} data-testid="ai-prov-{p}" onchange={() => pickProv(p)} /><span>{$_("h1.ai.p." + p)}</span></label>
+        <span class="bd {st[0]}">{$_(st[1])}</span>
       </div>
     {/each}
-  </div>
-  <div class="two" style="margin-top:6px">
+
+  <div class="aicard" data-testid="ai-card-{card}">
     {#each KEYED as p (p)}
+      {#if card === p}
       <div class="card">
         <h4>{$_(api.providerLabelKey(p))}</h4>
         <div class="rw"><b>{$_("set.apikey")}</b>
@@ -305,9 +309,10 @@
           <span class="hint" role="status">{testText(p)}</span>
         </div>
       </div>
+      {/if}
     {/each}
-  </div>
 
+  {#if card === "compat"}
   <div class="card" style="margin-top:14px" data-testid="compat-card">
     <h4>{$_("set.compat.title")}</h4>
     <div class="rw"><b>{$_("set.compat.url")}</b>
@@ -340,7 +345,48 @@
     <p class="hint">{$_("set.compat.need")}</p>
     <p class="hint">{$_("set.compat.privacy")}</p>
   </div>
+  {/if}
 
+  {#if card === "ollama"}
+  <div class="card" style="margin-top:14px">
+    <h4>{$_("set.ollama.local")}</h4>
+    <div class="rw"><b>{"URL"}</b><div class="rr"><label class="fld"><input aria-label={"URL"} bind:value={ollamaUrl} /></label></div></div>
+    <div class="rw"><b>{$_("set.model.name")}</b>
+      <div class="rr"><label class="fld"><input aria-label={$_("set.model.name")} bind:value={models.ollama} /></label>
+        <button type="button" class="btn sm ghost" onclick={() => (models.ollama = defModel("ollama"))}><Icon name="refresh" />{$_("common.default")}</button></div></div>
+    <div class="rr" style="padding-top:6px">
+      <button type="button" class="btn sm" disabled={test.ollama === "running"} onclick={() => runTest("ollama")}>{$_("set.test")}</button>
+      <span class="hint" role="status">{testText("ollama")}</span>
+    </div>
+    <p class="hint">{$_("set.ollama.need")}</p>
+  </div>
+  {/if}
+  </div>
+  </fieldset>
+</div>
+
+<details class="card aiadv" data-testid="ai-adv" bind:open={advOpen}>
+  <summary>{$_("h1.ai.adv")} <span class="hint" style="margin:0 0 0 8px;font-weight:400">{$_("h1.ai.adv.hint")}</span></summary>
+  <div class="rw" style="margin-top:10px" data-testid="ai-default-full">
+    <div><b>{$_("set.ai.default.hint")}</b><small>{$_("set.ai.default.note")}</small></div>
+  </div>
+  <div class="mrows" role="radiogroup" aria-label={$_("ask.model.pick")} data-testid="model-radiogroup">
+    <div class="mrow" class:on={defaultProvider === null}>
+      <label><input type="radio" name="default-model" value="" checked={defaultProvider === null} onchange={() => (defaultProvider = null)} /><span class="nm">{$_("ask.model.none")}</span></label>
+      <span class="ph"></span>
+    </div>
+    {#each provs as p (p)}
+      {@const t = helpTopic(p)}
+      <div class="mrow" class:on={defaultProvider === p}>
+        <label><input type="radio" name="default-model" value={p} checked={defaultProvider === p} onchange={() => { defaultProvider = p; if (SIMPLE.includes(p)) shownProv = p; }} />
+          <span class="nm">{$_(api.providerLabelKey(p))}</span><span class="tp">{$_("help.model.kind." + kindOf(p))}</span></label>
+        {#if t}
+          {@const lab = $_("help.model.btn", { values: { provider: $_(api.providerLabelKey(p)) } })}
+          <button type="button" class="qbtn" data-testid="model-help-{t}" aria-haspopup="dialog" aria-label={lab} title={lab} onclick={(e) => openHelp(t, e.currentTarget)}><Icon name="help" /></button>
+        {/if}
+      </div>
+    {/each}
+  </div>
   {#if cliProvs.length}<p class="hint risk" data-testid="cli-risk" style="margin-top:14px"><Icon name="warn" /> {$_("set.cli.risk")}</p>{/if}
   {#each cliProvs as p (p)}
   <div class="card" style="margin-top:8px" data-testid="cli-card-{p}">
@@ -459,20 +505,6 @@
   </div>
   {/each}
 
-  <div class="card" style="margin-top:14px">
-    <h4>{$_("set.ollama.local")}</h4>
-    <div class="rw"><b>{"URL"}</b><div class="rr"><label class="fld"><input aria-label={"URL"} bind:value={ollamaUrl} /></label></div></div>
-    <div class="rw"><b>{$_("set.model.name")}</b>
-      <div class="rr"><label class="fld"><input aria-label={$_("set.model.name")} bind:value={models.ollama} /></label>
-        <button type="button" class="btn sm ghost" onclick={() => (models.ollama = defModel("ollama"))}><Icon name="refresh" />{$_("common.default")}</button></div></div>
-    <div class="rr" style="padding-top:6px">
-      <button type="button" class="btn sm" disabled={test.ollama === "running"} onclick={() => runTest("ollama")}>{$_("set.test")}</button>
-      <span class="hint" role="status">{testText("ollama")}</span>
-    </div>
-    <p class="hint">{$_("set.ollama.need")}</p>
-  </div>
-</div>
-
 <div class="card">
   <h4>{$_("set.ai.prompts")}</h4>
   {#each CHIPS as c (c.kind)}
@@ -521,6 +553,7 @@
         {#if r.on && !r.local}<button type="button" class="btn sm" data-testid={`img-revoke-${r.p}`} onclick={() => revokeImages(r.p)}>{$_("ask.img.consent_revoke")}</button>{/if}</div></div>
   {/each}
 </div>
+</details>
 
 <div class="tl2">
   <button type="button" class="btn primary" disabled={!compatUrlOk || !cliPathOk} onclick={save}>{$_("ai.settings.save")}</button>

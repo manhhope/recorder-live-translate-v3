@@ -11,6 +11,7 @@ const plain = (s: string) => s.replace(/`/g, "").replace(/'</g, "<").replace(/<'
 async function openTab(page: Page, rlt: Rlt) {
   await rlt.nav("nav.settings").click();
   await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+  await rlt.aiAdv(); // hoan-thien-1: danh sach day du nam trong muc "Nang cao"
   await expect(page.getByTestId("model-radiogroup")).toBeVisible();
 }
 const qbtn = (page: Page, t: string) => page.getByTestId(`model-help-${t}`);

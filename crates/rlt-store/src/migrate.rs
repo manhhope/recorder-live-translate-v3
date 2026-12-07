@@ -52,8 +52,13 @@ pub fn migrations(sql: &str) -> Result<Vec<(i64, String)>> {
 /// PRAGMA nay khong co tac dung ben trong transaction. Nen tat o day, chay, roi
 /// `foreign_key_check` truoc khi tra lai gia tri cu (quy trinh 12 buoc cua SQLite).
 pub fn run(conn: &mut Connection) -> Result<i64> {
+    run_with(conn, SCHEMA_SQL)
+}
+
+/// Nhu [`run`] nhung nhan noi dung schema tu ngoai (diem tiem cua test nang cap: khoi hong, ban schema cu).
+pub fn run_with(conn: &mut Connection, schema_sql: &str) -> Result<i64> {
     let current: i64 = conn.query_row("PRAGMA user_version", [], |r| r.get(0))?;
-    let pending: Vec<(i64, String)> = migrations(SCHEMA_SQL)?
+    let pending: Vec<(i64, String)> = migrations(schema_sql)?
         .into_iter()
         .filter(|(n, _)| *n > current)
         .collect();

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { platformize } from "../lib/platform.ts";
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { _ } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
@@ -17,6 +17,10 @@
   import { isWindows } from "../lib/platform.ts";
   import type { LineDto, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
+  import QuotaPill from "../lib/QuotaPill.svelte";
+  import { loadQuota } from "../lib/quota.svelte.ts";
+  import { disk, pollDisk, continueAfterDisk, clearDiskPause } from "../lib/disk.svelte.ts";
+  import { bytesShort, canContinue, diskBanner, formatBytes } from "../lib/disk.ts";
   import { rec, resetForNewSession, openChannel, sync, renameSpeaker } from "../lib/rec.svelte.ts";
 
   let errCode = $state<string | null>(null);
@@ -69,6 +73,15 @@
   const permsOk = $derived(permWelcome.loaded && missingRequired(permWelcome.states).length === 0);
   const ready = $derived(hasKey && permsOk && !!mode);
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
+
+  // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
+  const dec = $derived(document.documentElement.lang === "pt-PT" ? "," : ".");
+  const diskBn = $derived(diskBanner(disk.status, disk.paused && state === "paused"));
+  const diskCan = $derived(canContinue(disk.status));
+  $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
+  $effect(() => { void pollDisk(); const id = setInterval(() => void pollDisk(), 10000); return () => clearInterval(id); });
+  // Han muc Soniox: doc khi vao man hinh va sau moi phien ghi (muc dung vua tang).
+  $effect(() => { if (hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
 
   onMount(() => {
     (async () => {
@@ -179,9 +192,24 @@
   <div class="tr2">
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
+    {#if hasKey}<QuotaPill />{/if}
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
   </div>
 </div>
+
+{#if diskBn === "low"}
+  <div class="banner dkbn" role="status" data-testid="disk-low" style="margin:8px 18px"><Icon name="warn" />
+    <span class="grow"><b>{$_("h1.dk.low.t")}</b> {$_("h1.dk.low.b", { values: { free: formatBytes(disk.status?.freeBytes, dec) } })}</span>
+    <button type="button" class="btn sm" onclick={() => api.dataOpenFolder().catch(() => {})}>{$_("h1.dk.folder")}</button></div>
+{:else if diskBn === "full"}
+  <div class="banner dkbn crit" role="alert" data-testid="disk-full" style="margin:8px 18px"><Icon name="stop" />
+    <span class="grow"><b>{$_("h1.dk.full.t")}</b> {$_("h1.dk.full.b", { values: { time: fmtClock(Math.floor((disk.audioMs ?? app.seconds * 1000) / 1000)) } })}
+      {#if !diskCan}<span class="hint" data-testid="disk-wait">{$_("h1.dk.wait", { values: { need: formatBytes(disk.status?.resumeAtBytes, dec) } })} {$_("h1.dk.cont.low", { values: { need: formatBytes(bytesShort(disk.status), dec) } })}</span>{/if}
+      {#if disk.resumeErr}<span class="hint" role="alert">{$_("h1.dk.cont.low", { values: { need: formatBytes(bytesShort(disk.status), dec) } })}</span>{/if}</span>
+    <button type="button" class="btn sm" onclick={() => api.dataOpenFolder().catch(() => {})}>{$_("h1.dk.folder")}</button>
+    <button type="button" class="btn sm primary" disabled={!diskCan || disk.busy} data-testid="disk-continue" onclick={continueAfterDisk}>{$_("h1.dk.cont")}</button>
+    <button type="button" class="btn sm" data-testid="disk-stop" onclick={stop}>{$_("h1.dk.stop")}</button></div>
+{/if}
 
 {#each notices as n (n)}
   <div class="card" role="status" style="margin:8px 18px"><span class="bd warn"><Icon name="warn" />{$_("rec.notice." + n.replace(/_/g, ""))}</span></div>

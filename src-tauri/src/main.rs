@@ -7,11 +7,16 @@ mod ai;
 mod ask_ai;
 mod capture;
 mod crashlog;
+mod data_upgrade;
 mod diag;
+mod diskwatch;
+mod external;
 mod quick;
+mod quota;
 mod session;
 mod shell;
 mod subtitle;
+mod support;
 mod update;
 
 #[tauri::command]
@@ -42,7 +47,7 @@ fn main() {
         rlt_docs::helper::run_helper_main();
     }
     crashlog::install();
-    shell::plugins(tauri::Builder::default())
+    let app = shell::plugins(tauri::Builder::default())
         .setup(|app| {
             use tauri::Manager;
             let dir = app.path().app_data_dir()?;
@@ -83,6 +88,10 @@ fn main() {
             session::service::recover_stuck_sessions(&sess_store);
             let sess_state = session::SessionState::new(sess_store, dir_for_shell.clone());
             let javis_svc = sess_state.svc.clone();
+            // Canh dia day (D7): bo tham do 5 giay khi dang ghi; tam dung phien (khong dung) khi con < 50 MB.
+            app.manage(diskwatch::DiskState::new(dir_for_shell.clone()));
+            app.manage(quota::QuotaState::new(dir_for_shell.clone()));
+            diskwatch::spawn_watcher(app.handle().clone(), javis_svc.clone());
             app.manage(sess_state);
             // Dong bo Javis (ADR-23): thread nen rieng, mac dinh TAT; khong doc khoa khi cong tac tat.
             app.manage(session::javis::start(
@@ -114,6 +123,17 @@ fn main() {
             core_version,
             diag::diag_open_logs,
             diag::diag_js,
+            external::open_external,
+            data_upgrade::upgrade_report,
+            data_upgrade::data_info,
+            data_upgrade::data_delete_backups,
+            data_upgrade::data_open_folder,
+            diskwatch::disk_status,
+            quota::quota_get,
+            quota::quota_budget_set,
+            support::diag_export_logs,
+            support::diag_text,
+            support::notice_text,
             ai::ai_get_settings,
             ai::ai_save_settings,
             ai::ai_set_api_key,
@@ -291,8 +311,28 @@ fn main() {
             session::import_dotnet_pick
         ]))
         .build(tauri::generate_context!())
-        .expect("error while building tauri application")
-        .run(|app, event| {
-            crashlog::guard("run_event", || shell::on_run_event(app, &event));
-        });
+        .expect("error while building tauri application");
+    // Nang cap CSDL co sao luu (D5): sau `build` (da co duong dan, plugin single-instance da loai ban chay thu hai) va TRUOC
+    // `run` (chua co cua so/vong lap su kien, nen hop thoai goc chay dong bo duoc), tuc la truoc moi `Store::open`.
+    let data_dir = {
+        use tauri::Manager;
+        app.path()
+            .app_data_dir()
+            .expect("khong xac dinh duoc thu muc du lieu")
+    };
+    let _ = std::fs::create_dir_all(&data_dir);
+    crashlog::set_dir(&data_dir);
+    diag::init(&data_dir);
+    let gate = data_upgrade::run_gate(&data_dir, &data_upgrade::NativePrompt);
+    if gate.exit {
+        diag::log("upgrade", "exit after upgrade gate");
+        return;
+    }
+    {
+        use tauri::Manager;
+        app.manage(data_upgrade::UpgradeState::new(data_dir, gate.report));
+    }
+    app.run(|app, event| {
+        crashlog::guard("run_event", || shell::on_run_event(app, &event));
+    });
 }

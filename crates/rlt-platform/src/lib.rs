@@ -4,6 +4,7 @@
 
 pub mod audio_convert;
 pub mod diag_hook;
+pub mod disk;
 pub mod mic;
 pub mod mic_ring;
 pub mod mix;

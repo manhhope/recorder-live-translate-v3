@@ -10,13 +10,14 @@ mod models;
 mod quick;
 mod session_links;
 mod store;
+pub mod upgrade;
 
 pub use documents::{
     sha256_hex, DocFiles, DocStats, DocUse, Document, NewDocument, SweepReport, DOC_DIR,
     MAX_DOCS_PER_CONVERSATION,
 };
 pub use error::{Result, StoreError};
-pub use migrate::{migrations, SCHEMA_SQL};
+pub use migrate::{migrations, run_with as migrate_with_schema, SCHEMA_SQL};
 pub use models::*;
 pub use quick::{NewQuickTranslation, QuickTranslation, QUICK_MAX_AGE_DAYS, QUICK_MAX_CHARS};
 pub use session_links::{

@@ -3924,6 +3924,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "png 0.17.16",
+ "rfd",
  "rlt-ai",
  "rlt-core",
  "rlt-docs",
@@ -4011,6 +4012,7 @@ version = "3.0.5"
 dependencies = [
  "block2",
  "cpal",
+ "libc",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
@@ -4068,6 +4070,7 @@ name = "rlt-store"
 version = "3.0.5"
 dependencies = [
  "rusqlite",
+ "serde",
  "serde_json",
  "sha2",
 ]

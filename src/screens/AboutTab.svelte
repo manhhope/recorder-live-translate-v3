@@ -9,6 +9,41 @@
   import UpdateCard from "./UpdateCard.svelte";
   import { openPermWelcome } from "../lib/perm-welcome.svelte.ts";
   import { APP_AUTHOR } from "../lib/author.ts";
+  import LicencesDialog from "../lib/LicencesDialog.svelte";
+  import ReportDialog from "../lib/ReportDialog.svelte";
+  import { SUPPORT } from "../lib/support.ts";
+  import { formatBytes } from "../lib/disk.ts";
+  import { formatDate, locale, currentLocale } from "../i18n/index.ts";
+
+  const h = (k: string, v?: Record<string, string | number>) => $_("h1." + k, v ? { values: v } : undefined);
+  const loc = $derived(($locale as "en" | "pt-PT") ?? currentLocale());
+  let licOpen = $state(false);
+  let repOpen = $state(false);
+  let expState = $state<"idle" | "ok" | "err">("idle");
+  let expName = $state("");
+  let diagCopied = $state(false);
+  let dataErr = $state(false);
+  let dinfo = $state<api.DataInfo | null>(null);
+  let delState = $state<"idle" | "confirm" | "done">("idle");
+  const bkBytes = $derived((dinfo?.backups ?? []).reduce((a, b) => a + b.bytes, 0));
+  const bkUntil = $derived((dinfo?.backups ?? []).map(b => b.keepUntil).sort().slice(-1)[0] ?? "");
+
+  async function loadData() {
+    dataErr = false;
+    try { dinfo = await api.dataInfo(); } catch { dataErr = true; }
+  }
+  async function exportLogs() {
+    expState = "idle";
+    try { const r = await api.diagExportLogs(); expName = r.name; expState = "ok"; } catch { expState = "err"; }
+  }
+  async function copyDiag() {
+    try { await navigator.clipboard.writeText(await api.diagText()); diagCopied = true; setTimeout(() => (diagCopied = false), 2000); } catch { /* khong co quyen clipboard: khong bao da chep */ }
+  }
+  async function delBackups() {
+    if (delState !== "confirm") { delState = "confirm"; return; }
+    try { await api.dataDeleteBackups(); delState = "done"; await loadData(); } catch { delState = "idle"; dataErr = true; }
+  }
+  const ph = (v: string, k: string) => v.trim() || h(k);
 
   let version = $state("");
   let mic = $state<string | null>(null);
@@ -45,6 +80,7 @@
   onMount(async () => {
     try { version = await api.coreVersion(); } catch { version = ""; }
     await load();
+    void loadData();
   });
   async function requestMic() {
     busy = true;
@@ -64,6 +100,7 @@
   <h4>{$_("set.about.app")}</h4>
   <div class="rw"><b>{$_("set.about.version")}</b><div class="rr"><code>{version}</code></div></div>
   <div class="rw"><b>{$_("set.about.author")}</b><div class="rr"><span data-testid="about-author">{APP_AUTHOR}</span></div></div>
+  <div class="rw"><b>{h("ab.name")}</b><div class="rr"><span class={SUPPORT.company.trim() ? "" : "ab-ph"} data-testid="about-copy">{h("ab.copy", { company: ph(SUPPORT.company, "ab.company") })}</span></div></div>
   <div class="rw"><b>{$_("set.about.whatsnew")}</b><div class="rr"><button type="button" class="btn sm" data-testid="whatsnew-open" onclick={openWhatsNew}>{$_("wn.open")}</button></div></div>
 </div>
 
@@ -116,4 +153,50 @@
   </div>
 </div>
 
+<div class="card ab-sec">
+  <h4>{h("ab.legal")}</h4>
+  <div class="rw"><b>{h("ab.eula")}</b><div class="rr"><span class={SUPPORT.eulaUrl.trim() ? "" : "ab-ph"} data-testid="about-eula">{ph(SUPPORT.eulaUrl, "ab.ph.link")}</span></div></div>
+  <div class="rw"><b>{h("ab.priv")}</b><div class="rr"><span class={SUPPORT.privacyUrl.trim() ? "" : "ab-ph"} data-testid="about-privacy">{ph(SUPPORT.privacyUrl, "ab.ph.link")}</span></div></div>
+  <div class="rw"><div><b>{h("ab.lic")}</b><small>{h("ab.lic.d")}</small></div><div class="rr"><button type="button" class="btn sm" data-testid="lic-open" onclick={() => (licOpen = true)}>{h("g.view")}</button></div></div>
+</div>
+
+<div class="card ab-sec">
+  <h4>{h("ab.help")}</h4>
+  <div class="rw"><div><b>{h("ab.sup")}</b></div><div class="rr"><span class={SUPPORT.email.trim() && SUPPORT.website.trim() ? "" : "ab-ph"} data-testid="about-support">{h("ab.sup.d", { email: ph(SUPPORT.email, "ab.email"), web: ph(SUPPORT.website, "ab.web") })}</span></div></div>
+  <div class="rw"><div><b>{h("ab.report")}</b><small>{h("ab.report.d")}</small></div><div class="rr"><button type="button" class="btn sm" data-testid="report-open" onclick={() => (repOpen = true)}><Icon name="warn" />{h("ab.report")}</button></div></div>
+  <div class="rw"><div><b>{h("ab.export")}</b><small>{h("ab.export.d")}</small></div>
+    <div class="rr">
+      <button type="button" class="btn sm" data-testid="logs-export" onclick={exportLogs}><Icon name="download" />{h("ab.export")}</button>
+      {#if expState === "ok"}<span class="bd ok" role="status" data-testid="logs-ok"><Icon name="check" />{h("ab.export.ok", { name: expName })}</span>{/if}
+      {#if expState === "err"}<span class="bd rec" role="alert" data-testid="logs-err"><Icon name="warn" />{h("ab.export.err")}</span>{/if}
+    </div>
+  </div>
+  <div class="rw"><div><b>{h("ab.diag")}</b><small>{h("ab.diag.d")}</small></div>
+    <div class="rr"><button type="button" class="btn sm" data-testid="diag-copy" onclick={copyDiag}><Icon name={diagCopied ? "check" : "copy"} />{diagCopied ? h("ab.diag.ok") : h("g.copy")}</button></div>
+  </div>
+</div>
+
 <UpdateCard />
+
+<div class="card ab-sec" data-testid="data-card">
+  <h4>{h("ab.data")}</h4>
+  {#if dataErr}<p class="hint" role="alert"><Icon name="warn" /> {h("ab.data.err")}</p>{/if}
+  <div class="rw"><b>{h("ab.data.folder")}</b>
+    <div class="rr"><code data-testid="data-dir" style="overflow-wrap:anywhere">{dinfo?.dataDir ?? ""}</code>
+      <button type="button" class="btn sm" data-testid="data-open" onclick={() => api.dataOpenFolder().catch(() => (dataErr = true))}>{h("g.show")}</button></div>
+  </div>
+  <div class="rw"><div><b>{h("ab.data.bk")}</b>
+      <small data-testid="data-bk">{#if dinfo && dinfo.backups.length}{h("ab.data.bk.d", { count: dinfo.backups.length, size: formatBytes(bkBytes, loc === "pt-PT" ? "," : "."), date: bkUntil ? formatDate(new Date(bkUntil), loc) : "" })}{:else}{h("ab.data.none")}{/if}</small></div>
+    <div class="rr">
+      {#if dinfo && dinfo.backups.length}
+        {#if delState === "confirm"}<span class="hint" style="margin:0">{h("ab.data.del.q")}</span>{/if}
+        <button type="button" class="btn sm {delState === 'confirm' ? 'primary' : ''}" data-testid="data-del" onclick={delBackups}>{delState === "confirm" ? h("g.done") : h("ab.data.del")}</button>
+        {#if delState === "confirm"}<button type="button" class="btn sm ghost" onclick={() => (delState = "idle")}>{h("g.cancel")}</button>{/if}
+      {:else if delState === "done"}<span class="bd ok" role="status"><Icon name="check" />{h("ab.data.del.ok")}</span>{/if}
+    </div>
+  </div>
+</div>
+
+{#if licOpen}<LicencesDialog onclose={() => (licOpen = false)} />{/if}
+{#if repOpen}<ReportDialog onclose={() => (repOpen = false)} />{/if}
+
