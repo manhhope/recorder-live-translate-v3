@@ -16,6 +16,16 @@ fn main() {
         }
         return;
     }
+    if args.first().map(String::as_str) == Some("service-token") {
+        match admin::cli::service_token(&args[1..]) {
+            Ok(m) => println!("{m}"),
+            Err(e) => {
+                eprintln!("loi: {e}");
+                std::process::exit(2);
+            }
+        }
+        return;
+    }
     let cfg = match Config::from_env() {
         Ok(c) => c,
         Err(e) => {
