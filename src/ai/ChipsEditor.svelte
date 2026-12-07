@@ -22,7 +22,8 @@
   let draft = $state<{ id: number | null; name: string; prompt: string; window: number } | null>(null);
   let useLatest = $state(false);
   let preview = $state<ChipPreview | null>(null);
-  let delId = $state<number | null>(null);
+  // Hop xac nhan dang mo (alertdialog): xoa/dat lai theo chip, khoi phuc 3 chip, hoac giai thich khi khoi phuc vuot gioi han.
+  let confirm = $state<{ kind: "delete" | "reset" | "restore" | "blocked"; id?: number } | null>(null);
   let promptEl = $state<HTMLTextAreaElement | null>(null);
   let nameEl = $state<HTMLInputElement | null>(null);
   let varPick = $state("");
@@ -30,7 +31,10 @@
 
   const full = $derived(chips.length >= api.CHIP_MAX);
   const hasWhatNow = $derived(chips.some(c => c.origin === "what_now"));
-  const canRestoreAll = $derived(3 + chips.filter(c => !c.origin || c.origin === "what_now").length <= api.CHIP_MAX);
+  // Chip khong phai 3 chip co san (tu tao, mau "What now"): giu nguyen khi khoi phuc va don xuong sau 3 chip co san.
+  const ownCount = $derived(chips.filter(c => !c.origin || c.origin === "what_now").length);
+  const restoreTotal = $derived(3 + ownCount);
+  const canRestoreAll = $derived(restoreTotal <= api.CHIP_MAX);
   const editing = $derived(draft ? (chips.find(c => c.id === draft!.id) ?? null) : null);
 
   const issues = $derived.by<ChipIssue[]>(() => {
@@ -66,13 +70,13 @@
   $effect(() => { if (draft) { void draft.prompt; void draft.window; void useLatest; void uiLang; void runPreview(); } });
 
   async function startEdit(c: Chip) {
-    delId = null; status = null; error = null;
+    confirm = null; status = null; error = null;
     draft = { id: c.id, name: nameOf(c), prompt: c.prompt, window: c.window_minutes };
     await tick(); nameEl?.focus();
   }
   async function startNew() {
     if (full) return;
-    delId = null; status = null; error = null;
+    confirm = null; status = null; error = null;
     draft = { id: null, name: "", prompt: "", window: 0 };
     await tick(); nameEl?.focus();
   }
@@ -98,17 +102,31 @@
   async function remove(c: Chip) {
     try {
       await api.chipDelete(c.id);
-      delId = null; if (draft?.id === c.id) cancel();
+      confirm = null; if (draft?.id === c.id) cancel();
       await reload(); ok("set.ai.chip.deleted");
     } catch (e) { fail(e); }
   }
+  // Hop xac nhan: focus o nut Huy, Esc = huy (AC-160.5, AC-165.3).
+  async function ask(c: { kind: "delete" | "reset" | "restore" | "blocked"; id?: number }) {
+    confirm = c; await tick();
+    document.querySelector<HTMLElement>("[data-chip-confirm] [data-chip-cancel]")?.focus();
+  }
+  async function closeConfirm(back?: string) {
+    confirm = null; await tick();
+    if (back) document.querySelector<HTMLElement>(back)?.focus();
+  }
+  function onConfirmKey(e: KeyboardEvent, back: string) {
+    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); void closeConfirm(back); }
+  }
   async function reset(c: Chip) {
+    confirm = null;
     try {
       await api.chipReset(c.id); await reload(); ok("set.ai.chip.reset_done");
       const fresh = chips.find(x => x.id === c.id); if (fresh && draft?.id === c.id) await startEdit(fresh);
     } catch (e) { fail(e); }
   }
   async function restoreAll() {
+    confirm = null;
     try { await api.chipsRestoreDefaults(); await reload(); ok("set.ai.chip.restored"); } catch (e) { fail(e); }
   }
   async function insertVar() {
@@ -139,9 +157,20 @@
       <div class="acts">
         <button type="button" class="btn sm" data-testid="chip-add" disabled={full} onclick={startNew}><Icon name="plus" />{$_("set.ai.chips.add")}</button>
         <button type="button" class="btn sm" data-testid="chip-add-template" disabled={full || hasWhatNow} onclick={addTemplate}>{$_("set.ai.chips.add_template")}</button>
-        <button type="button" class="btn sm" data-testid="chip-restore" disabled={!canRestoreAll} title={canRestoreAll ? undefined : $_("set.ai.chips.restore_blocked")} onclick={restoreAll}><Icon name="refresh" />{$_("set.ai.chips.restore")}</button>
+        <button type="button" class="btn sm" data-testid="chip-restore" aria-haspopup="dialog" onclick={() => ask({ kind: canRestoreAll ? "restore" : "blocked" })}><Icon name="refresh" />{$_("set.ai.chips.restore")}</button>
       </div>
     </div>
+    {#if confirm?.kind === "restore" || confirm?.kind === "blocked"}
+      {@const blocked = confirm.kind === "blocked"}
+      <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+      <div class="dlg top-dlg" role="alertdialog" aria-label={$_(blocked ? "set.ai.chips.restore_blocked_title" : "set.ai.chips.restore_title")} data-chip-confirm data-testid={blocked ? "chip-restore-blocked" : "chip-restore-confirm"} onkeydown={e => onConfirmKey(e, '[data-testid="chip-restore"]')}>
+        <p>{#if blocked}{$_("set.ai.chips.restore_blocked_body", { values: { total: restoreTotal, max: api.CHIP_MAX, over: restoreTotal - api.CHIP_MAX } })}{:else}{$_("set.ai.chips.restore_body", { values: { n: ownCount } })}{/if}</p>
+        <div class="acts">
+          {#if !blocked}<button type="button" class="btn sm primary" data-testid="chip-restore-ok" onclick={restoreAll}>{$_("set.ai.chips.restore_ok")}</button>{/if}
+          <button type="button" class="btn sm" data-chip-cancel data-testid="chip-confirm-cancel" onclick={() => closeConfirm('[data-testid="chip-restore"]')}>{$_(blocked ? "common.close" : "common.cancel")}</button>
+        </div>
+      </div>
+    {/if}
     {#if full}<p class="hint" data-testid="chip-full">{$_("set.ai.chips.full", { values: { max: api.CHIP_MAX } })}</p>{/if}
 
     {#if chips.length === 0}
@@ -157,14 +186,15 @@
           <button type="button" class="qb up" data-chip-move="{c.id}:-1" aria-label={$_("set.ai.chip.up", { values: { name: nameOf(c) } })} title={$_("set.ai.chip.up", { values: { name: nameOf(c) } })} disabled={i === 0} onclick={() => move(c, -1)}><Icon name="chev" /></button>
           <button type="button" class="qb down" data-chip-move="{c.id}:1" aria-label={$_("set.ai.chip.down", { values: { name: nameOf(c) } })} title={$_("set.ai.chip.down", { values: { name: nameOf(c) } })} disabled={i === chips.length - 1} onclick={() => move(c, 1)}><Icon name="chev" /></button>
           <button type="button" class="btn sm" data-chip-edit={c.id} aria-label={$_("set.ai.chip.edit", { values: { name: nameOf(c) } })} onclick={() => startEdit(c)}><Icon name="edit" />{$_("set.ai.chip.edit_btn")}</button>
-          <button type="button" class="btn sm destr" aria-label={$_("set.ai.chip.delete", { values: { name: nameOf(c) } })} onclick={() => (delId = c.id)}><Icon name="trash" /></button>
+          <button type="button" class="btn sm destr" data-chip-del={c.id} aria-label={$_("set.ai.chip.delete", { values: { name: nameOf(c) } })} aria-haspopup="dialog" onclick={() => ask({ kind: "delete", id: c.id })}><Icon name="trash" /></button>
         </li>
-        {#if delId === c.id}
-          <li class="dlg" role="alertdialog" aria-label={$_("set.ai.chip.delete_title", { values: { name: nameOf(c) } })} data-testid="chip-delete-confirm">
+        {#if confirm?.kind === "delete" && confirm.id === c.id}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <li class="dlg" role="alertdialog" aria-label={$_("set.ai.chip.delete_title", { values: { name: nameOf(c) } })} data-chip-confirm data-testid="chip-delete-confirm" onkeydown={e => onConfirmKey(e, `[data-chip-del="${c.id}"]`)}>
             <p>{$_("set.ai.chip.delete_body", { values: { name: nameOf(c) } })}</p>
             <div class="acts">
               <button type="button" class="btn sm destr" data-testid="chip-delete-ok" onclick={() => remove(c)}>{$_("common.delete")}</button>
-              <button type="button" class="btn sm" onclick={() => (delId = null)}>{$_("common.cancel")}</button>
+              <button type="button" class="btn sm" data-chip-cancel data-testid="chip-confirm-cancel" onclick={() => closeConfirm(`[data-chip-del="${c.id}"]`)}>{$_("common.cancel")}</button>
             </div>
           </li>
         {/if}
@@ -216,8 +246,18 @@
         <div class="acts">
           <button type="button" class="btn sm primary" data-testid="chip-save" disabled={!canSave} onclick={save}>{$_("ai.settings.save")}</button>
           <button type="button" class="btn sm" onclick={cancel}>{$_("common.cancel")}</button>
-          {#if editing?.can_reset}<button type="button" class="btn sm ghost" data-testid="chip-reset" onclick={() => reset(editing!)}>{$_("set.ai.chip.reset")}</button>{/if}
+          {#if editing?.can_reset}<button type="button" class="btn sm ghost" data-testid="chip-reset" aria-haspopup="dialog" onclick={() => ask({ kind: "reset", id: editing!.id })}>{$_("set.ai.chip.reset")}</button>{/if}
         </div>
+        {#if confirm?.kind === "reset" && editing && confirm.id === editing.id}
+          <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+          <div class="dlg in-form" role="alertdialog" aria-label={$_("set.ai.chip.reset_title", { values: { name: nameOf(editing) } })} data-chip-confirm data-testid="chip-reset-confirm" onkeydown={e => onConfirmKey(e, '[data-testid="chip-reset"]')}>
+            <p>{$_("set.ai.chip.reset_body", { values: { name: nameOf(editing) } })}</p>
+            <div class="acts">
+              <button type="button" class="btn sm destr" data-testid="chip-reset-ok" onclick={() => reset(editing!)}>{$_("set.ai.chip.reset_ok")}</button>
+              <button type="button" class="btn sm" data-chip-cancel data-testid="chip-confirm-cancel" onclick={() => closeConfirm('[data-testid="chip-reset"]')}>{$_("common.cancel")}</button>
+            </div>
+          </div>
+        {/if}
       </div>
     {/if}
 
@@ -245,6 +285,8 @@
   .destr { color: var(--rlt-rec); }
   .dlg { list-style: none; margin: 2px 8px 6px; padding: 8px 10px; border: 1px solid var(--rlt-rec); border-radius: var(--rlt-rb); }
   .dlg p { margin: 0 0 6px; }
+  .dlg.top-dlg, .dlg.in-form { display: block; margin: 6px 0; }
+  .warn { color: var(--rlt-rec); }
   .ed { border: 1px solid var(--rlt-line); border-radius: var(--rlt-rc); padding: 10px; margin-top: 8px; display: flex; flex-direction: column; gap: 4px; }
   .lab2 { font: 600 12px var(--rlt-font); color: var(--rlt-text2); margin-top: 6px; }
   .in { border: 1px solid var(--rlt-line); border-radius: var(--rlt-rb); background: var(--rlt-card); color: var(--rlt-text); padding: 6px 8px; font-size: var(--rlt-fs); font-family: inherit; }
@@ -259,5 +301,4 @@
   .rd { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
   .errs { margin: 6px 0 0; padding-left: 18px; color: var(--rlt-rec); font-size: 12px; }
   .err { color: var(--rlt-rec); }
-  .warn { color: var(--rlt-rec); }
 </style>
