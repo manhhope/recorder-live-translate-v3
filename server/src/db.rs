@@ -2,7 +2,7 @@
 
 use rusqlite::Connection;
 
-const MIGRATIONS: [&str; 1] = [include_str!("../migrations/0001_init.sql")];
+const MIGRATIONS: [&str; 2] = [include_str!("../migrations/0001_init.sql"), include_str!("../migrations/0002_chong_quen_tat_phien.sql")];
 
 pub fn open(path: Option<&str>) -> rusqlite::Result<Connection> {
     let conn = match path {

@@ -1,20 +1,38 @@
-//! API lease GIA LAP (R-1): `/v1/lease`, `/heartbeat`, `/renew`, `/end`.
+//! API lease GIA LAP (R-1): `/v1/lease`, `/heartbeat`, `/renew`, `/end`, kem han muc ghi am (lop 3 chong quen tat phien).
 //!
 //! Khoa tra ve la KHOA GIA do may chu tu sinh, ws_url tro vao ten mien `.invalid`. Khong co dong ma nao
 //! goi nha cung cap that, khong co khoa goc trong ma (ADR-26 muc 12). `blocked_v1` chan duong that.
 //!
 //! Do dem thanh toan (R-2, bao thu): luot bi tinh `min(reserved, max(may chu quan sat, app bao))`.
 //! Het han nhip tim: tinh den `nhip cuoi + TTL`, tuc khong bao gio it hon nhung gi may chu thay.
+//!
+//! Han muc ngay/thang (spec US-QT07..QT10): moi nhip tim, gia han va luc dong lease deu cong PHAN CHENH cua so giay da tinh
+//! (`max(may chu thay, app bao)`, tang don dieu) vao `usage_day`. Phan giu cho cua lease = `min(L_max, con lai + 60)` nen
+//! cat cung khi het han muc vuot khong qua 60 giay (dung sai AC-B06.6).
 
-use crate::config::LeaseBackend;
+use crate::caps::{self, Limits};
+use crate::config::{Config, LeaseBackend};
 use crate::service::{ApiError, ApiResult, AuthCtx, Service};
 use crate::util::random_hex;
-use rusqlite::{params, OptionalExtension, Transaction};
+use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
 
 const SIM_WS_URL: &str = "wss://stt.simulated.invalid/v1/stream";
+/// Khoa cua `/lease` va noi lai thuong: song 60 giay (ADR muc 15.1).
 const SIM_KEY_TTL: i64 = 60;
+/// Khoa gia han som song `M_renew + 60` = 660 giay (ADR muc 19.1).
+pub const EARLY_KEY_TTL: i64 = 660;
 const SIM_REGION: &str = "sim-eu";
+/// Server bao `should_renew` khi lease con khong qua 600 giay (ADR muc 19.1).
+pub const SHOULD_RENEW_AT: i64 = 600;
+/// Cua so gia han som: 600 giay cong toi da 30 giay jitter cua app.
+const EARLY_WINDOW: i64 = 630;
+/// Dung sai cat cung (AC-B06.6, AC-QT09.1).
+pub const TOLERANCE: i64 = 60;
+/// Lease cu het han khong qua 3600 giay thi duoc noi lai bang `resume_of_lease_id` (ADR muc 19.4).
+const RESUME_WINDOW: i64 = 3600;
+const MAX_REQUEST_ID: usize = 64;
+const MAX_CACHED_GRANTS: usize = 4096;
 
 struct LeaseRow {
     account_id: Option<String>,
@@ -25,12 +43,15 @@ struct LeaseRow {
     charged: i64,
     end_reason: Option<String>,
     reconnects: i64,
+    accounted: i64,
+    over: i64,
 }
 
-fn load(tx: &Transaction, id: &str) -> ApiResult<Option<LeaseRow>> {
-    Ok(tx
+fn load(c: &Connection, id: &str) -> ApiResult<Option<LeaseRow>> {
+    Ok(c
         .query_row(
-            "SELECT account_id, reserved_seconds, reported_seconds, started_at, state, charged_seconds, end_reason, reconnect_count
+            "SELECT account_id, reserved_seconds, reported_seconds, started_at, state, charged_seconds, end_reason, reconnect_count,
+                    accounted_seconds, over_quota_seconds
              FROM lease WHERE id = ?1",
             params![id],
             |r| {
@@ -43,20 +64,53 @@ fn load(tx: &Transaction, id: &str) -> ApiResult<Option<LeaseRow>> {
                     charged: r.get(5)?,
                     end_reason: r.get(6)?,
                     reconnects: r.get(7)?,
+                    accounted: r.get(8)?,
+                    over: r.get(9)?,
                 })
             },
         )
         .optional()?)
 }
 
-/// Dong so mot lease dang chay: tinh thoi gian bao thu, tra phan giu cho, cong vao `used`.
-pub(crate) fn settle(tx: &Transaction, id: &str, now: i64, reason: &str, server_obs: Option<i64>) -> ApiResult<i64> {
+/// Cong phan chenh so giay da tinh vao `usage_day` (ngay UTC cua `at`), cap nhat `over_quota_seconds`, tra ve cac han muc
+/// SAU khi cong. `acc` la tong so giay da tinh cua lease (bi ep tang don dieu).
+fn progress(tx: &Transaction, cfg: &Config, l: &LeaseRow, lease_id: &str, acc: i64, at: i64, now: i64) -> ApiResult<Option<Limits>> {
+    let Some(account) = &l.account_id else { return Ok(None) };
+    let acc = acc.max(l.accounted);
+    let delta = acc - l.accounted;
+    if delta > 0 {
+        tx.execute(
+            "INSERT INTO usage_day (account_id, day, seconds, over_seconds) VALUES (?1,?2,?3,0)
+             ON CONFLICT(account_id, day) DO UPDATE SET seconds = seconds + ?3",
+            params![account, caps::day_of(at), delta],
+        )?;
+    }
+    let lim = caps::limits(tx, cfg, account, now, Some((l.reserved, acc)))?;
+    let over = lim.items.iter().map(|x| (x.used - x.total).max(0)).max().unwrap_or(0).max(l.over);
+    if over > l.over {
+        tx.execute(
+            "INSERT INTO usage_day (account_id, day, seconds, over_seconds) VALUES (?1,?2,0,?3)
+             ON CONFLICT(account_id, day) DO UPDATE SET over_seconds = over_seconds + ?3",
+            params![account, caps::day_of(now), over - l.over],
+        )?;
+    }
+    if delta > 0 || over > l.over {
+        tx.execute("UPDATE lease SET accounted_seconds = ?1, over_quota_seconds = ?2 WHERE id = ?3", params![acc, over, lease_id])?;
+    }
+    Ok(Some(lim))
+}
+
+/// Dong so mot lease dang chay: tinh thoi gian bao thu, tra phan giu cho, cong vao `used` va `usage_day`.
+pub(crate) fn settle(tx: &Transaction, cfg: &Config, id: &str, now: i64, reason: &str, server_obs: Option<i64>) -> ApiResult<i64> {
     let l = load(tx, id)?.ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
     if l.state != "active" {
         return Ok(l.charged);
     }
     let obs = server_obs.unwrap_or(now - l.started_at).max(0);
-    let charged = obs.max(l.reported).min(l.reserved);
+    let charged = obs.max(l.reported).max(l.accounted).min(l.reserved);
+    // so giay con lai duoc tinh vao ngay cua thoi diem luong that su dung (khong phai luc quet)
+    let at = (l.started_at + obs).min(now);
+    progress(tx, cfg, &l, id, charged, at, now)?;
     tx.execute(
         "UPDATE lease SET state = ?1, end_reason = ?2, charged_seconds = ?3, provider_seconds = reported_seconds, ended_at = ?4 WHERE id = ?5",
         params![if reason == "heartbeat_ttl" { "expired" } else { "ended" }, reason, charged, now, id],
@@ -77,16 +131,46 @@ pub(crate) fn settle(tx: &Transaction, id: &str, now: i64, reason: &str, server_
     Ok(charged)
 }
 
-fn sim_grant(lease_id: &str, expires_at: i64, max_session: i64) -> Value {
+fn sim_grant(lease_id: &str, expires_in: i64, now: i64, max_session: i64) -> Value {
     json!({
         "lease_id": lease_id,
         "ws_url": SIM_WS_URL,
         "auth": format!("sim_{}", random_hex::<20>()),
-        "expires_at": expires_at,
+        "expires_at": now + expires_in,
+        "expires_in_seconds": expires_in,
         "max_session_seconds": max_session,
         "region": SIM_REGION,
         "simulated": true,
     })
+}
+
+/// `request_id` do app sinh (UUID): chi cho phep ky tu an toan, toi da 64.
+fn check_request_id(rid: Option<&str>) -> ApiResult<Option<&str>> {
+    match rid.map(str::trim).filter(|s| !s.is_empty()) {
+        None => Ok(None),
+        Some(r) if r.len() <= MAX_REQUEST_ID && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') => Ok(Some(r)),
+        Some(_) => Err(ApiError::new(400, "bad_request", "request_id khong hop le")),
+    }
+}
+
+/// Ly do dong lease khi het phan giu cho: han muc ngay/thang hay goi.
+fn quota_reason(kind: &str) -> &'static str {
+    match kind {
+        "day" => "cap_day",
+        "month" => "cap_month",
+        _ => "quota",
+    }
+}
+
+fn reported_decreased(given: i64, stored: i64) -> ApiError {
+    ApiError::new(422, "reported_decreased", "reported_seconds la so tich luy, khong duoc giam").with(json!({"reported_seconds": stored, "got": given}))
+}
+
+/// Tham so gia han: `request_id` (idempotent) va `resume_of_lease_id` (noi lai sau khi may chu chet).
+#[derive(Debug, Default, Clone, Copy)]
+pub struct RenewReq<'a> {
+    pub request_id: Option<&'a str>,
+    pub resume_of: Option<&'a str>,
 }
 
 impl Service {
@@ -103,25 +187,55 @@ impl Service {
         }
     }
 
+    /// Gioi han tan suat API lease theo tai khoan (va toan cuc): chan app loi vong lap, khong chan nhip tim binh thuong.
+    fn api_rate(&self, account_id: &str) -> ApiResult<()> {
+        let now = self.clock.now();
+        let r = self.lease_api_limiter.lock().unwrap().check(account_id, now, self.cfg.lease_api_per_min, self.cfg.lease_api_global_per_min);
+        r.map_err(|_| ApiError::new(429, "rate_limited", "qua nhieu yeu cau lease").with(json!({"retry_after": 30})))
+    }
+
+    fn cache_grant(&self, account_id: &str, request_id: &str, grant: &Value, valid_until: i64, now: i64) {
+        let mut m = self.grants.lock().unwrap();
+        if m.len() >= MAX_CACHED_GRANTS {
+            m.retain(|_, (_, until)| *until > now);
+        }
+        if m.len() < MAX_CACHED_GRANTS {
+            m.insert((account_id.to_string(), request_id.to_string()), (grant.clone(), valid_until));
+        }
+    }
+
+    fn cached_grant(&self, account_id: &str, request_id: &str, now: i64) -> Option<Value> {
+        let m = self.grants.lock().unwrap();
+        m.get(&(account_id.to_string(), request_id.to_string())).filter(|(_, until)| *until > now).map(|(g, _)| g.clone())
+    }
+
     /// Dong cac lease het nhip tim hoac het phan giu cho. Goi dinh ky va truoc moi thao tac lease.
+    ///
+    /// An han sau khoi dong (ADR muc 19.2): trong `2 x TTL` giay dau sau khi may chu len, lease co nhip cuoi TRUOC luc
+    /// may chu len khong bi dong vi TTL, vi im lang cua app co the do chinh may chu chet.
     pub fn expire_stale(&self) -> ApiResult<usize> {
         let now = self.clock.now();
         let ttl = self.cfg.heartbeat_ttl;
+        let in_grace = now < self.started_at + 2 * ttl;
         let mut g = self.db.lock().unwrap();
         let tx = g.transaction()?;
-        let rows: Vec<(String, i64, i64, Option<i64>)> = {
-            let mut st = tx.prepare("SELECT id, reserved_seconds, started_at, last_heartbeat_at FROM lease WHERE state = 'active'")?;
-            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?.collect::<Result<Vec<_>, _>>()?;
+        type Row = (String, Option<String>, i64, i64, Option<i64>, String);
+        let rows: Vec<Row> = {
+            let mut st = tx.prepare("SELECT id, account_id, reserved_seconds, started_at, last_heartbeat_at, limit_kind FROM lease WHERE state = 'active'")?;
+            let v = st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)))?.collect::<Result<Vec<_>, _>>()?;
             v
         };
         let mut n = 0;
-        for (id, reserved, started, hb) in rows {
+        for (id, account, reserved, started, hb, kind) in rows {
             let last = hb.unwrap_or(started);
-            if last + ttl < now {
-                settle(&tx, &id, now, "heartbeat_ttl", Some(last + ttl - started))?;
+            if last + ttl < now && !(in_grace && last < self.started_at) {
+                settle(&tx, &self.cfg, &id, now, "heartbeat_ttl", Some(last + ttl - started))?;
                 n += 1;
             } else if now - started >= reserved {
-                settle(&tx, &id, now, "quota", Some(reserved))?;
+                settle(&tx, &self.cfg, &id, now, quota_reason(&kind), Some(reserved))?;
+                if let Some(a) = &account {
+                    caps::record_hit(&tx, a, &kind, now)?;
+                }
                 n += 1;
             }
         }
@@ -134,18 +248,43 @@ impl Service {
     }
 
     pub fn start_lease(&self, ctx: &AuthCtx) -> ApiResult<Value> {
+        self.start_lease_with(ctx, None)
+    }
+
+    /// Xin lease moi. `request_id` (neu co) lam viec xin lai cung khoa khi phan hoi bi mat (idempotent).
+    pub fn start_lease_with(&self, ctx: &AuthCtx, request_id: Option<&str>) -> ApiResult<Value> {
         self.require_simulated()?;
+        let rid = check_request_id(request_id)?;
+        self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
-        let tx = g.transaction()?;
+        self.create_lease(&mut g, ctx, now, rid, None)
+    }
 
+    /// Tao mot lease moi (xin moi hoac noi lai). Tu mo giao dich va luon commit truoc khi tra loi, ke ca loi han muc
+    /// (de ghi duoc `cap_hit`).
+    fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>) -> ApiResult<Value> {
+        let tx = conn.transaction()?;
+        if let Some(rid) = rid {
+            let prev: Option<String> = tx
+                .query_row("SELECT lease_id FROM lease_request WHERE account_id = ?1 AND request_id = ?2", params![ctx.account_id, rid], |r| r.get(0))
+                .optional()?;
+            if let Some(prev_id) = prev {
+                let active = load(&tx, &prev_id)?.is_some_and(|l| l.state == "active");
+                if let (true, Some(mut g)) = (active, self.cached_grant(&ctx.account_id, rid, now)) {
+                    g["replayed"] = json!(true);
+                    return Ok(g);
+                }
+            }
+        }
+        // han muc theo goi nam o hang `lease`; noi lai khong tinh vao 6 lan moi gio (ADR muc 19.4)
         let per_hour: i64 = tx.query_row(
-            "SELECT COUNT(*) FROM lease WHERE account_id = ?1 AND started_at > ?2",
+            "SELECT COUNT(*) FROM lease WHERE account_id = ?1 AND started_at > ?2 AND resume_of IS NULL",
             params![ctx.account_id, now - 3600],
             |r| r.get(0),
         )?;
-        if per_hour >= self.cfg.rate_per_hour {
+        if per_hour >= self.cfg.rate_per_hour && resume_of.is_none() {
             return Err(ApiError::new(429, "rate_limited", "qua nhieu lease trong mot gio").with(json!({"retry_after": 600})));
         }
         let per_min: i64 = tx.query_row("SELECT COUNT(*) FROM lease WHERE started_at > ?1", params![now - 60], |r| r.get(0))?;
@@ -158,41 +297,59 @@ impl Service {
         if let Some(id) = active {
             return Err(ApiError::new(409, "lease_active", "tai khoan dang co mot phien dang chay").with(json!({"lease_id": id})));
         }
-        let (total, used, reserved): (i64, i64, i64) = tx.query_row(
-            "SELECT total_seconds, used_seconds, reserved_seconds FROM quota_cycle WHERE account_id = ?1 ORDER BY cycle_start DESC LIMIT 1",
-            params![ctx.account_id],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )?;
-        let remaining = total - used - reserved;
+        let lim = caps::limits(&tx, &self.cfg, &ctx.account_id, now, None)?;
+        let remaining = lim.remaining();
         if remaining <= 0 {
-            return Err(ApiError::new(402, "quota_exhausted", "het han muc").with(json!({"remaining_seconds": 0})));
+            let b = *lim.binding();
+            caps::record_hit(&tx, &ctx.account_id, b.kind, now)?;
+            tx.commit()?;
+            return Err(caps::cap_error(&b));
         }
         // tran dong thoi toan he thong: cap khi dang < tran - 1 (ADR muc 5, tran 10, cap o 9)
         let live: i64 = tx.query_row("SELECT COUNT(*) FROM lease WHERE state = 'active'", [], |r| r.get(0))?;
         if live >= self.cfg.stream_cap - 1 {
             return Err(ApiError::new(503, "capacity_full", "he thong dang day, thu lai sau").with(json!({"retry_after": 30})));
         }
-        let reservation = (remaining + 60).min(self.cfg.lease_max_seconds);
+        let by_cap = remaining + 60;
+        let reservation = by_cap.min(self.cfg.lease_max_seconds);
+        let limit_kind = if by_cap < self.cfg.lease_max_seconds { lim.binding().kind } else { "lmax" };
         let opaque: String = tx.query_row("SELECT opaque_ref FROM account WHERE id = ?1", params![ctx.account_id], |r| r.get(0))?;
         let lease_id = format!("{opaque}:{}", random_hex::<8>());
-        let grant = sim_grant(&lease_id, now + SIM_KEY_TTL, reservation);
+        let grant = sim_grant(&lease_id, SIM_KEY_TTL, now, reservation);
         let key_prefix: String = grant["auth"].as_str().unwrap_or("").chars().take(8).collect();
         let device_id: String = tx.query_row("SELECT device_id FROM device WHERE id = ?1", params![ctx.device_row_id], |r| r.get(0))?;
         tx.execute(
             "INSERT INTO lease (id, account_id, device_id, reserved_seconds, charged_seconds, provider_seconds, provisional_seconds,
-                                reported_seconds, reconnect_count, state, backend, key_prefix, started_at, last_heartbeat_at)
-             VALUES (?1,?2,?3,?4,0,0,0,0,0,'active','simulated',?5,?6,?6)",
-            params![lease_id, ctx.account_id, device_id, reservation, key_prefix, now],
+                                reported_seconds, reconnect_count, state, backend, key_prefix, started_at, last_heartbeat_at,
+                                limit_kind, resume_of)
+             VALUES (?1,?2,?3,?4,0,0,0,0,0,'active','simulated',?5,?6,?6,?7,?8)",
+            params![lease_id, ctx.account_id, device_id, reservation, key_prefix, now, limit_kind, resume_of],
         )?;
         tx.execute(
             "UPDATE quota_cycle SET reserved_seconds = reserved_seconds + ?1
              WHERE account_id = ?2 AND cycle_start = (SELECT MAX(cycle_start) FROM quota_cycle WHERE account_id = ?2)",
             params![reservation, ctx.account_id],
         )?;
+        if let Some(rid) = rid {
+            tx.execute(
+                "INSERT OR IGNORE INTO lease_request (account_id, request_id, kind, lease_id, reserved_added, expires_in, created_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7)",
+                params![ctx.account_id, rid, if resume_of.is_some() { "resume" } else { "start" }, lease_id, reservation, SIM_KEY_TTL, now],
+            )?;
+        }
         tx.commit()?;
         let mut out = grant;
         out["heartbeat_interval_seconds"] = json!(60);
         out["heartbeat_ttl_seconds"] = json!(self.cfg.heartbeat_ttl);
+        out["limit_kind"] = json!(limit_kind);
+        out["resets_at"] = json!(lim.binding().resets_at);
+        if let Some(old) = resume_of {
+            out["resumed"] = json!(true);
+            out["resume_of"] = json!(old);
+        }
+        if let Some(rid) = rid {
+            self.cache_grant(&ctx.account_id, rid, &out, now + SIM_KEY_TTL, now);
+        }
         Ok(out)
     }
 
@@ -209,43 +366,182 @@ impl Service {
 
     pub fn heartbeat(&self, ctx: &AuthCtx, lease_id: &str, reported: Option<i64>) -> ApiResult<Value> {
         self.require_simulated()?;
+        self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
         let tx = g.transaction()?;
         let l = self.own_active(&tx, ctx, lease_id)?;
-        let elapsed = now - l.started_at;
-        let rep = reported.unwrap_or(0).clamp(0, l.reserved).max(l.reported);
+        if let Some(r) = reported {
+            if r < l.reported {
+                return Err(reported_decreased(r, l.reported));
+            }
+        }
+        let elapsed = (now - l.started_at).max(0);
+        let rep = reported.map_or(l.reported, |r| r.clamp(0, l.reserved)).max(l.reported);
+        // so giay da tinh: max(may chu thay, app bao), tang don dieu, khong qua phan giu cho (R-2)
+        let acc = elapsed.max(rep).min(l.reserved).max(l.accounted);
         tx.execute(
             "UPDATE lease SET last_heartbeat_at = ?1, reported_seconds = ?2, provisional_seconds = ?3 WHERE id = ?4",
             params![now, rep, elapsed, lease_id],
         )?;
+        let lim = progress(&tx, &self.cfg, &l, lease_id, acc, now, now)?.ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
+        let b = *lim.binding();
+        let rem = b.remaining();
+        let left = (l.reserved - elapsed).max(0);
+        let after = rem - (l.reserved - acc);
+        let mut out = json!({
+            "ok": true,
+            "lease_remaining_seconds": left,
+            "heartbeat_ttl_seconds": self.cfg.heartbeat_ttl,
+            "should_renew": left > 0 && left <= SHOULD_RENEW_AT && after > 0,
+            "reported_seconds": rep,
+        });
+        if rem <= 0 {
+            caps::record_hit(&tx, &ctx.account_id, b.kind, now)?;
+        }
+        // cat cung: vuot qua dung sai thi may chu dong lease (AC-QT09.1, AC-QT10.2)
+        if -rem > TOLERANCE {
+            let reason = quota_reason(b.kind);
+            settle(&tx, &self.cfg, lease_id, now, reason, None)?;
+            out["ended"] = json!(true);
+            out["end_reason"] = json!(reason);
+            out["lease_remaining_seconds"] = json!(0);
+            out["should_renew"] = json!(false);
+        }
+        merge(&mut out, caps::status_fields(&lim));
         tx.commit()?;
-        Ok(json!({"ok": true, "lease_remaining_seconds": (l.reserved - elapsed).max(0), "heartbeat_ttl_seconds": self.cfg.heartbeat_ttl}))
+        Ok(out)
     }
 
-    /// Cap lai khoa gia cho CUNG lease (noi lai sau khi luong dut): khong cap them phan giu cho.
+    /// Cap lai khoa gia cho CUNG lease. Khi lease sap het (con <= 630 giay) va con han muc thi day la GIA HAN SOM: giu them cho
+    /// luong ke tiep va cap khoa song 660 giay. Neu khong thi chi noi lai luong hien tai, khong giu them cho.
     pub fn renew(&self, ctx: &AuthCtx, lease_id: &str) -> ApiResult<Value> {
+        self.renew_with(ctx, lease_id, RenewReq::default())
+    }
+
+    pub fn renew_with(&self, ctx: &AuthCtx, lease_id: &str, req: RenewReq) -> ApiResult<Value> {
         self.require_simulated()?;
+        let rid = check_request_id(req.request_id)?;
+        self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
+
+        // gui lai cung request_id: tra cung khoa, khong giu cho them (ADR muc 19.1)
+        if let Some(rid) = rid {
+            let prev: Option<(String, i64, i64)> = g
+                .query_row(
+                    "SELECT lease_id, reserved_added, expires_in FROM lease_request WHERE account_id = ?1 AND request_id = ?2",
+                    params![ctx.account_id, rid],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .optional()?;
+            if let Some((prev_id, added, expires_in)) = prev {
+                if let Some(mut grant) = self.cached_grant(&ctx.account_id, rid, now) {
+                    grant["replayed"] = json!(true);
+                    return Ok(grant);
+                }
+                // mat bo nho (vd. may chu khoi dong lai): khoa cu khong con, cap khoa moi cho cung luot, KHONG giu cho them
+                let l = load(&g, &prev_id)?
+                    .filter(|l| l.account_id.as_deref() == Some(ctx.account_id.as_str()))
+                    .ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
+                if l.state != "active" {
+                    return Err(ApiError::new(410, "lease_ended", "lease da ket thuc").with(json!({"end_reason": l.end_reason, "charged_seconds": l.charged})));
+                }
+                let left = (l.reserved - (now - l.started_at)).max(0);
+                let mut out = sim_grant(&prev_id, expires_in, now, if added > 0 { added.min(left) } else { left });
+                out["replayed"] = json!(true);
+                out["reserved_added"] = json!(0);
+                return Ok(out);
+            }
+        }
+
+        // noi lai sau khi may chu chet: lease cu da dong thi mo lease moi, khong tinh vao 6 lan moi gio
+        let target = req.resume_of.unwrap_or(lease_id);
+        if let Some(old) = req.resume_of {
+            let l = load(&g, old)?
+                .filter(|l| l.account_id.as_deref() == Some(ctx.account_id.as_str()))
+                .ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
+            if l.state != "active" {
+                let end = l.started_at + l.reserved;
+                let resumable = !matches!(l.end_reason.as_deref(), Some("client") | Some("account_deleted"));
+                if !resumable || now > end + RESUME_WINDOW {
+                    return Err(ApiError::new(410, "lease_ended", "lease da ket thuc, khong noi lai duoc")
+                        .with(json!({"end_reason": l.end_reason, "charged_seconds": l.charged, "resumable": false})));
+                }
+                return self.create_lease(&mut g, ctx, now, rid, Some(old));
+            }
+        }
+
         let tx = g.transaction()?;
-        let l = self.own_active(&tx, ctx, lease_id)?;
-        let left = l.reserved - (now - l.started_at);
+        let l = self.own_active(&tx, ctx, target)?;
+        let elapsed = (now - l.started_at).max(0);
+        let acc = elapsed.max(l.reported).min(l.reserved).max(l.accounted);
+        let lim = progress(&tx, &self.cfg, &l, target, acc, now, now)?.ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
+        let b = *lim.binding();
+        let rem = b.remaining();
+        if rem <= 0 {
+            caps::record_hit(&tx, &ctx.account_id, b.kind, now)?;
+            tx.commit()?;
+            return Err(caps::cap_error(&b));
+        }
+        let renews: i64 = tx.query_row(
+            "SELECT COUNT(*) FROM lease_request WHERE account_id = ?1 AND kind IN ('renew','early') AND created_at > ?2",
+            params![ctx.account_id, now - 3600],
+            |r| r.get(0),
+        )?;
+        if renews >= self.cfg.renew_per_hour {
+            return Err(ApiError::new(429, "rate_limited", "qua nhieu lan gia han trong mot gio").with(json!({"retry_after": 600})));
+        }
+        let left = (l.reserved - elapsed).max(0);
+        let after = rem - (l.reserved - acc);
+        let early = left <= EARLY_WINDOW && after > 0;
+        let (grant, kind, added) = if early {
+            // giu cho cho luong ke tiep: min(con lai - phan lease hien tai con dung duoc + 60, L_max)
+            let by_cap = after + 60;
+            let extra = by_cap.min(self.cfg.lease_max_seconds);
+            let limit_kind = if by_cap < self.cfg.lease_max_seconds { lim.binding().kind } else { "lmax" };
+            tx.execute(
+                "UPDATE lease SET reserved_seconds = reserved_seconds + ?1, limit_kind = ?2, last_heartbeat_at = ?3 WHERE id = ?4",
+                params![extra, limit_kind, now, target],
+            )?;
+            tx.execute(
+                "UPDATE quota_cycle SET reserved_seconds = reserved_seconds + ?1
+                 WHERE account_id = ?2 AND cycle_start = (SELECT MAX(cycle_start) FROM quota_cycle WHERE account_id = ?2)",
+                params![extra, ctx.account_id],
+            )?;
+            let mut g = sim_grant(target, EARLY_KEY_TTL, now, extra);
+            g["early"] = json!(true);
+            (g, "early", extra)
+        } else {
+            tx.execute("UPDATE lease SET last_heartbeat_at = ?1, reconnect_count = reconnect_count + 1 WHERE id = ?2", params![now, target])?;
+            let mut g = sim_grant(target, SIM_KEY_TTL, now, left.min(rem + 60));
+            g["reconnect_count"] = json!(l.reconnects + 1);
+            g["early"] = json!(false);
+            (g, "renew", 0)
+        };
+        let expires_in = grant["expires_in_seconds"].as_i64().unwrap_or(SIM_KEY_TTL);
         tx.execute(
-            "UPDATE lease SET last_heartbeat_at = ?1, reconnect_count = reconnect_count + 1 WHERE id = ?2",
-            params![now, lease_id],
+            "INSERT OR IGNORE INTO lease_request (account_id, request_id, kind, lease_id, reserved_added, expires_in, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7)",
+            params![ctx.account_id, rid.map_or_else(|| format!("auto-{}", random_hex::<8>()), str::to_string), kind, target, added, expires_in, now],
         )?;
         tx.commit()?;
-        let mut out = sim_grant(lease_id, now + SIM_KEY_TTL, left.max(0));
-        out["reconnect_count"] = json!(l.reconnects + 1);
+        let mut out = grant;
+        out["reserved_added"] = json!(added);
+        out["resets_at"] = json!(b.resets_at);
+        merge(&mut out, caps::status_fields(&lim));
+        if let Some(rid) = rid {
+            self.cache_grant(&ctx.account_id, rid, &out, now + expires_in, now);
+        }
         Ok(out)
     }
 
     /// Ket thuc lease. Lap lai thi tra ket qua cu (idempotent).
     pub fn end_lease(&self, ctx: &AuthCtx, lease_id: &str, reported: Option<i64>) -> ApiResult<Value> {
         self.require_simulated()?;
+        self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
@@ -254,18 +550,37 @@ impl Service {
             .filter(|l| l.account_id.as_deref() == Some(ctx.account_id.as_str()))
             .ok_or_else(|| ApiError::new(404, "lease_not_found", "khong co lease"))?;
         let charged = if l.state == "active" {
-            let rep = reported.unwrap_or(0).clamp(0, l.reserved).max(l.reported);
+            if let Some(r) = reported {
+                if r < l.reported {
+                    return Err(reported_decreased(r, l.reported));
+                }
+            }
+            let rep = reported.map_or(l.reported, |r| r.clamp(0, l.reserved)).max(l.reported);
             tx.execute("UPDATE lease SET reported_seconds = ?1 WHERE id = ?2", params![rep, lease_id])?;
-            settle(&tx, lease_id, now, "client", None)?
+            settle(&tx, &self.cfg, lease_id, now, "client", None)?
         } else {
             l.charged
         };
-        let remaining: i64 = tx.query_row(
-            "SELECT MAX(0, total_seconds - used_seconds - reserved_seconds) FROM quota_cycle WHERE account_id = ?1 ORDER BY cycle_start DESC LIMIT 1",
-            params![ctx.account_id],
-            |r| r.get(0),
-        )?;
+        let lim = caps::limits(&tx, &self.cfg, &ctx.account_id, now, None)?;
+        let over: i64 = tx.query_row("SELECT over_quota_seconds FROM lease WHERE id = ?1", params![lease_id], |r| r.get(0))?;
         tx.commit()?;
-        Ok(json!({"ended": true, "charged_seconds": charged, "remaining_seconds": remaining}))
+        let b = lim.binding();
+        Ok(json!({
+            "ended": true,
+            "charged_seconds": charged,
+            "remaining_seconds": lim.remaining().max(0),
+            "cap_type": b.kind,
+            "cap_total_seconds": b.total,
+            "resets_at": b.resets_at,
+            "over_quota_seconds": over,
+        }))
+    }
+}
+
+fn merge(dst: &mut Value, src: Value) {
+    if let (Some(d), Value::Object(s)) = (dst.as_object_mut(), src) {
+        for (k, v) in s {
+            d.insert(k, v);
+        }
     }
 }

@@ -6,6 +6,7 @@ use crate::idtoken;
 use crate::util::{hex, hmac_sha256, random_hex, sha256, Clock};
 use rusqlite::{params, Connection, OptionalExtension, Transaction};
 use serde_json::{json, Value};
+use std::collections::HashMap;
 use std::sync::Mutex;
 
 /// (used_at, account_id, session_id) cua mot nonce con han.
@@ -54,6 +55,13 @@ pub struct Service {
     /// Gioi han tan suat `/v1/drive/exchange` va `/v1/drive/refresh` (rieng tung duong), theo IP va toan cuc.
     pub(crate) drive_exchange_limiter: Mutex<crate::limits::NonceLimiter>,
     pub(crate) drive_refresh_limiter: Mutex<crate::limits::NonceLimiter>,
+    /// Luc may chu khoi dong (giay). Dung cho an han 2 x TTL nhip tim sau khi len (ADR muc 19.2).
+    pub(crate) started_at: i64,
+    /// Gioi han tan suat API lease (start, heartbeat, renew, end), theo tai khoan va toan cuc.
+    pub(crate) lease_api_limiter: Mutex<crate::limits::NonceLimiter>,
+    /// Khoa vua cap theo `(account_id, request_id)`, CHI trong bo nho de gui lai cung khoa khi app thu lai (idempotent).
+    /// Khong bao gio xuong CSDL hay nhat ky; moi muc het han cung khoa. Bi gioi han kich thuoc.
+    pub(crate) grants: Mutex<HashMap<(String, String), (Value, i64)>>,
 }
 
 /// `Debug` thu cong: khong in CSDL, bo dem hay khoa; `cfg` da tu che pepper va fake_secret.
@@ -107,7 +115,13 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default(), drive_exchange_limiter: Default::default(), drive_refresh_limiter: Default::default() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default(), drive_exchange_limiter: Default::default(), drive_refresh_limiter: Default::default(), started_at: 0, lease_api_limiter: Default::default(), grants: Default::default() }
+        .stamp_start()
+    }
+
+    fn stamp_start(mut self) -> Service {
+        self.started_at = self.clock.now();
+        self
     }
 
     /// Thay nguon JWKS (kiem thu dung nguon gia, khong cham mang).
@@ -522,13 +536,16 @@ impl Service {
             rows
         };
         for id in active {
-            crate::lease::settle(&tx, &id, now, "account_deleted", None)?;
+            crate::lease::settle(&tx, &self.cfg, &id, now, "account_deleted", None)?;
         }
         tx.execute("UPDATE lease SET account_id = NULL, device_id = NULL WHERE account_id = ?1", params![ctx.account_id])?;
         tx.execute("DELETE FROM session WHERE account_id = ?1", params![ctx.account_id])?;
         tx.execute("DELETE FROM device WHERE account_id = ?1", params![ctx.account_id])?;
         tx.execute("DELETE FROM quota_cycle WHERE account_id = ?1", params![ctx.account_id])?;
         tx.execute("DELETE FROM auth_nonce WHERE account_id = ?1", params![ctx.account_id])?;
+        for t in ["usage_day", "cap_hit", "cap_override", "lease_request"] {
+            tx.execute(&format!("DELETE FROM {t} WHERE account_id = ?1"), params![ctx.account_id])?;
+        }
         tx.execute("DELETE FROM account WHERE id = ?1", params![ctx.account_id])?;
         tx.commit()?;
         Ok(json!({"deleted": true}))

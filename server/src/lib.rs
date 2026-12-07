@@ -4,6 +4,7 @@
 //! - khong goi nha cung cap that, khong co khoa goc trong ma, khong cap khoa that, khong thu tien;
 //! - `blocked_v1` bat mac dinh va chan moi duong cap lease that.
 
+pub mod caps;
 pub mod config;
 pub mod db;
 pub mod drive_exchange;

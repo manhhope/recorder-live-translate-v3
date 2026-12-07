@@ -44,3 +44,23 @@ Giới hạn tần suất (cửa sổ 60 giây) nằm trong `Config`: đổi cod
 - Pepper phải từ **16 ký tự** trở lên. Bản release bắt buộc có pepper (từ biến hoặc file). Khi đã chỉ định `RLT_ACCOUNT_PEPPER_FILE`, file ngắn hơn 16 ký tự bị từ chối ở mọi bản build.
 - File thiếu, rỗng (hoặc chỉ có khoảng trắng), không đọc được, hoặc quyền rộng hơn `600` (unix): server từ chối khởi động. Thông báo lỗi chỉ nêu tên biến, không bao giờ in giá trị pepper hay đường dẫn.
 - Đổi pepper làm mất hiệu lực token phiên đã cấp và đổi ban băm số cài; giữ nguyên giữa các lần chạy.
+
+## Hạn mức ghi âm theo ngày và tháng (chống quên tắt phiên, lớp 3)
+
+Mọi mốc ngày và tháng tính theo **UTC** (nửa đêm UTC là lúc đặt lại). Số giây đã dùng lấy từ máy chủ (`usage_day`), không tin riêng số app báo.
+
+| Biến | Mặc định | Ý nghĩa |
+|---|---|---|
+| `RLT_CAP_DAY_SECONDS` | `10800` (3 giờ) | Trần mỗi tài khoản mỗi ngày UTC. |
+| `RLT_CAP_MONTH_SECONDS` | `72000` (20 giờ) | Trần mỗi tài khoản mỗi tháng UTC. |
+| `RLT_CAP_WARN_RATIO` | `0.8` | Ngưỡng cảnh báo `cap_warn` (cảnh báo thứ hai `cap_warn5` luôn là còn 5 phút). |
+
+Giá trị sai (không phải số nguyên không âm, hoặc tỉ lệ ngoài (0, 1]) bị bỏ qua và dùng mặc định, **không bao giờ** hiểu thành "không giới hạn". Ba tầng, tầng trên thắng: ghi đè theo tài khoản (`cap_override`), cấu hình nóng (`cap_config`, đọc lại mỗi yêu cầu, đổi có hiệu lực ngay), rồi mặc định ở trên. Mọi thay đổi ghi vào `cap_audit` (người đổi, giá trị cũ và mới; không có email hay `sub`).
+
+- Khoá lease sống `min(3600, còn lại + 60)` giây, `còn lại = min(còn của gói, còn của ngày, còn của tháng)`.
+- `POST /v1/lease/heartbeat` (mỗi 60 giây) nhận `reported_seconds` (cộng dồn, không được giảm; tên cũ `elapsed_seconds` vẫn nhận) và trả `should_renew`, `lease_remaining_seconds`, `remaining_seconds`, `cap_type`, `cap_total_seconds`, `cap_warn`, `cap_warn5`, `cap_reached`, `resets_at`.
+- Vượt trần quá 60 giây: máy chủ đóng lease (`end_reason` là `cap_day` hoặc `cap_month`), phần vượt ghi ở `over_quota_seconds`.
+- Hết hạn mức khi xin hoặc gia hạn: `402` với `cap_day`, `cap_month` hoặc `quota_exhausted`, kèm `resets_at`.
+- `POST /v1/lease` và `/v1/lease/renew` nhận `request_id` (idempotent); `renew` còn nhận `resume_of_lease_id` để nối lại sau khi máy chủ chết. Gia hạn sớm (còn ≤ 630 giây) cấp khoá sống 660 giây và giữ chỗ cho luồng kế tiếp.
+- Giới hạn tần suất mặc định trong `Config`: gia hạn 30 lần mỗi giờ mỗi tài khoản, API lease 30 yêu cầu mỗi phút mỗi tài khoản và 600 toàn cục (`429 rate_limited`).
+- Cờ `blocked_v1` vẫn bật mặc định: backend thật bị chặn (`403 blocked_v1`), chỉ chạy backend mô phỏng (khoá `sim_...`, `ws_url` miền `.invalid`).
