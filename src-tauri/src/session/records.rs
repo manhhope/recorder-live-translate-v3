@@ -474,8 +474,9 @@ pub fn parse_format(f: &str) -> Res<ExportFormat> {
     }
 }
 
+/// Nhãn bản xuất chỉ có en và pt-PT; giao diện vi dùng nhãn en (chưa có bản vi, xem docs/chon-ngon-ngu-co-bao-cao.md).
 pub fn labels(lang: &str) -> Labels {
-    if lang == "en" {
+    if lang == "en" || lang == "vi" {
         Labels::en()
     } else {
         Labels::pt_pt()
@@ -978,7 +979,7 @@ pub fn set_prefs(store: &Store, p: &RecordPrefs) -> Res<()> {
         "mixed" => "mixed",
         _ => return Err("mode_invalid".into()),
     };
-    if !matches!(p.ui_language.as_str(), "pt-PT" | "en")
+    if !matches!(p.ui_language.as_str(), "pt-PT" | "en" | "vi")
         || p.target_lang.len() < 2
         || p.target_lang.len() > 12
         || p.target_lang == "und"

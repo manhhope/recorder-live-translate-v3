@@ -58,10 +58,11 @@ pub fn lang_name_en(code: &str) -> Option<&'static str> {
     })
 }
 
-/// Ten ngon ngu giao dien: pt* -> "Portuguese (Portugal)", con lai "English" (giao dien chi co en va pt-PT).
+/// Ten ngon ngu giao dien: pt* -> "Portuguese (Portugal)", vi* -> "Vietnamese", con lai "English" (giao dien co en, vi, pt-PT).
 pub fn ui_lang_name(ui: Option<&str>) -> &'static str {
-    match ui {
-        Some(u) if u.trim().to_ascii_lowercase().starts_with("pt") => "Portuguese (Portugal)",
+    match ui.map(|u| u.trim().to_ascii_lowercase()) {
+        Some(u) if u.starts_with("pt") => "Portuguese (Portugal)",
+        Some(u) if u.starts_with("vi") => "Vietnamese",
         _ => "English",
     }
 }
@@ -462,6 +463,15 @@ pub fn sample_context(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ui_lang_name_covers_all_three_ui_languages() {
+        assert_eq!(ui_lang_name(Some("en")), "English");
+        assert_eq!(ui_lang_name(Some("vi")), "Vietnamese");
+        assert_eq!(ui_lang_name(Some(" vi-VN ")), "Vietnamese");
+        assert_eq!(ui_lang_name(Some("pt-PT")), "Portuguese (Portugal)");
+        assert_eq!(ui_lang_name(None), "English");
+    }
 
     fn ctx() -> VarContext {
         VarContext {

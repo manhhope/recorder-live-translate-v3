@@ -8,7 +8,7 @@
 //! Tiep tuc khong sao luu / Thoat). Mac dinh la Thu lai; KHONG BAO GIO tu tiep tuc khong sao luu. Neu nang cap hong thi
 //! rlt-store da chep ban sao luu de lai; o day chi bao nguyen nhan ngan roi thoat nhe (khong panic).
 //!
-//! Chuoi hop thoai nam trong bang en/pt-PT o day (src/locales khong phai cua lop nay). Ngon ngu: `settings.ui_language`
+//! Chuoi hop thoai nam trong bang en/vi/pt-PT o day (src/locales khong phai cua lop nay). Ngon ngu: `settings.ui_language`
 //! doc chi-doc kieu `immutable=1` (khong tao -wal/-shm, khong khoa); loi thi dung pt-PT mac dinh.
 
 use rlt_store::upgrade::{self, BackupEntry, Outcome, UpgradeOpts, KEEP_DAYS};
@@ -35,7 +35,7 @@ pub trait Prompt {
     fn notify(&self, title: &str, body: &str);
 }
 
-// ---------------------------------------------------------------- chuoi en / pt-PT
+// ---------------------------------------------------------------- chuoi en / vi / pt-PT
 
 struct Strings {
     low_title: &'static str,
@@ -88,10 +88,28 @@ const PT: Strings = Strings {
     cause_other: "erro inesperado",
 };
 
+const VI: Strings = Strings {
+    low_title: "Không đủ dung lượng đĩa để sao lưu an toàn",
+    low_body: "Trước khi cập nhật dữ liệu, ứng dụng tạo một bản sao lưu an toàn. Việc này cần khoảng {need} MB trống, nhưng chỉ còn {free} MB.\n\nHãy giải phóng bớt dung lượng rồi chọn Thử lại.\n\nNếu tiếp tục mà không có bản sao lưu và việc cập nhật thất bại, các bản ghi và cài đặt có thể bị mất và không thể khôi phục.",
+    nobackup_title: "Không tạo được bản sao lưu an toàn",
+    nobackup_body: "Trước khi cập nhật dữ liệu, ứng dụng tạo một bản sao lưu an toàn nhưng không tạo được ({cause}).\n\nHãy thử lại, hoặc thoát và kiểm tra đĩa.\n\nNếu tiếp tục mà không có bản sao lưu và việc cập nhật thất bại, các bản ghi và cài đặt có thể bị mất và không thể khôi phục.",
+    retry: "Thử lại",
+    cont: "Tiếp tục không sao lưu",
+    quit: "Thoát",
+    failed_title: "Cập nhật dữ liệu thất bại",
+    failed_restored: "Không hoàn tất được việc cập nhật dữ liệu ({cause}).\n\nDữ liệu trước đó đã được khôi phục và còn nguyên vẹn. Ứng dụng sẽ đóng lại. Hãy thử lại sau hoặc liên hệ hỗ trợ nếu lỗi lặp lại.",
+    failed_unrestored: "Không hoàn tất được việc cập nhật dữ liệu ({cause}) và dữ liệu không thể tự khôi phục.\n\nĐừng xóa thư mục dữ liệu của ứng dụng. Các bản sao lưu an toàn (nếu có) nằm trong thư mục \"backups\". Ứng dụng sẽ đóng lại.",
+    cause_migrate: "bước cập nhật bị lỗi",
+    cause_verify: "bước kiểm tra sau khi cập nhật phát hiện sự cố",
+    cause_other: "lỗi không mong muốn",
+};
+
 fn strings(locale: &str) -> &'static Strings {
     let l = locale.to_ascii_lowercase();
     if l == "en" || l.starts_with("en-") {
         &EN
+    } else if l == "vi" || l.starts_with("vi-") {
+        &VI
     } else {
         &PT
     }
@@ -699,8 +717,8 @@ mod tests {
     }
 
     #[test]
-    fn strings_have_both_languages_and_no_em_dash() {
-        for s in [&EN, &PT] {
+    fn strings_have_all_languages_and_no_em_dash() {
+        for s in [&EN, &VI, &PT] {
             for t in [
                 s.low_title,
                 s.low_body,
@@ -721,9 +739,11 @@ mod tests {
             }
         }
         assert_ne!(EN.low_body, PT.low_body);
+        assert_ne!(EN.low_body, VI.low_body);
         assert_eq!(strings("en-GB").retry, "Retry");
         assert_eq!(strings("pt-PT").retry, "Tentar novamente");
         assert_eq!(strings("xx").retry, "Tentar novamente");
+        assert_eq!(strings("vi").retry, "Thử lại");
     }
 
     #[test]
