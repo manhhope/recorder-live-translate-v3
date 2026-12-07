@@ -103,6 +103,9 @@ pub struct Config {
     /// bao gio gui cho app (app chi nhan khoa tam). Thieu thi che do noi bo tra 503 `internal_key_not_configured`.
     pub soniox_api_key: Option<Secret>,
     pub bind: String,
+    /// Danh sach email duoc phep dang nhap (da chuan hoa). RONG = khong han che (mac dinh, giu hanh vi cu).
+    /// Dat bang `RLT_ACCOUNT_ALLOWED_EMAILS_FILE` (moi dong mot email). Dung cho giai doan thu noi bo.
+    pub allowed_emails: Vec<String>,
 }
 
 /// Mac dinh han muc ngay: 3 gio (AC-QT10.1).
@@ -166,6 +169,7 @@ impl std::fmt::Debug for Config {
             .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
             .field("soniox_api_key", &self.soniox_api_key)
             .field("bind", &self.bind)
+            .field("allowed_emails", &format_args!("({} email)", self.allowed_emails.len()))
             .finish()
     }
 }
@@ -223,6 +227,7 @@ impl Default for Config {
             internal_cap_month_seconds: None,
             soniox_api_key: None,
             bind: "127.0.0.1:8787".into(),
+            allowed_emails: Vec::new(),
         }
     }
 }
@@ -277,6 +282,24 @@ fn read_secret_file_named(path: &std::path::Path, var: &str) -> Result<Secret, S
     }
     let raw = std::fs::read_to_string(path).map_err(|_| format!("{var}: khong doc duoc file"))?;
     Secret::new(raw).ok_or_else(|| format!("{var}: file rong"))
+}
+
+/// Doc danh sach email cho phep: moi dong mot email, bo dong trong va dong bat dau bang `#`. Da chi dinh file ma
+/// khong doc duoc hoac khong co email nao la LOI (khong bao gio lang le roi ve "ai cung duoc"). Thong bao loi
+/// chi mang ten bien, khong mang duong dan hay email.
+fn read_allowed_emails(path: &std::path::Path) -> Result<Vec<String>, String> {
+    let var = "RLT_ACCOUNT_ALLOWED_EMAILS_FILE";
+    let raw = std::fs::read_to_string(path).map_err(|_| format!("{var}: khong doc duoc file"))?;
+    let list: Vec<String> = raw
+        .lines()
+        .map(str::trim)
+        .filter(|l| !l.is_empty() && !l.starts_with('#'))
+        .map(crate::service::normalize_email)
+        .collect();
+    if list.is_empty() {
+        return Err(format!("{var}: file khong co email nao"));
+    }
+    Ok(list)
 }
 
 /// Do dai toi thieu cua pepper (byte).
@@ -360,12 +383,20 @@ impl Config {
         c.internal_cap_day_seconds = env::var("RLT_INTERNAL_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
         c.internal_cap_month_seconds = env::var("RLT_INTERNAL_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
         c.soniox_api_key = read_secret_env("RLT_SONIOX_API_KEY", "RLT_SONIOX_API_KEY_FILE")?;
+        if let Some(path) = env::var("RLT_ACCOUNT_ALLOWED_EMAILS_FILE").ok().filter(|p| !p.trim().is_empty()) {
+            c.allowed_emails = read_allowed_emails(std::path::Path::new(path.trim()))?;
+        }
         Ok(c)
     }
 
     /// Che do test noi bo dang mo: backend that + `blocked_v1` van bat (khi `blocked_v1` tat thi duong that van la 501).
     pub fn internal_mode(&self) -> bool {
         self.lease_backend == LeaseBackend::Real && self.blocked_v1
+    }
+
+    /// Email co duoc dang nhap khong. Danh sach rong = ai cung duoc (hanh vi cu). So sanh sau khi chuan hoa.
+    pub fn email_allowed(&self, email: &str) -> bool {
+        self.allowed_emails.is_empty() || self.allowed_emails.contains(&crate::service::normalize_email(email))
     }
 
     /// Nha cung cap gia chi duoc bat khi la ban debug VA da bat co.
@@ -588,5 +619,21 @@ mod tests {
         for v in ["RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", "RLT_DRIVE_OAUTH_CLIENT_ID"] {
             env::remove_var(v);
         }
+    }
+
+    #[test]
+    fn allowed_emails_file_is_parsed_and_fails_closed() {
+        let dir = std::env::temp_dir().join(format!("rlt-allow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let ok = dir.join("ok.txt");
+        std::fs::write(&ok, "# noi bo\n\n  A.B@Gmail.com \nc@example.test\n").unwrap();
+        assert_eq!(read_allowed_emails(&ok).unwrap(), vec!["ab@gmail.com".to_string(), "c@example.test".to_string()]);
+        let empty = dir.join("empty.txt");
+        std::fs::write(&empty, "# chi co ghi chu\n\n").unwrap();
+        let e = read_allowed_emails(&empty).unwrap_err();
+        assert!(e.contains("RLT_ACCOUNT_ALLOWED_EMAILS_FILE") && !e.contains("rlt-allow"), "{e}");
+        let e = read_allowed_emails(&dir.join("khong-co.txt")).unwrap_err();
+        assert!(e.contains("RLT_ACCOUNT_ALLOWED_EMAILS_FILE") && !e.contains("rlt-allow"), "{e}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

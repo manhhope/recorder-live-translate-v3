@@ -151,8 +151,17 @@ pub async fn session_start(
     crate::subtitle::reset_feed(&app);
     // Cung mot nguon cho cua so chinh (Channel) va cua so phu de (su kien `subtitle://live` cho chu tam).
     let guard_app = app.clone();
+    // Che do tai khoan: phai co lease (khoa tam tu may chu) truoc khi mo phien. BYOK khong cham toi may chu.
+    let lease = if crate::guard::is_account_mode(&app) {
+        let (grant, api) = crate::lease_run::begin(&app).await?;
+        let (ls, handle) = crate::lease_run::lease_start_of(&grant);
+        Some((grant, api, ls, handle))
+    } else {
+        None
+    };
     let sink: UiSink = Arc::new(move |e| {
         crate::guard::on_event(&app, &e);
+        crate::lease_run::on_event(&app, &e);
         // Dong chu (tam thoi va da chot) vao bo dem + su kien `subtitle://line` cho moi cua so.
         crate::subtitle::tee(&app, &e);
         if let Some(line) = service::subtitle_payload(&e) {
@@ -160,9 +169,24 @@ pub async fn session_start(
         }
         let _ = on_event.send(e);
     });
-    let id = s.svc.start(params, sink).await?;
-    crate::guard::on_started(&guard_app);
-    Ok(id)
+    let Some((grant, api, ls, handle)) = lease else {
+        let id = s.svc.start(params, sink).await?;
+        crate::guard::on_started(&guard_app);
+        return Ok(id);
+    };
+    let lease_id = grant.lease_id.clone();
+    match s.svc.start_with(params, sink, Some(ls)).await {
+        Ok(id) => {
+            crate::lease_run::spawn(&guard_app, api, grant, handle);
+            crate::guard::on_started(&guard_app);
+            Ok(id)
+        }
+        Err(e) => {
+            // Phien khong mo duoc (vd. chua dong y, thieu micro): tra lease ngay de khong bi tinh gio.
+            crate::lease_run::release(api, lease_id);
+            Err(e)
+        }
+    }
 }
 
 #[tauri::command]

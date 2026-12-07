@@ -13,6 +13,7 @@ mod diag;
 mod diskwatch;
 mod external;
 mod guard;
+mod lease_run;
 mod meeting;
 mod quick;
 mod quota;
@@ -67,6 +68,7 @@ fn main() {
             app.manage(ask_ai::AskAiState::load(dir.clone()));
             app.manage(meeting::MeetingState::load(dir.clone()));
             app.manage(guard::GuardState::load(dir.clone()));
+            app.manage(lease_run::LeaseRunState::default());
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState {

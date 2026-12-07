@@ -8,10 +8,14 @@
 //! - Khong co khoa Soniox, khong goi Soniox o day.
 
 mod client;
+mod lease;
 mod oauth;
+mod runner;
 
 pub use client::{AccountClient, ClientConfig, LoginFlow, LoginOutcome, Opener, PendingLogin, SignOutResult};
+pub use lease::{CapInfo, EndReply, HeartbeatReply, LeaseApi, LeaseError, LeaseGrant, LeaseKey};
 pub use oauth::pkce_challenge;
+pub use runner::{start_with_retry, Host, LeaseSession, RunnerEvent};
 
 /// Trang thai tai khoan phia app.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

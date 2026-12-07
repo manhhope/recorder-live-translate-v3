@@ -20,6 +20,7 @@
   import type { LineDto, StatusCode } from "../lib/api.ts";
   import { Follow } from "../lib/follow.svelte.ts";
   import QuotaPill from "../lib/QuotaPill.svelte";
+  import LeaseBanner from "../lib/LeaseBanner.svelte";
   import { loadQuota } from "../lib/quota.svelte.ts";
   import { disk, pollDisk, continueAfterDisk, clearDiskPause } from "../lib/disk.svelte.ts";
   import { bytesShort, canContinue, diskBanner, formatBytes } from "../lib/disk.ts";
@@ -28,7 +29,7 @@
   import { scopeArg } from "../lib/glossary-ui.ts";
   import { DEFAULT_SRC } from "../lib/langs.ts";
   import { modal } from "../lib/modal.ts";
-  import { guard, dismissEnd } from "../lib/guard.svelte.ts";
+  import { guard, dismissEnd, refreshGuard } from "../lib/guard.svelte.ts";
   import { endLabel, showEndCard, showOffChip } from "../lib/guard.ts";
 
   let errCode = $state<string | null>(null);
@@ -102,7 +103,9 @@
   );
   const permPane = $derived(errCode ? paneForStartError(errCode, isWindows()) : null);
   const permsOk = $derived(permWelcome.loaded && missingRequired(permWelcome.states).length === 0);
-  const ready = $derived(hasKey && permsOk && !!mode);
+  // Che do tai khoan (da dang nhap, khong co khoa rieng): khong can khoa Soniox, phien dung lease cua dich vu.
+  const accountMode = $derived(guard.view.mode === "account");
+  const ready = $derived((hasKey || accountMode) && permsOk && !!mode);
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
   // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
@@ -115,6 +118,7 @@
   $effect(() => { if (hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
 
   onMount(() => {
+    void refreshGuard();
     (async () => {
       try {
         const [p, k, c] = await Promise.all([api.prefsGet(), api.hasApiKey(), api.consentGet()]);
@@ -149,7 +153,8 @@
   }
 
   async function start() {
-    if (!hasKey) { askKey = true; return; }
+    await refreshGuard(); // vua dang nhap o Cai dat thi che do da doi: lay lai truoc khi hoi khoa
+    if (!hasKey && !accountMode) { askKey = true; return; }
     if (!consent) { askConsent = true; return; }
     await begin();
   }
@@ -264,6 +269,8 @@
 {#if rec.vocab && rec.vocab.skipped > 0}
   <div class="card" role="status" data-testid="vocab-notice" style="margin:8px 18px"><span class="bd warn"><Icon name="warn" />{$_("n7.sent.notice", { values: { sent: rec.vocab.sent, skipped: rec.vocab.skipped } })}</span></div>
 {/if}
+
+<LeaseBanner />
 
 {#each notices as n (n)}
   <div class="card" role="status" style="margin:8px 18px"><span class="bd warn"><Icon name="warn" />{$_("rec.notice." + n.replace(/_/g, ""))}</span></div>
