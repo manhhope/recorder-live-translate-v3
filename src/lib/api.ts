@@ -12,6 +12,7 @@ export interface LineDto { captionLineId: number; seq: number; offsetMs: number;
   fragmentSource?: string; fragmentTranslation?: string }
 export type { PartialDto } from "./live.ts";
 import type { PartialDto } from "./live.ts";
+import type { AccountStatus, LoginOut as AccountLoginOut } from "./account-ui.ts";
 export type UiEvent =
   | { kind: "state"; state: SessionStateName }
   | { kind: "line"; line: LineDto }
@@ -156,6 +157,17 @@ export const driveDisconnect = () => invoke<DriveDisconnectOut>("drive_disconnec
 export const importDotnetPick = () => invoke<ImportOut | null>("import_dotnet_pick");
 export const driveConnectCancel = () => invoke<void>("drive_connect_cancel");
 export const driveSyncNow = (shareSpeakerNames = false) => invoke<DriveSyncAllOut>("drive_sync_now", { shareSpeakerNames });
+
+// ---- Tai khoan (dang nhap Google, khung dich vu; hop dong DTO o src/lib/account-ui.ts) ----
+export const accountStatus = () => invoke<AccountStatus>("account_status");
+export const accountRefresh = () => invoke<AccountStatus>("account_refresh");
+export const accountSignIn = () => invoke<AccountLoginOut>("account_sign_in");
+export const accountSignInCancel = () => invoke<void>("account_sign_in_cancel");
+export const accountSignInReopen = () => invoke<boolean>("account_sign_in_reopen");
+export const accountResumeLogin = (acceptTerms: boolean, replaceDeviceId: string | null = null) =>
+  invoke<AccountLoginOut>("account_resume_login", { acceptTerms, replaceDeviceId });
+export const accountSignOut = (allDevices = false) => invoke<AccountStatus>("account_sign_out", { allDevices });
+export const accountDelete = () => invoke<AccountStatus>("account_delete");
 
 // ---- Dong bo truc tiep len Javis (ADR-23). Giao dien KHONG bao gio nhan lai token, chi `hasToken`. ----
 export type JavisState = "off" | "idle" | "pushing" | "backfill" | "ok" | "waiting_network" | "error";
@@ -321,3 +333,4 @@ export const diagText = () => invoke<string>("diag_text");
 export const noticeText = () => invoke<string>("notice_text");
 /** Mo link ngoai: backend chi nhan https toi soniox.com (hoac .soniox.com), loai khac tra `url_not_allowed`. */
 export const openExternal = (url: string) => invoke<void>("open_external", { url });
+export const accountOpenGooglePermissions = () => invoke<boolean>("account_open_google_permissions");

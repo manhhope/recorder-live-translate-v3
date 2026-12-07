@@ -3894,6 +3894,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "rlt-account"
+version = "3.0.5"
+dependencies = [
+ "getrandom 0.3.4",
+ "reqwest",
+ "rlt-account-server",
+ "rlt-secrets",
+ "serde_json",
+ "sha2",
+ "url",
+]
+
+[[package]]
+name = "rlt-account-server"
+version = "3.0.5"
+dependencies = [
+ "getrandom 0.3.4",
+ "rusqlite",
+ "serde_json",
+ "sha2",
+ "url",
+]
+
+[[package]]
 name = "rlt-ai"
 version = "3.0.5"
 dependencies = [
@@ -3919,12 +3943,14 @@ dependencies = [
  "core-graphics",
  "flate2",
  "futures-util",
+ "getrandom 0.3.4",
  "lopdf",
  "objc2",
  "objc2-app-kit",
  "objc2-foundation",
  "png 0.17.16",
  "rfd",
+ "rlt-account",
  "rlt-ai",
  "rlt-core",
  "rlt-docs",

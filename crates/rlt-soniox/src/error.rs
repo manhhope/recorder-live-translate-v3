@@ -5,6 +5,10 @@ use std::fmt;
 pub enum SonioxError {
     /// 401/403: khoá sai, thiếu hoặc không đủ quyền. Không nối lại.
     Auth { code: u16 },
+    /// 403 với `error_type = temp_api_key_session_expired`: khoá TẠM của phiên (lease) đã hết hạn.
+    /// KHÔNG phải khoá sai (đừng bảo người dùng kiểm tra khoá) và KHÔNG nối lại mù quáng: app xin
+    /// khoá mới bằng `/renew` của dịch vụ giấy phép rồi mới nối lại (ADR-26).
+    TempKeySessionExpired,
     /// 402 với `error_type` hết số dư hoặc ngân sách. Không nối lại.
     QuotaExhausted { error_type: String },
     /// 408: không có audio hoặc keepalive trong 20 giây. Nối lại.
@@ -38,6 +42,7 @@ impl fmt::Display for SonioxError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Auth { code } => write!(f, "xac thuc that bai ({code})"),
+            Self::TempKeySessionExpired => write!(f, "khoa tam het han (temp_api_key_session_expired)"),
             Self::QuotaExhausted { error_type } => write!(f, "het quota ({error_type})"),
             Self::Timeout => write!(f, "408: het thoi gian cho audio"),
             Self::MaxDuration => write!(f, "413: luong dat toi da 300 phut"),
@@ -51,6 +56,9 @@ impl fmt::Display for SonioxError {
 
 impl std::error::Error for SonioxError {}
 
+/// `error_type` cua loi 403 khi khoa tam het han.
+pub const TEMP_KEY_EXPIRED: &str = "temp_api_key_session_expired";
+
 const QUOTA_TYPES: [&str; 3] = [
     "organization_balance_exhausted",
     "organization_monthly_budget_exhausted",
@@ -60,6 +68,7 @@ const QUOTA_TYPES: [&str; 3] = [
 /// Phân loại theo mã lỗi Soniox và `error_type` (nếu có).
 pub fn classify(code: u16, error_type: Option<&str>, message: &str) -> SonioxError {
     match code {
+        403 if error_type == Some(TEMP_KEY_EXPIRED) => SonioxError::TempKeySessionExpired,
         401 | 403 => SonioxError::Auth { code },
         // 402 là thanh toán; chỉ coi là hết quota khi error_type thuộc danh sách đã biết.
         402 => match error_type {
@@ -115,6 +124,17 @@ mod tests {
             classify(400, None, "bad"),
             SonioxError::Rejected { .. }
         ));
+    }
+
+    #[test]
+    fn temp_key_expiry_is_split_from_auth() {
+        let e = classify(403, Some(TEMP_KEY_EXPIRED), "x");
+        assert_eq!(e, SonioxError::TempKeySessionExpired);
+        assert!(!e.is_retryable(), "khong noi lai mu quang: phai xin khoa moi");
+        // 403 khac, hoac 401 cung error_type, van la loi xac thuc
+        assert_eq!(classify(403, Some("khac"), ""), SonioxError::Auth { code: 403 });
+        assert_eq!(classify(403, None, ""), SonioxError::Auth { code: 403 });
+        assert_eq!(classify(401, Some(TEMP_KEY_EXPIRED), ""), SonioxError::Auth { code: 401 });
     }
 
     #[test]

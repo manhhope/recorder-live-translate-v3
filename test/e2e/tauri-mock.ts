@@ -44,6 +44,9 @@ export interface MockSeed {
   usage?: { cached?: { costUsdMicros: number; fetchedAt: number }; live?: { costUsdMicros: number; fetchedAt: number }; liveFail?: string; hold?: boolean };
   // Google Drive: trang thai ban dau cua drive_connection_status va ket qua cua drive_sync_now.
   drive?: { state?: string; email?: string | null; builtin?: boolean };
+  // Tai khoan (dang nhap Google): trang thai ban dau cua `account_status`. KHONG co Google that, KHONG co khoa that.
+  // `signInResult`: "signed_in" (mac dinh) | "needs_terms" | "device_limit" = ket qua cua account_sign_in; `deleteError` = loi cua account_delete.
+  account?: { configured?: boolean; state?: string; email?: string | null; plan?: string | null; remainingSeconds?: number | null; blockedV1?: boolean; simulated?: boolean; activeLease?: boolean; devices?: { deviceId: string; name: string; current: boolean }[]; signInResult?: string; deleteError?: string };
   // Quyen macOS (Welcome cap quyen). Mac dinh: da cap het (modal khong hien). mic: authorized|notDetermined|denied|restricted;
   // screen: granted|denied (doc nhanh); screenProbe = ket qua do that khi screen khong phai granted (denied|needsrestart|granted); ax: true|false.
   // Doi trong luc chay bang __rlt.setPerm({...}) (mo phong nguoi dung bat cong tac trong Cai dat He thong). micAnswer = ket qua hop thoai xin mic.
@@ -165,6 +168,10 @@ export function installTauriMock(seed: MockSeed): void {
     liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
     drive: { state: "disconnected", email: null, builtin: false, ...(seed.drive ?? {}) } as any,
+    account: {
+      configured: true, state: "signed_out", email: null, plan: null, remainingSeconds: null, blockedV1: true, simulated: true,
+      devices: [] as any[], activeLease: false, signingIn: false, ...(seed.account ?? {}),
+    } as any,
     // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
     javis: {
       enabled: false, baseUrl: null, hookId: null, brainLabel: null, intervalSec: 15, blockMinutes: 30, sendTitle: true,
@@ -541,6 +548,37 @@ export function installTauriMock(seed: MockSeed): void {
     drive_connect_cancel: () => { rlt.driveFinish?.("drive_auth_cancelled"); },
     drive_disconnect: () => { state.drive = { ...state.drive, state: "disconnected", email: null }; return { revoked: true }; },
     drive_sync_now: () => seed.driveSyncAll ?? { total: 2, synced: 2, failed: 0, waiting: 0, oauthConnected: true },
+    // Hop dong: Rust `account_*` (src-tauri/src/account/mod.rs). `account_sign_in` CHO den khi test goi
+    // `__rlt.accountFinish("ok" | ma loi)`; `account_sign_in_cancel` ket thuc no bang `account_cancelled`.
+    account_status: () => clone(state.account),
+    account_refresh: () => clone(state.account),
+    account_sign_in: () => new Promise((resolve, reject) => {
+      state.account.signingIn = true;
+      rlt.accountFinish = (r: string) => {
+        rlt.accountFinish = null;
+        state.account.signingIn = false;
+        if (r !== "ok") { reject(r); return; }
+        const kind = seed.account?.signInResult ?? "signed_in";
+        if (kind === "needs_terms") { resolve({ result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
+        if (kind === "device_limit") { resolve({ result: "device_limit", termsVersion: null, devices: [{ deviceId: "d1", name: "Office PC", current: false }, { deviceId: "d2", name: "Laptop", current: false }], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
+        state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+        resolve({ result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) });
+      };
+    }),
+    account_sign_in_cancel: () => { rlt.accountFinish?.("account_cancelled"); },
+    account_sign_in_reopen: () => true,
+    account_open_google_permissions: () => true,
+    account_resume_login: (a: any) => {
+      if (!a.acceptTerms && !a.replaceDeviceId) return { result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) };
+      state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+      return { result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) };
+    },
+    account_sign_out: () => { state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false }; return clone(state.account); },
+    account_delete: () => {
+      if (seed.account?.deleteError) throw seed.account.deleteError;
+      state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false };
+      return clone(state.account);
+    },
     javis_get_config: () => clone(state.javis),
     javis_save_config: (a: any) => {
       const i = a.input ?? {}, j = state.javis;

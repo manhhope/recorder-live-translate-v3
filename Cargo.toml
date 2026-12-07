@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rlt-core", "crates/rlt-platform", "crates/rlt-store", "crates/rlt-segment", "crates/rlt-soniox", "crates/rlt-secrets", "crates/rlt-javis-ask", "crates/rlt-features", "crates/rlt-ai", "crates/rlt-docs", "crates/rlt-quick", "src-tauri"]
+members = ["crates/rlt-core", "crates/rlt-platform", "crates/rlt-store", "crates/rlt-segment", "crates/rlt-soniox", "crates/rlt-secrets", "crates/rlt-javis-ask", "crates/rlt-features", "crates/rlt-ai", "crates/rlt-docs", "crates/rlt-quick", "crates/rlt-account", "server", "src-tauri"]
 
 [workspace.package]
 version = "3.0.5"

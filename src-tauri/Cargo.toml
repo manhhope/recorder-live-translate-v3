@@ -27,6 +27,8 @@ rlt-platform.workspace = true
 rlt-store = { path = "../crates/rlt-store" }
 rlt-ai = { path = "../crates/rlt-ai" }
 rlt-secrets = { path = "../crates/rlt-secrets" }
+rlt-account = { path = "../crates/rlt-account" }
+getrandom = "0.3"
 rlt-quick = { path = "../crates/rlt-quick" }
 rlt-docs = { path = "../crates/rlt-docs" }
 rlt-soniox = { path = "../crates/rlt-soniox" }

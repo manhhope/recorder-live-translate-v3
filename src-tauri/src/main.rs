@@ -3,6 +3,7 @@
 // rlt-platform sẽ được nối vào ở M1; khai báo sớm để workspace đúng chiều phụ thuộc.
 use rlt_platform as _;
 
+mod account;
 mod ai;
 mod ask_ai;
 mod capture;
@@ -55,6 +56,7 @@ fn main() {
             diag::init(&dir);
             diag::mark("setup_begin");
             let dir_for_shell = dir.clone();
+            app.manage(account::AccountApp::new(dir.clone()));
             app.manage(update::UpdateState::default());
             app.manage(update::UpdateSettings(std::sync::Mutex::new(
                 rlt_store::Store::open(dir.join("rlt.db"))?,
@@ -304,6 +306,15 @@ fn main() {
             session::drive_disconnect,
             session::drive_connect_cancel,
             session::drive_sync_now,
+            account::account_status,
+            account::account_refresh,
+            account::account_sign_in,
+            account::account_sign_in_cancel,
+            account::account_sign_in_reopen,
+            account::account_open_google_permissions,
+            account::account_resume_login,
+            account::account_sign_out,
+            account::account_delete,
             session::javis::javis_get_config,
             session::javis::javis_save_config,
             session::javis::javis_action,

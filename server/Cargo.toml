@@ -1,0 +1,21 @@
+[package]
+name = "rlt-account-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Dich vu tai khoan va giay phep (khung, gia lap): dang nhap Google (nha cung cap gia), phien, thiet bi, han muc, API lease gia. KHONG goi Soniox, KHONG cap khoa that, KHONG thu tien (ADR-26 muc 12)."
+
+[lib]
+name = "rlt_account_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rlt-account-server"
+path = "src/main.rs"
+
+[dependencies]
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = "1"
+sha2 = "0.10"
+getrandom = "0.3"
+url = "2"
