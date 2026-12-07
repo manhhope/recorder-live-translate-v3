@@ -57,11 +57,8 @@ fn signed_in(rig: &Rig, sub: &str, email: &str, device: &str) -> (AccountClient,
     let c = AccountClient::new(cc, st.clone(), browser());
     let flow = c.start_login().unwrap();
     let no = AtomicBool::new(false);
-    match c.complete_login(flow, &no).unwrap() {
-        LoginOutcome::NeedsTerms { pending, .. } => {
-            c.resume_login(pending, true, None).unwrap();
-        }
-        _ => {}
+    if let LoginOutcome::NeedsTerms { pending, .. } = c.complete_login(flow, &no).unwrap() {
+        c.resume_login(pending, true, None).unwrap();
     }
     (c, st)
 }
