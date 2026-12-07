@@ -1,7 +1,7 @@
 // Trang thai modal Welcome: cap quyen. Dung chung co che xep hang runWhenIdle cua What's New (khong chong hop thoai).
 // Thu tu: Welcome cap quyen truoc, What's New sau (What's New chi duoc goi khi Welcome khong hien hoac sau khi no dong).
 import * as api from "./api.ts";
-import { boolState, keysFor, loadOff, micState, missingRequired, PERM_ORDER, remindOnStart, saveOff, screenState, shouldAutoShow, takeReminders, type PermKey, type PermStates } from "./perm-welcome.ts";
+import { boolState, keysFor, loadAsked, loadOff, micState, missingRequired, PERM_ORDER, remindOnStart, saveAsked, saveOff, screenState, shouldAutoShow, takeReminders, type PermKey, type PermStates } from "./perm-welcome.ts";
 import { runWhenIdle } from "./whats-new.ts";
 import { evaluateWhatsNew } from "./whats-new.svelte.ts";
 
@@ -18,7 +18,7 @@ export const permWelcome = $state({
 });
 
 const reminded = new Set<PermKey>(); // quyen da nhac trong lan mo app nay
-const settingsOpened: Record<PermKey, boolean> = { mic: false, screen: false, ax: false };
+const settingsOpened: Record<PermKey, boolean> = loadAsked(localStorage); // nho qua lan khoi dong (V11)
 let chainWhatsNew = false; // dong Welcome xong thi moi cho What's New (chi khi Welcome mo luc khoi dong)
 
 /** Doc lai ca ba quyen. Ghi man hinh: doc khong ho (CGPreflight); chi khi nguoi dung da mo Cai dat He thong tu man nay ma van thieu thi do SCShareableContent (khong bat hinh, khong hop thoai) de nhan ra "can khoi dong lai". */
@@ -94,7 +94,7 @@ export async function allowMic(): Promise<void> {
 const PANE: Record<PermKey, api.SettingsPane> = { mic: "microphone", screen: "screen_recording", ax: "accessibility" };
 export async function openPane(k: PermKey): Promise<void> {
   permWelcome.errCode = null;
-  try { await api.openSystemSettings(PANE[k]); settingsOpened[k] = true; } catch (e) { permWelcome.errCode = api.errCode(e); }
+  try { await api.openSystemSettings(PANE[k]); settingsOpened[k] = true; saveAsked(localStorage, settingsOpened); } catch (e) { permWelcome.errCode = api.errCode(e); }
 }
 
 export async function restartNow(): Promise<void> {

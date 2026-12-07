@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { keysFor, micState, screenState, boolState, missingRequired, shouldAutoShow, takeReminders, permOfStartError, remindOnStart, paneForStartError, loadOff, saveOff, OFF_KEY, type PermStates, type PermKey } from "./perm-welcome.ts";
+import { keysFor, micState, screenState, boolState, missingRequired, shouldAutoShow, takeReminders, permOfStartError, remindOnStart, paneForStartError, loadOff, saveOff, OFF_KEY, loadAsked, saveAsked, ASKED_KEY, type PermStates, type PermKey } from "./perm-welcome.ts";
 
 const S = (mic: PermStates["mic"], screen: PermStates["screen"], ax: PermStates["ax"] = "allowed"): PermStates => ({ mic, screen, ax });
 const mem = () => { const m = new Map<string, string>(); return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) }; };
@@ -79,4 +79,26 @@ test("keysFor: Windows chi co micro; macOS va nen tang khac giu du ba quyen", ()
   assert.deepEqual(keysFor("windows"), ["mic"]);
   assert.deepEqual(keysFor("macos"), ["mic", "screen", "ax"]);
   assert.deepEqual(keysFor(undefined), ["mic", "screen", "ax"]);
+});
+
+test("V11 loadAsked/saveAsked: nho quyen da mo Cai dat qua lan khoi dong; du lieu hong hoac khoa la thi coi nhu chua hoi", () => {
+  const s = mem();
+  assert.deepEqual(loadAsked(s), { mic: false, screen: false, ax: false });
+  saveAsked(s, { mic: false, screen: true, ax: false });
+  assert.deepEqual(loadAsked(s), { mic: false, screen: true, ax: false });
+  s.setItem(ASKED_KEY, "{not json");
+  assert.deepEqual(loadAsked(s), { mic: false, screen: false, ax: false });
+  s.setItem(ASKED_KEY, JSON.stringify({ screen: "yes", ax: 1, other: true }));
+  assert.deepEqual(loadAsked(s), { mic: false, screen: false, ax: false });
+  const bad = { getItem: () => { throw new Error("x"); }, setItem: () => { throw new Error("x"); } };
+  assert.deepEqual(loadAsked(bad), { mic: false, screen: false, ax: false });
+  assert.doesNotThrow(() => saveAsked(bad, { mic: true, screen: true, ax: true }));
+});
+
+test("V11: Ghi man hinh / Accessibility chua tung mo Cai dat -> notasked; da mo ma van thieu -> denied; da cap -> allowed", () => {
+  assert.equal(screenState("denied", false), "notasked");
+  assert.equal(screenState("denied", true), "denied");
+  assert.equal(boolState(false, false), "notasked");
+  assert.equal(boolState(false, true), "denied");
+  assert.equal(boolState(true, false), "allowed");
 });

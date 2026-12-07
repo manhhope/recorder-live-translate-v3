@@ -1,0 +1,54 @@
+goc origin/main = 8441ae2d; nhanh release/prep-1-replay
+[01/15] feat/hoan-thien-1 @ d9da88df: xung dot 6 tep
+    giai package.json: luat tu dong pkg-unit
+    giai src/ai/AiSettingsTab.svelte: tep giai tay da ghi
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+    giai test/e2e/settings-compat.spec.ts: tep giai tay da ghi
+    giai test/e2e/settings.spec.ts: tep giai tay da ghi
+    ap patch di kem extra.patch
+[02/15] feat/tai-khoan-khung @ e19b8e1a: xung dot 5 tep
+    giai Cargo.lock: luat tu dong lock-union
+    giai package.json: luat tu dong pkg-unit
+    giai src/lib/api.ts: luat tu dong concat
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+[03/15] feat/google-id-token @ bc0042d0: sach
+[04/15] feat/google-server-exchange @ 94e120c9: sach
+[05/15] feat/pepper-file @ dd3fee75: sach
+[06/15] feat/google-hardening @ 8c14c77a: sach
+[07/15] feat/drive-server-exchange @ 7f3048cf: sach
+[08/15] feat/n7-thuat-ngu @ 1faf22c9: xung dot 5 tep
+    giai package.json: luat tu dong pkg-unit
+    giai playwright.config.ts: luat tu dong superset
+    giai src/lib/api.ts: luat tu dong concat
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+[09/15] feat/n2-bien-ban @ cb4f7260: xung dot 1 tep
+    giai package.json: luat tu dong pkg-unit
+[10/15] feat/n5-cuoc-hop @ 97ca5177: xung dot 1 tep
+    giai package.json: luat tu dong pkg-unit
+[11/15] feat/doi-ten-sayboth @ acdac9a6: sach
+[12/15] feat/n3-nhan-nguoi-noi @ 25520d0a: xung dot 3 tep
+    giai crates/rlt-store/src/lib.rs: tep giai tay da ghi
+    giai crates/rlt-store/tests/store.rs: tep giai tay da ghi
+    giai package.json: luat tu dong pkg-unit
+[13/15] chore/license-manhhope @ 8b8df689: xung dot 2 tep
+    giai NOTICE: tep giai tay da ghi
+    giai scripts/gen-notice.mjs: tep giai tay da ghi
+[14/15] work/tac-gia-hope @ 7f304f99: xung dot 4 tep
+    giai docs/tac-gia-about-permissions.md: tep giai tay da ghi
+    giai src/lib/author.ts: tep giai tay da ghi
+    giai src/screens/AboutTab.svelte: tep giai tay da ghi
+    giai test/e2e/tac-gia.spec.ts: tep giai tay da ghi
+[15/15] feat/ux-2 @ d0804069: xung dot 8 tep
+    giai index.html: tep giai tay da ghi
+    giai package.json: luat tu dong pkg-unit
+    giai src/App.svelte: tep giai tay da ghi
+    giai src/lib/app.svelte.ts: tep giai tay da ghi
+    giai src/locales/en.json: luat tu dong json-3way
+    giai src/locales/pt-PT.json: luat tu dong json-3way
+    giai src/screens/Record.svelte: tep giai tay da ghi
+    giai src/screens/Settings.svelte: tep giai tay da ghi
+    ap patch di kem extra.patch
+xong: release/prep-1-replay = d2614d3a71f25d9e01b20e0e0ce9370562553826

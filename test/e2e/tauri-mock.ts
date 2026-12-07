@@ -170,7 +170,7 @@ export function installTauriMock(seed: MockSeed): void {
     askTarget: { sessionId: seed.askTarget?.sessionId ?? null, summary: !!seed.askTarget?.summary, seq: 1 } as { sessionId: string | null; summary: boolean; seq: number },
     askPrefs: { shareScreen: false },
     // Cai dat cua so phu de (Rust: SubtitleSettings). Tran do trong suot 28 khop OPACITY_MAX (alpha nen >= 0,72).
-    subtitle: { display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 28, hidden_from_capture: false } as any,
+    subtitle: { display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 28, hidden_from_capture: false, position_locked: false, click_through: false } as any,
     speakerLabels: seed.speakerLabels ?? false,
     speakerNotice: seed.speakerNotice ?? false,
     // N-7: thuat ngu theo pham vi (Chung / Du an / Cuoc hop). Du lieu gia, nho trong bo nho cua trang.
@@ -680,6 +680,8 @@ export function installTauriMock(seed: MockSeed): void {
     subtitle_set_opacity: (a: any) => { state.subtitle.opacity_percent = Math.min(28, Math.max(0, Number(a.percent))); return clone(state.subtitle); },
     subtitle_set_hidden: (a: any) => { state.subtitle.hidden_from_capture = !!a.hidden; return clone(state.subtitle); },
     subtitle_reset_colors: () => { state.subtitle.source_color = "#D0D6DC"; state.subtitle.translation_color = "#FFFFFF"; return clone(state.subtitle); },
+    subtitle_set_locked: (a: any) => { state.subtitle.position_locked = !!a.locked; return clone(state.subtitle); },
+    subtitle_set_click_through: (a: any) => { state.subtitle.click_through = !!a.enabled; return clone(state.subtitle); },
     subtitle_reset_position: () => undefined,
     subtitle_lines: () => clone(rlt.subtitleLines ?? []),
     subtitle_get: () => clone(state.subtitle),

@@ -3,6 +3,7 @@ name = "rlt-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+authors.workspace = true
 description = "Recorder Live Translate v3 (Tauri 2)"
 
 [build-dependencies]

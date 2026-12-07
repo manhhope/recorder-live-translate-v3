@@ -111,10 +111,12 @@ test.describe("Cai dat: lenh IPC loi hoac cham", () => {
     await expect(sw).toBeEnabled();
   });
 
-  test("Thong bao ghi am: cong tat bi khoa kem ghi chu ro rang (chua co o backend), khong im lang", async ({ page, rlt }) => {
+  test("Thong bao ghi am (U-19): khong con cong tat vo hieu o tab Chung", async ({ page, rlt }) => {
     await rlt.open();
     await openTab(page, rlt, "set.tab.general");
-    await expect(page.getByRole("switch", { name: rlt.t("set.gen.notify") })).toBeDisabled();
-    await expect(page.getByText(rlt.t("set.gen.notify.na"))).toBeVisible();
+    await expect(page.getByRole("switch", { name: rlt.t("set.gen.autostart") })).toBeVisible();
+    await expect(page.getByRole("switch", { name: /recording notifications/i })).toHaveCount(0);
+    await expect(page.getByText("Not available in this version yet.")).toHaveCount(0);
+    await expect(page.locator(".sbody .lockrow")).toHaveCount(0);
   });
 });

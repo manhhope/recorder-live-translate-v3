@@ -1,7 +1,7 @@
 <script lang="ts">
   import { platformize } from "../lib/platform.ts";
   import { onMount, untrack } from "svelte";
-  import { _ } from "../i18n/index.ts";
+  import { _, locale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
   import LangSelect from "../lib/LangSelect.svelte";
   import SourceButton from "../lib/SourceButton.svelte";
@@ -27,6 +27,7 @@
   import { lineMark, resolveMerged } from "../lib/speakers.ts";
   import { scopeArg } from "../lib/glossary-ui.ts";
   import { DEFAULT_SRC } from "../lib/langs.ts";
+  import { modal } from "../lib/modal.ts";
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
@@ -103,7 +104,7 @@
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
   // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
-  const dec = $derived(document.documentElement.lang === "pt-PT" ? "," : ".");
+  const dec = $derived($locale === "pt-PT" ? "," : ".");
   const diskBn = $derived(diskBanner(disk.status, disk.paused && state === "paused"));
   const diskCan = $derived(canContinue(disk.status));
   $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
@@ -134,7 +135,7 @@
     busy = true; errCode = null; errTech = null; resetForNewSession();
     try {
       const listenLangs = app.src === AUTO ? [] : [app.src];
-      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: document.documentElement.lang === "en" ? "en" : "pt-PT", speakerLabels: spkOn });
+      await api.prefsSet({ targetLang: app.dst, listenLangs, mode, uiLanguage: $locale === "en" ? "en" : "pt-PT", speakerLabels: spkOn });
       await api.sessionStart({ targetLang: app.dst, listenLangs, mode, projectId }, openChannel());
       mtCount = 0;
     } catch (e) {
@@ -204,6 +205,9 @@
   function toggle() { if (active) void stop(); else void start(); }
   const stoppedLbl = (n: number) => $_("rec.stopped", { values: { n } });
   const text = (l: LineDto) => l.translatedText?.trim() ?? "";
+  // V2: chi dong moi nhat duoc doc len (vung aria-live rieng), khong phai ca danh sach.
+  const latest = $derived(lines.length ? lines[lines.length - 1] : null);
+  const latestSaid = $derived(!latest ? "" : app.view === "src" ? latest.sourceText : text(latest) || latest.sourceText);
 </script>
 
 <div class="tool">
@@ -315,7 +319,7 @@
 {/if}
 
 {#if askConsent}
-  <div class="card" role="dialog" aria-modal="true" aria-labelledby="consent-t" style="margin:8px 18px">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="consent-t" style="margin:8px 18px" use:modal={{ id: "rec-consent", onClose: () => (askConsent = false) }}>
     <h4 id="consent-t">{$_("rec.consent.title")}</h4>
     <p>{$_("rec.consent.body")}</p>
     <div class="tl2">
@@ -326,7 +330,7 @@
 {/if}
 
 {#if askKey}
-  <div class="card" role="dialog" aria-modal="true" aria-labelledby="key-t" style="margin:8px 18px">
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="key-t" style="margin:8px 18px" use:modal={{ id: "rec-key", onClose: () => (askKey = false) }}>
     <h4 id="key-t">{$_("rec.key.title")}</h4>
     <p>{$_("rec.key.body")}</p>
     <div class="tl2">
@@ -351,7 +355,8 @@
   <div class="trw">
   <div class="trs" use:follow.action style={tpStyle}>
   <TermContext dstLang={app.dst} sessionId={sessionId}>
-  <div class="tr" aria-live="polite">
+  <div class="sr-only" role="log" aria-live="polite" aria-relevant="additions" data-testid="rec-latest">{#key latest?.captionLineId}{#if latestSaid}<p>{latestSaid}</p>{/if}{/key}</div>
+  <div class="tr">
     {#each lines as l (l.captionLineId)}
       <div class="ln {text(l) ? '' : 'prov'}" data-lang={l.sourceLang}>
         <span class="ts">{fmtClock(Math.floor(l.offsetMs / 1000))}</span>

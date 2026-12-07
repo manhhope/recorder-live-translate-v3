@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OPACITY_MAX, OPACITY_STEP, backgroundCss, colorError, MAX_LINES, mergeSnapshot, MODES, rowsFor, rowsForLines, toolbarVisible, upsertLine } from "./model.ts";
+import { INTRO_MS, OPACITY_MAX, OPACITY_STEP, backgroundCss, colorError, MAX_LINES, mergeSnapshot, MODES, rowsFor, rowsForLines, toolbarVisible, upsertLine } from "./model.ts";
 
 const line = { source: "Hello", translation: "Ola" };
 
@@ -104,4 +104,11 @@ test("liveRows: interim text is flagged live, dim by flag, provisional translati
   ]);
   assert.deepEqual(liveRows("translation_only", { source: "Hello", translation: "" }), []);
   assert.deepEqual(liveRows("source_only", null), []);
+});
+
+test("toolbar intro: visible for the first INTRO_MS even with no hover, and the other four inputs still work", () => {
+  assert.equal(INTRO_MS, 3000);
+  assert.equal(toolbarVisible(false, false, false, false, true), true);
+  assert.equal(toolbarVisible(false, false, false, false, false), false);
+  assert.equal(toolbarVisible(false, false, false, false), false, "intro mac dinh tat");
 });

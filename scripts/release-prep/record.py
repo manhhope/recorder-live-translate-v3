@@ -48,6 +48,7 @@ def main():
             text = open(os.path.join(wt, f), encoding="utf-8").read()
             strat = plan.RULES.get((b, f))
             if strat:
+                resolvers.CURRENT_FILE = f
                 new = resolvers.STRATEGIES[strat](text)
                 open(os.path.join(wt, f), "w", encoding="utf-8", newline="").write(new)
             else:

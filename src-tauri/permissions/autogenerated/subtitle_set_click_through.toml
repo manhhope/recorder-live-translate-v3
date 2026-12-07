@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-subtitle-set-click-through"
+description = "Enables the subtitle_set_click_through command without any pre-configured scope."
+commands.allow = ["subtitle_set_click_through"]
+
+[[permission]]
+identifier = "deny-subtitle-set-click-through"
+description = "Denies the subtitle_set_click_through command without any pre-configured scope."
+commands.deny = ["subtitle_set_click_through"]

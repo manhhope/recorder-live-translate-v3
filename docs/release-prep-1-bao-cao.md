@@ -4,7 +4,8 @@ Ngày 2026-12-07. Nhánh `release/prep-1`, worktree `/Volumes/Node/rlt-release-p
 
 ## Tóm tắt
 
-- **13 nhánh thành phần đã gộp** bằng 13 merge commit `--no-ff` (không squash, không rebase, không force push) lên `origin/main` = `8441ae2d`.
+- **15 nhánh thành phần đã gộp** (13 nhánh đầu cộng `work/tac-gia-hope` và `feat/ux-2`, xem mục 8). Đoạn mô tả dưới đây là phần 13 nhánh đầu; kết quả cuối cho 15 nhánh nằm ở mục 8.
+- **13 nhánh đầu đã gộp** bằng 13 merge commit `--no-ff` (không squash, không rebase, không force push) lên `origin/main` = `8441ae2d`.
 - Đỉnh phần gộp (merge commit cuối, `chore/license-manhhope`): `010d502b55953855c4504139aa178d08ec410029`.
 - Commit kế tiếp `2571bbe43686e13b628efba5c1b3dd780263477e` thêm script gộp lại (`scripts/release-prep/`). Toàn bộ kiểm thử bên dưới chạy trên cây sạch tại commit này. Commit tiếp theo (đỉnh HEAD của nhánh) chỉ thêm báo cáo này và log, không đổi mã sản phẩm; hash HEAD lấy bằng `git rev-parse release/prep-1`.
 - Kiểm thử: **9/9 lệnh đạt** (cargo test, clippy, 4 bộ npm, check:caps, scan:i18n, Playwright cả hai project).
@@ -185,3 +186,85 @@ Lưu ý: `--rebuild` đặt lại nhánh về `origin/main` rồi gộp, nên m�
 - Nếu reviewer trả FAIL và nhánh thành phần được sửa: chạy lại `merge.py --rebuild` rồi `run-checks.sh`.
 - Chủ quyết định cho `feat/ux-2`, `work/tac-gia-hope`, `ci-rust-cache` (mục 1) có vào đợt này không.
 - Máy Windows thật chưa chạy bản này (chỉ giả lập UA Windows trong Playwright).
+
+## 8. Bổ sung: gộp `work/tac-gia-hope` và `feat/ux-2` (lượt 2, 2026-12-07)
+
+Hai nhánh gộp bằng merge `--no-ff` thật lên `release/prep-1` (không squash, không rebase, không force push, hai nhánh nguồn không bị sửa). Đã thêm vào `plan.ORDER` ở vị trí 14 và 15.
+
+| # | Nhánh | Đỉnh | Merge commit |
+|---|---|---|---|
+| 14 | work/tac-gia-hope | 7f304f9 | `8168129` |
+| 15 | feat/ux-2 | d080406 | `854b9c0` |
+
+Kiểm: `git merge-base --is-ancestor work/tac-gia-hope release/prep-1` và `... feat/ux-2 release/prep-1` đều đúng. Merge commit đầu tiên thuộc dải `origin/main..release/prep-1` có 15 merge `--first-parent`. Không push, không tag mới (chỉ có sẵn `v3.0.3`, `v3.0.4`, `v3.0.5`), `origin/main` vẫn `8441ae2`.
+
+### Tên tác giả
+`APP_AUTHOR = "Hope"` trong `src/lib/author.ts`. `ManhHope` chỉ còn là pháp nhân trong `LICENSE` và `NOTICE` (mỗi tệp đếm được 1 lần), không đổi.
+
+### Xung đột và cách giải từng tệp
+
+Bản giải tay nằm ở `scripts/release-prep/resolutions/14-work__tac-gia-hope/` và `15-feat__ux-2/` (mỗi tệp kèm chữ ký sha256 `.sig`); nhánh nguồn đổi thì script dừng báo "chữ ký không khớp". Log chạy lại: `docs/release-prep-1-logs/merge-replay-15.txt`.
+
+| Bước | Tệp | Cách giải |
+|---|---|---|
+| 14 tac-gia | src/lib/author.ts | Giải tay: `APP_AUTHOR = "Hope"` (phía `origin/main` còn `"hope"` viết thường). `ManhHope` không đụng tới. |
+| 14 tac-gia | src/screens/AboutTab.svelte | Giải tay: lấy nền AboutTab của prep-1 (202 dòng: Pháp lý, Giấy phép, Trợ giúp, xuất log, thẻ dữ liệu) và giữ dòng tác giả `about-author` đọc từ `APP_AUTHOR`. Không bỏ phần nào của prep-1. |
+| 14 tac-gia | test/e2e/tac-gia.spec.ts | Giải tay: giữ test của CẢ HAI phía; tiêu đề và kỳ vọng đổi `hope` thành `Hope` (hằng số, Giới thiệu, Welcome cấp quyền), vẫn đủ các test, không xoá test nào. |
+| 14 tac-gia | docs/tac-gia-about-permissions.md | Giải tay: viết `Hope` ở tiêu đề, mô tả hai màn và hằng số. |
+| 15 ux-2 | index.html | Giải tay: `<html lang="pt-PT" data-title-key="doc.title.main">` của ux-2 cùng `<title>Sayboth</title>` của prep-1 (đổi tên). |
+| 15 ux-2 | package.json | Luật `pkg-unit`: hợp danh sách tệp ở `test:unit`; thêm `@axe-core/playwright` của ux-2. |
+| 15 ux-2 | src/App.svelte | Giải tay: danh sách `SETTINGS_TABS` có đủ `account` (prep-1) và `permissions`, `updates` (ux-2); nút đổi ngôn ngữ dùng `aria-label` có tiền tố PT/EN của ux-2. |
+| 15 ux-2 | src/lib/app.svelte.ts | Giải tay: kiểu `SettingsTabId` gồm cả `javis`, `account` (prep-1) và `permissions`, `updates` (ux-2). |
+| 15 ux-2 | src/locales/en.json, pt-PT.json | Luật `json-3way`: hợp ba chiều theo khoá; khoá mới của ux-2 có đủ en và pt-PT (hai tệp cùng 2037 khoá, `scan:i18n` và `test:i18n` đạt). |
+| 15 ux-2 | src/screens/Record.svelte | Giải tay: giữ vùng đọc `rec-latest` (`sr-only`, `role=log`), `use:modal` cho hai hộp thoại và `$locale` của ux-2, cùng nhãn người nói (n3), ngăn Cuộc họp (n5), nút nguồn âm thanh của prep-1. |
+| 15 ux-2 | src/screens/Settings.svelte | Giải tay: dải tab hợp lại thành 12 tab. Cơ bản: Chung, Dịch, Phím tắt, Thuật ngữ, Phụ đề. Nâng cao: Mức dùng Soniox, Drive, Javis, **Tài khoản** (prep-1). Thêm: **Giới thiệu, Quyền, Cập nhật** tách tab theo ux-2 (`PermissionsTab`, `UpdatesTab`). Mục Nâng cao AI và ngăn Thông báo (n5) nằm trong tab con của chúng nên còn nguyên. Thẻ dữ liệu và kiểm tra cập nhật của AboutTab chuyển sang tab Cập nhật theo ux-2. |
+| 15 ux-2 | (đi kèm) test/e2e/ux-2-hop-thoai-va-vung-doc.spec.ts | `extra.patch`: test "nhãn tab Cài đặt không xuống dòng" của ux-2 đếm 11 tab; bản gộp có 12 (thêm Tài khoản của prep-1) nên đổi kỳ vọng 11 thành 12, giữ nguyên các kiểm chiều cao và tràn chữ. Không xoá hay nới test. |
+
+### Kết quả kiểm thử cho 15 nhánh
+
+Lần chạy đầy đủ 1 (`/Volumes/Node/rlt-release-logs/prep-1b`, `run-checks.sh`, `RLT_E2E_PORT=4793`): cargo, clippy, 4 bộ npm, check:caps, scan:i18n đều mã thoát 0. Playwright lần này đỏ 2 test (`ux-2-hop-thoai-va-vung-doc.spec.ts:98`, đếm 11 tab thay vì 12, xem dòng `extra.patch` ở trên); đã sửa và chạy lại.
+
+Lần chạy 2, Playwright đầy đủ trên HEAD sau sửa (`/Volumes/Node/rlt-release-logs/prep-1c`, `RLT_E2E_PORT=4797`).
+
+| Lệnh | Mã thoát | Kết quả |
+|---|---|---|
+| `cargo test --workspace` | 0 | 78 nhóm, `1795 passed; 0 failed; 6 ignored` |
+| `cargo clippy --workspace --all-targets -- -D warnings` | 0 | `Finished dev profile ... in 33.40s`, không cảnh báo thành lỗi |
+| `npm run test:unit` | 0 | `tests 279, pass 279, fail 0` |
+| `npm run test:i18n` | 0 | `tests 14, pass 14, fail 0` |
+| `npm run test:api` | 0 | `tests 7, pass 7, fail 0` |
+| `npm run test:release` | 0 | `tests 11, pass 11, fail 0` |
+| `npm run check:caps` | 0 | đạt (log `check-caps.log`) |
+| `npm run scan:i18n` | 0 | `Quet 163 tep trong src/ ... So chuoi cung tim thay: 0` |
+| `npx playwright test` (chromium và chromium-win cùng một lần) | 0 | `792 passed (1.7m)`, `204 skipped` |
+
+Chi tiết Playwright:
+- 204 skipped vẫn là 100% `ux-shots.spec.ts` (công cụ chụp ảnh, chỉ chạy khi đặt `UX_SHOTS=1`), không phải test bị tắt do gộp.
+- 2 dòng ✘ của `known-bugs.spec.ts` (P-02, P-06) là `test.fail()` có chủ ý, tính vào passed.
+- Bộ kiểm axe-core của ux-2 (`ux-2-a11y-axe-tab-motion.spec.ts`, 6 màn en và pt-PT cùng chế độ tối và reduced-motion) chạy và đạt: 23 test.
+- Cổng Playwright dùng `RLT_E2E_PORT` riêng, không đụng cổng mặc định 4173. Chỉ `src` không đổi giữa lần 1 và lần 2; lần 2 chỉ khác một tệp test (đếm tab). Vì vậy cargo, clippy và các bộ npm của lần 1 vẫn áp dụng, không chạy lại (cargo test mất ~5 phút).
+- Playwright chỉ chạy trên macOS; chromium-win chỉ giả lập UA Windows. Không đo Windows thật.
+
+### Kiểm kê test (test-inventory.py)
+
+Log: `docs/release-prep-1-logs/test-inventory.txt`. `test-inventory.py` nay in tên test "thiếu" thành hai nhóm: không lý do (lệnh đỏ) và đã đổi tên hoặc thay chủ ý (khai báo trong `plan.REPLACED_TESTS`, mỗi mục có lý do).
+
+| Ref | Rust | Unit Node | Playwright |
+|---|---|---|---|
+| work/tac-gia-hope | 1134 | 174 | 322 |
+| feat/ux-2 | 1455 | 252 | 480 |
+| **release/prep-1 (15 nhánh)** | **1809** | **308** | **519** |
+
+Trước lượt này bản gộp có 1806 / 297 / 501; sau gộp 1809 / 308 / 519, không thấp hơn ở loại nào.
+- Rust: hợp tập 1815, bản gộp 1809, thiếu không lý do **0**, 6 tên đã đổi tên hoặc thay có lý do.
+- Unit: hợp tập 311, bản gộp 308, thiếu không lý do **0**, 3 tên thay có lý do.
+- Playwright: hợp tập 554, bản gộp 519, thiếu không lý do **0**, 35 tên thay có lý do: 23 test Hỏi AI của tac-gia (dựng trên nền cũ 5b951d0; `origin/main` ADR-22 đã viết lại sang cửa sổ nổi, bản gộp giữ bản mới), 5 test ai-summary (n2 viết lại theo MinutesCard), 3 tiêu đề tac-gia `hope` đổi thành `Hope` (đủ 3 test), 1 test thông báo ghi âm của ux-2 (U-19 gỡ công tắc, test đổi tên và có trong bản gộp), 2 test What's New lần mở đầu, 1 test `windows.spec.ts` (main đổi tiêu đề).
+- Lưu ý: kiểm kê theo tên viết trong mã nguồn, các "thay có lý do" đã đối chiếu với `git log -S` và `git grep` trên từng ref (lý do ghi ở `plan.py`). Không có test nào bị xoá để cho xanh.
+
+### Dựng lại lặp lại được
+`merge.py --rebuild` chạy trên worktree tạm với `plan.ORDER` 15 nhánh cho kết quả: cây mã sản phẩm trùng khít `release/prep-1` (so `git diff release/prep-1-replay release/prep-1` loại trừ `scripts/` và `docs/`: rỗng; hai cây khác nhau chỉ ở thư mục `scripts/release-prep` và `docs` là phần commit công cụ nằm trên nhánh, không nằm trong lần dựng lại từ `origin/main`). Nhánh tạm `release/prep-1-replay` ở `/private/tmp/rp-replay` chưa xoá, chỉ tồn tại cục bộ.
+
+### Việc còn lại của chủ
+- Duyệt kết quả gộp và báo cáo này trước khi push hay phát hành.
+- Nếu muốn, tự xem bằng mắt màn Cài đặt (Giới thiệu, Quyền, Cập nhật, Tài khoản) trên bản chạy thật.
+- `NOTICE` nên sinh lại bằng `node scripts/gen-notice.mjs` khi chốt bản phát hành (như mục 2).
