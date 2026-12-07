@@ -65,3 +65,38 @@ Xem `git diff --stat feat/hoan-thien-1..feat/n7-thuat-ngu`: 46 tep, khoang +4.45
 - Duyet pt-PT boi nguoi ban ngu.
 - Chay thu app tren he dieu hanh dich (Windows, macOS), kiem chung bang mat.
 - Review ma, quyet dinh merge va tag: de chu.
+
+## Vong sua sau review NO-GO (vong 1/3): R-1, R-2, R-3
+
+Nguon: `docs/review-n7-n2-n5-doi-ten.md` muc 3 va 4 (reviewer, 2026-12-07). Loi goc la lop gia Tauri cua e2e khong co lenh moi cua N-7 nen 452 test do. Da sua o nhanh nay truoc, cac nhanh sau nhan bang merge.
+
+### R-1 Lop gia `test/e2e/tauri-mock.ts`
+
+Them mock co trang thai (`state.gloss`) cho 17 lenh moi cua N-7: `glossary_terms`, `glossary_add_in`, `glossary_edit`, `glossary_promote`, `glossary_projects`, `glossary_project_create`, `glossary_project_update`, `glossary_project_flags`, `glossary_project_impact`, `glossary_project_delete`, `glossary_preview`, `glossary_import_csv_in`, `glossary_export_csv`, `glossary_check`, `glossary_check_lines`, `session_set_project`, `session_get_project`. Hinh dang tra ve theo `src/lib/api.ts`. Them seed `glossaryProjects` de test chon du an.
+
+Doi chieu danh sach lenh (`generate_handler![...]` trong `src-tauri/src/main.rs`, rut bang `/tmp/extract.sh`, so `d9da88d` voi dau nhanh):
+
+- Lenh moi cua N-7 (17): liet ke tren; tat ca da co mock.
+- Lenh cu co san o goc `d9da88d`, chua tung co mock, KHONG thuoc N-7 (23): `ai_retry`, `capture_begin`, `capture_cancel`, `capture_commit`, `deepl_clear_key`, `deepl_save_key`, `deepl_test_connection`, `diag_js`, `glossary_add`, `glossary_delete`, `glossary_import_csv`, `quick_cancel`, `quick_clear_history`, `quick_hide`, `quick_history`, `quick_inline_run`, `quick_ocr_translate`, `quick_prefs_get`, `quick_prefs_set`, `quick_translate`, `quit_app`, `shortcut_reset`, `shortcuts_list`. Goc xanh (675 qua) voi cung tinh trang nay; giao dien chinh khong goi chung luc tai; cac lenh `quick_*` va `capture_*` thuoc cua so rieng (quick.html, capture.html) ma bo e2e nay khong mo. Khong bia mock cho chung (se phai bia hop dong tra ve). Neu chu muon "mock moi lenh" tuyet doi thi la viec rieng.
+- Dong thoi `playwright.config.ts` doc cong tu bien `RLT_E2E_PORT` (mac dinh van 4173) de nhieu worktree chay song song khong va cham cong.
+
+### R-2 Test do con lai o nhanh nay (4, sau khi co mock)
+
+- `record.spec.ts:4`: `session_start` nay gui them `projectId` (null khi chua chon du an); cap nhat mong doi, khong xoa test.
+- `responsive.spec.ts` pt-PT @720 va `select-khong-cat-chu.spec.ts:38` (en, pt-PT): day la loi that cua giao dien N-7, khong chi la test. Hang chon du an o man Ghi dung lai lop `.cfg`, `.cg`, `.sel` cua thanh cau hinh ngon ngu, nen (a) `.main` rong 591 > 530 o 720 px pt-PT, (b) bo chon du an bi dem nhu o chon ngon ngu (selector `.cfg .sel`, mong 2 o). Sua o san pham: hang N-7 dung lop rieng `.n7cfg`, `.n7g`, `.n7sel` (`src/styles/app.css`, `src/screens/Record.svelte`), tu xuong dong, khong tran. Test cu giu nguyen va qua.
+- Test moi `test/e2e/n7-thuat-ngu.spec.ts` (5 test x chromium): o chon du an co mat, mac dinh `projectId: null`; chon du an gui `projectId: 7` va tinh lai xem truoc; them thuat ngu cuoc hop vao pham vi `meeting`; hang chon khong lam tran ngang o 720 px (en, pt-PT).
+
+### R-3 Do thoi gian test Rust `ac_n7_9_6_3000_muc_tinh_nhanh`
+
+Cu: do mot lan, tran 200 ms o ban debug. Ban debug cham va nhay tai may (reviewer do 234 ms luc load average 43). Moi: do 7 lan, lay TRUNG VI; tran 200 ms cua AC ap dung o ban release, o ban debug cho he so 5 (1000 ms) de van bat loi thuat toan (O(n^2) se tinh bang giay) ma khong do theo tai may. Lenh kiem: `cargo test -p rlt-features --test glossary_n7` (30/30) va `cargo test --release -p rlt-features --test glossary_n7 ac_n7_9_6` (1/1, dung 200 ms).
+
+### Ket qua that tai dau nhanh sau sua
+
+| Lenh | Ket qua |
+|---|---|
+| `RLT_E2E_PORT=4411 npx playwright test` (chromium + chromium-win, toan bo) | **680 qua, 0 do, 204 bo qua**, EXIT=0 (204 bo qua: cung so voi goc `d9da88d`, ly do chua duoc dieu tra) |
+| `cargo test -p rlt-features --test glossary_n7` | 30 qua, 0 do |
+| `cargo test --release -p rlt-features --test glossary_n7 ac_n7_9_6` | 1 qua |
+| `npm run test:unit` | 221 qua, 0 do |
+| `npm run test:i18n` | 12 qua, 0 do |
+| `npm run scan:i18n` | 0 chuoi cung |
