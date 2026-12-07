@@ -13,25 +13,24 @@ feat/n5-cuoc-hop                               1604    274    469
 feat/doi-ten-sayboth                           1604    274    469
 feat/n3-nhan-nguoi-noi                         1578    274    476
 chore/license-manhhope                         1378    233    439
-release/prep-1                                 1806    297    501
+work/tac-gia-hope                              1134    174    322
+feat/ux-2                                      1455    252    480
+release/prep-1                                 1809    308    519
 
-[rust] hop tap 1811, ban gop 1806, thieu o ban gop: 5, moi chi o ban gop: 0
-  THIEU: crates/rlt-account/src/client.rs::google_demanding_client_secret_is_its_own_error
-  THIEU: crates/rlt-account/src/client.rs::other_token_errors_stay_denied
-  THIEU: src-tauri/src/shell/settings_pane.rs::whitelist_maps_the_three_panes
-  THIEU: src-tauri/src/shell/settings_pane.rs::windows_whitelist_has_only_microphone
-  THIEU: src-tauri/src/subtitle/settings.rs::opacity_is_clamped_to_0_80
+[rust] hop tap 1815, ban gop 1809, thieu khong ly do: 0, da doi ten/thay co ly do: 6, moi chi o ban gop: 0
+  THAY (2): feat/google-server-exchange (94e120c) bo client_secret; test thuoc luong cu.
+  THAY (1): origin/main (ADR-22) doi ten thanh ..._for_every_kind_but_ask_ai; ban gop co ban moi.
+  THAY (2): feat/n5-cuoc-hop doi ten thanh ..._the_four_panes / ..._and_notifications.
+  THAY (1): fix/truoc-ban-1 o origin/main doi tran do trong nen sang 0..28; test moi co trong ban gop.
 
-[unit] hop tap 300, ban gop 297, thieu o ban gop: 3, moi chi o ban gop: 0
-  THIEU: src/lib/whats-new.test.ts::decide: lan mo dau nhung changelog khong co muc cho ban hien tai thi khong hien, chi ghi nho
-  THIEU: src/lib/whats-new.test.ts::decide: lan mo dau tien (chua co ban da xem) hien ghi chu cua CHI ban hien tai, chua ghi nho (Got it moi ghi)
-  THIEU: src/subtitle/model.test.ts::background alpha follows opacity and clamps to 0..80
+[unit] hop tap 311, ban gop 308, thieu khong ly do: 0, da doi ten/thay co ly do: 3, moi chi o ban gop: 0
+  THAY (2): fix/truoc-ban-1 (7f50b48) o origin/main doi hanh vi lan mo dau cua What's New; test moi co trong ban gop.
+  THAY (1): fix/truoc-ban-1 o origin/main doi tran do trong nen sang 0..28; test moi co trong ban gop.
 
-[e2e] hop tap 508, ban gop 501, thieu o ban gop: 7, moi chi o ban gop: 0
-  THIEU: test/e2e/ai-summary.spec.ts::dich tom tat: tick o dich, ban dich co nhan do AI dich va khong dung ban dich cua Soniox
-  THIEU: test/e2e/ai-summary.spec.ts::huy giua chung: nut Huy dung lenh, khong hien ket qua gia, ghi ro da huy
-  THIEU: test/e2e/ai-summary.spec.ts::loi giua chung: bao ma loi va chunk bi loi, khong co ket qua gia
-  THIEU: test/e2e/ai-summary.spec.ts::nut Tom tat o thanh tren, KHONG con nut Hoi AI o do (chi nut noi); the hien uoc tinh truoc khi chay, chay ra du 3 phan bang van ban thuan
-  THIEU: test/e2e/ai-summary.spec.ts::tran 200.000 ky tu va cat cac doan dau: co thong bao ro
-  THIEU: test/e2e/whats-new.spec.ts::lan mo dau tien (chua co phien ban da xem): hien What's New cua ban hien tai, Got it ghi nho, mo lai khong hien ${loc}
-  THIEU: test/e2e/whats-new.spec.ts::lan mo dau tien: dong bang Esc cung ghi nho; dong y/xin quyen dang mo thi doi xong moi hien
+[e2e] hop tap 554, ban gop 519, thieu khong ly do: 0, da doi ten/thay co ly do: 35, moi chi o ban gop: 0
+  THAY (5): feat/n2-bien-ban (cb4f726) viet lai ai-summary theo MinutesCard.
+  THAY (23): work/tac-gia-hope dung tren nen cu 5b951d0; origin/main (301a937, ADR-22) viet lai cac test popup Hoi AI sang cua so noi; ban gop giu ban moi cua main.
+  THAY (1): feat/ux-2 (2df701f, U-19) go cong tat thong bao ghi am, test doi thanh 'Thong bao ghi am (U-19): khong con cong tat vo hieu o tab Chung' (ban gop co).
+  THAY (3): work/tac-gia-hope doi tac gia thanh Hope; 3 tieu de test doi 'hope' thanh 'Hope' (ban gop co du 3 test).
+  THAY (2): fix/truoc-ban-1 (7f50b48) o origin/main doi hanh vi lan mo dau cua What's New; test moi co trong ban gop.
+  THAY (1): origin/main doi thanh 'thanh ben khong in nhan phim ...' (tac-gia chua cap nhat); ban gop giu ban moi.

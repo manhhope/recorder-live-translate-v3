@@ -99,7 +99,8 @@ test.describe("UX-2 V10: tach tab Gioi thieu / Quyen / Cap nhat", () => {
       await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
       await rlt.nav("nav.settings").click();
       const tabs = page.getByRole("navigation", { name: rlt.t("nav.settings") }).locator("button.sn");
-      expect(await tabs.count()).toBe(11);
+      // 11 tab cua ux-2 + tab Tai khoan cua feat/tai-khoan-khung (release/prep-1) = 12.
+      expect(await tabs.count()).toBe(12);
       for (const b of await tabs.all()) {
         const box = (await b.boundingBox())!;
         expect(box.height, await b.innerText()).toBeLessThanOrEqual(34);

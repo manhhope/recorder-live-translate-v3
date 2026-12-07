@@ -53,9 +53,19 @@ def main():
     ok = True
     for kind in ("rust", "unit", "e2e"):
         union = set().union(*(inv[r][kind] for r in refs))
-        miss = sorted(union - merged[kind])
+        miss_all = sorted(union - merged[kind])
+        expl = {}
+        miss = []
+        for m in miss_all:
+            why = next((w for rx, w in plan.REPLACED_TESTS if re.search(rx, f"{kind}|{m}")), None)
+            if why:
+                expl.setdefault(why, []).append(m)
+            else:
+                miss.append(m)
         extra = sorted(merged[kind] - union)
-        print(f"\n[{kind}] hop tap {len(union)}, ban gop {len(merged[kind])}, thieu o ban gop: {len(miss)}, moi chi o ban gop: {len(extra)}")
+        print(f"\n[{kind}] hop tap {len(union)}, ban gop {len(merged[kind])}, thieu khong ly do: {len(miss)}, da doi ten/thay co ly do: {len(miss_all) - len(miss)}, moi chi o ban gop: {len(extra)}")
+        for why, names in expl.items():
+            print(f"  THAY ({len(names)}): {why}")
         for m in miss[:40]:
             print("  THIEU:", m)
         for m in extra[:10]:
