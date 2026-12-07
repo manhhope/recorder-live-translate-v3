@@ -14,6 +14,6 @@ pub use config::{trim_context, SonioxConfig, CONTEXT_BACKOFF_STEPS};
 pub use error::{classify, SonioxError};
 pub use parser::{parse_response, SonioxResponse};
 pub use session::{
-    run_session, run_session_from, Auth, Event, ReconnectPolicy, SessionSettings, StreamStart,
+    run_session, run_session_from, Auth, Event, KeyHandle, ReconnectPolicy, SessionSettings, StreamStart,
     CATCHUP_CAP_BYTES,
 };

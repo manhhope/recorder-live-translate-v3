@@ -1,4 +1,5 @@
 use std::fmt;
+use std::sync::{Arc, RwLock};
 use std::time::Duration;
 
 use futures_util::{SinkExt, StreamExt};
@@ -14,16 +15,53 @@ use crate::error::{classify, SonioxError};
 use crate::parser::parse_response;
 
 /// Khoá API do BÊN GỌI đưa vào (crate này không đọc Keychain hay biến môi trường). `Debug` che giá trị.
+///
+/// Mọi bản sao của một `Auth` dùng chung một ô khoá. `Auth::refreshable` trả thêm `KeyHandle` để bên gọi đổi khoá giữa
+/// phiên (chế độ tài khoản: khoá tạm của lease gia hạn); lần nối lại sau đó dùng khoá mới. `Auth::new` (BYOK) không đổi được.
 #[derive(Clone)]
-pub struct Auth(String);
+pub struct Auth {
+    key: Arc<RwLock<String>>,
+    refreshable: bool,
+}
+
+/// Cầu đổi khoá của một [`Auth`] tạo bằng [`Auth::refreshable`].
+#[derive(Clone)]
+pub struct KeyHandle(Arc<RwLock<String>>);
+
+impl KeyHandle {
+    pub fn set(&self, api_key: impl Into<String>) {
+        *self.0.write().unwrap_or_else(|e| e.into_inner()) = api_key.into();
+    }
+}
+
+impl fmt::Debug for KeyHandle {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("KeyHandle(***)")
+    }
+}
 
 impl Auth {
     pub fn new(api_key: impl Into<String>) -> Self {
-        Self(api_key.into())
+        Self {
+            key: Arc::new(RwLock::new(api_key.into())),
+            refreshable: false,
+        }
+    }
+
+    /// Khoá đổi được giữa phiên. Khi Soniox báo khoá tạm hết hạn (`temp_api_key_session_expired`), luồng KHÔNG chết:
+    /// chờ nối lại (giữ audio trong bộ đệm bù) và thử lại bằng khoá mới nhất đặt qua `KeyHandle`.
+    pub fn refreshable(api_key: impl Into<String>) -> (Self, KeyHandle) {
+        let a = Self {
+            key: Arc::new(RwLock::new(api_key.into())),
+            refreshable: true,
+        };
+        let h = KeyHandle(a.key.clone());
+        (a, h)
     }
 
     fn header(&self) -> Result<HeaderValue, SonioxError> {
-        let mut v = HeaderValue::from_str(&format!("Bearer {}", self.0)).map_err(|_| {
+        let key = self.key.read().unwrap_or_else(|e| e.into_inner());
+        let mut v = HeaderValue::from_str(&format!("Bearer {}", *key)).map_err(|_| {
             SonioxError::Rejected {
                 code: 0,
                 message: "khoa API co ky tu khong hop le".into(),
@@ -226,7 +264,8 @@ pub async fn run_session_from(
         let shrink_context = is_context_too_long(&err)
             && full_context.is_some()
             && backoff_step < CONTEXT_BACKOFF_STEPS.len();
-        if !err.is_retryable() && !shrink_context {
+        let key_expired_but_refreshable = err == SonioxError::TempKeySessionExpired && auth.refreshable;
+        if !err.is_retryable() && !shrink_context && !key_expired_but_refreshable {
             let _ = events.send(Event::Failed(err.clone())).await;
             return Err(err);
         }

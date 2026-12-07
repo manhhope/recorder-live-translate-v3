@@ -894,3 +894,69 @@ async fn catchup_off_keeps_old_drop_behaviour() {
     assert_eq!(next(&mut run).await, Event::Finished);
     assert_eq!(server.seen.lock().unwrap().binary_frames, vec![FRAME]);
 }
+
+/// Khoa tam het han giua phien: luong KHONG chet neu `Auth` doi duoc khoa; audio giu trong bo dem, noi lai bang khoa MOI.
+#[tokio::test]
+async fn refreshable_key_survives_temp_key_expiry_and_reconnects_with_new_key() {
+    let server = spawn_server(vec![
+        Script::Error(403, "temp_api_key_session_expired"),
+        Script::Tokens,
+    ])
+    .await;
+    let (audio, arx) = mpsc::channel(64);
+    let (etx, events) = mpsc::channel(64);
+    let mut s = settings_diar(&server.url, false);
+    s.catchup_cap_bytes = rlt_soniox::CATCHUP_CAP_BYTES;
+    s.reconnect.initial = Duration::from_millis(400);
+    s.reconnect.max = Duration::from_millis(400);
+    let (auth, handle) = Auth::refreshable("TEMP-KEY-OLD");
+    let task = tokio::spawn(run_session(s, auth, arx, etx));
+    let mut run = Run { audio, events, task };
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    // luong dau bi tu choi vi khoa het han: khong Failed, ma Reconnecting
+    loop {
+        match next_any(&mut run).await {
+            Event::Reconnecting { error, .. } => {
+                assert_eq!(error, rlt_soniox::SonioxError::TempKeySessionExpired);
+                break;
+            }
+            Event::Failed(e) => panic!("khong duoc chet: {e}"),
+            _ => {}
+        }
+    }
+    handle.set("TEMP-KEY-NEW"); // runner da gia han xong
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    loop {
+        if matches!(next_any(&mut run).await, Event::Connected { .. }) {
+            break;
+        }
+    }
+    end_audio(&mut run);
+    loop {
+        if matches!(next_any(&mut run).await, Event::Finished) {
+            break;
+        }
+    }
+    let seen = server.seen.lock().unwrap();
+    assert_eq!(seen.auth.len(), 2);
+    assert_eq!(seen.auth[0].as_deref(), Some("Bearer TEMP-KEY-OLD"));
+    assert_eq!(seen.auth[1].as_deref(), Some("Bearer TEMP-KEY-NEW"), "noi lai bang khoa moi");
+}
+
+/// BYOK (`Auth::new`): khoa het han van la loi dut khoat, khong thu lai (hanh vi cu giu nguyen).
+#[tokio::test]
+async fn static_key_expiry_is_still_a_final_failure() {
+    let server = spawn_server(vec![Script::Error(403, "temp_api_key_session_expired")]).await;
+    let mut run = start(&server.url);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    loop {
+        match next_any(&mut run).await {
+            Event::Failed(e) => {
+                assert_eq!(e, rlt_soniox::SonioxError::TempKeySessionExpired);
+                break;
+            }
+            Event::Reconnecting { .. } => panic!("BYOK khong duoc thu lai"),
+            _ => {}
+        }
+    }
+}
