@@ -1,0 +1,55 @@
+name: win-ban-thu
+
+# Ban cai Windows THU (ban thu 2), KHONG phat hanh: khong tag, khong Release, khong ky, khong dang len repo releases.
+# Chi build NSIS tu commit cua nhanh test/ban-thu-* va upload artifact (giu 7 ngay).
+# Chua qua reviewer: nhanh nay gom feat/noi-lease. KHONG gop nhanh nay vao main.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      # Server tai khoan o Mac mini, chi vao duoc qua Tailscale. Nhung co dinh luc bien dich (option_env!).
+      RLT_ACCOUNT_API_BASE: https://nguyens-mac-mini.tailff11b4.ts.net:8443
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: cargo install tauri-cli --version "^2" --locked
+      - name: Build NSIS (khong ky goi cap nhat, khong Authenticode)
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo "HEAD=$(git rev-parse HEAD)"
+          echo "RLT_ACCOUNT_API_BASE=$RLT_ACCOUNT_API_BASE"
+          cargo tauri build --target x86_64-pc-windows-msvc --bundles nsis --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          mkdir -p out
+          cp target/x86_64-pc-windows-msvc/release/bundle/nsis/*-setup.exe out/
+          ls -l out
+      - name: Kiem URL server da nhung vao binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          EXE="$(ls target/x86_64-pc-windows-msvc/release/*.exe | head -n1)"
+          echo "binary: $EXE"
+          N="$(grep -a -o 'nguyens-mac-mini.tailff11b4.ts.net:8443' "$EXE" | wc -l | tr -d ' ')"
+          echo "so lan thay URL trong $EXE: $N" | tee out/url-embedded.txt
+          if [ "$N" -lt 1 ]; then echo "URL server KHONG nam trong binary" >&2; exit 1; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: win-ban-thu-2
+          path: |
+            out/*-setup.exe
+            out/url-embedded.txt
+          if-no-files-found: error
+          retention-days: 7
