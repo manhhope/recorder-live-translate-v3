@@ -125,3 +125,34 @@ M  src/screens/Sessions.svelte
 - Phase 0 voi nha cung cap AI that (chua do chat luong soan bien ban, chi phi, AC-125.9, AC-128.x).
 - Nguoi ban ngu pt-PT doc lai cac chuoi `min.*`.
 - Mo file .docx xuat ra bang Word that tren Windows.
+
+## Vong sua sau review NO-GO (vong 1/3): R-1, R-2, R-3
+
+Nguon: `docs/review-n7-n2-n5-doi-ten.md` muc 3 va 4. Nhanh nay nhan bang merge `feat/n7-thuat-ngu` (commit `1faf22c`, co mock N-7 va bo chon du an dung lop CSS rieng), roi sua them phan cua N-2.
+
+### R-1 Lop gia `test/e2e/tauri-mock.ts`
+
+Them mock co trang thai (`state.minutes`, khoa `phien|ngon ngu`, moi muc giu ban hien tai, ban AI goc va ban truoc) cho 13 lenh N-2: `minutes_langs`, `minutes_get`, `minutes_sessions`, `minutes_blank`, `minutes_save`, `minutes_restore_ai`, `minutes_restore_prev`, `minutes_delete`, `minutes_sources`, `minutes_preview`, `minutes_export`, `ai_minutes_draft`, `ai_minutes_translate`. Hinh dang tra ve theo `src/ai/minutes.ts`. `ai_minutes_draft` dung chung cau hinh `rlt.sum` (ke hoach, giu, loi, huy) cua mock tom tat cu nen cac test huy, loi, cat dau vao dung lai duoc. Them seed `minutes` de mo san mot ban bien ban. Luat bat bien cua kho (ban AI goc bat bien, chi giu mot ban truoc) kiem o `crates/rlt-store/tests/minutes.rs`, khong lap lai o mock.
+
+Doi chieu danh sach lenh `generate_handler![...]` o dau nhanh (218 lenh) voi mock: con 23 lenh chua mock, DUNG la 23 lenh cu da liet ke o `docs/n7-bao-cao.md` (khong thuoc N-2); khong lenh `minutes_*` hay `ai_minutes_*` nao bi sot.
+
+### R-2 Viet lai `test/e2e/ai-summary.spec.ts` theo MinutesCard
+
+Cua so Hoi AI da dung `MinutesCard` thay `SummaryCard` (khong con file `SummaryCard.svelte`), nen 11 test do vi chon `sum-*` va lenh `ai_summarize`. Khong xoa, khong bo qua: moi test cu duoc viet lai theo hanh vi moi va them 3 test cho phan moi cua N-2.
+
+- Giu va doi theo MinutesCard (7 kich ban x 2 ngon ngu): nut Tom tat goi `ask_ai_open(phien, summary)`; uoc tinh truoc khi chay, chua goi nha cung cap; chay ra ban nhap AI co nhan, noi dung la van ban thuan (khong thanh the HTML); tran 200.000 ky tu va cat doan dau; huy giua chung (khong hien ban gia, chay lai duoc); loi giua chung (co ma loi, khong ghi gi); dich bien ban (nhan "AI dich, khong phai Soniox", hai ngon ngu cung ton tai).
+- Moi (3 kich ban x 2 ngon ngu): sua tay doi nguon goc sang "Da sua" va tu luu; soan lai khi da sua phai hoi xac nhan va giu ban hien tai lam ban truoc, khoi phuc duoc; xuat co xem truoc, bao chua duyet, ten tep va duong dan.
+- Test chon nha cung cap CLI (1) giu nguyen y nghia, doi nut sang `min-draft`.
+- Tong: 19 test, 19 qua.
+- Khong thay doi san pham o vong nay; chi `tauri-mock.ts` va `ai-summary.spec.ts`.
+
+### R-3 Ket qua that tai dau nhanh sau sua
+
+| Lenh | Ket qua |
+|---|---|
+| `RLT_E2E_PORT=4412 npx playwright test` (chromium + chromium-win, toan bo) | **686 qua, 0 do, 204 bo qua** (204 = so test bo qua cua goc, ly do chua dieu tra) |
+| `npm run test:unit` | 237 qua, 0 do |
+| `npm run test:i18n` | 12 qua, 0 do |
+| `npm run scan:i18n` | 0 chuoi cung |
+| `cargo test -p rlt-store --test minutes` | 8 qua |
+| `cargo test -p rlt-features --test minutes_export` | 6 qua |
