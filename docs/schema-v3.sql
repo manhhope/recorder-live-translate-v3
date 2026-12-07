@@ -2132,3 +2132,105 @@ VALUES (24, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL,
 DROP TABLE ai_chip_prompts;
 PRAGMA user_version = 24;
 -- @@MIGRATION 24 END
+
+-- @@MIGRATION 25 BEGIN
+-- Bộ chọn ngôn ngữ cờ (docs/spec-chon-ngon-ngu-co.md): giao diện thêm tiếng Việt, nên settings.ui_language nhận 'vi'.
+-- SQLite không sửa được CHECK tại chỗ: dựng lại bảng theo quy trình 12 bước (runner đã tắt foreign_keys, bật legacy_alter_table).
+-- Chỉ đổi đúng một CHECK; mọi cột và dữ liệu giữ nguyên (cột cùng thứ tự nên chép bằng SELECT *).
+CREATE TABLE settings_new (
+    settings_id         INTEGER NOT NULL PRIMARY KEY CHECK (settings_id = 1),
+    -- Giao diện (US-49)
+    ui_language         TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (ui_language IN ('pt-PT', 'en', 'vi')),
+    -- Màn Ghi (US-44, US-28): lựa chọn cho phiên kế tiếp, khóa khi đang ghi
+    record_target_lang  TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(record_target_lang) BETWEEN 2 AND 12),
+    record_listen_langs TEXT    NOT NULL DEFAULT '["en"]'        -- '[]' = Tự nhận
+                        CHECK (json_valid(record_listen_langs) AND json_type(record_listen_langs) = 'array'
+                               AND json_array_length(record_listen_langs) <= 60),
+    audio_source_mode   TEXT    NOT NULL DEFAULT 'mixed'
+                        CHECK (audio_source_mode IN ('mixed', 'system_only', 'mic_only')),
+    render_device_id    TEXT,
+    render_device_name  TEXT,
+    capture_device_id   TEXT,
+    capture_device_name TEXT,
+    -- Quick Translate (AC-44.5, AC-31.5): nguồn và đích LƯU ĐỘC LẬP với màn Ghi
+    quick_source_lang   TEXT                                     -- NULL = Tự nhận
+                        CHECK (quick_source_lang IS NULL OR length(quick_source_lang) BETWEEN 2 AND 12),
+    quick_target_lang   TEXT    NOT NULL DEFAULT 'pt-PT'
+                        CHECK (length(quick_target_lang) BETWEEN 2 AND 12),
+    -- Ngắt đoạn (US-21)
+    segment_pause_seconds        INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(segment_pause_seconds) = 'integer' AND segment_pause_seconds BETWEEN 1 AND 30),
+    segment_max_duration_seconds INTEGER NOT NULL DEFAULT 60
+                        CHECK (typeof(segment_max_duration_seconds) = 'integer'
+                               AND segment_max_duration_seconds BETWEEN 20 AND 120
+                               AND segment_max_duration_seconds % 5 = 0),
+    segment_max_words            INTEGER NOT NULL DEFAULT 70
+                        CHECK (typeof(segment_max_words) = 'integer'
+                               AND segment_max_words BETWEEN 30 AND 120 AND segment_max_words % 5 = 0),
+    segment_merge_mode           TEXT    NOT NULL DEFAULT 'sentence'
+                        CHECK (segment_merge_mode IN ('sentence', 'pause', 'none')),
+    show_provisional_translation INTEGER NOT NULL DEFAULT 1 CHECK (show_provisional_translation IN (0, 1)),
+    retranslate_paragraph_enabled INTEGER NOT NULL DEFAULT 0 CHECK (retranslate_paragraph_enabled IN (0, 1)),
+    -- Ghi âm (US-22)
+    audio_recording_default       INTEGER NOT NULL DEFAULT 0 CHECK (audio_recording_default IN (0, 1)),
+    audio_recording_consent_at    TEXT,
+    audio_storage_limit_bytes     INTEGER NOT NULL DEFAULT 524288000      -- 500 MB (chốt 2026-11-09)
+                        CHECK (typeof(audio_storage_limit_bytes) = 'integer' AND audio_storage_limit_bytes > 0),
+    -- Chi phí (US-32, AC-24.9, AC-32.5): chỉ cảnh báo, không chặn
+    cost_cap_usd_cents_per_hour   INTEGER NOT NULL DEFAULT 100
+                        CHECK (typeof(cost_cap_usd_cents_per_hour) = 'integer'
+                               AND cost_cap_usd_cents_per_hour BETWEEN 5 AND 500
+                               AND cost_cap_usd_cents_per_hour % 5 = 0),
+    cost_cap_usd_cents_per_day    INTEGER                        -- NULL = tắt (mặc định, AC-32.5)
+                        CHECK (cost_cap_usd_cents_per_day IS NULL OR cost_cap_usd_cents_per_day > 0),
+    -- Đồng ý gửi dữ liệu tới Soniox (AC-09.1) và Hỏi AI
+    consent_version     TEXT,
+    consent_accepted_at TEXT,
+    -- Drive (US-10): id thư mục và email KHÔNG phải bí mật nhưng là PII
+    sync_enabled        INTEGER NOT NULL DEFAULT 1 CHECK (sync_enabled IN (0, 1)),
+    drive_folder_id     TEXT,
+    drive_account_email TEXT,                                    -- [NHẠY CẢM - PII] xóa khi Ngắt kết nối
+    -- Hỏi AI (US-47)
+    ai_default_provider TEXT                                     -- NULL = "Chưa cấu hình" (AC-47.2)
+                        CHECK (ai_default_provider IS NULL OR ai_default_provider IN ('gemini', 'openai', 'ollama', 'compat', 'claude_cli', 'codex_cli', 'antigravity_cli')),
+    ai_context_max_chars INTEGER NOT NULL DEFAULT 60000
+                        CHECK (typeof(ai_context_max_chars) = 'integer' AND ai_context_max_chars BETWEEN 2000 AND 200000),
+    ai_context_max_turns INTEGER NOT NULL DEFAULT 10
+                        CHECK (typeof(ai_context_max_turns) = 'integer' AND ai_context_max_turns BETWEEN 0 AND 20),
+    -- Ứng dụng desktop (US-33, US-51, US-54)
+    auto_update_enabled INTEGER NOT NULL DEFAULT 1 CHECK (auto_update_enabled IN (0, 1)),    -- AC-33.1 (cần xác nhận)
+    launch_at_login     INTEGER NOT NULL DEFAULT 0 CHECK (launch_at_login IN (0, 1)),        -- AC-51.1; trạng thái THẬT lấy từ hệ điều hành (AC-51.5)
+    keep_awake_while_recording INTEGER NOT NULL DEFAULT 1 CHECK (keep_awake_while_recording IN (0, 1)),  -- AC-54.5
+    created_at          TEXT    NOT NULL,
+    updated_at          TEXT    NOT NULL, speaker_labels_default INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_labels_default IN (0, 1)), ai_doc_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_doc_context_max_chars) = 'integer' AND ai_doc_context_max_chars BETWEEN 5000 AND 200000), javis_backfill_session_id TEXT
+    REFERENCES sessions (session_id) ON DELETE SET NULL, javis_backfill_total INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(javis_backfill_total) = 'integer' AND javis_backfill_total >= 0), javis_backfill_done INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(javis_backfill_done) = 'integer' AND javis_backfill_done >= 0 AND javis_backfill_done <= javis_backfill_total), javis_backfill_started_at TEXT, javis_enabled INTEGER NOT NULL DEFAULT 0 CHECK (javis_enabled IN (0, 1)), javis_base_url TEXT                       -- [NHẠY CẢM - PII] địa chỉ máy chủ Javis của chủ
+    CHECK (javis_base_url IS NULL OR length(javis_base_url) BETWEEN 1 AND 500), javis_hook_id TEXT
+    CHECK (javis_hook_id IS NULL OR length(javis_hook_id) BETWEEN 1 AND 200), javis_brain_label TEXT                    -- chỉ để hiển thị, không gửi đi (AC-83.3)
+    CHECK (javis_brain_label IS NULL OR length(javis_brain_label) BETWEEN 1 AND 200), javis_interval_sec INTEGER NOT NULL DEFAULT 15
+    CHECK (typeof(javis_interval_sec) = 'integer' AND javis_interval_sec BETWEEN 5 AND 60), javis_block_minutes INTEGER NOT NULL DEFAULT 30
+    CHECK (typeof(javis_block_minutes) = 'integer' AND javis_block_minutes IN (10, 15, 20, 30, 60)), javis_send_title INTEGER NOT NULL DEFAULT 1 CHECK (javis_send_title IN (0, 1)), javis_consent_version TEXT, javis_consent_url_hash TEXT              -- băm địa chỉ đã đồng ý; đổi địa chỉ thì hỏi lại (AC-85.1)
+    CHECK ((javis_consent_version IS NULL) = (javis_consent_url_hash IS NULL)
+           AND (javis_consent_url_hash IS NULL
+                OR (length(javis_consent_url_hash) = 64 AND javis_consent_url_hash NOT GLOB '*[^0-9a-f]*'))), ai_ses_context_max_chars INTEGER NOT NULL DEFAULT 40000
+    CHECK (typeof(ai_ses_context_max_chars) = 'integer' AND ai_ses_context_max_chars BETWEEN 5000 AND 200000), ai_send_speaker_names INTEGER NOT NULL DEFAULT 0
+    CHECK (typeof(ai_send_speaker_names) = 'integer' AND ai_send_speaker_names IN (0, 1)), speaker_notice_seen INTEGER NOT NULL DEFAULT 0
+    CHECK (speaker_notice_seen IN (0, 1)), ai_my_name TEXT
+    CHECK (ai_my_name IS NULL OR length(ai_my_name) BETWEEN 1 AND 40), ai_reply_lang_mode TEXT NOT NULL DEFAULT 'target'
+    CHECK (ai_reply_lang_mode IN ('target', 'ui', 'fixed')), ai_reply_lang_fixed TEXT
+    CHECK (ai_reply_lang_fixed IS NULL OR length(ai_reply_lang_fixed) BETWEEN 1 AND 16),
+    CHECK ((consent_version IS NULL) = (consent_accepted_at IS NULL))
+);
+INSERT INTO settings_new SELECT * FROM settings;
+DROP TABLE settings;
+ALTER TABLE settings_new RENAME TO settings;
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (25, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL,
+        'Bộ chọn ngôn ngữ: settings.ui_language nhận thêm vi (dựng lại bảng settings, dữ liệu giữ nguyên)');
+PRAGMA user_version = 25;
+-- @@MIGRATION 25 END

@@ -60,7 +60,7 @@ fn nang_cap_tu_23_len_24_giu_prompt_cat_1000_giu_thu_tu_va_lich_su_chat() {
     db_v23(&path);
 
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 24);
+    assert_eq!(s.user_version().unwrap(), 25);
     let conn = s.conn();
     // bang cu da bo
     let old: i64 = conn

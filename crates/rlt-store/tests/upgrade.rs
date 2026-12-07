@@ -325,7 +325,9 @@ fn broken_migration_restores_exact_previous_bytes_and_content() {
     assert_eq!(reason, "migrate_failed");
     assert_eq!(version(&t.db()), old);
     assert!(!has_table(&t.db(), "hoan_thien_tmp"));
-    assert!(!has_table(&t.db(), "ai_chips"));
+    // Khoi that moi nhat (25) da chay truoc hai khoi gia; khoi phuc phai tra settings ve CHECK cu (chua nhan 'vi').
+    let c = Connection::open(t.db()).unwrap();
+    assert!(c.execute("UPDATE settings SET ui_language = 'vi'", []).is_err());
     assert_eq!(
         snapshot(&t.db()),
         before,
