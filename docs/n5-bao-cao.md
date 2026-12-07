@@ -93,3 +93,28 @@ Co can cap nhat: da them `tauri-plugin-notification` 2.8.1 va cac phu thuoc moi:
 - Chay that tren Windows va macOS voi Zoom va Teams that: bang kich ban AC-N5-05.1 (moi dong 5 lan/HDH), do do tre AC-N5-02.2 (>= 9/10 trong 30 s), CPU/bo nho AC-N5-02.3, thu trang thai quyen thong bao ba trang thai, thu app chay quan tri tren Windows, thu bam thong bao khi app an trong khay (AC-N5-03.4), 7 ngay dung that cho ty le bao sai AC-N5-05.3.
 - Chup man hinh en va pt-PT cua the, hop thoai phap ly, muc Cai dat (khong lam duoc trong moi truong khong co giao dien).
 - Quyet dinh merge, tag va push: khong lam o day.
+
+## Vong sua sau review NO-GO (vong 1/3): R-1, R-2, R-3
+
+Nguon: `docs/review-n7-n2-n5-doi-ten.md` muc 3 va 4. Nhanh nay nhan bang merge `feat/n2-bien-ban` (commit `cb4f726`, da co mock N-7 va N-2), roi them phan cua N-5.
+
+### R-1 Lop gia `test/e2e/tauri-mock.ts`
+
+Them mock co trang thai (`state.meeting`, ban chup `MeetingView`) cho 9 lenh N-5: `meeting_get`, `meeting_set_enabled`, `meeting_dismiss_invite`, `meeting_note_recording_success`, `meeting_set_app_muted`, `meeting_respond`, `meeting_clear_data`, `meeting_reset_silent`, `meeting_request_permission`. Mac dinh bo tham do TAT, chua xac nhan phap ly, khong app nao dang cho (khop `EMPTY_VIEW`). `meeting_set_enabled(true, false)` tra loi `legal_required` giong Rust cho den khi da xac nhan; khong lenh nao tu bat dau ghi. Them seed `meeting` de test dat san trang thai.
+
+Doi chieu danh sach lenh `generate_handler![...]` o dau nhanh voi mock: ngoai 23 lenh cu da liet ke o `docs/n7-bao-cao.md` (khong thuoc chuoi nhanh nay), khong con lenh nao chua mock.
+
+### R-2 Test do
+
+Khong con test do nao o nhanh nay. Cac test cua man chinh khong doi vi giao dien nhac cuoc hop chi hien khi bat tham do. Khong co test e2e rieng cho the nhac cuoc hop trong vong nay (khong thuoc yeu cau sua; de xuat rieng: them e2e cho the "Ghi cuoc hop nay?" va hop thoai phap ly).
+
+### R-3 Ket qua that tai dau nhanh sau sua
+
+| Lenh | Ket qua |
+|---|---|
+| `RLT_E2E_PORT=4413 npx playwright test` (chromium + chromium-win, toan bo) | **686 qua, 0 do, 204 bo qua** (2 dong danh dau ✘ cua `known-bugs.spec.ts` la test.fail() chu y, tinh la qua) |
+| `npm run test:unit` | 247 qua, 0 do |
+| `npm run test:i18n` | 12 qua, 0 do |
+| `npm run scan:i18n` | 0 chuoi cung |
+
+Vong nay khong doi ma Rust cua N-5, nen chua chay lai bo test Rust cua N-5 o dau nhanh nay.
