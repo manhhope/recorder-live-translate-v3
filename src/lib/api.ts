@@ -421,3 +421,28 @@ export const meetingRespond = (kind: MeetingRespondKind, appId: MeetingAppId | n
 export const meetingClearData = () => invoke<MeetingView>("meeting_clear_data");
 export const meetingResetSilent = () => invoke<MeetingView>("meeting_reset_silent");
 export const meetingRequestPermission = () => invoke<MeetingView>("meeting_request_permission");
+
+// Chong quen tat phien (spec qt-v1). Rust la nguon su that (`guard_*`); giao dien chi hien thi va tra loi.
+// `deadlineMs` la moc tuyet doi (epoch ms): so giay con lai luon tinh tu day, khong dem nhip (AC-QT02.6).
+export type GuardMode = "byok" | "account";
+export type GuardPrompt = { kind: "idle" | "renew"; body: "silent" | "noise"; silentMin: number; deadlineMs: number; totalSec: number };
+export type GuardEnd = { reason: "idle" | "renew_declined"; minutes: number; atMs: number };
+export type GuardView = {
+  mode: GuardMode;
+  /** Phut im lang truoc khi hoi; null = Tat (chi BYOK). */
+  afterMin: number | null;
+  options: number[];
+  canTurnOff: boolean;
+  /** Quyen thong bao he thong (AC-QT04.7). */
+  channelOn: boolean;
+  /** Gia tri cu bi ke vao 30 phut khi sang che do tai khoan (AC-QT04.6). */
+  clamped: boolean;
+  prompt: GuardPrompt | null;
+  lastEnd: GuardEnd | null;
+  notice: "autoclosed" | null;
+};
+export const guardGet = () => invoke<GuardView>("guard_get");
+/** Loi: `guard_confirm_required` (tat ma chua xac nhan), `guard_not_allowed` (ngoai khoang cho phep). */
+export const guardSetAfter = (minutes: number | null, confirmOff = false) => invoke<GuardView>("guard_set_after", { minutes, confirmOff });
+export const guardAnswer = (keep: boolean) => invoke<GuardView>("guard_answer", { keep });
+export const guardDismissEnd = () => invoke<GuardView>("guard_dismiss_end");

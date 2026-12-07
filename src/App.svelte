@@ -13,6 +13,9 @@
   import FirstRun from "./lib/FirstRun.svelte";
   import UpgradeDone from "./lib/UpgradeDone.svelte";
   import MeetingDialogs from "./lib/MeetingDialogs.svelte";
+  import GuardDialog from "./lib/GuardDialog.svelte";
+  import { refreshGuard, onGuardChanged } from "./lib/guard.svelte.ts";
+  import { GUARD_EVENT } from "./lib/guard.ts";
   import { refreshMeeting, onMeetingChanged, openLegal } from "./lib/meeting.svelte.ts";
   import { upgradeDone, evaluateUpgradeDone } from "./lib/upgrade-done.svelte.ts";
   import { firstRun, evaluateFirstRun } from "./lib/first-run.svelte.ts";
@@ -47,7 +50,9 @@
     });
     // N-5: Rust la nguon su that cua the nhac. Keo trang thai luc khoi dong va moi lan cua so lay lai tieu diem (bam toast khong co callback tren Windows).
     void refreshMeeting();
-    const onFocus = () => { void refreshMeeting(); };
+    // Chong quen tat phien: Rust la nguon su that cua hop thoai; lay lai khi cua so duoc mo lai (AC-QT02.6: han chot la moc tuyet doi).
+    void refreshGuard();
+    const onFocus = () => { void refreshMeeting(); void refreshGuard(); };
     window.addEventListener("focus", onFocus);
     const stopDisk = startDiskWatch(); // het cho khi dang ghi: backend tu tam dung, man Ghi hien banner
     const stopUpd = startAutoUpdate(); // US-33: kiem nen sau vai giay, chi khi cong tu dong bat
@@ -61,6 +66,7 @@
       }),
       // record_toggle (ADR-22 QD-4): dang ghi thi dung; chua ghi thi sang man Ghi va yeu cau bat dau (man Ghi lo phan con lai).
       listen<api.MeetingView>("meeting://changed", e => onMeetingChanged(e.payload)),
+      listen<api.GuardView>(GUARD_EVENT, e => onGuardChanged(e.payload)),
       listen<string>("meeting://open-card", () => { void refreshMeeting(); }),
       listen<null>("meeting://need-legal", () => openLegal()),
       listen<string>("shell://shortcut", e => { if (e.payload === "record_toggle") void recordToggle(); }),
@@ -122,3 +128,4 @@
 {#if permWelcome.open}<PermWelcome />{/if}
 {#if whatsNew.open}<WhatsNew />{/if}
 <MeetingDialogs />
+<GuardDialog />

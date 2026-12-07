@@ -3986,6 +3986,7 @@ dependencies = [
  "rlt-core",
  "rlt-docs",
  "rlt-features",
+ "rlt-guard",
  "rlt-platform",
  "rlt-quick",
  "rlt-secrets",
@@ -4054,6 +4055,13 @@ dependencies = [
  "sha2",
  "unicode-normalization",
  "url",
+]
+
+[[package]]
+name = "rlt-guard"
+version = "3.0.5"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]

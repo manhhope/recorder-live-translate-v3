@@ -150,7 +150,9 @@ pub async fn session_start(
     // Phien moi: bo cac dong cua phien truoc khoi bo dem cua popup phu de (popup mo giua chung se lay lai bang `subtitle_lines`).
     crate::subtitle::reset_feed(&app);
     // Cung mot nguon cho cua so chinh (Channel) va cua so phu de (su kien `subtitle://live` cho chu tam).
+    let guard_app = app.clone();
     let sink: UiSink = Arc::new(move |e| {
+        crate::guard::on_event(&app, &e);
         // Dong chu (tam thoi va da chot) vao bo dem + su kien `subtitle://line` cho moi cua so.
         crate::subtitle::tee(&app, &e);
         if let Some(line) = service::subtitle_payload(&e) {
@@ -158,7 +160,9 @@ pub async fn session_start(
         }
         let _ = on_event.send(e);
     });
-    s.svc.start(params, sink).await
+    let id = s.svc.start(params, sink).await?;
+    crate::guard::on_started(&guard_app);
+    Ok(id)
 }
 
 #[tauri::command]

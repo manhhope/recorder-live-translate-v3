@@ -28,6 +28,8 @@
   import { scopeArg } from "../lib/glossary-ui.ts";
   import { DEFAULT_SRC } from "../lib/langs.ts";
   import { modal } from "../lib/modal.ts";
+  import { guard, dismissEnd } from "../lib/guard.svelte.ts";
+  import { endLabel, showEndCard, showOffChip } from "../lib/guard.ts";
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
@@ -187,6 +189,11 @@
       }
     }
   }
+  // Chong quen tat phien: nhan "Tu dung: tat" khi dang ghi (AC-QT04.4); the "da tu dung" + nut Ghi lai khi khong con ghi (AC-QT01.8).
+  const offChip = $derived(showOffChip(guard.view, active));
+  const endCard = $derived(showEndCard(guard.view, active) && guard.view.lastEnd ? endLabel(guard.view.lastEnd) : null);
+  /** Ghi lai: di dung duong nut Bat dau (yeu cau bat dau cua man Ghi), khong co duong rieng. */
+  async function resumeAfterGuard() { await dismissEnd(); app.recStartReq++; }
   const stop = () => act(api.sessionStop);
   const togglePause = () => act(state === "paused" ? api.sessionResume : api.sessionPause);
 
@@ -227,9 +234,17 @@
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
     {#if hasKey}<QuotaPill />{/if}
+    {#if offChip}<span class="bd warn" data-testid="guard-off-chip"><Icon name="warn" />{$_("guard.off.chip")}</span>{/if}
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
   </div>
 </div>
+
+{#if endCard}
+  <div class="banner" role="status" data-testid="guard-end" style="margin:8px 18px"><Icon name="stop" />
+    <span class="grow">{$_(endCard.key, { values: endCard.values })}</span>
+    <button type="button" class="btn sm primary" data-testid="guard-resume" disabled={busy || !loaded || !mode} onclick={() => void resumeAfterGuard()}><Icon name="mic" />{$_("guard.end.resume")}</button>
+    <button type="button" class="btn sm icon ghost" data-testid="guard-end-close" aria-label={$_("common.close")} onclick={() => void dismissEnd()}><Icon name="close" /></button></div>
+{/if}
 
 {#if diskBn === "low"}
   <div class="banner dkbn" role="status" data-testid="disk-low" style="margin:8px 18px"><Icon name="warn" />

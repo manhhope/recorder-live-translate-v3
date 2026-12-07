@@ -12,6 +12,7 @@ mod data_upgrade;
 mod diag;
 mod diskwatch;
 mod external;
+mod guard;
 mod meeting;
 mod quick;
 mod quota;
@@ -65,6 +66,7 @@ fn main() {
             app.manage(subtitle::SubtitleState::load(dir.clone()));
             app.manage(ask_ai::AskAiState::load(dir.clone()));
             app.manage(meeting::MeetingState::load(dir.clone()));
+            app.manage(guard::GuardState::load(dir.clone()));
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState {
@@ -108,6 +110,8 @@ fn main() {
             diag::mark("shell_setup_done");
             // N-5: bo phat hien chi chay neu nguoi dung da bat (mac dinh tat).
             meeting::start(app.handle());
+            // Chong quen tat phien: luong dem 0,5 giay, chi tac dong khi dang ghi.
+            guard::start(app.handle());
             // Tao WebView2 thu hai (prewarm quick) va doi monitor tren luong UI ngay trong `setup`, luc vong lap su kien
             // chua chay, la nghi van treo C (chua kiem tren Windows). Tri hoan: sau khi cua so main da len, chay tren luong UI.
             let qa = app.handle().clone();
@@ -227,6 +231,10 @@ fn main() {
             meeting::meeting_clear_data,
             meeting::meeting_reset_silent,
             meeting::meeting_request_permission,
+            guard::guard_get,
+            guard::guard_set_after,
+            guard::guard_answer,
+            guard::guard_dismiss_end,
             shell::shell_set_recording,
             shell::shell_set_keep_awake,
             shell::shell_set_locale,

@@ -1,0 +1,9 @@
+[package]
+name = "rlt-guard"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Chong quen tat phien (spec qt-v1, ADR thuong mai B muc 19): tu dung khi im lang, cong 'can co nguoi' truoc khi gia han lease, bo may lease (gia han som, thu lai, canh bao), bo dem bu 10 phut. Logic thuan, dong ho tiem vao; KHONG goi mang, KHONG goi Soniox."
+
+[dependencies]
+serde_json = "1"

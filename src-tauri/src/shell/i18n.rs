@@ -43,6 +43,11 @@ pub const KEYS: &[&str] = &[
     "meet.tray.tip",
     "meet.tray.start",
     "meet.tray.toggle",
+    "guard.notif.title",
+    "guard.notif.body",
+    "guard.tray.attention",
+    "guard.end.notif",
+    "guard.prompt.title",
 ];
 
 type Table = HashMap<String, String>;

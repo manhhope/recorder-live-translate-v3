@@ -38,6 +38,8 @@ export interface MockSeed {
   glossaryProjects?: { id: number; name: string }[];
   // N-5: trang thai nhac cuoc hop ban dau (mac dinh TAT, chua xac nhan phap ly, khong co app nao dang cho).
   meeting?: Partial<{ enabled: boolean; legalAck: boolean; invite: "none" | "pending" | "done"; silent: boolean; pendingApp: "zoom" | "teams" | null; permission: "unknown" | "denied" | "granted" | "elevated" }>;
+  // Chong quen tat phien (spec qt-v1): ban chup GuardView ban dau (gop de len mac dinh). Doi trong luc chay bang __rlt.setGuard(patch).
+  guard?: Record<string, unknown>;
   // N-2: bien ban co san theo phien va ngon ngu (mac dinh khong co bien ban nao). `doc` bo trong = ban nhap mau cua AI.
   minutes?: { sessionId: string; lang: "en" | "pt-PT"; doc?: any; hasAi?: boolean; hasPrev?: boolean }[];
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
@@ -177,6 +179,8 @@ export function installTauriMock(seed: MockSeed): void {
     // N-2: bien ban (Rust: minutes_* va ai_minutes_*). Khoa = `${sessionId}|${lang}`; moi muc giu doc hien tai, ban AI goc va ban truoc.
     // N-5: ban chup MeetingView (nguon su that o Rust `meeting_*`); cac lenh tra ve ban chup moi sau moi thay doi.
     meeting: { enabled: false, legalAck: false, invite: "none", apps: [{ id: "zoom", name: "Zoom", muted: false }, { id: "teams", name: "Microsoft Teams", muted: false }], silent: false, snoozedUntilMs: null, pendingApp: null, permission: "unknown", ...(seed.meeting ?? {}) } as any,
+    // Chong quen tat phien: ban chup GuardView (nguon su that o Rust `guard_*`).
+    guard: { mode: "byok", afterMin: 10, options: [5, 10, 15, 20, 30, 45, 60, 90, 120], canTurnOff: true, channelOn: false, clamped: false, prompt: null, lastEnd: null, notice: null, ...(seed.guard ?? {}) } as any,
     minutes: {} as Record<string, { lang: string; doc: any; aiDoc: any | null; prev: any | null; provider: string | null }>,
     gloss: { terms: [] as any[], projects: (seed.glossaryProjects ?? []).map(p => ({ ...p, note: null, useGlobal: true, sendToSoniox: true, sendToAi: true })) as any[], nextId: 100, sessionProject: {} as Record<string, number | null> },
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
@@ -203,6 +207,8 @@ export function installTauriMock(seed: MockSeed): void {
   rlt.addLibDoc = (name: string, format = "pdf") => { state.docs.push({ document_id: state.nextDoc++, display_name: name, format, page_count: 3, md_chars: 1200, est_tokens: 400, original_bytes: 900, warnings: [], created_at: "2026-11-14T10:00:00Z", last_used_at: null }); };
   rlt.setUpdate = (u: any) => { rlt.update = u; };
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
+  // Chong quen tat phien: doi ban chup va phat su kien toan cuc `guard://changed` nhu Rust.
+  rlt.setGuard = (patch: any) => { Object.assign(state.guard, patch); rlt.emitEvent("guard://changed", JSON.parse(JSON.stringify(state.guard))); };
   rlt.setQuota = (q: any) => { Object.assign(state.quota, q); };
   rlt.setDisk = (d: any) => { Object.assign(state.disk, d); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
@@ -1061,6 +1067,26 @@ export function installTauriMock(seed: MockSeed): void {
     meeting_clear_data: () => { state.meeting.invite = "none"; state.meeting.silent = false; state.meeting.snoozedUntilMs = null; state.meeting.apps.forEach((v: any) => { v.muted = false; }); return clone(state.meeting); },
     meeting_reset_silent: () => { state.meeting.silent = false; return clone(state.meeting); },
     meeting_request_permission: () => { state.meeting.permission = "granted"; return clone(state.meeting); },
+    // Chong quen tat phien (hop dong: src/lib/api.ts `guard*`). Loi la chuoi ngan nhu Rust: guard_confirm_required, guard_not_allowed.
+    guard_get: () => clone(state.guard),
+    guard_set_after: (a: any) => {
+      const g = state.guard;
+      if (a.minutes === null && (g.mode !== "byok" || !g.canTurnOff)) throw "guard_not_allowed";
+      if (a.minutes !== null && !g.options.includes(a.minutes)) throw "guard_not_allowed";
+      if (a.minutes === null && !a.confirmOff) throw "guard_confirm_required";
+      g.afterMin = a.minutes;
+      return clone(g);
+    },
+    guard_answer: (a: any) => {
+      const g = state.guard;
+      if (g.prompt) {
+        if (a.keep) g.prompt = null;
+        else { g.lastEnd = { reason: g.prompt.kind === "renew" ? "renew_declined" : "idle", minutes: g.prompt.silentMin, atMs: Date.now() }; g.prompt = null; if (state.run !== "idle") queueMicrotask(() => emitState("idle")); }
+      }
+      rlt.emitEvent("guard://changed", clone(g));
+      return clone(g);
+    },
+    guard_dismiss_end: () => { state.guard.lastEnd = null; return clone(state.guard); },
     // N-2 (hop dong: src/ai/minutes.ts, Rust `minutes_*`, `ai_minutes_*`). Mock giu dung hinh dang tra ve va ba ban (hien tai, AI goc, ban truoc);
     // logic bat bien (ban AI goc bat bien, chi giu mot ban truoc) kiem o test Rust `rlt-store/tests/minutes.rs`, khong lap lai o day.
     minutes_langs: (a: any) => Object.keys(state.minutes).filter(k => k.startsWith(a.sessionId + "|")).map(k => k.split("|")[1]),
