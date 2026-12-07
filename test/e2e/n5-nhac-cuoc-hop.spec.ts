@@ -43,6 +43,15 @@ for (const loc of ["en", "pt-PT", "vi"] as const) {
       await expect(sw).toBeInViewport();
     });
 
+    // Review 7.1: o khung 1100x760 ban cu van dat o en va vi, nen test tren chi bao ve pt-PT. Khung thap hon (cao 600) moi phan biet duoc ba ngon ngu.
+    test(`US-N5-01: o cua so thap (cao 600) muc nhac hop van thay duoc ngay khi mo Cai dat ${loc}`, async ({ page, rlt }) => {
+      await page.setViewportSize({ width: 1100, height: 600 });
+      await rlt.open({ locale: loc });
+      await openGeneral(rlt);
+      const sw = page.getByTestId("meeting-settings").getByRole("switch", { name: rlt.t("meet.set.toggle") });
+      await expect(sw).toBeInViewport();
+    });
+
     test(`AC-N5-01.2: loi moi hien MOT lan sau lan ghi that bai thanh cong dau tien, "De sau" thi khong hien lai ${loc}`, async ({ page, rlt }) => {
       await rlt.open({ locale: loc });
       await recordAndStop(rlt);
