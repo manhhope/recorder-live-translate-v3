@@ -212,7 +212,8 @@ fn rank(r: Role) -> u8 {
 fn read_routes() -> Vec<(&'static str, String, Role)> {
     admin_routes()
         .into_iter()
-        .filter(|r| r.kind == Kind::Read && r.method == "GET" && matches!(r.perm, PermSpec::Perm(_)))
+        // R86b (ket qua gui thu) can mot ma hang doi co that: duoc kiem trong admin_alerts.rs.
+        .filter(|r| r.kind == Kind::Read && r.method == "GET" && matches!(r.perm, PermSpec::Perm(_)) && r.code != "R86b")
         .map(|r| {
             let min = [Role::Viewer, Role::Admin, Role::Owner]
                 .into_iter()
@@ -234,13 +235,15 @@ fn co_dung_25_route_doc_cua_m2() {
     ];
     want.sort();
     assert_eq!(codes, want);
-    // Route ghi: R01b, R02 (M1) va 17 route ghi cua M3; moi route doc cua M2 khong bi doi thanh ghi.
+    // Route ghi: R01b, R02 (M1), 17 route ghi cua M3 va 5 route ghi cua M4; moi route doc cua M2 khong bi doi thanh ghi.
     let m3 = ["R14", "R15", "R16", "R17", "R18", "R18b", "R21", "R32", "R33", "R34b", "R35", "R36", "R51", "R52", "R54", "R55", "R71"];
+    let m4_write = ["R80", "R82", "R84", "R85", "R86"];
+    let m4_read = ["R86b", "R87", "R88"];
     for r in admin_routes() {
         if r.kind == Kind::Write {
-            assert!(["R01b", "R02"].contains(&r.code) || m3.contains(&r.code), "route ghi la: {}", r.code);
+            assert!(["R01b", "R02"].contains(&r.code) || m3.contains(&r.code) || m4_write.contains(&r.code), "route ghi la: {}", r.code);
         } else {
-            assert!(want.contains(&r.code) || ["R01", "R03"].contains(&r.code), "route doc la: {}", r.code);
+            assert!(want.contains(&r.code) || ["R01", "R03"].contains(&r.code) || m4_read.contains(&r.code), "route doc la: {}", r.code);
         }
     }
 }

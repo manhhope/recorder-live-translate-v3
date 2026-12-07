@@ -3,6 +3,8 @@
 //! khong dung chung middleware xac thuc voi `http.rs`. Chi chung `Service` (CSDL, dong ho, pepper, JWKS).
 
 pub mod adminlist;
+pub mod alerts;
+pub mod alerts_api;
 pub mod audit;
 pub mod cli;
 pub mod handlers;
@@ -23,6 +25,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use server::{AdminRequest, AdminResponse};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
 
@@ -153,6 +156,11 @@ pub struct AdminService {
     pub(crate) login_states: Mutex<HashMap<String, LoginState>>,
     list: Mutex<ListState>,
     write_window: Mutex<HashMap<String, (i64, u32)>>,
+    /// Kenh email (mac dinh chua noi: `NoEmail`) va so do he thong (mac dinh chua noi) cho bo canh bao M4.
+    pub(crate) email: Mutex<Arc<dyn alerts::EmailAdapter>>,
+    pub(crate) telemetry: Mutex<Arc<dyn alerts::Telemetry>>,
+    /// So yeu cau R87 dang giu (long-poll); toi da 1.
+    pub(crate) held_pulls: AtomicUsize,
 }
 
 fn err(status: u16, code: &'static str, msg: &str) -> ApiError {
@@ -198,8 +206,13 @@ impl AdminService {
             login_states: Mutex::new(HashMap::new()),
             list: Mutex::new(ListState { loaded: false, stamp: None, list: Err("chua nap".into()) }),
             write_window: Mutex::new(HashMap::new()),
+            email: Mutex::new(Arc::new(alerts::NoEmail)),
+            telemetry: Mutex::new(Arc::new(alerts::NoTelemetry)),
+            held_pulls: AtomicUsize::new(0),
         };
         let _ = a.admin_list();
+        let now0 = a.svc.clock.now();
+        a.svc.with_db(|c| alerts::init_cursor(c, now0));
         Ok(Arc::new(a))
     }
 
@@ -288,6 +301,11 @@ impl AdminService {
             return Err(if path_known { err(405, "method_not_allowed", "phuong thuc khong ho tro") } else { err(404, "not_found", "khong co duong dan nay") });
         };
         req.params = params;
+        if route.perm == PermSpec::ServiceToken {
+            // R87/R88: chi token dich vu cua Javis; khong phien, khong CSRF/Origin (khong co trinh duyet), khong lam gi khi sai token.
+            self.authenticate_service(req)?;
+            return (route.handler)(self, req);
+        }
         if !matches!(req.method.as_str(), "GET" | "HEAD") {
             self.check_origin(req)?;
         }
@@ -296,6 +314,7 @@ impl AdminService {
             PermSpec::Public => None,
             PermSpec::AnySession => None,
             PermSpec::Perm(p) => Some(p),
+            PermSpec::ServiceToken => return Err(err(500, "internal", "loi noi bo")),
         };
         if route.perm != PermSpec::Public {
             let p = self.authenticate(req, &list)?;
@@ -315,6 +334,28 @@ impl AdminService {
             req.principal = Some(p);
         }
         (route.handler)(self, req)
+    }
+
+    /// Xac thuc token dich vu: so khop ban bam SHA-256 voi token chua thu hoi. Sai thi 401 va KHONG ghi gi.
+    fn authenticate_service(&self, req: &AdminRequest) -> ApiResult<()> {
+        let bad = || err(401, "service_token_invalid", "token dich vu khong hop le hoac da thu hoi");
+        let tok = req.bearer.as_deref().filter(|t| t.starts_with(alerts::TOKEN_PREFIX) && t.len() <= 128).ok_or_else(bad)?;
+        let h = alerts::token_hash(tok);
+        let now = self.svc.clock.now();
+        self.svc.with_db(|c| -> ApiResult<()> {
+            let id: Option<String> = c.query_row("SELECT id FROM admin_service_token WHERE token_hash = ?1 AND revoked_at IS NULL", params![h], |r| r.get(0)).optional()?;
+            let id = id.ok_or_else(bad)?;
+            c.execute("UPDATE admin_service_token SET last_used_at = ?1 WHERE id = ?2", params![now, id])?;
+            Ok(())
+        })
+    }
+
+    pub fn set_email_adapter(&self, a: Arc<dyn alerts::EmailAdapter>) {
+        *self.email.lock().unwrap_or_else(|e| e.into_inner()) = a;
+    }
+
+    pub fn set_telemetry(&self, t: Arc<dyn alerts::Telemetry>) {
+        *self.telemetry.lock().unwrap_or_else(|e| e.into_inner()) = t;
     }
 
     fn check_origin(&self, req: &AdminRequest) -> ApiResult<()> {
@@ -411,6 +452,8 @@ impl AdminService {
         });
         // M3: cham tran chi 100% thi dat M1 (chan lease moi, khong cat phien dang chay).
         let _ = write::evaluate_budget(&self.svc);
+        // M4: danh gia 23 luat canh bao, xep hang doi gui tin, don hang doi het han.
+        self.alerts_tick();
     }
 
     // ---------- gioi han thu dang nhap (SEC-10): theo EMAIL, khong theo IP ----------

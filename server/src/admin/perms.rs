@@ -140,6 +140,8 @@ pub enum PermSpec {
     /// Moi phien da dang nhap, moi vai (R02, R03).
     AnySession,
     Perm(Perm),
+    /// Token dich vu cua Javis (`Authorization: Bearer rlts_...`), CHI cho R87/R88. Khong dung cookie phien, khong co vai.
+    ServiceToken,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -168,6 +170,7 @@ pub fn admin_routes() -> Vec<RouteDef> {
     use super::handlers as h;
     use super::read as r;
     use super::write as w;
+    use super::alerts_api as aa;
     vec![
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
@@ -215,6 +218,16 @@ pub fn admin_routes() -> Vec<RouteDef> {
         RouteDef { code: "R54", method: "POST", pattern: "/blocked-v1/enable", perm: PermSpec::Perm(Perm::BlockedEnable), kind: Kind::Write, audit: Some(AuditAction::BlockedV1Enable), handler: w::blocked_v1_enable },
         RouteDef { code: "R55", method: "POST", pattern: "/blocked-v1/disable", perm: PermSpec::Perm(Perm::BlockedDisable), kind: Kind::Write, audit: Some(AuditAction::BlockedV1Disable), handler: w::blocked_v1_disable },
         RouteDef { code: "R71", method: "POST", pattern: "/audit/export", perm: PermSpec::Perm(Perm::ViewAudit), kind: Kind::Write, audit: Some(AuditAction::AuditExport), handler: w::audit_export },
+        RouteDef { code: "R80", method: "PUT", pattern: "/alerts/rules/:rule_code", perm: PermSpec::Perm(Perm::AlertConfig), kind: Kind::Write, audit: Some(AuditAction::AlertRuleUpdate), handler: aa::rule_put },
+        RouteDef { code: "R82", method: "PUT", pattern: "/alerts/recipients", perm: PermSpec::Perm(Perm::AlertConfig), kind: Kind::Write, audit: Some(AuditAction::AlertRecipientUpdate), handler: aa::recipient_put },
+        RouteDef { code: "R84", method: "PUT", pattern: "/alerts/settings", perm: PermSpec::Perm(Perm::AlertConfig), kind: Kind::Write, audit: Some(AuditAction::AlertChannelUpdate), handler: aa::settings_put },
+        RouteDef { code: "R85", method: "POST", pattern: "/alerts/rules/:rule_code/snooze", perm: PermSpec::Perm(Perm::AlertSnooze), kind: Kind::Write, audit: Some(AuditAction::AlertSnooze), handler: aa::rule_snooze },
+        RouteDef { code: "R86", method: "POST", pattern: "/alerts/test", perm: PermSpec::Perm(Perm::AlertTest), kind: Kind::Write, audit: Some(AuditAction::AlertTestSend), handler: aa::test_send },
+        RouteDef { code: "R86b", method: "GET", pattern: "/alerts/test/:outbox_id", perm: PermSpec::Perm(Perm::AlertTest), kind: Kind::Read, audit: None, handler: aa::test_result },
+        // R87/R88: Javis keo hang doi va bao ket qua (ADR gui Zalo qua Javis). Xac thuc bang token dich vu, KHONG co phien/CSRF/Origin;
+        // khai la Kind::Read de khong di qua duong ghi cua nguoi dung (khong co nguoi lam de ghi nhat ky).
+        RouteDef { code: "R87", method: "GET", pattern: "/alerts/outbox", perm: PermSpec::ServiceToken, kind: Kind::Read, audit: None, handler: aa::outbox_pull },
+        RouteDef { code: "R88", method: "POST", pattern: "/alerts/outbox/ack", perm: PermSpec::ServiceToken, kind: Kind::Read, audit: None, handler: aa::outbox_ack },
     ]
 }
 
@@ -252,6 +265,9 @@ pub fn validate_routes(routes: &[RouteDef]) -> Result<(), String> {
         }
         if !seen.insert((r.method, r.pattern)) {
             return Err(format!("route {} {} {}: trung lap", r.code, r.method, r.pattern));
+        }
+        if r.perm == PermSpec::ServiceToken && (r.kind != Kind::Read || r.audit.is_some()) {
+            return Err(format!("route {} {}: token dich vu chi cho route doc/khong nhat ky nguoi dung", r.code, r.pattern));
         }
         if r.kind == Kind::Write && r.audit.is_none() {
             return Err(format!("route ghi {} {} {}: thieu ma audit", r.code, r.method, r.pattern));
@@ -344,6 +360,13 @@ mod tests {
         assert!(validate_routes(&[w]).unwrap_err().contains("thieu ma audit"));
         let w = route(PermSpec::Perm(Perm::ViewCore), Kind::Write, Some(AuditAction::FeatureSet));
         assert!(validate_routes(&[w]).unwrap_err().contains("viewer"));
+    }
+
+    #[test]
+    fn route_token_dich_vu_khong_duoc_la_route_ghi() {
+        let w = route(PermSpec::ServiceToken, Kind::Write, Some(AuditAction::FeatureSet));
+        assert!(validate_routes(&[w]).unwrap_err().contains("token dich vu"));
+        assert!(validate_routes(&[route(PermSpec::ServiceToken, Kind::Read, None)]).is_ok());
     }
 
     #[test]

@@ -29,6 +29,8 @@ pub struct AdminRequest {
     pub csrf: Option<String>,
     /// `Tailscale-User-Login`: CHI ghi lai de truy vet, khong bao gio dung de cho phep (ADR muc 5).
     pub tailscale_user: Option<String>,
+    /// Gia tri `Authorization: Bearer ...` (chi R87/R88 dung, voi token dich vu cua Javis; moi route khac bo qua).
+    pub bearer: Option<String>,
     pub body: Vec<u8>,
     pub request_id: String,
     pub params: Vec<(String, String)>,
@@ -51,6 +53,7 @@ impl AdminRequest {
             sec_fetch_site: None,
             csrf: None,
             tailscale_user: None,
+            bearer: None,
             body: vec![],
             request_id: String::new(),
             params: vec![],
@@ -159,7 +162,13 @@ pub fn read_request(stream: &TcpStream) -> Option<AdminRequest> {
             "sec-fetch-site" => req.sec_fetch_site = Some(v.to_ascii_lowercase()),
             "x-csrf-token" => req.csrf = Some(v.to_string()),
             "tailscale-user-login" => req.tailscale_user = Some(v.chars().take(254).collect()),
-            // `authorization` bi bo qua co chu y: dashboard khong nhan Bearer cua app.
+            // Bearer chi duoc doc de R87/R88 (token dich vu cua Javis) kiem tra; token cua app KHONG hop le o day vi dashboard
+            // chi so khop ban bam voi bang `admin_service_token`.
+            "authorization" => {
+                if let Some(t) = v.strip_prefix("Bearer ").or_else(|| v.strip_prefix("bearer ")) {
+                    req.bearer = Some(t.trim().chars().take(128).collect());
+                }
+            }
             _ => {}
         }
     }
@@ -169,6 +178,7 @@ pub fn read_request(stream: &TcpStream) -> Option<AdminRequest> {
 pub fn write_response(mut stream: TcpStream, r: &AdminResponse) {
     let reason = match r.status {
         200 => "OK",
+        202 => "Accepted",
         302 => "Found",
         400 => "Bad Request",
         401 => "Unauthorized",

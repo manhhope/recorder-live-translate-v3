@@ -33,7 +33,7 @@ pub const ADMIN_QUOTA_MULTIPLIER: i64 = 2;
 /// Giai han AC-AD09.5: ngat lease chi cat o may chu, khong cat luong Soniox da cap.
 pub const LEASE_TERMINATE_NOTE: &str = "Ngắt ở server; luồng Soniox đã cấp tự hết hạn tối đa khoảng 61 phút sau lúc cấp";
 
-const REASON_MIN: usize = 5;
+pub(super) const REASON_MIN: usize = 5;
 const REASON_MAX: usize = 500;
 const AUDIT_LEASE_LIST_MAX: usize = 50;
 const EXPORT_ROWS_MAX: i64 = 50_000;
@@ -42,23 +42,23 @@ const TECH_MONTH_MAX: i64 = 2_678_400;
 
 // ---------- tien ich ----------
 
-fn invalid(field: &str, msg: &str) -> ApiError {
+pub(super) fn invalid(field: &str, msg: &str) -> ApiError {
     ApiError::new(400, "invalid_field", msg).with(json!({"field": field}))
 }
 
-fn not_found() -> ApiError {
+pub(super) fn not_found() -> ApiError {
     ApiError::new(404, "not_found", "khong tim thay")
 }
 
-fn principal(req: &AdminRequest) -> ApiResult<&Principal> {
+pub(super) fn principal(req: &AdminRequest) -> ApiResult<&Principal> {
     req.principal.as_ref().ok_or_else(|| ApiError::new(401, "session_expired", "phien het han hoac bi thu hoi"))
 }
 
-fn param(req: &AdminRequest, name: &str) -> ApiResult<String> {
+pub(super) fn param(req: &AdminRequest, name: &str) -> ApiResult<String> {
     req.params.iter().find(|(k, _)| k == name).map(|(_, v)| v.clone()).ok_or_else(not_found)
 }
 
-fn body(req: &AdminRequest) -> ApiResult<Map<String, Value>> {
+pub(super) fn body(req: &AdminRequest) -> ApiResult<Map<String, Value>> {
     if req.body.is_empty() {
         return Ok(Map::new());
     }
@@ -69,7 +69,7 @@ fn body(req: &AdminRequest) -> ApiResult<Map<String, Value>> {
 }
 
 /// Chuoi tuy chon: thieu hoac rong -> `None`; sai kieu hoac qua dai -> `invalid_field`.
-fn text(m: &Map<String, Value>, key: &str, max: usize) -> ApiResult<Option<String>> {
+pub(super) fn text(m: &Map<String, Value>, key: &str, max: usize) -> ApiResult<Option<String>> {
     match m.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(Value::String(s)) => {
@@ -87,7 +87,7 @@ fn text(m: &Map<String, Value>, key: &str, max: usize) -> ApiResult<Option<Strin
 }
 
 /// Ly do bat buoc: thieu hoac ngan hon `min` ky tu -> `400 reason_required`.
-fn reason(m: &Map<String, Value>, min: usize) -> ApiResult<String> {
+pub(super) fn reason(m: &Map<String, Value>, min: usize) -> ApiResult<String> {
     match text(m, "reason", REASON_MAX) {
         Ok(Some(r)) if r.chars().count() >= min => Ok(r),
         Ok(_) | Err(_) => Err(ApiError::new(400, "reason_required", "can ly do (toi thieu vai ky tu)").with(json!({"min_length": min}))),
@@ -101,7 +101,7 @@ fn require_phrase(m: &Map<String, Value>, expected: &str) -> ApiResult<()> {
     }
 }
 
-fn flag(m: &Map<String, Value>, key: &str, default: bool) -> ApiResult<bool> {
+pub(super) fn flag(m: &Map<String, Value>, key: &str, default: bool) -> ApiResult<bool> {
     match m.get(key) {
         None | Some(Value::Null) => Ok(default),
         Some(Value::Bool(b)) => Ok(*b),
@@ -110,14 +110,14 @@ fn flag(m: &Map<String, Value>, key: &str, default: bool) -> ApiResult<bool> {
 }
 
 /// So nguyen tuy chon (so thuc nhu 1.5 bi tu choi).
-fn int(m: &Map<String, Value>, key: &str) -> ApiResult<Option<i64>> {
+pub(super) fn int(m: &Map<String, Value>, key: &str) -> ApiResult<Option<i64>> {
     match m.get(key) {
         None | Some(Value::Null) => Ok(None),
         Some(v) => v.as_i64().map(Some).ok_or_else(|| invalid(key, "phai la so nguyen")),
     }
 }
 
-fn int_required(m: &Map<String, Value>, key: &str) -> ApiResult<i64> {
+pub(super) fn int_required(m: &Map<String, Value>, key: &str) -> ApiResult<i64> {
     int(m, key)?.ok_or_else(|| invalid(key, "bat buoc"))
 }
 
@@ -158,15 +158,15 @@ fn parse_day(s: &str) -> Option<i64> {
     Some(days_from_civil(y, m, d) * DAY)
 }
 
-fn ok_json(v: Value) -> ApiResult<AdminResponse> {
+pub(super) fn ok_json(v: Value) -> ApiResult<AdminResponse> {
     Ok(AdminResponse::json(200, v))
 }
 
-fn forbidden_role(detail: &str) -> ApiError {
+pub(super) fn forbidden_role(detail: &str) -> ApiError {
     ApiError::new(403, "forbidden_role", "vai hien tai khong du quyen cho thao tac nay").with(json!({"detail": detail}))
 }
 
-fn system_actor() -> Actor {
+pub(super) fn system_actor() -> Actor {
     Actor { email: "system@dashboard".into(), role: ActorRole::System }
 }
 
@@ -522,7 +522,7 @@ pub fn service_pause(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
 }
 
 /// Chi uoc tinh (gia cao) cua ngay va thang hien tai, theo micro-USD.
-fn spend_now(c: &Connection, now: i64, high: i64) -> ApiResult<(i64, i64)> {
+pub(super) fn spend_now(c: &Connection, now: i64, high: i64) -> ApiResult<(i64, i64)> {
     let (m0, m1) = month_bounds_days(now);
     let d0 = day_of(now) * DAY;
     let day = cost_micro(usage_between(c, d0, d0 + DAY)?, high);

@@ -803,7 +803,7 @@ pub fn alert_rules(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRespo
 }
 
 /// Che dia chi nguoi nhan: email giu ky tu dau va ten mien, ma Zalo giu 3 ky tu cuoi.
-fn mask_address(addr: &str) -> String {
+pub(super) fn mask_address(addr: &str) -> String {
     match addr.split_once('@') {
         Some((user, domain)) => format!("{}***@{domain}", user.chars().next().map(String::from).unwrap_or_default()),
         None => {
