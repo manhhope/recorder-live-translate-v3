@@ -13,6 +13,7 @@
 
 use crate::config::Secret;
 use crate::idtoken;
+use crate::limits::AttemptErr;
 use crate::service::{ApiError, ApiResult, Service};
 use rusqlite::{params, OptionalExtension};
 use serde_json::{json, Value};
@@ -20,7 +21,6 @@ use std::time::Duration;
 
 /// So lan doi code toi da cho mot nonce (chong dung may chu lam cong goi Google vo han).
 const MAX_ATTEMPTS_PER_NONCE: u8 = 3;
-const MAX_TRACKED_NONCES: usize = 4096;
 const MAX_CODE_LEN: usize = 2048;
 const MAX_UPSTREAM_BODY: usize = 64 * 1024;
 
@@ -145,21 +145,17 @@ impl Service {
             .unwrap()
             .query_row("SELECT expires_at FROM auth_nonce WHERE nonce = ?1", params![nonce], |r| r.get(0))
             .optional()?;
-        match exp {
+        let expires_at = match exp {
             None => return Err(ApiError::new(400, "nonce_unknown", "nonce khong ton tai")),
             Some(e) if e <= now => return Err(ApiError::new(400, "nonce_expired", "nonce het han")),
-            Some(_) => {}
+            Some(e) => e,
+        };
+        let r = self.exchange_attempts.lock().unwrap().attempt(nonce, expires_at, now, MAX_ATTEMPTS_PER_NONCE);
+        match r {
+            Ok(()) => Ok(()),
+            Err(AttemptErr::TooMany) => Err(ApiError::new(429, "too_many_attempts", "qua nhieu lan doi ma, hay dang nhap lai")),
+            Err(AttemptErr::Busy) => Err(ApiError::new(503, "busy", "may chu dang ban, thu lai sau").with(json!({"retry_after": 30}))),
         }
-        let mut m = self.exchange_attempts.lock().unwrap();
-        if m.len() >= MAX_TRACKED_NONCES {
-            m.clear();
-        }
-        let n = m.entry(nonce.to_string()).or_insert(0);
-        if *n >= MAX_ATTEMPTS_PER_NONCE {
-            return Err(ApiError::new(429, "too_many_attempts", "qua nhieu lan doi ma, hay dang nhap lai"));
-        }
-        *n += 1;
-        Ok(())
     }
 
     pub fn exchange_code(&self, req: &ExchangeReq) -> ApiResult<Value> {
@@ -204,6 +200,7 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::config::Config;
 
     #[test]
     fn redact_removes_plain_urlencoded_and_json_forms() {
@@ -222,6 +219,95 @@ mod tests {
         let e = upstream_error(&secret, 500, &body);
         assert_eq!((e.status, e.code), (502, "idp_error"));
         assert!(!e.message.contains("GOCSPX") && !e.message.contains("xyz"), "{}", e.message);
+    }
+
+    fn flood_svc() -> Service {
+        let cfg = Config { google_client_secret: Secret::new("bi-mat-gia-cho-test"), ..Config::default() };
+        Service::in_memory(cfg, crate::util::Clock::system())
+    }
+
+    fn nonce_of(s: &Service) -> String {
+        s.new_nonce().unwrap()["nonce"].as_str().unwrap().to_string()
+    }
+
+    /// Ke gui hang nghin nonce, moi nonce thu doi code, de day bo dem: nonce da dung het 3 luot van bi chan.
+    #[test]
+    fn flood_of_nonces_never_resets_the_three_attempt_limit() {
+        let s = flood_svc();
+        let victim = nonce_of(&s);
+        for _ in 0..3 {
+            s.check_exchange_nonce(&victim).unwrap();
+        }
+        assert_eq!(s.check_exchange_nonce(&victim).unwrap_err().code, "too_many_attempts");
+        let mut busy = 0;
+        for _ in 0..(crate::limits::MAX_TRACKED_NONCES + 3000) {
+            let n = nonce_of(&s);
+            match s.check_exchange_nonce(&n) {
+                Ok(()) => {}
+                Err(e) => {
+                    assert_eq!(e.code, "busy", "{}", e.message);
+                    busy += 1;
+                }
+            }
+            // sau moi dot flood, nonce cu van khong duoc thu lai
+            assert_eq!(s.check_exchange_nonce(&victim).unwrap_err().code, "too_many_attempts");
+        }
+        assert!(busy > 0, "bo dem phai day trong kich ban nay");
+        assert!(s.exchange_attempts.lock().unwrap().tracked() <= crate::limits::MAX_TRACKED_NONCES);
+    }
+
+    /// Khi nonce het han, muc cua no duoc loai theo han, bo dem khong day mai.
+    #[test]
+    fn expired_nonces_are_evicted_by_deadline() {
+        let s = flood_svc();
+        for _ in 0..crate::limits::MAX_TRACKED_NONCES {
+            let n = nonce_of(&s);
+            s.check_exchange_nonce(&n).unwrap();
+        }
+        assert_eq!(s.check_exchange_nonce(&nonce_of(&s)).unwrap_err().code, "busy");
+        s.clock.advance(s.cfg.nonce_ttl + 1);
+        let n = nonce_of(&s);
+        s.check_exchange_nonce(&n).unwrap();
+        assert_eq!(s.exchange_attempts.lock().unwrap().tracked(), 1);
+    }
+
+    /// Duong HTTP-nonce: ke gui nhieu nonce thi bi 429 theo IP, roi theo toan cuc, nen khong the lam day bo dem.
+    #[test]
+    fn nonce_endpoint_is_rate_limited_per_ip_and_globally() {
+        let s = flood_svc();
+        let (per_ip, global) = (s.cfg.nonce_per_ip_per_min as usize, s.cfg.nonce_global_per_min as usize);
+        for _ in 0..per_ip {
+            s.new_nonce_for("9.9.9.9").unwrap();
+        }
+        let e = s.new_nonce_for("9.9.9.9").unwrap_err();
+        assert_eq!((e.status, e.code), (429, "rate_limited"));
+        // IP khac van duoc cap, den khi cham tran toan cuc
+        let mut ok = per_ip;
+        for i in 0..(global * 2) {
+            if s.new_nonce_for(&format!("10.0.{}.{}", i / 250, i % 250)).is_ok() {
+                ok += 1;
+            }
+        }
+        assert_eq!(ok, global, "tong nonce cap trong 1 phut phai dung bang tran toan cuc");
+        let e = s.new_nonce_for("203.0.113.7").unwrap_err();
+        assert_eq!((e.status, e.code), (429, "rate_limited"));
+        // het cua so 60 giay thi cap lai
+        s.clock.advance(61);
+        s.new_nonce_for("9.9.9.9").unwrap();
+    }
+
+    /// Nonce mot IP lay duoc trong 1 gio: khong the dung de dat ke gui vuot 3 luot (so nonce bi chan o nguon).
+    #[test]
+    fn one_ip_cannot_collect_enough_nonces_to_fill_the_tracker_within_a_ttl() {
+        let s = flood_svc();
+        let mut got = 0;
+        for _ in 0..10_000 {
+            if s.new_nonce_for("198.51.100.1").is_ok() {
+                got += 1;
+            }
+        }
+        assert_eq!(got as i64, s.cfg.nonce_per_ip_per_min);
+        assert!(got < crate::limits::MAX_TRACKED_NONCES);
     }
 
     #[test]

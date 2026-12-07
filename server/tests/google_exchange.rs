@@ -277,3 +277,48 @@ fn defaults_keep_blocked_v1_on_and_no_secret() {
     assert!(c.google_client_secret.is_none());
     assert_eq!(c.google_token_url, "https://oauth2.googleapis.com/token");
 }
+
+// ---------------------------------------------------------------- Debug khong lo bi mat
+
+/// In `{:?}` that cua Service (va Config trong no) roi khang dinh khong lo pepper, fake_secret hay bi mat Google.
+#[test]
+fn debug_of_service_and_config_never_contains_pepper_or_secrets() {
+    const PEPPER: &str = "PEPPER-GIA-DEBUG-0123456789";
+    const FAKE: &str = "FAKE-IDP-GIA-DEBUG-555666";
+    let cfg = Config {
+        pepper: PEPPER.as_bytes().to_vec(),
+        fake_secret: FAKE.as_bytes().to_vec(),
+        google_client_secret: Secret::new(RIGHT_SECRET),
+        ..Config::default()
+    };
+    let svc = Service::in_memory(cfg.clone(), Clock::system());
+    let (pep_bytes, fake_bytes) = (format!("{:?}", cfg.pepper), format!("{:?}", cfg.fake_secret));
+    for out in [format!("{cfg:?}"), format!("{cfg:#?}"), format!("{svc:?}"), format!("{svc:#?}"), format!("{:?}", Arc::new(svc))] {
+        for v in [PEPPER, "0123456789", FAKE, "555666", RIGHT_SECRET, pep_bytes.as_str(), fake_bytes.as_str()] {
+            assert!(!out.contains(v), "Debug lo {v:?}: {out}");
+        }
+        assert!(out.contains("Config"), "{out}");
+    }
+}
+
+// ---------------------------------------------------------------- gioi han tan suat qua HTTP
+
+fn post_nonce(base: &str) -> (u16, String) {
+    let resp = reqwest::blocking::Client::new().post(format!("{base}/v1/auth/nonce")).send().unwrap();
+    (resp.status().as_u16(), resp.text().unwrap())
+}
+
+#[test]
+fn http_nonce_route_returns_429_after_per_ip_limit() {
+    let r = rig(Some(RIGHT_SECRET));
+    let srv = serve(r.svc.clone(), "127.0.0.1:0", None).unwrap();
+    let limit = r.svc.cfg.nonce_per_ip_per_min;
+    for i in 0..limit {
+        let (s, b) = post_nonce(&srv.url());
+        assert_eq!(s, 200, "lan {i}: {b}");
+    }
+    let (s, b) = post_nonce(&srv.url());
+    assert_eq!(s, 429, "{b}");
+    assert!(b.contains("rate_limited") && b.contains("retry_after"), "{b}");
+    assert!(!b.contains(RIGHT_SECRET));
+}

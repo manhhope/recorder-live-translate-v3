@@ -19,6 +19,8 @@ pub struct Request {
     pub query: Vec<(String, String)>,
     pub bearer: Option<String>,
     pub body: Vec<u8>,
+    /// Dia chi ket noi that (de gioi han tan suat); `None` khi khong biet (kiem thu goi `handle` truc tiep).
+    pub peer: Option<std::net::IpAddr>,
 }
 
 pub struct Response {
@@ -81,7 +83,10 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
     let ok = |v: Value| Ok(json_resp(200, v));
     match (r.method.as_str(), r.path.as_str()) {
         ("GET", "/healthz") => ok(json!({"ok": true})),
-        ("POST", "/v1/auth/nonce") => ok(svc.new_nonce()?),
+        ("POST", "/v1/auth/nonce") => match r.peer {
+            Some(ip) => ok(svc.new_nonce_for(&ip.to_string())?),
+            None => ok(svc.new_nonce_for("unknown")?),
+        },
         ("POST", "/v1/auth/google/exchange") => {
             let b = parse_json(&r.body)?;
             ok(svc.exchange_code(&ExchangeReq {
@@ -150,6 +155,7 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
 }
 
 fn read_request(stream: &TcpStream) -> Option<Request> {
+    let peer = stream.peer_addr().ok().map(|a| a.ip());
     let mut rd = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     rd.read_line(&mut line).ok()?;
@@ -183,6 +189,7 @@ fn read_request(stream: &TcpStream) -> Option<Request> {
         query: url.query_pairs().into_owned().collect(),
         bearer,
         body,
+        peer,
     })
 }
 

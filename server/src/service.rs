@@ -47,8 +47,17 @@ pub struct Service {
     pub fake: crate::fake_google::FakeProvider,
     /// Bo khoa Google de kiem chu ky ID token (RS256). Mac dinh la JWKS that.
     pub jwks: crate::jwks::JwksCache,
-    /// So lan doi code da thu theo nonce (google_exchange).
-    pub(crate) exchange_attempts: Mutex<std::collections::HashMap<String, u8>>,
+    /// So lan doi code da thu theo nonce (google_exchange). Bo nho co can, loai theo han (khong bao gio `clear`).
+    pub(crate) exchange_attempts: Mutex<crate::limits::ExchangeTracker>,
+    /// Gioi han tan suat cap nonce theo IP va toan cuc.
+    pub(crate) nonce_limiter: Mutex<crate::limits::NonceLimiter>,
+}
+
+/// `Debug` thu cong: khong in CSDL, bo dem hay khoa; `cfg` da tu che pepper va fake_secret.
+impl std::fmt::Debug for Service {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Service").field("cfg", &self.cfg).finish_non_exhaustive()
+    }
 }
 
 #[derive(Debug, Clone)]
@@ -95,7 +104,7 @@ pub(crate) fn normalize_email(e: &str) -> String {
 
 impl Service {
     pub fn new(cfg: Config, clock: Clock, conn: Connection) -> Service {
-        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default() }
+        Service { db: Mutex::new(conn), cfg, clock, fake: Default::default(), jwks: crate::jwks::JwksCache::google(), exchange_attempts: Default::default(), nonce_limiter: Default::default() }
     }
 
     /// Thay nguon JWKS (kiem thu dung nguon gia, khong cham mang).
@@ -127,6 +136,24 @@ impl Service {
 
     // ---------- nonce ----------
 
+    /// Cap nonce cho mot yeu cau HTTP: gioi han theo IP roi toan cuc truoc, vuot thi 429 va KHONG cap.
+    /// `ip` la dia chi ket noi that (sau proxy thi la dia chi proxy: dat gioi han o proxy hoac dung gioi han toan cuc).
+    pub fn new_nonce_for(&self, ip: &str) -> ApiResult<Value> {
+        // Cau hinh sai thi tu choi truoc, de ke gui don khong tieu hao luot cua nguoi khac.
+        if self.cfg.google_client_id.is_empty() || !self.cfg.google_login_ready() {
+            return self.new_nonce();
+        }
+        let r = self.nonce_limiter.lock().unwrap().check(ip, self.clock.now(), self.cfg.nonce_per_ip_per_min, self.cfg.nonce_global_per_min);
+        match r {
+            Ok(()) => self.new_nonce(),
+            Err(crate::limits::LimitErr::PerIp) => {
+                Err(ApiError::new(429, "rate_limited", "qua nhieu yeu cau nonce tu dia chi nay").with(json!({"retry_after": 60})))
+            }
+            Err(crate::limits::LimitErr::Global) => Err(ApiError::new(429, "rate_limited", "he thong dang qua tai").with(json!({"retry_after": 30}))),
+        }
+    }
+
+    /// Cap nonce KHONG gioi han tan suat: cho kiem thu va ma noi bo tin cay. Duong HTTP dung `new_nonce_for`.
     pub fn new_nonce(&self) -> ApiResult<Value> {
         if self.cfg.google_client_id.is_empty() {
             return Err(ApiError::new(503, "idp_not_configured", "chua cau hinh OAuth client (V-6)"));
