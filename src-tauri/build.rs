@@ -8,6 +8,15 @@
 /// `subtitle_*`: cửa sổ phụ đề (M2-07).
 pub const APP_COMMANDS: &[&str] = &[
     "core_version",
+    "meeting_get",
+    "meeting_set_enabled",
+    "meeting_dismiss_invite",
+    "meeting_note_recording_success",
+    "meeting_set_app_muted",
+    "meeting_respond",
+    "meeting_clear_data",
+    "meeting_reset_silent",
+    "meeting_request_permission",
     "diag_open_logs",
     "diag_js",
     "open_external",

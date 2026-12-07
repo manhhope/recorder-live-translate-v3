@@ -97,7 +97,9 @@ fn check_date(s: &str) -> Result<()> {
     let ok_shape = b.len() == 10
         && b[4] == b'-'
         && b[7] == b'-'
-        && b.iter().enumerate().all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
+        && b.iter()
+            .enumerate()
+            .all(|(i, c)| i == 4 || i == 7 || c.is_ascii_digit());
     if !ok_shape {
         return Err(AiError::Ses("invalid_date"));
     }
@@ -156,7 +158,11 @@ fn read_session_lines(st: &Store, session_id: &str) -> Result<Vec<SesLineIn>> {
         .list_caption_lines(session_id)?
         .into_iter()
         .filter(|l| l.line_type == "speech")
-        .filter(|l| l.source_text.as_deref().is_some_and(|t| !t.trim().is_empty()))
+        .filter(|l| {
+            l.source_text
+                .as_deref()
+                .is_some_and(|t| !t.trim().is_empty())
+        })
         .map(|l| {
             let sp = l.speaker_key.as_ref().and_then(|k| speakers.get(k));
             SesLineIn {
@@ -259,7 +265,9 @@ impl AiService {
         exclude_session_id: Option<&str>,
     ) -> Result<Vec<SessionBriefDto>> {
         let range = clean_range(from, to)?;
-        let q = name.map(normalize_for_search).filter(|s| !s.trim().is_empty());
+        let q = name
+            .map(normalize_for_search)
+            .filter(|s| !s.trim().is_empty());
         let st = self.db();
         let all = st.list_session_briefs(&range)?;
         Ok(all
@@ -476,7 +484,17 @@ mod tests {
     fn dates_are_validated_strictly() {
         assert!(check_date("2026-02-28").is_ok());
         assert!(check_date("2028-02-29").is_ok());
-        for bad in ["2026-02-29", "2026-13-01", "2026-00-10", "2026-1-01", "1999-12-31", "2101-01-01", "2026-04-31", "abcd-ef-gh", "2026-04-3 "] {
+        for bad in [
+            "2026-02-29",
+            "2026-13-01",
+            "2026-00-10",
+            "2026-1-01",
+            "1999-12-31",
+            "2101-01-01",
+            "2026-04-31",
+            "abcd-ef-gh",
+            "2026-04-3 ",
+        ] {
             assert_eq!(check_date(bad), Err(AiError::Ses("invalid_date")), "{bad}");
         }
     }
@@ -484,8 +502,14 @@ mod tests {
     #[test]
     fn range_order_and_blank_handling() {
         assert!(clean_range(None, None).unwrap().from.is_none());
-        assert!(clean_range(Some(" "), Some("2026-05-01")).unwrap().from.is_none());
-        assert_eq!(clean_range(Some("2026-05-02"), Some("2026-05-01")), Err(AiError::Ses("date_order")));
+        assert!(clean_range(Some(" "), Some("2026-05-01"))
+            .unwrap()
+            .from
+            .is_none());
+        assert_eq!(
+            clean_range(Some("2026-05-02"), Some("2026-05-01")),
+            Err(AiError::Ses("date_order"))
+        );
         assert!(clean_range(Some("2026-05-01"), Some("2026-05-01")).is_ok());
     }
 }

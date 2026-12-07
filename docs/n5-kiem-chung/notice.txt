@@ -1,0 +1,9 @@
+# NOTICE regenerate (cargo license win+mac, cargo about, gen-notice)
+them: notify-rust 4.19.0, tauri-plugin-notification 2.8.1, tauri-winrt-notification 0.8.1 (Windows), mac-notification-sys 0.6.15 (macOS); giay phep Apache-2.0 OR MIT
+NOTICE: 416 crates, 52 npm packages
+exit=0
+ NOTICE                                       | 10 +++++++++-
+ third-party/cargo-about-licenses.txt         |  4 ++++
+ third-party/cargo-license-macos-aarch64.tsv  |  3 +++
+ third-party/cargo-license-windows-x86_64.tsv |  3 +++
+ 4 files changed, 19 insertions(+), 1 deletion(-)

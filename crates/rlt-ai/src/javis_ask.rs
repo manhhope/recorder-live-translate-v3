@@ -26,9 +26,7 @@ use rlt_javis_ask::session::{
 };
 use rlt_javis_ask::sse::{Packet, SseParser};
 use rlt_javis_ask::token::{scrub, tokens_equal, validate_token_format};
-use rlt_javis_ask::turn::{
-    LimitError, Limits, TurnState, DEADLINE_MS, STILL_WORKING_AFTER_MS,
-};
+use rlt_javis_ask::turn::{LimitError, Limits, TurnState, DEADLINE_MS, STILL_WORKING_AFTER_MS};
 use rlt_javis_ask::url_class::normalized_base;
 use rlt_javis_ask::{classify_base_url, UrlClass, UrlError, UrlRules};
 use rlt_secrets::{SecretKind, SecretValue};
@@ -116,7 +114,11 @@ struct ActiveGuard<'a> {
 
 impl Drop for ActiveGuard<'_> {
     fn drop(&mut self) {
-        self.rt.limits.lock().unwrap_or_else(|e| e.into_inner()).finish(self.chat);
+        self.rt
+            .limits
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .finish(self.chat);
     }
 }
 
@@ -267,8 +269,12 @@ const BRAIN_COLS: &str = "brain_id, label, path, path_norm, server_path, verify_
 
 fn load_brains(st: &Store) -> Result<Vec<Brain>> {
     let c = st.conn();
-    let mut q = c.prepare(&format!("SELECT {BRAIN_COLS} FROM javis_ask_brains ORDER BY brain_id"))?;
-    let rows = q.query_map([], brain_from)?.collect::<rusqlite::Result<Vec<_>>>()?;
+    let mut q = c.prepare(&format!(
+        "SELECT {BRAIN_COLS} FROM javis_ask_brains ORDER BY brain_id"
+    ))?;
+    let rows = q
+        .query_map([], brain_from)?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
     Ok(rows)
 }
 
@@ -351,8 +357,9 @@ fn upsert_turn(
     elapsed_ms: Option<u64>,
     chars: usize,
 ) -> Result<()> {
-    let seen: Option<String> =
-        seen.map(|s| s.chars().take(500).collect::<String>()).filter(|s| !s.is_empty());
+    let seen: Option<String> = seen
+        .map(|s| s.chars().take(500).collect::<String>())
+        .filter(|s| !s.is_empty());
     st.conn().execute(
         "INSERT INTO ai_javis_turns (ai_message_id, turn_state, brain_check, server_brain_seen, elapsed_ms, chars_sent, is_verify) \
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, 0) \
@@ -413,23 +420,25 @@ fn brain_norm_of(st: &Store, raw: &Raw) -> Result<Option<String>> {
 
 /// Dong y chu con hieu luc cho (dia chi, duong brain)? (AC-108.3)
 fn consent_current(raw: &Raw, brain_norm: Option<&str>) -> bool {
-    let (Some(base), Some(norm)) = (raw.base_url.as_deref(), brain_norm) else { return false };
+    let (Some(base), Some(norm)) = (raw.base_url.as_deref(), brain_norm) else {
+        return false;
+    };
     raw.consent_version.as_deref() == Some(CONSENT_VERSION)
         && raw.consent_dest_hash.as_deref() == Some(consent_dest_hash(base, norm).as_str())
 }
 
 /// Dong bo Javis (ADR-23) dang bat va cung dia chi may chu voi Hoi AI? Chi doc cot `javis_*` cua `settings`; khong cham token.
 fn sync_overlaps(st: &Store, ask_base: Option<&str>) -> bool {
-    let Some(ask) = ask_base.and_then(|b| normalized_base(b).ok()) else { return false };
+    let Some(ask) = ask_base.and_then(|b| normalized_base(b).ok()) else {
+        return false;
+    };
     let row = st.conn().query_row(
         "SELECT javis_enabled, javis_base_url FROM settings WHERE settings_id = 1",
         [],
         |r| Ok((r.get::<_, i64>(0)?, r.get::<_, Option<String>>(1)?)),
     );
     match row {
-        Ok((1, Some(sync))) => {
-            normalized_base(&sync).is_ok_and(|s| s.eq_ignore_ascii_case(&ask))
-        }
+        Ok((1, Some(sync))) => normalized_base(&sync).is_ok_and(|s| s.eq_ignore_ascii_case(&ask)),
         _ => false,
     }
 }
@@ -527,8 +536,7 @@ impl AiService {
             reason,
             token_saved: raw.token_saved,
             consent_current: cc,
-            doc_consent_current: cc
-                && raw.doc_consent_version.as_deref() == Some(CONSENT_VERSION),
+            doc_consent_current: cc && raw.doc_consent_version.as_deref() == Some(CONSENT_VERSION),
             default_brain_id: raw.default_brain_id,
             default_brain_label: brain.as_ref().map(|b| b.label.clone()),
             default_brain_path: brain.as_ref().map(|b| b.path.clone()),
@@ -548,7 +556,13 @@ impl AiService {
     ) -> Result<()> {
         let trimmed = base_url.trim();
         // Khong cho thong tin dang nhap trong dia chi (D10).
-        let authority = trimmed.split("://").nth(1).unwrap_or("").split('/').next().unwrap_or("");
+        let authority = trimmed
+            .split("://")
+            .nth(1)
+            .unwrap_or("")
+            .split('/')
+            .next()
+            .unwrap_or("");
         if authority.contains('@') || trimmed.chars().count() > 500 {
             return Err(AiError::Javis("javis_url_invalid"));
         }
@@ -626,12 +640,7 @@ impl AiService {
         Ok(())
     }
 
-    pub fn javis_brain_save(
-        &self,
-        brain_id: Option<i64>,
-        label: &str,
-        path: &str,
-    ) -> Result<i64> {
+    pub fn javis_brain_save(&self, brain_id: Option<i64>, label: &str, path: &str) -> Result<i64> {
         let label = label.trim();
         if label.is_empty() || label.chars().count() > 80 {
             return Err(AiError::InvalidInput("javis_brain_label".into()));
@@ -665,7 +674,10 @@ impl AiService {
     }
 
     pub fn javis_brain_remove(&self, brain_id: i64) -> Result<()> {
-        self.db().conn().execute("DELETE FROM javis_ask_brains WHERE brain_id = ?1", [brain_id])?;
+        self.db().conn().execute(
+            "DELETE FROM javis_ask_brains WHERE brain_id = ?1",
+            [brain_id],
+        )?;
         Ok(())
     }
 
@@ -688,7 +700,10 @@ impl AiService {
         }
         let st = self.db();
         let raw = load_raw(&st)?;
-        let base = raw.base_url.clone().ok_or(AiError::Javis("javis_not_configured"))?;
+        let base = raw
+            .base_url
+            .clone()
+            .ok_or(AiError::Javis("javis_not_configured"))?;
         let norm = brain_norm_of(&st, &raw)?.ok_or(AiError::Javis("javis_no_brain"))?;
         match kind {
             "text" => {
@@ -782,7 +797,10 @@ enum StreamEnd {
 }
 
 fn now_unix_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 fn make_client(t: &Timings) -> std::result::Result<reqwest::Client, AskErrorCode> {
@@ -793,7 +811,11 @@ fn make_client(t: &Timings) -> std::result::Result<reqwest::Client, AskErrorCode
         .map_err(|_| AskErrorCode::Unreachable)
 }
 
-fn url_for(base: &str, ep: &Endpoint, query: Option<&str>) -> std::result::Result<String, AskErrorCode> {
+fn url_for(
+    base: &str,
+    ep: &Endpoint,
+    query: Option<&str>,
+) -> std::result::Result<String, AskErrorCode> {
     let path = ep.path().ok_or(AskErrorCode::BadResponse)?;
     if !path_allowed(&path) {
         return Err(AskErrorCode::BadResponse);
@@ -951,16 +973,23 @@ impl AiService {
             };
             for p in packets {
                 match p {
-                    Packet::Status { content } => {
-                        on_ev(Ev::Status(scrub_server_text(&content, Some(c.token.expose()))))
-                    }
+                    Packet::Status { content } => on_ev(Ev::Status(scrub_server_text(
+                        &content,
+                        Some(c.token.expose()),
+                    ))),
                     Packet::Error { .. } => return StreamEnd::FailedServer,
-                    Packet::Response { ok, text, session, .. } => {
+                    Packet::Response {
+                        ok, text, session, ..
+                    } => {
                         // Goi cua phien khac bi bo qua (loc theo khoa, D5 diem 5).
                         if !response_session_matches(session.as_deref(), key) {
                             continue;
                         }
-                        return if ok { StreamEnd::Response(text) } else { StreamEnd::FailedServer };
+                        return if ok {
+                            StreamEnd::Response(text)
+                        } else {
+                            StreamEnd::FailedServer
+                        };
                     }
                 }
             }
@@ -981,10 +1010,18 @@ impl AiService {
     ) -> (Option<String>, BrainOutcome) {
         let hex = match known_hex {
             Some(h) => Some(h.to_string()),
-            None => self.javis_pair(c, key, agent.unwrap_or(""), sent_at_ms).await,
+            None => {
+                self.javis_pair(c, key, agent.unwrap_or(""), sent_at_ms)
+                    .await
+            }
         };
-        let Some(hex) = hex else { return (None, BrainOutcome::Unconfirmed) };
-        let body = match self.javis_get(c, &Endpoint::Session(hex.clone()), None).await {
+        let Some(hex) = hex else {
+            return (None, BrainOutcome::Unconfirmed);
+        };
+        let body = match self
+            .javis_get(c, &Endpoint::Session(hex.clone()), None)
+            .await
+        {
             Ok(b) => b,
             Err(_) => return (Some(hex), BrainOutcome::Unconfirmed),
         };
@@ -1000,7 +1037,13 @@ impl AiService {
         (Some(hex), outcome)
     }
 
-    async fn javis_pair(&self, c: &Conn, key: &str, agent: &str, sent_at_ms: i64) -> Option<String> {
+    async fn javis_pair(
+        &self,
+        c: &Conn,
+        key: &str,
+        agent: &str,
+        sent_at_ms: i64,
+    ) -> Option<String> {
         if let Ok(body) = self.javis_get(c, &Endpoint::Sessions, None).await {
             match pair_session(&parse_sessions(&body), key, agent, sent_at_ms) {
                 Pairing::Paired(id) => return Some(id),
@@ -1010,7 +1053,9 @@ impl AiService {
         }
         let q = format!("?q=%5Brlt-{key}%5D");
         if let Ok(body) = self.javis_get(c, &Endpoint::SessionsSearch, Some(&q)).await {
-            if let Pairing::Paired(id) = pair_session(&parse_sessions(&body), key, agent, sent_at_ms) {
+            if let Pairing::Paired(id) =
+                pair_session(&parse_sessions(&body), key, agent, sent_at_ms)
+            {
                 return Some(id);
             }
         }
@@ -1020,7 +1065,11 @@ impl AiService {
     /// Kiem tra ket noi: GET /health va /version. Khoa 60 s sau mot lan 429.
     pub async fn javis_test_connection(&self) -> Result<TestConnectionDto> {
         {
-            let mut g = self.javis.test_locked_until.lock().unwrap_or_else(|e| e.into_inner());
+            let mut g = self
+                .javis
+                .test_locked_until
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
             if let Some(until) = *g {
                 if Instant::now() < until {
                     return Err(AiError::RateLimited);
@@ -1035,33 +1084,57 @@ impl AiService {
         };
         let fail = |code: AskErrorCode| {
             if code == AskErrorCode::RateLimited {
-                *self.javis.test_locked_until.lock().unwrap_or_else(|e| e.into_inner()) =
+                *self
+                    .javis
+                    .test_locked_until
+                    .lock()
+                    .unwrap_or_else(|e| e.into_inner()) =
                     Some(Instant::now() + Duration::from_secs(60));
             }
             jerr(code)
         };
-        self.javis_get(&c, &Endpoint::Health, None).await.map_err(fail)?;
-        let body = self.javis_get(&c, &Endpoint::Version, None).await.map_err(fail)?;
+        self.javis_get(&c, &Endpoint::Health, None)
+            .await
+            .map_err(fail)?;
+        let body = self
+            .javis_get(&c, &Endpoint::Version, None)
+            .await
+            .map_err(fail)?;
         let version = serde_json::from_str::<serde_json::Value>(&body)
             .ok()
-            .and_then(|v| v.get("version").and_then(|s| s.as_str()).map(str::to_string))
+            .and_then(|v| {
+                v.get("version")
+                    .and_then(|s| s.as_str())
+                    .map(str::to_string)
+            })
             .unwrap_or_else(|| body.trim().to_string());
         let version: String = scrub_server_text(&version, Some(c.token.expose()))
             .chars()
             .take(100)
             .collect();
-        let version = if version.is_empty() { None } else { Some(version) };
+        let version = if version.is_empty() {
+            None
+        } else {
+            Some(version)
+        };
         self.db().conn().execute(
             &format!(
                 "UPDATE javis_ask_settings SET last_check_at = {NOW}, last_server_version = ?1, updated_at = {NOW} WHERE id = 1"
             ),
             params![version],
         )?;
-        Ok(TestConnectionDto { ok: true, server_version: version })
+        Ok(TestConnectionDto {
+            ok: true,
+            server_version: version,
+        })
     }
 
     /// Xac minh brain: gui MOT tin co dinh (khong chua du lieu cuoc hop), doc brain may chu bao.
-    pub async fn javis_verify_brain(&self, brain_id: i64, verify_consent_ack: bool) -> Result<VerifyDto> {
+    pub async fn javis_verify_brain(
+        &self,
+        brain_id: i64,
+        verify_consent_ack: bool,
+    ) -> Result<VerifyDto> {
         let (brain, agent, project) = {
             let st = self.db();
             let raw = load_raw(&st)?;
@@ -1084,7 +1157,10 @@ impl AiService {
         let key = new_session_key();
         let pseudo_chat = -brain_id.max(1);
         self.javis_start(pseudo_chat, 0)?;
-        let _guard = ActiveGuard { rt: &self.javis, chat: pseudo_chat };
+        let _guard = ActiveGuard {
+            rt: &self.javis,
+            chat: pseudo_chat,
+        };
         let form = chat_form(
             &verify_message(&key),
             &brain.path,
@@ -1108,7 +1184,15 @@ impl AiService {
             }
         }
         let (_, outcome) = self
-            .javis_brain_check(&c, &key, None, agent.as_deref(), sent, &brain.path, brain.server_path.as_deref())
+            .javis_brain_check(
+                &c,
+                &key,
+                None,
+                agent.as_deref(),
+                sent,
+                &brain.path,
+                brain.server_path.as_deref(),
+            )
             .await;
         let (state, reported) = match &outcome {
             BrainOutcome::Match(r) => ("verified", Some(r.clone())),
@@ -1131,7 +1215,11 @@ impl AiService {
                 params![brain.brain_id, state, sp],
             )?;
         }
-        Ok(VerifyDto { state: state.to_string(), selected: brain.path, reported })
+        Ok(VerifyDto {
+            state: state.to_string(),
+            selected: brain.path,
+            reported,
+        })
     }
 
     fn javis_start(&self, chat: i64, turns_so_far: u32) -> Result<()> {
@@ -1173,7 +1261,9 @@ struct TurnInput {
 }
 
 fn block_if_wrong_brain(st: &Store, conv: i64, chat: &ChatRow) -> Result<()> {
-    let Some((state, seen)) = last_turn(st, conv)? else { return Ok(()) };
+    let Some((state, seen)) = last_turn(st, conv)? else {
+        return Ok(());
+    };
     if state != "brain_wrong" {
         return Ok(());
     }
@@ -1254,9 +1344,11 @@ impl AiService {
                     {
                         return Err(AiError::InvalidInput("conversation_limit".into()));
                     }
-                    let brain_id =
-                        raw.default_brain_id.ok_or(AiError::Javis("javis_no_brain"))?;
-                    let brain = load_brain(&st, brain_id)?.ok_or(AiError::Javis("javis_no_brain"))?;
+                    let brain_id = raw
+                        .default_brain_id
+                        .ok_or(AiError::Javis("javis_no_brain"))?;
+                    let brain =
+                        load_brain(&st, brain_id)?.ok_or(AiError::Javis("javis_no_brain"))?;
                     let key = new_session_key();
                     // Dong y chu kiem TRUOC khi tao cuoc chat (khong de lai chat rong).
                     if !consent_current(&raw, Some(&brain.path_norm)) {
@@ -1274,7 +1366,8 @@ impl AiService {
                          agent_snapshot, project_snapshot) VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
                         params![conv, key, brain.brain_id, brain.path, raw.agent, raw.project],
                     )?;
-                    let chat = load_chat(&st, conv)?.ok_or(AiError::Store("javis_chat_missing".into()))?;
+                    let chat =
+                        load_chat(&st, conv)?.ok_or(AiError::Store("javis_chat_missing".into()))?;
                     (conv, true, chat)
                 }
             };
@@ -1319,7 +1412,10 @@ impl AiService {
                 return Err(e);
             }
             // Giu cho ngay sau khi lay: moi loi `?` ben duoi se tra cho lai khi guard roi di, khong ro ri.
-            let guard = ActiveGuard { rt: &self.javis, chat: conv };
+            let guard = ActiveGuard {
+                rt: &self.javis,
+                chat: conv,
+            };
             let mut data = ctx.text.clone();
             if dc.has_docs && !dc.block.is_empty() {
                 if !data.is_empty() {
@@ -1339,7 +1435,11 @@ impl AiService {
                     context_line_count: ctx.used,
                     context_total_line_count: ctx.total,
                     context_truncated: ctx.truncated,
-                    context_doc_truncated: if dc.has_docs { Some(dc.truncated) } else { None },
+                    context_doc_truncated: if dc.has_docs {
+                        Some(dc.truncated)
+                    } else {
+                        None
+                    },
                     image_count: 0,
                 },
             ) {
@@ -1352,9 +1452,31 @@ impl AiService {
             self.record_doc_use(&st, user_id, &dc)?;
             let assistant_id =
                 history::insert_assistant_pending(&st, conv, &p.session_id, user_id, CHAT_MODEL)?;
-            upsert_turn(&st, assistant_id, TurnState::Queued, "pending", None, None, 0)?;
-            let data = if data.trim().is_empty() { None } else { Some(data) };
-            (conv, created, user_id, assistant_id, chat, content, data, dc, guard)
+            upsert_turn(
+                &st,
+                assistant_id,
+                TurnState::Queued,
+                "pending",
+                None,
+                None,
+                0,
+            )?;
+            let data = if data.trim().is_empty() {
+                None
+            } else {
+                Some(data)
+            };
+            (
+                conv,
+                created,
+                user_id,
+                assistant_id,
+                chat,
+                content,
+                data,
+                dc,
+                guard,
+            )
         };
         let _ = created;
         let input = TurnInput {
@@ -1364,7 +1486,11 @@ impl AiService {
             chat,
             question,
             data,
-            doc_truncated: if dc.has_docs { Some(dc.truncated) } else { None },
+            doc_truncated: if dc.has_docs {
+                Some(dc.truncated)
+            } else {
+                None
+            },
         };
         self.javis_run_turn(input, cancel, sink).await
     }
@@ -1415,7 +1541,10 @@ impl AiService {
             let turns = count_user_turns(&st, m.conversation_id)?.saturating_sub(1);
             self.javis_start(m.conversation_id, turns)?;
             // Giu cho ngay sau khi lay (xem ask_javis): loi `?` o duoi khong lam ro ri cho.
-            let guard = ActiveGuard { rt: &self.javis, chat: m.conversation_id };
+            let guard = ActiveGuard {
+                rt: &self.javis,
+                chat: m.conversation_id,
+            };
             let mut data = ctx.text.clone();
             if dc.has_docs && !dc.block.is_empty() {
                 if !data.is_empty() {
@@ -1425,15 +1554,31 @@ impl AiService {
             }
             self.record_doc_use(&st, user_id, &dc)?;
             history::reset_assistant(&st, assistant_message_id, CHAT_MODEL)?;
-            upsert_turn(&st, assistant_message_id, TurnState::Queued, "pending", None, None, 0)?;
-            let data = if data.trim().is_empty() { None } else { Some(data) };
+            upsert_turn(
+                &st,
+                assistant_message_id,
+                TurnState::Queued,
+                "pending",
+                None,
+                None,
+                0,
+            )?;
+            let data = if data.trim().is_empty() {
+                None
+            } else {
+                Some(data)
+            };
             (
                 m.conversation_id,
                 user_id,
                 c.session_id,
                 chat,
                 user.content,
-                if dc.has_docs { Some(dc.truncated) } else { None },
+                if dc.has_docs {
+                    Some(dc.truncated)
+                } else {
+                    None
+                },
                 data,
                 guard,
             )
@@ -1457,7 +1602,15 @@ impl AiService {
         cancel: &CancelFlag,
         sink: Sink<'_>,
     ) -> Result<AskOutcome> {
-        let TurnInput { conv, user_id, assistant_id, chat, question, data, doc_truncated } = input;
+        let TurnInput {
+            conv,
+            user_id,
+            assistant_id,
+            chat,
+            question,
+            data,
+            doc_truncated,
+        } = input;
         let started = Instant::now();
         let finish = |status: &str, code: Option<&str>, text: String| AskOutcome {
             conversation_id: conv,
@@ -1483,7 +1636,15 @@ impl AiService {
             Err(AiError::Javis(code)) => {
                 let st = self.db();
                 history::fail_assistant(&st, assistant_id, "", code)?;
-                upsert_turn(&st, assistant_id, TurnState::FailedHttp, "not_checked", None, Some(0), 0)?;
+                upsert_turn(
+                    &st,
+                    assistant_id,
+                    TurnState::FailedHttp,
+                    "not_checked",
+                    None,
+                    Some(0),
+                    0,
+                )?;
                 return Ok(finish("failed", Some(code), String::new()));
             }
             Err(e) => {
@@ -1491,19 +1652,41 @@ impl AiService {
                 let code = e.code();
                 let st = self.db();
                 history::fail_assistant(&st, assistant_id, "", code)?;
-                upsert_turn(&st, assistant_id, TurnState::FailedHttp, "not_checked", None, Some(0), 0)?;
+                upsert_turn(
+                    &st,
+                    assistant_id,
+                    TurnState::FailedHttp,
+                    "not_checked",
+                    None,
+                    Some(0),
+                    0,
+                )?;
                 return Ok(finish("failed", Some(code), String::new()));
             }
         };
         let first = chat.session_id_hex.is_none();
         let message = match build_message(&chat.session_key, first, &question, data.as_deref()) {
             Ok(m) => m,
-            Err(MessageError::Empty) => return pre(AskErrorCode::BadResponse, TurnState::FailedHttp),
+            Err(MessageError::Empty) => {
+                return pre(AskErrorCode::BadResponse, TurnState::FailedHttp)
+            }
             Err(MessageError::TooLong) => {
                 let st = self.db();
                 history::fail_assistant(&st, assistant_id, "", "javis_message_too_long")?;
-                upsert_turn(&st, assistant_id, TurnState::FailedHttp, "not_checked", None, Some(0), 0)?;
-                return Ok(finish("failed", Some("javis_message_too_long"), String::new()));
+                upsert_turn(
+                    &st,
+                    assistant_id,
+                    TurnState::FailedHttp,
+                    "not_checked",
+                    None,
+                    Some(0),
+                    0,
+                )?;
+                return Ok(finish(
+                    "failed",
+                    Some("javis_message_too_long"),
+                    String::new(),
+                ));
             }
         };
         let chars_sent = message.chars().count();
@@ -1516,7 +1699,15 @@ impl AiService {
         );
         {
             let st = self.db();
-            upsert_turn(&st, assistant_id, TurnState::Connecting, "pending", None, None, chars_sent)?;
+            upsert_turn(
+                &st,
+                assistant_id,
+                TurnState::Connecting,
+                "pending",
+                None,
+                None,
+                chars_sent,
+            )?;
         }
         let sent_at = now_unix_ms();
         let mut on_ev = |ev: Ev| match ev {
@@ -1524,7 +1715,12 @@ impl AiService {
                 let _ = set_state_only(&self.db(), assistant_id, TurnState::Waiting);
             }
             Ev::Status(s) => {
-                sink(StreamUpdate { assistant_message_id: assistant_id, text: s, kind: StreamKind::Status, detail: None });
+                sink(StreamUpdate {
+                    assistant_message_id: assistant_id,
+                    text: s,
+                    kind: StreamKind::Status,
+                    detail: None,
+                });
             }
             Ev::StillWorking => {
                 let _ = set_state_only(&self.db(), assistant_id, TurnState::StillWorking);
@@ -1543,7 +1739,15 @@ impl AiService {
         let fail = |state: TurnState, code: AskErrorCode| -> Result<AskOutcome> {
             let st = self.db();
             history::fail_assistant(&st, assistant_id, "", code.as_code())?;
-            upsert_turn(&st, assistant_id, state, "not_checked", None, Some(elapsed), chars_sent)?;
+            upsert_turn(
+                &st,
+                assistant_id,
+                state,
+                "not_checked",
+                None,
+                Some(elapsed),
+                chars_sent,
+            )?;
             Ok(finish("failed", Some(code.as_code()), String::new()))
         };
         match end {
@@ -1560,7 +1764,15 @@ impl AiService {
                 }
                 {
                     let st = self.db();
-                    upsert_turn(&st, assistant_id, TurnState::Answered, "pending", None, Some(elapsed), chars_sent)?;
+                    upsert_turn(
+                        &st,
+                        assistant_id,
+                        TurnState::Answered,
+                        "pending",
+                        None,
+                        Some(elapsed),
+                        chars_sent,
+                    )?;
                 }
                 let (server_path, brain_id) = {
                     let st = self.db();
@@ -1592,10 +1804,22 @@ impl AiService {
                     }
                 }
                 let (state, check, seen, bc) = match &outcome {
-                    BrainOutcome::Match(r) => (TurnState::BrainOk, "match", Some(r.as_str()), "match"),
+                    BrainOutcome::Match(r) => {
+                        (TurnState::BrainOk, "match", Some(r.as_str()), "match")
+                    }
                     BrainOutcome::MatchServerPath => (TurnState::BrainOk, "match", None, "match"),
-                    BrainOutcome::Wrong(r) => (TurnState::BrainWrong, "mismatch", Some(r.as_str()), "mismatch"),
-                    BrainOutcome::Unconfirmed => (TurnState::BrainUnconfirmed, "unconfirmed", None, "unconfirmed"),
+                    BrainOutcome::Wrong(r) => (
+                        TurnState::BrainWrong,
+                        "mismatch",
+                        Some(r.as_str()),
+                        "mismatch",
+                    ),
+                    BrainOutcome::Unconfirmed => (
+                        TurnState::BrainUnconfirmed,
+                        "unconfirmed",
+                        None,
+                        "unconfirmed",
+                    ),
                 };
                 if let (BrainOutcome::Match(r), Some(id)) = (&outcome, brain_id) {
                     // Brain da khop: ghi nhan da xac minh va duong may chu bao (COALESCE: khong de mat duong da luu).
@@ -1607,11 +1831,24 @@ impl AiService {
                         params![id, r],
                     )?;
                 }
-                upsert_turn(&st, assistant_id, state, check, seen, Some(elapsed), chars_sent)?;
+                upsert_turn(
+                    &st,
+                    assistant_id,
+                    state,
+                    check,
+                    seen,
+                    Some(elapsed),
+                    chars_sent,
+                )?;
                 history::touch_conversation(&st, conv)?;
                 if matches!(outcome, BrainOutcome::Wrong(_)) {
                     // Khong luu cau tra loi tu brain khac (D4): that bai, chan luot sau.
-                    history::fail_assistant(&st, assistant_id, "", AskErrorCode::WrongBrain.as_code())?;
+                    history::fail_assistant(
+                        &st,
+                        assistant_id,
+                        "",
+                        AskErrorCode::WrongBrain.as_code(),
+                    )?;
                     drop(st);
                     sink(StreamUpdate {
                         assistant_message_id: assistant_id,
@@ -1619,7 +1856,11 @@ impl AiService {
                         kind: StreamKind::BrainCheck,
                         detail: seen.map(|r| r.chars().take(500).collect()),
                     });
-                    return Ok(finish("failed", Some(AskErrorCode::WrongBrain.as_code()), String::new()));
+                    return Ok(finish(
+                        "failed",
+                        Some(AskErrorCode::WrongBrain.as_code()),
+                        String::new(),
+                    ));
                 }
                 history::complete_assistant(&st, assistant_id, &clean, None, None)?;
                 drop(st);

@@ -4,6 +4,8 @@
 import * as api from "./api.ts";
 import type { LineDto, SessionStateName, StatusCode } from "./api.ts";
 import { app } from "./app.svelte.ts";
+import { noteRecordingSuccess } from "./meeting.svelte.ts";
+import { isSuccessfulStop } from "./meeting.ts";
 import { afterLine, fromPartial, type LiveText } from "./live.ts";
 import { normalizeName, type SpeakerInfo } from "./speakers.ts";
 
@@ -65,7 +67,7 @@ export function onEvent(e: api.UiEvent) {
   else if (e.kind === "status") { rec.status = e.code; rec.statusDetail = e.code === "rejected" || e.code === "network" ? (e.detail ?? null) : null; }
   else if (e.kind === "vocabulary") rec.vocab = { sent: e.sent, skipped: e.skipped };
   else if (e.kind === "notice") { if (!rec.notices.includes(e.code)) rec.notices.push(e.code); }
-  else if (e.kind === "stopped") { rec.lastStop = { lines: e.lines, drained: e.drained }; rec.shownSessionId = e.sessionId; app.lastSession = e.sessionId; }
+  else if (e.kind === "stopped") { rec.lastStop = { lines: e.lines, drained: e.drained }; rec.shownSessionId = e.sessionId; app.lastSession = e.sessionId; if (isSuccessfulStop(e.lines)) void noteRecordingSuccess(); }
 }
 
 /** Nap lai nguoi noi (va ten da dat) tu backend; giu nguoi noi vua den chua kip luu. */

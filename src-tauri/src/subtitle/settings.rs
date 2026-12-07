@@ -324,7 +324,10 @@ mod tests {
     fn opacity_is_clamped_to_0_28_so_background_alpha_stays_at_least_0_72() {
         assert_eq!(OPACITY_MAX, 28);
         let alpha_at = |p: u8| 1.0 - f64::from(p) / 100.0;
-        assert!(alpha_at(OPACITY_MAX) >= 0.72 - 1e-9, "alpha nen phai >= 0,72 (OPEN-DS-05)");
+        assert!(
+            alpha_at(OPACITY_MAX) >= 0.72 - 1e-9,
+            "alpha nen phai >= 0,72 (OPEN-DS-05)"
+        );
         let mut s = SubtitleSettings::default();
         s.set_opacity(95);
         assert_eq!(s.opacity_percent, 28);

@@ -517,7 +517,11 @@ pub async fn session_export(
 // ---------------------------------------------------------------- N-2: bien ban hop
 
 #[tauri::command]
-pub fn minutes_get(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<Option<minutes_api::MinutesOut>> {
+pub fn minutes_get(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<Option<minutes_api::MinutesOut>> {
     s.with_store(|st| minutes_api::get(st, &session_id, &lang))
 }
 
@@ -532,7 +536,11 @@ pub fn minutes_sessions(s: State<'_, SessionState>) -> Res<Vec<String>> {
 }
 
 #[tauri::command]
-pub fn minutes_blank(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+pub fn minutes_blank(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
     s.with_store(|st| minutes_api::blank(st, &session_id, &lang))
 }
 
@@ -547,12 +555,20 @@ pub fn minutes_save(
 }
 
 #[tauri::command]
-pub fn minutes_restore_ai(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+pub fn minutes_restore_ai(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
     s.with_store(|st| minutes_api::restore_ai(st, &session_id, &lang))
 }
 
 #[tauri::command]
-pub fn minutes_restore_prev(s: State<'_, SessionState>, session_id: String, lang: String) -> Res<minutes_api::MinutesOut> {
+pub fn minutes_restore_prev(
+    s: State<'_, SessionState>,
+    session_id: String,
+    lang: String,
+) -> Res<minutes_api::MinutesOut> {
     s.with_store(|st| minutes_api::restore_prev(st, &session_id, &lang))
 }
 
@@ -562,7 +578,11 @@ pub fn minutes_delete(s: State<'_, SessionState>, session_id: String, lang: Stri
 }
 
 #[tauri::command]
-pub fn minutes_sources(s: State<'_, SessionState>, session_id: String, refs: Vec<String>) -> Res<Vec<minutes_api::SourceOut>> {
+pub fn minutes_sources(
+    s: State<'_, SessionState>,
+    session_id: String,
+    refs: Vec<String>,
+) -> Res<Vec<minutes_api::SourceOut>> {
     s.with_store(|st| minutes_api::sources(st, &session_id, &refs))
 }
 
@@ -590,7 +610,10 @@ pub async fn minutes_export(
     let data_dir = app.state::<crate::capture::CaptureState>().data_dir.clone();
     let (name, bytes, missing) =
         s.with_store(|st| minutes_api::export_bytes(st, &session_id, &lang, &args, &data_dir))?;
-    let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_default();
+    let ext = name
+        .rsplit_once('.')
+        .map(|(_, e)| e.to_string())
+        .unwrap_or_default();
     let mut dlg = app
         .dialog()
         .file()
@@ -603,7 +626,9 @@ pub async fn minutes_export(
         return Ok(None);
     };
     let path = with_extension(
-        picked.into_path().map_err(|_| "min_export_failed".to_string())?,
+        picked
+            .into_path()
+            .map_err(|_| "min_export_failed".to_string())?,
         &ext,
     );
     write_export_to(&path, &bytes).map_err(|_| "min_export_failed".to_string())?;

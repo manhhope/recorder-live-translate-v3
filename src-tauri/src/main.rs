@@ -12,6 +12,7 @@ mod data_upgrade;
 mod diag;
 mod diskwatch;
 mod external;
+mod meeting;
 mod quick;
 mod quota;
 mod session;
@@ -63,6 +64,7 @@ fn main() {
             )));
             app.manage(subtitle::SubtitleState::load(dir.clone()));
             app.manage(ask_ai::AskAiState::load(dir.clone()));
+            app.manage(meeting::MeetingState::load(dir.clone()));
             std::fs::create_dir_all(&dir)?;
             let store = rlt_store::Store::open(dir.join("rlt.db"))?;
             app.manage(capture::CaptureState {
@@ -104,6 +106,8 @@ fn main() {
             diag::mark("stores_open");
             shell::setup(app.handle(), dir_for_shell)?;
             diag::mark("shell_setup_done");
+            // N-5: bo phat hien chi chay neu nguoi dung da bat (mac dinh tat).
+            meeting::start(app.handle());
             // Tao WebView2 thu hai (prewarm quick) va doi monitor tren luong UI ngay trong `setup`, luc vong lap su kien
             // chua chay, la nghi van treo C (chua kiem tren Windows). Tri hoan: sau khi cua so main da len, chay tren luong UI.
             let qa = app.handle().clone();
@@ -214,6 +218,15 @@ fn main() {
             quick::deepl::deepl_has_key,
             quick::deepl::deepl_clear_key,
             quick::deepl::deepl_test_connection,
+            meeting::meeting_get,
+            meeting::meeting_set_enabled,
+            meeting::meeting_dismiss_invite,
+            meeting::meeting_note_recording_success,
+            meeting::meeting_set_app_muted,
+            meeting::meeting_respond,
+            meeting::meeting_clear_data,
+            meeting::meeting_reset_silent,
+            meeting::meeting_request_permission,
             shell::shell_set_recording,
             shell::shell_set_keep_awake,
             shell::shell_set_locale,

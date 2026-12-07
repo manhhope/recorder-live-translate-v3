@@ -70,7 +70,10 @@ pub fn compare_brain(selected: &str, server_path: Option<&str>, reported: &str) 
     if server_path.is_some_and(|sp| r == normalize_brain_path(sp)) {
         return BrainCheck::MatchServerPath;
     }
-    BrainCheck::Mismatch { selected: selected.to_string(), reported: reported.to_string() }
+    BrainCheck::Mismatch {
+        selected: selected.to_string(),
+        reported: reported.to_string(),
+    }
 }
 
 #[cfg(test)]
@@ -79,14 +82,34 @@ mod tests {
 
     #[test]
     fn short_names_and_relative_paths_are_rejected() {
-        for bad in ["EMBA", "brains/EMBA", "./x", "../x", "~/brain", "C:", "C:brain", "1:\\x"] {
-            assert_eq!(validate_brain_path(bad), Err(BrainPathError::NotAbsolute), "{bad}");
+        for bad in [
+            "EMBA",
+            "brains/EMBA",
+            "./x",
+            "../x",
+            "~/brain",
+            "C:",
+            "C:brain",
+            "1:\\x",
+        ] {
+            assert_eq!(
+                validate_brain_path(bad),
+                Err(BrainPathError::NotAbsolute),
+                "{bad}"
+            );
         }
     }
 
     #[test]
     fn absolute_paths_are_accepted() {
-        for ok in ["/Volumes/Node/JavisOS/brains/EMBA", "/", "C:\\Users\\a\\brain", "C:/brain", "d:\\x", "\\\\server\\share\\brain"] {
+        for ok in [
+            "/Volumes/Node/JavisOS/brains/EMBA",
+            "/",
+            "C:\\Users\\a\\brain",
+            "C:/brain",
+            "d:\\x",
+            "\\\\server\\share\\brain",
+        ] {
             assert_eq!(validate_brain_path(ok), Ok(()), "{ok}");
         }
     }
@@ -94,8 +117,14 @@ mod tests {
     #[test]
     fn empty_long_control_and_padded_are_invalid() {
         assert_eq!(validate_brain_path(""), Err(BrainPathError::Invalid));
-        assert_eq!(validate_brain_path(&format!("/{}", "a".repeat(500))), Err(BrainPathError::Invalid));
-        assert_eq!(validate_brain_path(&format!("/{}", "a".repeat(499))), Ok(()));
+        assert_eq!(
+            validate_brain_path(&format!("/{}", "a".repeat(500))),
+            Err(BrainPathError::Invalid)
+        );
+        assert_eq!(
+            validate_brain_path(&format!("/{}", "a".repeat(499))),
+            Ok(())
+        );
         assert_eq!(validate_brain_path("/a\nb"), Err(BrainPathError::Invalid));
         assert_eq!(validate_brain_path("/a\0b"), Err(BrainPathError::Invalid));
         assert_eq!(validate_brain_path(" /a"), Err(BrainPathError::Invalid));
@@ -124,8 +153,14 @@ mod tests {
     #[test]
     fn compare_matches_through_normalisation_but_unix_case_matters() {
         assert_eq!(compare_brain("/a/b", None, "/a/b/"), BrainCheck::Match);
-        assert_eq!(compare_brain("C:\\Brains\\X", None, "c:/brains/x/"), BrainCheck::Match);
-        assert!(matches!(compare_brain("/a/B", None, "/a/b"), BrainCheck::Mismatch { .. }));
+        assert_eq!(
+            compare_brain("C:\\Brains\\X", None, "c:/brains/x/"),
+            BrainCheck::Match
+        );
+        assert!(matches!(
+            compare_brain("/a/B", None, "/a/b"),
+            BrainCheck::Mismatch { .. }
+        ));
     }
 
     #[test]
@@ -141,8 +176,17 @@ mod tests {
 
     #[test]
     fn symlink_brain_matches_after_first_confirmation_via_server_path() {
-        assert!(matches!(compare_brain("/link/EMBA", None, "/real/EMBA"), BrainCheck::Mismatch { .. }));
-        assert_eq!(compare_brain("/link/EMBA", Some("/real/EMBA/"), "/real/EMBA"), BrainCheck::MatchServerPath);
-        assert!(matches!(compare_brain("/link/EMBA", Some("/real/EMBA"), "/other"), BrainCheck::Mismatch { .. }));
+        assert!(matches!(
+            compare_brain("/link/EMBA", None, "/real/EMBA"),
+            BrainCheck::Mismatch { .. }
+        ));
+        assert_eq!(
+            compare_brain("/link/EMBA", Some("/real/EMBA/"), "/real/EMBA"),
+            BrainCheck::MatchServerPath
+        );
+        assert!(matches!(
+            compare_brain("/link/EMBA", Some("/real/EMBA"), "/other"),
+            BrainCheck::Mismatch { .. }
+        ));
     }
 }

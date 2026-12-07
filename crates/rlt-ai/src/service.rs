@@ -191,7 +191,12 @@ fn clock(ms: i64) -> String {
     format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
 }
 
-pub(crate) fn build_context(st: &Store, session_id: &str, max_chars: usize, names: bool) -> Result<Context> {
+pub(crate) fn build_context(
+    st: &Store,
+    session_id: &str,
+    max_chars: usize,
+    names: bool,
+) -> Result<Context> {
     // Ten nguoi noi CHI vao ngu canh khi cong tac bat; tat thi van ban giu nguyen tung byte (AC-68.20).
     let speakers: std::collections::HashMap<String, (i64, Option<String>)> = if names {
         st.list_session_speakers(session_id)?
@@ -675,7 +680,8 @@ impl AiService {
         }
         let kind = self.resolve_provider(provider)?;
         let (prov, model) = self.provider_for(kind)?;
-        let out = crate::minutes::translate_texts(prov.as_ref(), &model, target, texts, cancel).await?;
+        let out =
+            crate::minutes::translate_texts(prov.as_ref(), &model, target, texts, cancel).await?;
         Ok((out, kind))
     }
 
@@ -1143,11 +1149,25 @@ impl AiService {
                                 .docs
                                 .as_ref()
                                 .ok_or_else(|| AiError::Store("docs_dir_unset".into()))?;
-                            dc = build_doc_context(&st, files, conv, &user_content, intent_for(user_chip), b)?;
+                            dc = build_doc_context(
+                                &st,
+                                files,
+                                conv,
+                                &user_content,
+                                intent_for(user_chip),
+                                b,
+                            )?;
                             self.record_doc_use(&st, user_id, &dc)?;
                         }
                         if let (Some(b), true) = (t.ses_budget, sc.has) {
-                            sc = crate::ses_service::build_ses_context(&st, conv, &user_content, user_chip, b, names)?;
+                            sc = crate::ses_service::build_ses_context(
+                                &st,
+                                conv,
+                                &user_content,
+                                user_chip,
+                                b,
+                                names,
+                            )?;
                             self.record_ses_use(&st, user_id, &sc)?;
                         }
                     }
@@ -1162,9 +1182,8 @@ impl AiService {
         let dc = &dc;
         let sc = &sc;
         // Ollama co cua so ngu canh nho: co tai lieu hoac session khac thi dat `num_ctx` de mo hinh khong cat im lang (ADR-21 muc 4.2).
-        let num_ctx = (kind == ProviderKind::Ollama && (dc.has_docs || sc.has)).then(|| {
-            ollama_num_ctx(system.chars().count() + hist_chars)
-        });
+        let num_ctx = (kind == ProviderKind::Ollama && (dc.has_docs || sc.has))
+            .then(|| ollama_num_ctx(system.chars().count() + hist_chars));
         let req = ChatRequest {
             model: model.to_string(),
             system: Some(system),

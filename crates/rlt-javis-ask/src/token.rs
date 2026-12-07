@@ -56,7 +56,11 @@ pub fn mask_secrets(text: &str) -> String {
             (None, Some(b)) => (b, "Bearer ".len(), 'b'),
         };
         let after = &rest[at + skip..];
-        let run: usize = after.chars().take_while(|c| is_tok(*c)).map(char::len_utf8).sum();
+        let run: usize = after
+            .chars()
+            .take_while(|c| is_tok(*c))
+            .map(char::len_utf8)
+            .sum();
         let run_chars = after[..run].chars().count();
         if kind == 'j' && run_chars < 8 {
             out.push_str(&rest[..at + skip]);
@@ -94,7 +98,10 @@ mod tests {
     #[test]
     fn format_accepts_canary_and_trims() {
         assert_eq!(validate_token_format(CANARY).unwrap(), CANARY);
-        assert_eq!(validate_token_format(&format!("  {CANARY}\n")).unwrap(), CANARY);
+        assert_eq!(
+            validate_token_format(&format!("  {CANARY}\n")).unwrap(),
+            CANARY
+        );
     }
 
     #[test]

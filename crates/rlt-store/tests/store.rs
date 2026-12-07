@@ -33,7 +33,10 @@ fn migration_ap_dung_dung_mot_lan_va_bang_ton_tai() {
         .unwrap();
     assert_eq!(n, 5);
     let m = migrations(SCHEMA_SQL).unwrap();
-    assert_eq!(m.iter().map(|x| x.0).collect::<Vec<_>>(), [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]);
+    assert_eq!(
+        m.iter().map(|x| x.0).collect::<Vec<_>>(),
+        [10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22]
+    );
 }
 
 fn repo_root() -> std::path::PathBuf {
@@ -111,7 +114,10 @@ fn file_db_bat_wal_va_foreign_keys_va_mo_lai_khong_chay_lai_migration() {
         .conn()
         .query_row("SELECT count(*) FROM schema_migrations", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(n, 13, "moi migration (10 den 22) ghi dung mot dong, mo lai khong chay lai");
+    assert_eq!(
+        n, 13,
+        "moi migration (10 den 22) ghi dung mot dong, mo lai khong chay lai"
+    );
     std::fs::remove_dir_all(dir).ok();
 }
 
@@ -958,19 +964,31 @@ fn phien_chup_co_nhan_luc_mo() {
 /// ADR-23 + ADR-22: DB that o user_version 16 (co du lieu) len 17 roi 18: du lieu cu con nguyen, cot moi dung mac dinh.
 #[test]
 fn nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_dung() {
-    let dir = std::env::temp_dir().join(format!("rlt-store-up16-{}-{}", std::process::id(), line!()));
+    let dir =
+        std::env::temp_dir().join(format!("rlt-store-up16-{}-{}", std::process::id(), line!()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("v16.sqlite");
     {
         let conn = rusqlite::Connection::open(&db).unwrap();
         conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 16) {
-            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
-            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        for (v, body) in migrations(SCHEMA_SQL)
+            .unwrap()
+            .into_iter()
+            .filter(|(v, _)| *v <= 16)
+        {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")
+                .unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;"))
+                .unwrap_or_else(|e| panic!("migration {v}: {e}"));
         }
-        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;").unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 16);
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;")
+            .unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            16
+        );
         conn.execute_batch(&format!(
             "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, created_at, updated_at)
                VALUES ('{SID}', 'Cu', '2026-11-14T10:00:00.000Z', 'pt-PT', '[\"en\"]', 'mixed', 'a', 'a');
@@ -988,28 +1006,52 @@ fn nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_
     assert_eq!(s.user_version().unwrap(), 22);
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
-    let t = |sql: &str| c.query_row(sql, [], |r| r.get::<_, Option<String>>(0)).unwrap();
+    let t = |sql: &str| {
+        c.query_row(sql, [], |r| r.get::<_, Option<String>>(0))
+            .unwrap()
+    };
     // du lieu cu con nguyen
-    assert_eq!(n("SELECT count(*) FROM caption_lines WHERE source_text = 'hello old'"), 1);
-    assert_eq!(n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM caption_lines WHERE source_text = 'hello old'"),
+        1
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'openai' AND model_name = 'gpt-x' AND consent_version = '1'"), 1);
     assert_eq!(n("SELECT count(*) FROM settings WHERE ai_default_provider = 'openai' AND sync_enabled = 0"), 1);
-    assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version IN (17, 18)"), 2);
+    assert_eq!(
+        n("SELECT count(*) FROM schema_migrations WHERE version IN (17, 18)"),
+        2
+    );
     // V17: mac dinh cua cot moi
     assert_eq!(n("SELECT count(*) FROM javis_sync_blocks"), 0);
     assert_eq!(n("SELECT javis_enabled FROM settings"), 0, "mac dinh TAT");
     assert_eq!(n("SELECT javis_interval_sec FROM settings"), 15);
     assert_eq!(n("SELECT javis_block_minutes FROM settings"), 30);
     assert_eq!(n("SELECT javis_send_title FROM settings"), 1);
-    assert_eq!(n("SELECT javis_backfill_total + javis_backfill_done FROM settings"), 0);
+    assert_eq!(
+        n("SELECT javis_backfill_total + javis_backfill_done FROM settings"),
+        0
+    );
     assert_eq!(t("SELECT javis_base_url FROM settings"), None);
     assert_eq!(t("SELECT javis_consent_version FROM settings"), None);
     // V18: mac dinh cua cot moi
     assert_eq!(n("SELECT image_count FROM ai_messages"), 0);
-    assert_eq!(t("SELECT image_consent_version FROM ai_provider_settings WHERE provider = 'openai'"), None);
-    assert_eq!(t("SELECT image_consented_at FROM ai_provider_settings WHERE provider = 'openai'"), None);
+    assert_eq!(
+        t("SELECT image_consent_version FROM ai_provider_settings WHERE provider = 'openai'"),
+        None
+    );
+    assert_eq!(
+        t("SELECT image_consented_at FROM ai_provider_settings WHERE provider = 'openai'"),
+        None
+    );
     // khong co BLOB / token trong cot moi
-    assert_eq!(n("SELECT count(*) FROM pragma_table_info('ai_messages') WHERE upper(type) = 'BLOB'"), 0);
+    assert_eq!(
+        n("SELECT count(*) FROM pragma_table_info('ai_messages') WHERE upper(type) = 'BLOB'"),
+        0
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_table_info('javis_sync_blocks') WHERE name LIKE '%token%' OR name LIKE '%content%' OR upper(type) = 'BLOB'"), 0);
     assert_eq!(n("PRAGMA foreign_keys"), 1);
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
@@ -1028,19 +1070,36 @@ fn nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_
     ins("c", "xong").unwrap_err(); // state sai
     c.execute("INSERT INTO javis_sync_blocks (session_id, block_start, first_seq, last_seq, updated_at) VALUES ('33333333-3333-4333-8333-333333333333', 'x0123456789', 1, 1, 'a')", [])
         .unwrap_err(); // phien khong ton tai
-    c.execute("UPDATE javis_sync_blocks SET state = 'delivered' WHERE part = ''", []).unwrap_err(); // delivered can delivered_hash
-    c.execute("UPDATE javis_sync_blocks SET attempts = -1", []).unwrap_err();
+    c.execute(
+        "UPDATE javis_sync_blocks SET state = 'delivered' WHERE part = ''",
+        [],
+    )
+    .unwrap_err(); // delivered can delivered_hash
+    c.execute("UPDATE javis_sync_blocks SET attempts = -1", [])
+        .unwrap_err();
     let h = "a".repeat(64);
     c.execute("UPDATE javis_sync_blocks SET state = 'delivered', delivered_hash = ?1, delivered_at = 'b' WHERE part = ''", [&h]).unwrap();
-    c.execute("UPDATE javis_sync_blocks SET delivered_hash = 'khong-phai-sha256' WHERE part = 'b'", []).unwrap_err();
+    c.execute(
+        "UPDATE javis_sync_blocks SET delivered_hash = 'khong-phai-sha256' WHERE part = 'b'",
+        [],
+    )
+    .unwrap_err();
     // Rang buoc V18
-    c.execute("UPDATE ai_messages SET image_count = 4", []).unwrap();
-    c.execute("UPDATE ai_messages SET image_count = 5", []).unwrap_err();
-    c.execute("UPDATE ai_messages SET image_count = -1", []).unwrap_err();
-    c.execute("UPDATE ai_provider_settings SET image_consent_version = '1' WHERE provider = 'openai'", []).unwrap_err(); // thieu cap
+    c.execute("UPDATE ai_messages SET image_count = 4", [])
+        .unwrap();
+    c.execute("UPDATE ai_messages SET image_count = 5", [])
+        .unwrap_err();
+    c.execute("UPDATE ai_messages SET image_count = -1", [])
+        .unwrap_err();
+    c.execute(
+        "UPDATE ai_provider_settings SET image_consent_version = '1' WHERE provider = 'openai'",
+        [],
+    )
+    .unwrap_err(); // thieu cap
     c.execute("UPDATE ai_provider_settings SET image_consent_version = '1', image_consented_at = 't' WHERE provider = 'openai'", []).unwrap();
     // xoa phien xoa day chuyen hang doi
-    c.execute("DELETE FROM sessions WHERE session_id = ?1", [SID]).unwrap();
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [SID])
+        .unwrap();
     assert_eq!(n("SELECT count(*) FROM javis_sync_blocks"), 0);
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1060,20 +1119,34 @@ fn migration_18_chi_nhan_tin_nguoi_dung_co_anh() {
 /// ADR-24: DB that o user_version 18 (co du lieu) len 19: du lieu cu con nguyen, cot moi dung mac dinh, trigger tran 3 va cam chinh phien chu.
 #[test]
 fn nang_cap_tu_user_version_18_len_19_giu_du_lieu_cu_tran_3_va_cam_chinh_phien() {
-    let dir = std::env::temp_dir().join(format!("rlt-store-up18-{}-{}", std::process::id(), line!()));
+    let dir =
+        std::env::temp_dir().join(format!("rlt-store-up18-{}-{}", std::process::id(), line!()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("v18.sqlite");
-    let sid = |i: u8| format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}");
+    let sid = |i: u8| {
+        format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}")
+    };
     {
         let conn = rusqlite::Connection::open(&db).unwrap();
         conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
-        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 18) {
-            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
-            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        for (v, body) in migrations(SCHEMA_SQL)
+            .unwrap()
+            .into_iter()
+            .filter(|(v, _)| *v <= 18)
+        {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")
+                .unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;"))
+                .unwrap_or_else(|e| panic!("migration {v}: {e}"));
         }
-        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;").unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 18);
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;")
+            .unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            18
+        );
         for i in 1..=5u8 {
             conn.execute(
                 "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, status, ended_at, created_at, updated_at)
@@ -1100,73 +1173,128 @@ fn nang_cap_tu_user_version_18_len_19_giu_du_lieu_cu_tran_3_va_cam_chinh_phien()
     let c = s.conn();
     let n = |sql: &str| c.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
     // du lieu cu con nguyen
-    assert_eq!(n("SELECT count(*) FROM caption_lines WHERE source_text = 'hello old'"), 1);
-    assert_eq!(n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM caption_lines WHERE source_text = 'hello old'"),
+        1
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM ai_conversations"), 2);
     assert_eq!(n("SELECT count(*) FROM sessions"), 5);
-    assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 19 AND note LIKE 'ADR-24%'"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM schema_migrations WHERE version = 19 AND note LIKE 'ADR-24%'"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
     // mac dinh cot moi
     assert_eq!(n("SELECT ai_ses_context_max_chars FROM settings"), 40000);
     assert_eq!(n("SELECT ai_send_speaker_names FROM settings"), 0);
     assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE ses_consent_version IS NOT NULL OR ses_consented_at IS NOT NULL"), 0);
-    assert_eq!(n("SELECT count(*) FROM ai_conversation_sessions") + n("SELECT count(*) FROM ai_message_sessions"), 0);
+    assert_eq!(
+        n("SELECT count(*) FROM ai_conversation_sessions")
+            + n("SELECT count(*) FROM ai_message_sessions"),
+        0
+    );
     // khong co BLOB, noi dung, duong dan trong bang moi
     assert_eq!(n("SELECT count(*) FROM pragma_table_info('ai_conversation_sessions') WHERE upper(type) = 'BLOB'"), 0);
     assert_eq!(n("SELECT count(*) FROM pragma_table_info('ai_message_sessions') WHERE upper(type) = 'BLOB' OR name LIKE '%content%' OR name LIKE '%text%' OR name LIKE '%path%'"), 0);
     // tran 3 va gan lai idempotent
-    let att = |conv: i64, i: u8| c.execute("INSERT INTO ai_conversation_sessions (conversation_id, session_id, attached_at) VALUES (?1, ?2, 'a')", rusqlite::params![conv, sid(i)]);
+    let att = |conv: i64, i: u8| {
+        c.execute("INSERT INTO ai_conversation_sessions (conversation_id, session_id, attached_at) VALUES (?1, ?2, 'a')", rusqlite::params![conv, sid(i)])
+    };
     att(1, 2).unwrap();
     att(1, 3).unwrap();
     att(1, 4).unwrap();
     let e = att(1, 5).unwrap_err(); // phien phu thu 4 bi tu choi
     assert!(e.to_string().contains("ai_ses_limit_reached"), "{e}");
     c.execute("INSERT OR IGNORE INTO ai_conversation_sessions (conversation_id, session_id, attached_at) VALUES (1, ?1, 'b')", [sid(2)]).unwrap();
-    assert_eq!(n("SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = 1"), 3);
+    assert_eq!(
+        n("SELECT count(*) FROM ai_conversation_sessions WHERE conversation_id = 1"),
+        3
+    );
     att(1, 2).unwrap_err(); // trung khoa
     att(2, 3).unwrap(); // chat khac co tran rieng
-    let e = c.execute("UPDATE ai_conversation_sessions SET conversation_id = 1 WHERE conversation_id = 2", []).unwrap_err();
+    let e = c
+        .execute(
+            "UPDATE ai_conversation_sessions SET conversation_id = 1 WHERE conversation_id = 2",
+            [],
+        )
+        .unwrap_err();
     assert!(e.to_string().contains("ai_ses_limit_reached"), "{e}");
     // cam gan chinh phien chu
     let e = att(2, 2).unwrap_err();
     assert!(e.to_string().contains("ai_ses_self"), "{e}");
-    let e = c.execute("UPDATE ai_conversation_sessions SET session_id = ?1 WHERE conversation_id = 2", [sid(2)]).unwrap_err();
+    let e = c
+        .execute(
+            "UPDATE ai_conversation_sessions SET session_id = ?1 WHERE conversation_id = 2",
+            [sid(2)],
+        )
+        .unwrap_err();
     assert!(e.to_string().contains("ai_ses_self"), "{e}");
     // go lien ket khi xoa phien phu: khong mo coi, phien khac con nguyen
-    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(3)]).unwrap();
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(3)])
+        .unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_conversation_sessions WHERE session_id = '33333333-3333-4333-8333-333333333333'"), 0);
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
     // ai_message_sessions: ten chup lai, SET NULL khi xoa phien, rang buoc
-    let ms = |label: &str, name: &str, used: i64, total: i64| c.execute(
+    let ms = |label: &str, name: &str, used: i64, total: i64| {
+        c.execute(
         "INSERT INTO ai_message_sessions (message_id, label, session_id, session_name, chars_sent, lines_used, lines_total, chunks_used, chunks_total) VALUES (1, ?1, ?2, ?3, 10, ?4, ?5, 1, 2)",
-        rusqlite::params![label, sid(4), name, used, total]);
+        rusqlite::params![label, sid(4), name, used, total])
+    };
     ms("S2", "Hop A", 3, 5).unwrap();
     ms("S2", "Hop B", 1, 1).unwrap_err(); // trung (tin, nhan)
     ms("S1", "Hop B", 1, 1).unwrap_err(); // S1 la phien chinh
     ms("S3", "", 1, 1).unwrap_err(); // ten rong
     ms("S3", "Hop B", 6, 5).unwrap_err(); // dung qua tong
     ms("S3", "Hop A", 1, 1).unwrap(); // trung ten van duoc
-    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(4)]).unwrap();
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(4)])
+        .unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_message_sessions WHERE session_id IS NULL AND session_name = 'Hop A'"), 2);
-    c.execute("DELETE FROM ai_conversations WHERE ai_conversation_id = 1", []).unwrap();
+    c.execute(
+        "DELETE FROM ai_conversations WHERE ai_conversation_id = 1",
+        [],
+    )
+    .unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_message_sessions"), 0);
     // rang buoc cot cai dat
-    c.execute("UPDATE ai_provider_settings SET ses_consent_version = '1' WHERE provider = 'openai'", []).unwrap_err();
-    c.execute("UPDATE ai_provider_settings SET ses_consented_at = 't' WHERE provider = 'openai'", []).unwrap_err();
+    c.execute(
+        "UPDATE ai_provider_settings SET ses_consent_version = '1' WHERE provider = 'openai'",
+        [],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE ai_provider_settings SET ses_consented_at = 't' WHERE provider = 'openai'",
+        [],
+    )
+    .unwrap_err();
     c.execute("UPDATE ai_provider_settings SET ses_consent_version = '1', ses_consented_at = 't' WHERE provider = 'openai'", []).unwrap();
     c.execute("UPDATE ai_provider_settings SET ses_consent_version = NULL, ses_consented_at = NULL WHERE provider = 'openai'", []).unwrap();
-    for ok in [5000, 200000] { c.execute("UPDATE settings SET ai_ses_context_max_chars = ?1", [ok]).unwrap(); }
-    for bad in [4999, 200001, 0, -1] { c.execute("UPDATE settings SET ai_ses_context_max_chars = ?1", [bad]).unwrap_err(); }
-    c.execute("UPDATE settings SET ai_ses_context_max_chars = 'abc'", []).unwrap_err();
-    c.execute("UPDATE settings SET ai_send_speaker_names = 1", []).unwrap();
-    c.execute("UPDATE settings SET ai_send_speaker_names = 2", []).unwrap_err();
+    for ok in [5000, 200000] {
+        c.execute("UPDATE settings SET ai_ses_context_max_chars = ?1", [ok])
+            .unwrap();
+    }
+    for bad in [4999, 200001, 0, -1] {
+        c.execute("UPDATE settings SET ai_ses_context_max_chars = ?1", [bad])
+            .unwrap_err();
+    }
+    c.execute("UPDATE settings SET ai_ses_context_max_chars = 'abc'", [])
+        .unwrap_err();
+    c.execute("UPDATE settings SET ai_send_speaker_names = 1", [])
+        .unwrap();
+    c.execute("UPDATE settings SET ai_send_speaker_names = 2", [])
+        .unwrap_err();
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
 }
 
 /// Dump moi dong cua mot bang thanh chuoi (de so truoc/sau migration).
 fn dump_table(c: &rusqlite::Connection, table: &str) -> String {
-    let mut st = c.prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2")).unwrap();
+    let mut st = c
+        .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
+        .unwrap();
     let cols = st.column_count();
     let rows = st
         .query_map([], |r| {
@@ -1187,24 +1315,45 @@ fn dump_table(c: &rusqlite::Connection, table: &str) -> String {
 /// ai_provider_settings khong doi, tran 10 brain, path_norm duy nhat, cac CHECK, trigger dat lai dong y, cascade.
 #[test]
 fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_duy_nhat() {
-    let dir = std::env::temp_dir().join(format!("rlt-store-up19-{}-{}", std::process::id(), line!()));
+    let dir =
+        std::env::temp_dir().join(format!("rlt-store-up19-{}-{}", std::process::id(), line!()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("v19.sqlite");
-    let sid = |i: u8| format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}");
+    let sid = |i: u8| {
+        format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}")
+    };
     let old_tables = [
-        "sessions", "caption_lines", "ai_conversations", "ai_messages", "ai_provider_settings", "settings",
-        "ai_conversation_sessions", "ai_message_sessions", "schema_migrations",
+        "sessions",
+        "caption_lines",
+        "ai_conversations",
+        "ai_messages",
+        "ai_provider_settings",
+        "settings",
+        "ai_conversation_sessions",
+        "ai_message_sessions",
+        "schema_migrations",
     ];
     let mut before: Vec<(String, String)> = Vec::new();
     {
         let conn = rusqlite::Connection::open(&db).unwrap();
-        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 19) {
-            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
-            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        for (v, body) in migrations(SCHEMA_SQL)
+            .unwrap()
+            .into_iter()
+            .filter(|(v, _)| *v <= 19)
+        {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")
+                .unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;"))
+                .unwrap_or_else(|e| panic!("migration {v}: {e}"));
         }
-        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;").unwrap();
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 19);
+        conn.execute_batch("PRAGMA foreign_keys = ON; PRAGMA legacy_alter_table = OFF;")
+            .unwrap();
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            19
+        );
         for i in 1..=2u8 {
             conn.execute(
                 "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, status, ended_at, created_at, updated_at)
@@ -1244,16 +1393,27 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
             assert_eq!(n("SELECT count(*) FROM schema_migrations"), 13);
         } else if t == "sessions" {
             // V21 (N-7) them dung mot cot cuoi, glossary_project_id, NULL voi phien cu: bo no roi so tung dong.
-            let stripped = after.lines().map(|l| l.strip_suffix("Null|").unwrap_or(l)).collect::<Vec<_>>().join("\n");
+            let stripped = after
+                .lines()
+                .map(|l| l.strip_suffix("Null|").unwrap_or(l))
+                .collect::<Vec<_>>()
+                .join("\n");
             assert_eq!(&stripped, d, "bang sessions bi doi boi V20");
         } else {
             assert_eq!(&after, d, "bang {t} bi doi boi V20");
         }
     }
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
-    assert_eq!(c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "ok"
+    );
     // khong dung ai_provider_settings (D1): so cot khong doi, 'javis' van khong la dong cua bang nay
-    assert_eq!(n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'javis'"), 0);
+    assert_eq!(
+        n("SELECT count(*) FROM ai_provider_settings WHERE provider = 'javis'"),
+        0
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_table_info('ai_provider_settings') WHERE name LIKE '%javis%'"), 0);
     // cac chat 'javis' cu (ADR-12) van doc duoc, khong co dong bam token chat
     assert_eq!(n("SELECT count(*) FROM ai_conversations WHERE provider = 'javis' AND conversation_ref = 'abcd1234'"), 1);
@@ -1261,7 +1421,12 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     assert_eq!(n("SELECT count(*) FROM ai_javis_turns"), 0);
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains"), 0);
     // bon bang moi khong co cot token, bi mat, noi dung, BLOB
-    for t in ["javis_ask_settings", "javis_ask_brains", "ai_javis_chats", "ai_javis_turns"] {
+    for t in [
+        "javis_ask_settings",
+        "javis_ask_brains",
+        "ai_javis_chats",
+        "ai_javis_turns",
+    ] {
         let bad = n(&format!(
             "SELECT count(*) FROM pragma_table_info('{t}') WHERE upper(type) = 'BLOB'
                OR (name LIKE '%token%' AND name NOT IN ('token_saved', 'token_saved_at'))
@@ -1276,34 +1441,99 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     assert_eq!(n("SELECT count(*) FROM javis_ask_settings"), 1);
     assert_eq!(n("SELECT token_saved FROM javis_ask_settings"), 0);
     assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE base_url IS NOT NULL OR agent IS NOT NULL OR consent_version IS NOT NULL"), 0);
-    c.execute("INSERT INTO javis_ask_settings (id, updated_at) VALUES (2, 'a')", []).unwrap_err(); // CHECK id = 1
-    c.execute("UPDATE javis_ask_settings SET base_url = 'https://user:pw@javis.example/'", []).unwrap_err(); // thong tin dang nhap
-    c.execute("UPDATE javis_ask_settings SET base_url = ?1", ["https://".to_string() + &"a".repeat(500)]).unwrap_err(); // > 500
-    c.execute("UPDATE javis_ask_settings SET token_saved = 1", []).unwrap_err(); // thieu token_saved_at
-    c.execute("UPDATE javis_ask_settings SET token_saved = 1, token_saved_at = 't'", []).unwrap();
-    c.execute("UPDATE javis_ask_settings SET token_saved = 2, token_saved_at = 't'", []).unwrap_err();
-    c.execute("UPDATE javis_ask_settings SET token_saved = 0, token_saved_at = NULL", []).unwrap();
-    c.execute("UPDATE javis_ask_settings SET agent = ''", []).unwrap_err();
-    c.execute("UPDATE javis_ask_settings SET project = ?1", ["p".repeat(201)]).unwrap_err();
-    c.execute("UPDATE javis_ask_settings SET agent = 'a', project = 'p'", []).unwrap();
-    c.execute("UPDATE javis_ask_settings SET agent = NULL, project = NULL", []).unwrap();
+    c.execute(
+        "INSERT INTO javis_ask_settings (id, updated_at) VALUES (2, 'a')",
+        [],
+    )
+    .unwrap_err(); // CHECK id = 1
+    c.execute(
+        "UPDATE javis_ask_settings SET base_url = 'https://user:pw@javis.example/'",
+        [],
+    )
+    .unwrap_err(); // thong tin dang nhap
+    c.execute(
+        "UPDATE javis_ask_settings SET base_url = ?1",
+        ["https://".to_string() + &"a".repeat(500)],
+    )
+    .unwrap_err(); // > 500
+    c.execute("UPDATE javis_ask_settings SET token_saved = 1", [])
+        .unwrap_err(); // thieu token_saved_at
+    c.execute(
+        "UPDATE javis_ask_settings SET token_saved = 1, token_saved_at = 't'",
+        [],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE javis_ask_settings SET token_saved = 2, token_saved_at = 't'",
+        [],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE javis_ask_settings SET token_saved = 0, token_saved_at = NULL",
+        [],
+    )
+    .unwrap();
+    c.execute("UPDATE javis_ask_settings SET agent = ''", [])
+        .unwrap_err();
+    c.execute(
+        "UPDATE javis_ask_settings SET project = ?1",
+        ["p".repeat(201)],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE javis_ask_settings SET agent = 'a', project = 'p'",
+        [],
+    )
+    .unwrap();
+    c.execute(
+        "UPDATE javis_ask_settings SET agent = NULL, project = NULL",
+        [],
+    )
+    .unwrap();
     for col in ["consent", "doc_consent", "image_consent", "verify_consent"] {
-        let (v, a) = (format!("{col}_version"), if col == "consent" { "consent_at".to_string() } else { format!("{col}_at") });
-        c.execute(&format!("UPDATE javis_ask_settings SET {v} = '1'"), []).unwrap_err();
-        c.execute(&format!("UPDATE javis_ask_settings SET {a} = 't'"), []).unwrap_err();
-        c.execute(&format!("UPDATE javis_ask_settings SET {v} = '1', {a} = 't'"), []).unwrap();
-        c.execute(&format!("UPDATE javis_ask_settings SET {v} = NULL, {a} = NULL"), []).unwrap();
+        let (v, a) = (
+            format!("{col}_version"),
+            if col == "consent" {
+                "consent_at".to_string()
+            } else {
+                format!("{col}_at")
+            },
+        );
+        c.execute(&format!("UPDATE javis_ask_settings SET {v} = '1'"), [])
+            .unwrap_err();
+        c.execute(&format!("UPDATE javis_ask_settings SET {a} = 't'"), [])
+            .unwrap_err();
+        c.execute(
+            &format!("UPDATE javis_ask_settings SET {v} = '1', {a} = 't'"),
+            [],
+        )
+        .unwrap();
+        c.execute(
+            &format!("UPDATE javis_ask_settings SET {v} = NULL, {a} = NULL"),
+            [],
+        )
+        .unwrap();
     }
-    c.execute("UPDATE javis_ask_settings SET lan_confirmed_url_hash = 'XYZ'", []).unwrap_err();
-    c.execute("UPDATE javis_ask_settings SET consent_dest_hash = ?1", ["a".repeat(64)]).unwrap_err(); // chua co consent
+    c.execute(
+        "UPDATE javis_ask_settings SET lan_confirmed_url_hash = 'XYZ'",
+        [],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE javis_ask_settings SET consent_dest_hash = ?1",
+        ["a".repeat(64)],
+    )
+    .unwrap_err(); // chua co consent
     c.execute("UPDATE javis_ask_settings SET consent_dest_hash = ?1, consent_version = '1', consent_at = 't'", ["A".repeat(64)]).unwrap_err(); // hoa
     c.execute("UPDATE javis_ask_settings SET consent_dest_hash = ?1, consent_version = '1', consent_at = 't'", ["a".repeat(64)]).unwrap();
     c.execute("UPDATE javis_ask_settings SET consent_dest_hash = NULL, consent_version = NULL, consent_at = NULL", []).unwrap();
 
     // javis_ask_brains: tran 10 va path_norm duy nhat
-    let add = |i: i64, norm: &str| c.execute(
+    let add = |i: i64, norm: &str| {
+        c.execute(
         "INSERT INTO javis_ask_brains (label, path, path_norm, created_at) VALUES (?1, ?2, ?3, 'a')",
-        rusqlite::params![format!("Brain {i}"), format!("/srv/brains/B{i}/"), norm]);
+        rusqlite::params![format!("Brain {i}"), format!("/srv/brains/B{i}/"), norm])
+    };
     for i in 1..=10 {
         add(i, &format!("/srv/brains/b{i}")).unwrap();
     }
@@ -1312,22 +1542,36 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains"), 10);
     c.execute("INSERT OR REPLACE INTO javis_ask_brains (label, path, path_norm, created_at) VALUES ('x', '/x', '/srv/brains/b1', 'a')", []).unwrap_err(); // REPLACE khong lach duoc tran
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains"), 10);
-    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 10", []).unwrap();
+    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 10", [])
+        .unwrap();
     add(12, "/srv/brains/b12").unwrap(); // xoa bot thi them lai duoc
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains"), 10);
     // path_norm duy nhat: ca INSERT lan UPDATE (hai chuoi path khac nhau nhung cung path_norm)
     let e = add(13, "/srv/brains/b1").unwrap_err();
-    assert!(e.to_string().contains("UNIQUE") || e.to_string().contains("javis_brain_limit_reached"), "{e}");
-    c.execute("DELETE FROM javis_ask_brains WHERE path_norm = '/srv/brains/b12'", []).unwrap(); // con 9 dong: loi UNIQUE hien ra thay vi tran
+    assert!(
+        e.to_string().contains("UNIQUE") || e.to_string().contains("javis_brain_limit_reached"),
+        "{e}"
+    );
+    c.execute(
+        "DELETE FROM javis_ask_brains WHERE path_norm = '/srv/brains/b12'",
+        [],
+    )
+    .unwrap(); // con 9 dong: loi UNIQUE hien ra thay vi tran
     let e = c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, created_at) VALUES ('dup', '/srv/brains/b1', '/srv/brains/b1', 'a')", []).unwrap_err();
     assert!(e.to_string().contains("UNIQUE"), "{e}");
-    let e = c.execute("UPDATE javis_ask_brains SET path_norm = '/srv/brains/b2' WHERE brain_id = 1", []).unwrap_err();
+    let e = c
+        .execute(
+            "UPDATE javis_ask_brains SET path_norm = '/srv/brains/b2' WHERE brain_id = 1",
+            [],
+        )
+        .unwrap_err();
     assert!(e.to_string().contains("UNIQUE"), "{e}");
     // CHECK cot
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, created_at) VALUES ('', '/a', '/a', 'a')", []).unwrap_err();
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, created_at) VALUES (?1, '/a', '/a', 'a')", ["l".repeat(81)]).unwrap_err();
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, created_at) VALUES ('l', '', '/a', 'a')", []).unwrap_err();
-    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 9", []).unwrap();
+    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 9", [])
+        .unwrap();
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, verify_state, created_at) VALUES ('l', '/a', '/a', 'bogus', 'a')", []).unwrap_err();
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, server_path, created_at) VALUES ('l', '/a', '/a', '/x', 'a')", []).unwrap_err(); // unverified ma co server_path
     c.execute("INSERT INTO javis_ask_brains (label, path, path_norm, server_path, verify_state, verified_at, created_at) VALUES ('l', '/a', '/a', '/a', 'verified', 't', 'a')", []).unwrap();
@@ -1338,28 +1582,56 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     let set_consents = "UPDATE javis_ask_settings SET base_url = 'https://javis.example', consent_version = '1', consent_at = 't', doc_consent_version = '1', doc_consent_at = 't',
         image_consent_version = '1', image_consent_at = 't', verify_consent_version = '1', verify_consent_at = 't', consent_dest_hash = ?1, default_brain_id = 1";
     c.execute(set_consents, ["b".repeat(64)]).unwrap();
-    assert_eq!(n("SELECT count(*) FROM javis_ask_brains WHERE verify_state = 'verified'"), 3, "dat dong y cung luc voi dia chi khong bi xoa");
-    c.execute("UPDATE javis_ask_settings SET base_url = 'https://other.example'", []).unwrap();
+    assert_eq!(
+        n("SELECT count(*) FROM javis_ask_brains WHERE verify_state = 'verified'"),
+        3,
+        "dat dong y cung luc voi dia chi khong bi xoa"
+    );
+    c.execute(
+        "UPDATE javis_ask_settings SET base_url = 'https://other.example'",
+        [],
+    )
+    .unwrap();
     assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE consent_version IS NULL AND consent_at IS NULL AND doc_consent_version IS NULL AND doc_consent_at IS NULL AND image_consent_version IS NULL AND image_consent_at IS NULL AND verify_consent_version IS NULL AND verify_consent_at IS NULL AND consent_dest_hash IS NULL"), 1);
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains WHERE verify_state <> 'unverified' OR server_path IS NOT NULL OR verified_at IS NOT NULL"), 0);
-    assert_eq!(n("SELECT default_brain_id FROM javis_ask_settings"), 1, "doi dia chi khong bo brain mac dinh");
+    assert_eq!(
+        n("SELECT default_brain_id FROM javis_ask_settings"),
+        1,
+        "doi dia chi khong bo brain mac dinh"
+    );
     // cap nhat khong doi dia chi thi khong dat lai
     c.execute(set_consents, ["b".repeat(64)]).unwrap();
-    c.execute("UPDATE javis_ask_settings SET last_check_at = 't', updated_at = 'u'", []).unwrap();
-    assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE consent_version = '1'"), 1);
+    c.execute(
+        "UPDATE javis_ask_settings SET last_check_at = 't', updated_at = 'u'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        n("SELECT count(*) FROM javis_ask_settings WHERE consent_version = '1'"),
+        1
+    );
     // doi duong brain: brain ve chua xac minh va dong y bi xoa
     c.execute("UPDATE javis_ask_brains SET verify_state = 'verified', server_path = path, verified_at = 't' WHERE brain_id = 2", []).unwrap();
-    c.execute("UPDATE javis_ask_brains SET label = 'Doi nhan' WHERE brain_id = 2", []).unwrap();
+    c.execute(
+        "UPDATE javis_ask_brains SET label = 'Doi nhan' WHERE brain_id = 2",
+        [],
+    )
+    .unwrap();
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains WHERE brain_id = 2 AND verify_state = 'verified'"), 1, "doi nhan khong dat lai");
-    assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE consent_version = '1'"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM javis_ask_settings WHERE consent_version = '1'"),
+        1
+    );
     c.execute("UPDATE javis_ask_brains SET path = '/srv/brains/new', path_norm = '/srv/brains/new' WHERE brain_id = 2", []).unwrap();
     assert_eq!(n("SELECT count(*) FROM javis_ask_brains WHERE brain_id = 2 AND verify_state = 'unverified' AND server_path IS NULL AND verified_at IS NULL"), 1);
     assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE consent_version IS NULL AND consent_dest_hash IS NULL AND verify_consent_version IS NULL"), 1);
 
     // ai_javis_chats: chi chat provider = 'javis'
-    let chat = |conv: i64, key: &str, brain: Option<i64>| c.execute(
+    let chat = |conv: i64, key: &str, brain: Option<i64>| {
+        c.execute(
         "INSERT INTO ai_javis_chats (ai_conversation_id, session_key, brain_id, brain_path_snapshot) VALUES (?1, ?2, ?3, '/srv/brains/b1/')",
-        rusqlite::params![conv, key, brain]);
+        rusqlite::params![conv, key, brain])
+    };
     let e = chat(2, "abcd1234", Some(1)).unwrap_err(); // chat 2 la openai
     assert!(e.to_string().contains("ai_javis_chat_provider"), "{e}");
     c.execute("INSERT INTO ai_conversations (session_id, provider, created_at, updated_at) VALUES (?1, 'javis', 'a', 'a')", [sid(1)]).unwrap(); // id 4
@@ -1370,42 +1642,103 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
     for bad in ["ABCD1234", "abcd123", "abcd12345", "abcd-234", "abcd123 "] {
         chat(5, bad, None).unwrap_err();
     }
-    c.execute("UPDATE ai_javis_chats SET session_id_hex = ?1", ["g".repeat(32)]).unwrap_err();
-    c.execute("UPDATE ai_javis_chats SET session_id_hex = ?1", ["a".repeat(31)]).unwrap_err();
-    c.execute("UPDATE ai_javis_chats SET session_id_hex = ?1", ["0123456789abcdef0123456789abcdef"]).unwrap();
-    c.execute("UPDATE ai_javis_chats SET ai_conversation_id = 2", []).unwrap_err(); // doi sang chat khong phai javis
-    let e = c.execute("UPDATE ai_conversations SET provider = 'openai' WHERE ai_conversation_id = 4", []).unwrap_err();
+    c.execute(
+        "UPDATE ai_javis_chats SET session_id_hex = ?1",
+        ["g".repeat(32)],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE ai_javis_chats SET session_id_hex = ?1",
+        ["a".repeat(31)],
+    )
+    .unwrap_err();
+    c.execute(
+        "UPDATE ai_javis_chats SET session_id_hex = ?1",
+        ["0123456789abcdef0123456789abcdef"],
+    )
+    .unwrap();
+    c.execute("UPDATE ai_javis_chats SET ai_conversation_id = 2", [])
+        .unwrap_err(); // doi sang chat khong phai javis
+    let e = c
+        .execute(
+            "UPDATE ai_conversations SET provider = 'openai' WHERE ai_conversation_id = 4",
+            [],
+        )
+        .unwrap_err();
     assert!(e.to_string().contains("ai_javis_chat_provider"), "{e}");
     c.execute("INSERT INTO ai_javis_chats (ai_conversation_id, session_key, brain_path_snapshot) VALUES (5, 'wxyz0123', '')", []).unwrap_err();
     // xoa brain: chat cu giu snapshot, brain_id ve NULL, brain mac dinh ve NULL
-    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 1", []).unwrap();
+    c.execute("DELETE FROM javis_ask_brains WHERE brain_id = 1", [])
+        .unwrap();
     assert_eq!(n("SELECT count(*) FROM ai_javis_chats WHERE ai_conversation_id = 4 AND brain_id IS NULL AND brain_path_snapshot = '/srv/brains/b1/'"), 1);
-    assert_eq!(n("SELECT count(*) FROM javis_ask_settings WHERE default_brain_id IS NULL"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM javis_ask_settings WHERE default_brain_id IS NULL"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
 
     // ai_javis_turns
     c.execute("INSERT INTO ai_messages (ai_conversation_id, session_id, role, content, message_status, completed_at, created_at) VALUES (4, ?1, 'user', 'hoi', 'completed', 'a', 'a')", [sid(1)]).unwrap();
     let mid = c.last_insert_rowid();
-    let turn = |state: &str, check: &str, seen: Option<&str>, ms: Option<i64>, chars: i64, v: i64| c.execute(
+    let turn = |state: &str,
+                check: &str,
+                seen: Option<&str>,
+                ms: Option<i64>,
+                chars: i64,
+                v: i64| {
+        c.execute(
         "INSERT INTO ai_javis_turns (ai_message_id, turn_state, brain_check, server_brain_seen, elapsed_ms, chars_sent, is_verify) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
-        rusqlite::params![mid, state, check, seen, ms, chars, v]);
+        rusqlite::params![mid, state, check, seen, ms, chars, v])
+    };
     turn("bogus", "pending", None, None, 0, 0).unwrap_err();
     turn("answered", "bogus", None, None, 0, 0).unwrap_err();
     turn("answered", "pending", None, Some(-1), 0, 0).unwrap_err();
     turn("answered", "pending", None, None, -1, 0).unwrap_err();
     turn("answered", "pending", None, None, 0, 2).unwrap_err();
     turn("answered", "pending", Some(""), None, 0, 0).unwrap_err();
-    for st in ["queued", "connecting", "waiting", "still_working", "answered", "brain_ok", "brain_wrong", "brain_unconfirmed", "failed_server", "failed_http", "cancelled", "timed_out", "lost"] {
+    for st in [
+        "queued",
+        "connecting",
+        "waiting",
+        "still_working",
+        "answered",
+        "brain_ok",
+        "brain_wrong",
+        "brain_unconfirmed",
+        "failed_server",
+        "failed_http",
+        "cancelled",
+        "timed_out",
+        "lost",
+    ] {
         turn(st, "pending", None, None, 0, 0).unwrap();
         c.execute("DELETE FROM ai_javis_turns", []).unwrap();
     }
-    turn("brain_ok", "match", Some("/srv/brains/b1"), Some(1234), 321, 0).unwrap();
+    turn(
+        "brain_ok",
+        "match",
+        Some("/srv/brains/b1"),
+        Some(1234),
+        321,
+        0,
+    )
+    .unwrap();
     turn("brain_ok", "match", None, None, 0, 0).unwrap_err(); // trung khoa
     assert_eq!(n("SELECT count(*) FROM ai_javis_turns"), 1);
     // xoa chat o app: cascade het, KHONG cham du lieu cu
-    c.execute("DELETE FROM ai_conversations WHERE ai_conversation_id = 4", []).unwrap();
-    assert_eq!(n("SELECT count(*) FROM ai_javis_chats") + n("SELECT count(*) FROM ai_javis_turns"), 0);
-    assert_eq!(n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"), 1);
+    c.execute(
+        "DELETE FROM ai_conversations WHERE ai_conversation_id = 4",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        n("SELECT count(*) FROM ai_javis_chats") + n("SELECT count(*) FROM ai_javis_turns"),
+        0
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM ai_messages WHERE content = 'cau hoi cu'"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
     drop(s);
     let _ = std::fs::remove_dir_all(&dir);
@@ -1415,18 +1748,31 @@ fn nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_
 /// khi mo lai; chi muc duy nhat theo pham vi, trigger khop khoa, xoa du an keo theo thuat ngu cua no nhung giu phien.
 #[test]
 fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_dung() {
-    let dir = std::env::temp_dir().join(format!("rlt-store-up20-{}-{}", std::process::id(), line!()));
+    let dir =
+        std::env::temp_dir().join(format!("rlt-store-up20-{}-{}", std::process::id(), line!()));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let db = dir.join("v20.sqlite");
-    let sid = |i: u8| format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}");
+    let sid = |i: u8| {
+        format!("{i}{i}{i}{i}{i}{i}{i}{i}-{i}{i}{i}{i}-4{i}{i}{i}-8{i}{i}{i}-{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}{i}")
+    };
     {
         let conn = rusqlite::Connection::open(&db).unwrap();
-        for (v, body) in migrations(SCHEMA_SQL).unwrap().into_iter().filter(|(v, _)| *v <= 20) {
-            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;").unwrap();
-            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;")).unwrap_or_else(|e| panic!("migration {v}: {e}"));
+        for (v, body) in migrations(SCHEMA_SQL)
+            .unwrap()
+            .into_iter()
+            .filter(|(v, _)| *v <= 20)
+        {
+            conn.execute_batch("PRAGMA foreign_keys = OFF; PRAGMA legacy_alter_table = ON;")
+                .unwrap();
+            conn.execute_batch(&format!("BEGIN;\n{body}\nCOMMIT;"))
+                .unwrap_or_else(|e| panic!("migration {v}: {e}"));
         }
-        assert_eq!(conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0)).unwrap(), 20);
+        assert_eq!(
+            conn.query_row("PRAGMA user_version", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            20
+        );
         conn.execute(
             "INSERT INTO sessions (session_id, title, started_at, target_lang, listen_langs, audio_source_mode, status, ended_at, created_at, updated_at)
              VALUES (?1, 'Phien', '2026-11-14T10:00:00.000Z', 'pt-PT', '[\"en\"]', 'mixed', 'stopped', '2026-11-14T11:00:00.000Z', 'a', 'a')",
@@ -1450,12 +1796,25 @@ fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_du
     assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'global' AND project_id IS NULL AND session_id IS NULL AND is_pinned = 0"), 3);
     assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE term_source = 'Porto' AND is_keep_original = 1 AND last_used_at = '2026-11-01T00:00:00.000Z' AND added_from = 'manual'"), 1);
     assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE term_source = 'cloud' AND term_kind = 'product' AND term_target = 'nuvem'"), 1);
-    assert_eq!(n("SELECT count(*) FROM glossary_terms_fts WHERE glossary_terms_fts MATCH 'nuvem'"), 1);
-    assert_eq!(n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM glossary_terms_fts WHERE glossary_terms_fts MATCH 'nuvem'"),
+        1
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM glossary_projects"), 0);
-    assert_eq!(n("SELECT count(*) FROM schema_migrations WHERE version = 21 AND note LIKE 'N-7%'"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM schema_migrations WHERE version = 21 AND note LIKE 'N-7%'"),
+        1
+    );
     assert_eq!(n("SELECT count(*) FROM pragma_foreign_key_check"), 0);
-    assert_eq!(c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0)).unwrap(), "ok");
+    assert_eq!(
+        c.query_row("PRAGMA integrity_check", [], |r| r.get::<_, String>(0))
+            .unwrap(),
+        "ok"
+    );
     // trung trong cung pham vi Chung van bi chan (khong phan biet hoa thuong)
     c.execute(
         "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, created_at, updated_at) VALUES ('PORTO', 'x', 'en', 'pt-PT', 'a', 'a')",
@@ -1463,9 +1822,20 @@ fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_du
     )
     .unwrap_err();
     // du an: ten duy nhat khong phan biet hoa thuong; cung chu o du an khong va cham voi Chung
-    c.execute("INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('Acme', 'a', 'a')", []).unwrap();
-    c.execute("INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('ACME', 'a', 'a')", []).unwrap_err();
-    assert_eq!(n("SELECT use_global * 100 + send_to_soniox * 10 + send_to_ai FROM glossary_projects"), 110);
+    c.execute(
+        "INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('Acme', 'a', 'a')",
+        [],
+    )
+    .unwrap();
+    c.execute(
+        "INSERT INTO glossary_projects (name, created_at, updated_at) VALUES ('ACME', 'a', 'a')",
+        [],
+    )
+    .unwrap_err();
+    assert_eq!(
+        n("SELECT use_global * 100 + send_to_soniox * 10 + send_to_ai FROM glossary_projects"),
+        110
+    );
     c.execute(
         "INSERT INTO glossary_terms (term_source, term_target, source_lang, target_lang, scope, project_id, created_at, updated_at)
          VALUES ('Porto', 'Oporto', 'en', 'pt-PT', 'project', 1, 'a', 'a')",
@@ -1504,24 +1874,59 @@ fn nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_du
         [],
     )
     .unwrap_err();
-    c.execute("UPDATE glossary_terms SET project_id = 1 WHERE term_source = 'cloud'", []).unwrap_err();
+    c.execute(
+        "UPDATE glossary_terms SET project_id = 1 WHERE term_source = 'cloud'",
+        [],
+    )
+    .unwrap_err();
     // gan phien vao du an, xoa du an: thuat ngu cua du an mat, phien con, phien chi mat lien ket
-    c.execute("UPDATE sessions SET glossary_project_id = 1 WHERE session_id = ?1", [sid(1)]).unwrap();
-    c.execute("DELETE FROM glossary_projects WHERE glossary_project_id = 1", []).unwrap();
-    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'project'"), 0);
-    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'global'"), 3);
-    assert_eq!(n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"), 1);
+    c.execute(
+        "UPDATE sessions SET glossary_project_id = 1 WHERE session_id = ?1",
+        [sid(1)],
+    )
+    .unwrap();
+    c.execute(
+        "DELETE FROM glossary_projects WHERE glossary_project_id = 1",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        n("SELECT count(*) FROM glossary_terms WHERE scope = 'project'"),
+        0
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM glossary_terms WHERE scope = 'global'"),
+        3
+    );
+    assert_eq!(
+        n("SELECT count(*) FROM sessions WHERE glossary_project_id IS NULL"),
+        1
+    );
     // xoa phien keo theo muc cuoc hop cua no, giu nhap va Chung
-    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(1)]).unwrap();
+    c.execute("DELETE FROM sessions WHERE session_id = ?1", [sid(1)])
+        .unwrap();
     assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'meeting' AND session_id IS NOT NULL"), 0);
-    assert_eq!(n("SELECT count(*) FROM glossary_terms WHERE scope = 'meeting' AND session_id IS NULL"), 1);
+    assert_eq!(
+        n("SELECT count(*) FROM glossary_terms WHERE scope = 'meeting' AND session_id IS NULL"),
+        1
+    );
     drop(s);
     // mo lai khong chay lai migration, khong nhan doi
     let s2 = Store::open(&db).unwrap();
     assert_eq!(s2.user_version().unwrap(), 22);
-    let total: i64 = s2.conn().query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0)).unwrap();
+    let total: i64 = s2
+        .conn()
+        .query_row("SELECT count(*) FROM glossary_terms", [], |r| r.get(0))
+        .unwrap();
     assert_eq!(total, 4);
-    let mig: i64 = s2.conn().query_row("SELECT count(*) FROM schema_migrations WHERE version = 21", [], |r| r.get(0)).unwrap();
+    let mig: i64 = s2
+        .conn()
+        .query_row(
+            "SELECT count(*) FROM schema_migrations WHERE version = 21",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
     assert_eq!(mig, 1);
     std::fs::remove_dir_all(dir).ok();
 }

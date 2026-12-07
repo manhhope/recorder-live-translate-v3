@@ -332,7 +332,11 @@ mod tests {
         ] {
             assert!(is_disk_full_text(m), "{m}");
         }
-        for m in ["sqlite: database is locked", "permission denied (os error 13)", ""] {
+        for m in [
+            "sqlite: database is locked",
+            "permission denied (os error 13)",
+            "",
+        ] {
             assert!(!is_disk_full_text(m), "{m}");
         }
     }

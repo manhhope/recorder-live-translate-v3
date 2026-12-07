@@ -362,21 +362,30 @@ mod tests {
 
     #[test]
     fn accounts_are_unique_and_ask_token_has_its_own_account() {
-        let set: std::collections::HashSet<_> = SecretKind::ALL.iter().map(|k| k.account()).collect();
+        let set: std::collections::HashSet<_> =
+            SecretKind::ALL.iter().map(|k| k.account()).collect();
         assert_eq!(set.len(), SecretKind::ALL.len());
         assert_eq!(SecretKind::ALL.len(), 12);
         assert_eq!(SecretKind::JavisAskToken.account(), "javis-ask-token");
-        assert_ne!(SecretKind::JavisAskToken.account(), SecretKind::JavisToken.account());
+        assert_ne!(
+            SecretKind::JavisAskToken.account(),
+            SecretKind::JavisToken.account()
+        );
     }
 
     #[test]
     fn ask_token_and_sync_token_are_stored_independently() {
         let st = InMemorySecretStore::new();
-        st.set(SecretKind::JavisToken, &SecretValue::new("sync-value")).unwrap();
+        st.set(SecretKind::JavisToken, &SecretValue::new("sync-value"))
+            .unwrap();
         assert_eq!(st.get(SecretKind::JavisAskToken).unwrap(), None);
-        st.set(SecretKind::JavisAskToken, &SecretValue::new("ask-value")).unwrap();
+        st.set(SecretKind::JavisAskToken, &SecretValue::new("ask-value"))
+            .unwrap();
         st.delete(SecretKind::JavisAskToken).unwrap();
-        assert_eq!(st.get(SecretKind::JavisToken).unwrap().unwrap().expose(), "sync-value");
+        assert_eq!(
+            st.get(SecretKind::JavisToken).unwrap().unwrap().expose(),
+            "sync-value"
+        );
     }
 
     #[test]

@@ -161,6 +161,16 @@ fn state(app: &AppHandle) -> tauri::State<'_, ShellState> {
     app.state::<ShellState>()
 }
 
+/// Locale hiện tại của vỏ (cho các module khác tra chuỗi phía Rust, vd thông báo họp của N-5).
+pub fn locale(app: &AppHandle) -> String {
+    state(app).locale()
+}
+
+/// Tra chuỗi giao diện phía Rust theo locale (bảng chuỗi duy nhất là hai file locale của frontend).
+pub fn tr(locale: &str, key: &str) -> String {
+    i18n::t(locale, key)
+}
+
 pub fn notice(app: &AppHandle, key: &str, detail: Option<String>) {
     let text = i18n::t(&state(app).locale(), key);
     let _ = app.emit_to(
@@ -215,13 +225,21 @@ fn refresh_tray(app: &AppHandle) {
         let _ = capture.set_text(i18n::t(&loc, "shell.tray.capture"));
         let _ = quit.set_text(i18n::t(&loc, "shell.tray.quit"));
     }
+    refresh_tray_tooltip(app);
+    crate::meeting::refresh_tray(app);
+}
+
+/// Tooltip khay: đang ghi, hoặc có lời nhắc họp của N-5 (AC-N5-07.4a), hoặc rảnh.
+pub fn refresh_tray_tooltip(app: &AppHandle) {
+    let st = state(app);
+    let loc = st.locale();
+    let tip = if st.recording.load(Ordering::SeqCst) {
+        i18n::t(&loc, "shell.tray.recording")
+    } else {
+        crate::meeting::tray_tip(app, &loc).unwrap_or_else(|| i18n::t(&loc, "shell.tray.idle"))
+    };
     if let Some(tray) = st.tray.lock().unwrap().as_ref() {
-        let key = if st.recording.load(Ordering::SeqCst) {
-            "shell.tray.recording"
-        } else {
-            "shell.tray.idle"
-        };
-        let _ = tray.set_tooltip(Some(i18n::t(&loc, key)));
+        let _ = tray.set_tooltip(Some(tip));
     };
 }
 
@@ -306,7 +324,11 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
         true,
         None::<&str>,
     )?;
-    let menu = Menu::with_items(app, &[&open, &askai, &subtitle, &capture, &quit])?;
+    let (meet_toggle, meet_start) = crate::meeting::tray_items(app, &loc)?;
+    let menu = Menu::with_items(
+        app,
+        &[&open, &askai, &subtitle, &capture, &meet_toggle, &quit],
+    )?;
     let mut b = TrayIconBuilder::with_id("main-tray")
         .menu(&menu)
         .show_menu_on_left_click(false)
@@ -322,6 +344,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     begin_region_capture(app);
                 }
                 "tray-quit" => request_quit(app),
+                crate::meeting::TRAY_START_ID => crate::meeting::on_tray_start(app),
+                crate::meeting::TRAY_TOGGLE_ID => crate::meeting::on_tray_toggle(app),
                 _ => {}
             });
         })
@@ -344,6 +368,7 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let st = state(app);
     *st.tray_items.lock().unwrap() = Some([open, askai, subtitle, capture, quit]);
     *st.tray.lock().unwrap() = Some(tray);
+    crate::meeting::attach_tray(app, menu, meet_toggle, meet_start);
     Ok(())
 }
 
@@ -368,6 +393,7 @@ pub fn plugins(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry
         ))
         .plugin(tauri_plugin_deep_link::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .on_window_event(|window, event| {
             crate::crashlog::guard("window_event", || {

@@ -182,7 +182,9 @@ mod tests {
     #[test]
     fn toi_da_4_anh_o_khay_va_anh_da_gui_khong_tinh() {
         let s = ImageStore::new();
-        let ids: Vec<u64> = (0..4).map(|_| s.add("image/png", vec![1; 10]).unwrap()).collect();
+        let ids: Vec<u64> = (0..4)
+            .map(|_| s.add("image/png", vec![1; 10]).unwrap())
+            .collect();
         assert_eq!(
             s.add("image/png", vec![1]).unwrap_err().code(),
             "image_too_many"

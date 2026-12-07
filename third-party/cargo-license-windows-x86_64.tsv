@@ -154,6 +154,7 @@ muda	0.20.0		https://github.com/tauri-apps/muda	Apache-2.0 OR MIT		Menu Utilitie
 multiversion_no_op	1.0.0	Henri Sivonen <hsivonen@hsivonen.fi>	https://github.com/hsivonen/multiversion_no_op	Apache-2.0 OR MIT		Provides a pass-through function attribute called multiversion for optimizing build times
 new_debug_unreachable	1.0.6	Matt Brubeck <mbrubeck@limpet.net>|Jonathan Reem <jonathan.reem@gmail.com>	https://github.com/mbrubeck/rust-debug-unreachable	MIT		panic in debug, intrinsics::unreachable() in release (fork of debug_unreachable)
 nom	8.0.0	contact@geoffroycouprie.com	https://github.com/rust-bakery/nom	MIT		A byte-oriented, zero-copy, parser combinators library
+notify-rust	4.19.0	Hendrik Sollich <hendrik@hoodie.de>	https://github.com/hoodie/notify-rust	Apache-2.0 OR MIT		Show desktop notifications (linux, bsd, mac). Pure Rust dbus client and server.
 num-conv	0.2.2	Jacob Pratt <jacob@jhpratt.dev>	https://github.com/jhpratt/num-conv	Apache-2.0 OR MIT		`num_conv` is a crate to convert between integer types without using `as` casts. This provides better certainty when refactoring, makes the exact behavior of code more explicit, and allows using turbofish syntax.
 num-integer	0.1.47	The Rust Project Developers	https://github.com/rust-num/num-integer	Apache-2.0 OR MIT		Integer traits and functions
 num-traits	0.2.19	The Rust Project Developers	https://github.com/rust-num/num-traits	Apache-2.0 OR MIT		Numeric traits for generic mathematics
@@ -270,11 +271,13 @@ tauri-plugin-deep-link	2.6.3	Tauri Programme within The Commons Conservancy	http
 tauri-plugin-dialog	2.8.4	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Native system dialogs for opening and saving files along with message dialogs on your Tauri application.
 tauri-plugin-fs	2.7.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Access the file system.
 tauri-plugin-global-shortcut	2.4.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Register global hotkeys listeners on your Tauri application.
+tauri-plugin-notification	2.8.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Send desktop and mobile notifications on your Tauri application.
 tauri-plugin-single-instance	2.5.5	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		Ensure a single instance of your tauri app is running.
 tauri-plugin-updater	2.14.1	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/plugins-workspace	Apache-2.0 OR MIT		In-app updates for Tauri applications.
 tauri-runtime	2.12.2	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/tauri	Apache-2.0 OR MIT		Runtime for Tauri applications
 tauri-runtime-wry	2.12.3	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/tauri	Apache-2.0 OR MIT		Wry bindings to the Tauri runtime
 tauri-utils	2.10.2	Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/tauri	Apache-2.0 OR MIT		Utilities for Tauri
+tauri-winrt-notification	0.8.1	allenbenz|Tauri Programme within The Commons Conservancy	https://github.com/tauri-apps/winrt-notification	Apache-2.0 OR MIT		An incomplete wrapper over the WinRT toast api
 tempfile	3.27.0	Steven Allen <steven@stebalien.com>|The Rust Project Developers|Ashley Mannix <ashleymannix@live.com.au>|Jason White <me@jasonwhite.io>	https://github.com/Stebalien/tempfile	Apache-2.0 OR MIT		A library for managing temporary files and directories.
 tendril	0.5.1	Keegan McAllister <mcallister.keegan@gmail.com>|Simon Sapin <simon.sapin@exyr.org>|Chris Morgan <me@chrismorgan.info>	https://github.com/servo/html5ever	Apache-2.0 OR MIT		Compact buffer/string type for zero-copy parsing
 thiserror	2.0.21	David Tolnay <dtolnay@gmail.com>	https://github.com/dtolnay/thiserror	Apache-2.0 OR MIT		derive(Error)

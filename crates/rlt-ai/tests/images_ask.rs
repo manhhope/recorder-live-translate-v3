@@ -177,24 +177,32 @@ async fn chua_dong_y_gui_anh_thi_chan_truoc_mang_va_khong_ghi_gi() {
     svc.accept_consent(ProviderKind::OpenAi).unwrap();
     svc.accept_doc_consent(ProviderKind::OpenAi).unwrap(); // dong y tai lieu KHONG mo duoc anh (AC-76.3)
     let id = add_img(&svc);
-    let e = ask(&svc, params("Gi day?", vec![id], ProviderKind::OpenAi, None))
-        .await
-        .unwrap_err();
+    let e = ask(
+        &svc,
+        params("Gi day?", vec![id], ProviderKind::OpenAi, None),
+    )
+    .await
+    .unwrap_err();
     assert_eq!(e.code(), "image_consent_required");
-    assert!(f.requests.lock().unwrap().is_empty(), "khong byte nao ra mang");
+    assert!(
+        f.requests.lock().unwrap().is_empty(),
+        "khong byte nao ra mang"
+    );
     assert!(svc.list_conversations(SID).unwrap().is_empty());
-    assert_eq!(svc.images().len(), 1, "anh van o khay de gui lai sau khi dong y");
+    assert_eq!(
+        svc.images().len(),
+        1,
+        "anh van o khay de gui lai sau khi dong y"
+    );
 
     // Dong y gui anh, rieng voi dong y gui ban ghi: thu hoi lai chan lai.
     svc.accept_image_consent(ProviderKind::OpenAi).unwrap();
     assert!(image_consented(&svc, ProviderKind::OpenAi));
     svc.revoke_image_consent(ProviderKind::OpenAi).unwrap();
     assert!(!image_consented(&svc, ProviderKind::OpenAi));
-    assert!(
-        ask(&svc, params("x", vec![id], ProviderKind::OpenAi, None))
-            .await
-            .is_err()
-    );
+    assert!(ask(&svc, params("x", vec![id], ProviderKind::OpenAi, None))
+        .await
+        .is_err());
     assert!(f.requests.lock().unwrap().is_empty());
 }
 
@@ -220,9 +228,12 @@ async fn gui_anh_thanh_cong_chi_luu_so_anh_va_giai_phong_anh_va_luot_sau_khong_c
     svc.accept_image_consent(ProviderKind::OpenAi).unwrap();
     let id = add_img(&svc);
 
-    let out = ask(&svc, params("Anh gi?", vec![id], ProviderKind::OpenAi, None))
-        .await
-        .unwrap();
+    let out = ask(
+        &svc,
+        params("Anh gi?", vec![id], ProviderKind::OpenAi, None),
+    )
+    .await
+    .unwrap();
     assert_eq!(out.status, "completed");
     let rq = f.requests.lock().unwrap()[0].clone();
     assert!(
@@ -239,13 +250,21 @@ async fn gui_anh_thanh_cong_chi_luu_so_anh_va_giai_phong_anh_va_luot_sau_khong_c
     // Luot sau: lich su dung lai chu, khong mang anh cu (AC-77.5).
     let out2 = ask(
         &svc,
-        params("Va nua?", vec![], ProviderKind::OpenAi, Some(out.conversation_id)),
+        params(
+            "Va nua?",
+            vec![],
+            ProviderKind::OpenAi,
+            Some(out.conversation_id),
+        ),
     )
     .await
     .unwrap();
     assert_eq!(out2.status, "completed");
     let rq2 = f.requests.lock().unwrap()[1].clone();
-    assert!(!rq2.contains(IMG_B64) && !rq2.contains("image_url"), "{rq2}");
+    assert!(
+        !rq2.contains(IMG_B64) && !rq2.contains("image_url"),
+        "{rq2}"
+    );
     assert!(rq2.contains("Anh gi?"), "chu cua luot truoc van co");
 }
 
@@ -257,15 +276,23 @@ async fn that_bai_giu_anh_va_thu_lai_gan_lai_dung_anh_roi_giai_phong() {
     svc.accept_image_consent(ProviderKind::OpenAi).unwrap();
     let id = add_img(&svc);
 
-    let out = ask(&svc, params("Anh gi?", vec![id], ProviderKind::OpenAi, None))
-        .await
-        .unwrap();
+    let out = ask(
+        &svc,
+        params("Anh gi?", vec![id], ProviderKind::OpenAi, None),
+    )
+    .await
+    .unwrap();
     assert_eq!(out.status, "failed");
     assert_eq!(svc.images().len(), 1, "anh duoc giu cho Thu lai");
     let cancel = CancelFlag::new();
     let mut sink = |_: StreamUpdate| {};
     let r = svc
-        .retry(out.assistant_message_id, Some(ProviderKind::OpenAi), &cancel, &mut sink)
+        .retry(
+            out.assistant_message_id,
+            Some(ProviderKind::OpenAi),
+            &cancel,
+            &mut sink,
+        )
         .await
         .unwrap();
     assert_eq!(r.status, "completed");
@@ -284,9 +311,12 @@ async fn thu_lai_khi_anh_da_mat_bao_image_expired_va_khong_gui_chu_rieng() {
     svc.accept_consent(ProviderKind::OpenAi).unwrap();
     svc.accept_image_consent(ProviderKind::OpenAi).unwrap();
     let id = add_img(&svc);
-    let out = ask(&svc, params("Anh gi?", vec![id], ProviderKind::OpenAi, None))
-        .await
-        .unwrap();
+    let out = ask(
+        &svc,
+        params("Anh gi?", vec![id], ProviderKind::OpenAi, None),
+    )
+    .await
+    .unwrap();
     assert_eq!(out.status, "failed");
     // Anh mat (vd khoi dong lai app: kho nam trong RAM).
     svc.images().clear();
@@ -301,7 +331,11 @@ async fn thu_lai_khi_anh_da_mat_bao_image_expired_va_khong_gui_chu_rieng() {
         .await
         .unwrap_err();
     assert_eq!(e.code(), "image_expired");
-    assert_eq!(f.requests.lock().unwrap().len(), 1, "khong co yeu cau chi co chu");
+    assert_eq!(
+        f.requests.lock().unwrap().len(),
+        1,
+        "khong co yeu cau chi co chu"
+    );
 }
 
 #[tokio::test]
@@ -357,9 +391,12 @@ async fn ollama_cuc_bo_khong_can_dong_y_anh_va_model_khong_vision_thi_khong_goi_
         "Ollama cuc bo (loopback) khong can dong y anh"
     );
     let id = add_img(&svc);
-    let out = ask(&svc, params("Anh gi?", vec![id], ProviderKind::Ollama, None))
-        .await
-        .unwrap();
+    let out = ask(
+        &svc,
+        params("Anh gi?", vec![id], ProviderKind::Ollama, None),
+    )
+    .await
+    .unwrap();
     assert_eq!(out.status, "failed");
     assert_eq!(out.error_code.as_deref(), Some("provider_no_vision"));
     let reqs = f.requests.lock().unwrap().clone();
@@ -377,9 +414,12 @@ async fn ollama_co_vision_gui_anh_trong_truong_images() {
     let svc = service(ep_ollama(&f.url));
     svc.accept_consent(ProviderKind::Ollama).unwrap();
     let id = add_img(&svc);
-    let out = ask(&svc, params("Anh gi?", vec![id], ProviderKind::Ollama, None))
-        .await
-        .unwrap();
+    let out = ask(
+        &svc,
+        params("Anh gi?", vec![id], ProviderKind::Ollama, None),
+    )
+    .await
+    .unwrap();
     assert_eq!(out.status, "completed");
     assert!(f.requests.lock().unwrap()[1].contains(&format!("\"images\":[\"{IMG_B64}\"]")));
 }
@@ -390,7 +430,10 @@ async fn cli_khong_nhan_anh_bao_ngay_khong_ghi_gi() {
     assert!(!service::accepts_images(ProviderKind::AntigravityCli));
     // Codex nhan anh sau khi spike S4 dat (`cli::CODEX_IMAGES`), van phai qua dong y gui anh theo nha cung cap.
     assert!(service::accepts_images(ProviderKind::CodexCli));
-    assert_eq!(service::accepts_images(ProviderKind::CodexCli), cli::CODEX_IMAGES);
+    assert_eq!(
+        service::accepts_images(ProviderKind::CodexCli),
+        cli::CODEX_IMAGES
+    );
     for k in [
         ProviderKind::Gemini,
         ProviderKind::OpenAi,

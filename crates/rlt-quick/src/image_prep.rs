@@ -74,7 +74,11 @@ pub struct ChatImage {
 
 impl std::fmt::Debug for ChatImage {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "ChatImage({:?}, {}x{})", self.prepared, self.width, self.height)
+        write!(
+            f,
+            "ChatImage({:?}, {}x{})",
+            self.prepared, self.width, self.height
+        )
     }
 }
 
@@ -136,8 +140,16 @@ fn b64(data: &[u8]) -> String {
             | u32::from(*c.get(2).unwrap_or(&0));
         out.push(T[(n >> 18) as usize & 63] as char);
         out.push(T[(n >> 12) as usize & 63] as char);
-        out.push(if c.len() > 1 { T[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if c.len() > 2 { T[n as usize & 63] as char } else { '=' });
+        out.push(if c.len() > 1 {
+            T[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if c.len() > 2 {
+            T[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -453,7 +465,9 @@ mod tests {
 
     #[test]
     fn chat_anh_nho_tra_kich_thuoc_va_anh_thu_nho_data_url() {
-        let p = make_png(300, 200, png::ColorType::Rgb, |x, y| vec![x as u8, y as u8, 7]);
+        let p = make_png(300, 200, png::ColorType::Rgb, |x, y| {
+            vec![x as u8, y as u8, 7]
+        });
         let c = prepare_chat(&p).unwrap();
         assert_eq!((c.width, c.height), (300, 200));
         assert!(!c.prepared.resized);
@@ -463,7 +477,9 @@ mod tests {
 
     #[test]
     fn chat_anh_lon_duoc_thu_nho_va_thumb_toi_da_160() {
-        let p = make_png(3000, 1000, png::ColorType::Rgb, |x, _| vec![(x / 12) as u8, 1, 2]);
+        let p = make_png(3000, 1000, png::ColorType::Rgb, |x, _| {
+            vec![(x / 12) as u8, 1, 2]
+        });
         let c = prepare_chat(&p).unwrap();
         assert!(c.prepared.resized);
         assert_eq!((c.width, c.height), (2048, 682));
@@ -479,8 +495,8 @@ mod tests {
         assert_eq!(prepare_chat(&big), Err(OcrError::ImageTooLarge));
         // JPEG toi thieu: SOI + SOF0 (8x6) co du truong.
         let jpg = vec![
-            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x06, 0x00, 0x08, 0x01, 0x01, 0x11, 0x00,
-            0xFF, 0xD9,
+            0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x06, 0x00, 0x08, 0x01, 0x01, 0x11,
+            0x00, 0xFF, 0xD9,
         ];
         let c = prepare_chat(&jpg).unwrap();
         assert_eq!((c.width, c.height, c.prepared.mime), (8, 6, "image/jpeg"));
@@ -509,12 +525,23 @@ mod tests {
             // Anh giong man hinh: nen mau lien (nen PNG tot) co chu/nhieu nhe.
             let png = make_png(w, h, png::ColorType::Rgb, |x, y| {
                 let n = if (x / 7 + y / 11) % 5 == 0 { 40 } else { 0 };
-                vec![(x * 255 / w) as u8, (y * 255 / h) as u8, 128u8.saturating_add(n)]
+                vec![
+                    (x * 255 / w) as u8,
+                    (y * 255 / h) as u8,
+                    128u8.saturating_add(n),
+                ]
             });
             let t = std::time::Instant::now();
             let c = prepare_chat(&png).expect("prepare_chat");
             let ms = t.elapsed().as_millis();
-            println!("S9 {w}x{h}: png vao {} KiB -> ra {}x{} {} KiB, thumb {}, {ms} ms", png.len() / 1024, c.width, c.height, c.prepared.bytes.len() / 1024, c.thumb.is_some());
+            println!(
+                "S9 {w}x{h}: png vao {} KiB -> ra {}x{} {} KiB, thumb {}, {ms} ms",
+                png.len() / 1024,
+                c.width,
+                c.height,
+                c.prepared.bytes.len() / 1024,
+                c.thumb.is_some()
+            );
         }
     }
 }

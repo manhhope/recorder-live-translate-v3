@@ -91,9 +91,7 @@ pub async fn javis_ask_brain_set_default(
 }
 
 #[tauri::command]
-pub async fn javis_ask_test_connection(
-    s: State<'_, AiState>,
-) -> Result<TestConnectionDto, String> {
+pub async fn javis_ask_test_connection(s: State<'_, AiState>) -> Result<TestConnectionDto, String> {
     let svc = s.svc.clone();
     code(svc.javis_test_connection().await)
 }
@@ -167,8 +165,14 @@ mod tests {
             include_str!("../../capabilities/region-capture.json"),
         ];
         for c in JAVIS_ASK_COMMANDS {
-            assert!(build.contains(&format!("\"{c}\"")), "{c} thieu trong APP_COMMANDS");
-            assert!(main.contains(&format!("\"{}\"", kebab(c))), "{c} thieu trong main.json");
+            assert!(
+                build.contains(&format!("\"{c}\"")),
+                "{c} thieu trong APP_COMMANDS"
+            );
+            assert!(
+                main.contains(&format!("\"{}\"", kebab(c))),
+                "{c} thieu trong main.json"
+            );
             for o in others {
                 assert!(!o.contains(&kebab(c)), "{c} khong duoc cap o cua so phu");
             }
@@ -176,18 +180,31 @@ mod tests {
             if ASK_AI_ALLOWED.contains(c) {
                 assert!(ask_ai.contains(&quoted), "{c} phai duoc cap o ask-ai (D-4)");
             } else {
-                assert!(!ask_ai.contains(&quoted), "{c} khong duoc cap o ask-ai (D-4)");
+                assert!(
+                    !ask_ai.contains(&quoted),
+                    "{c} khong duoc cap o ask-ai (D-4)"
+                );
             }
         }
-        assert_eq!(ask_ai.matches("allow-javis-ask-").count(), 4, "ask-ai.json co dung 4 quyen javis_ask_*");
+        assert_eq!(
+            ask_ai.matches("allow-javis-ask-").count(),
+            4,
+            "ask-ai.json co dung 4 quyen javis_ask_*"
+        );
     }
 
     #[test]
     fn no_command_returns_the_token_and_source_never_reads_it() {
         for c in JAVIS_ASK_COMMANDS {
-            assert!(!c.contains("get_token") && !c.contains("reveal") && !c.contains("read_token"), "{c}");
+            assert!(
+                !c.contains("get_token") && !c.contains("reveal") && !c.contains("read_token"),
+                "{c}"
+            );
         }
         let src = include_str!("javis.rs");
-        assert!(!src.contains(&["expo", "se()"].concat()), "javis.rs khong duoc doc gia tri token");
+        assert!(
+            !src.contains(&["expo", "se()"].concat()),
+            "javis.rs khong duoc doc gia tri token"
+        );
     }
 }

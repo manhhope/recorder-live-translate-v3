@@ -4,6 +4,7 @@
   import { onMount } from "svelte";
   import { _, locale, setLocale } from "../i18n/index.ts";
   import Icon from "../lib/Icon.svelte";
+  import MeetingSettings from "../lib/MeetingSettings.svelte";
   import * as api from "../lib/api.ts";
   import { withTimeout } from "../lib/ipc.ts";
   import { app, setAskFabHidden } from "../lib/app.svelte.ts";
@@ -108,3 +109,4 @@
   {#if err}<div class="hint" role="alert"><span class="bd rec"><Icon name="warn" />{$_(err)}</span>
     {#if autoLoadErr}<button type="button" class="btn sm" disabled={autoBusy} onclick={loadAutostart}><Icon name="refresh" />{$_("common.retry")}</button>{/if}</div>{/if}
 </div>
+<MeetingSettings />

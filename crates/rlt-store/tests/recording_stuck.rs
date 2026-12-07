@@ -69,7 +69,12 @@ fn bat_dau_phien_moi_khi_con_phien_ket_tra_loi_ro_rang() {
     let path = db_with_stuck_session("clear-error");
     let s = Store::open(&path).unwrap();
     let e = s
-        .create_session(&NewSession::new(NEW, "moi", "2026-12-02T08:00:00.000Z", "vi"))
+        .create_session(&NewSession::new(
+            NEW,
+            "moi",
+            "2026-12-02T08:00:00.000Z",
+            "vi",
+        ))
         .unwrap_err();
     println!("create_session -> {e}");
     assert!(matches!(e, StoreError::RecordingExists), "{e:?}");
@@ -95,8 +100,13 @@ fn khong_co_phien_ket_thi_khong_doi_gi() {
         )
     );
     // van tao duoc phien moi
-    s.create_session(&NewSession::new(NEW, "moi", "2026-12-02T08:00:00.000Z", "vi"))
-        .unwrap();
+    s.create_session(&NewSession::new(
+        NEW,
+        "moi",
+        "2026-12-02T08:00:00.000Z",
+        "vi",
+    ))
+    .unwrap();
 }
 
 /// 2. Mot phien ket: thanh `interrupted`, co `ended_at`, giu nguyen dong bien ban, mo phien moi duoc.
@@ -106,7 +116,14 @@ fn mot_phien_ket_duoc_chuyen_interrupted_va_giu_du_lieu() {
     let s = Store::open(&path).unwrap();
     for (seq, off) in [(1, 1_000), (2, 65_000)] {
         s.insert_caption_line(&NewCaptionLine::speech(
-            OLD, seq, "system", off, "en", "hello", Some("xin chao"), "vi",
+            OLD,
+            seq,
+            "system",
+            off,
+            "en",
+            "hello",
+            Some("xin chao"),
+            "vi",
         ))
         .unwrap();
     }
@@ -120,10 +137,19 @@ fn mot_phien_ket_duoc_chuyen_interrupted_va_giu_du_lieu() {
     // moc cuoi = dong cuoi (offset 65 000 ms) -> ended_at = started_at + 65 s
     assert_eq!(dur, Some(65_000));
     assert_eq!(ended.as_deref(), Some("2026-12-01T08:01:05.000Z"));
-    assert_eq!(s.list_caption_lines(OLD).unwrap().len(), 2, "khong mat dong nao");
+    assert_eq!(
+        s.list_caption_lines(OLD).unwrap().len(),
+        2,
+        "khong mat dong nao"
+    );
     assert_eq!(s.get_session(OLD).unwrap().unwrap().title, "Phien cu");
-    s.create_session(&NewSession::new(NEW, "moi", "2026-12-02T08:00:00.000Z", "vi"))
-        .unwrap();
+    s.create_session(&NewSession::new(
+        NEW,
+        "moi",
+        "2026-12-02T08:00:00.000Z",
+        "vi",
+    ))
+    .unwrap();
 }
 
 /// 3. Phien ket kem file audio dang ghi: file duoc dong (truncated), khong xoa hang, khong vi pham CHECK.
@@ -132,7 +158,14 @@ fn phien_ket_kem_audio_dang_ghi_thi_dong_ca_file() {
     let path = db_with_stuck_session("audio");
     let s = Store::open(&path).unwrap();
     s.insert_caption_line(&NewCaptionLine::speech(
-        OLD, 1, "system", 90_000, "en", "hi", Some("chao"), "vi",
+        OLD,
+        1,
+        "system",
+        90_000,
+        "en",
+        "hi",
+        Some("chao"),
+        "vi",
     ))
     .unwrap();
     add_audio_file(&s, OLD, 0);
@@ -155,8 +188,13 @@ fn phien_ket_kem_audio_dang_ghi_thi_dong_ca_file() {
     assert_eq!(size, 4096, "giu nguyen so byte da ghi");
     assert!(err.unwrap().contains("recovered_on_startup"));
     // chi muc one_recording cua audio khong con vuong, phien moi + audio moi mo duoc
-    s.create_session(&NewSession::new(NEW, "moi", "2026-12-02T08:00:00.000Z", "vi"))
-        .unwrap();
+    s.create_session(&NewSession::new(
+        NEW,
+        "moi",
+        "2026-12-02T08:00:00.000Z",
+        "vi",
+    ))
+    .unwrap();
     add_audio_file(&s, NEW, 0);
 }
 
@@ -177,6 +215,9 @@ fn chay_hai_lan_lien_tiep_la_idempotent() {
     }
     // mo lai file db nhu lan khoi dong ke tiep
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.recover_interrupted_sessions().unwrap(), RecoveryReport::default());
+    assert_eq!(
+        s.recover_interrupted_sessions().unwrap(),
+        RecoveryReport::default()
+    );
     assert_eq!(session_row(&s, OLD).0, "interrupted");
 }

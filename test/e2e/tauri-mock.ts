@@ -34,6 +34,8 @@ export interface MockSeed {
   speakerLabels?: boolean;
   // N-7: du an thuat ngu co san (de test chon du an o man Ghi).
   glossaryProjects?: { id: number; name: string }[];
+  // N-5: trang thai nhac cuoc hop ban dau (mac dinh TAT, chua xac nhan phap ly, khong co app nao dang cho).
+  meeting?: Partial<{ enabled: boolean; legalAck: boolean; invite: "none" | "pending" | "done"; silent: boolean; pendingApp: "zoom" | "teams" | null; permission: "unknown" | "denied" | "granted" | "elevated" }>;
   // N-2: bien ban co san theo phien va ngon ngu (mac dinh khong co bien ban nao). `doc` bo trong = ban nhap mau cua AI.
   minutes?: { sessionId: string; lang: "en" | "pt-PT"; doc?: any; hasAi?: boolean; hasPrev?: boolean }[];
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
@@ -170,6 +172,8 @@ export function installTauriMock(seed: MockSeed): void {
     speakerLabels: seed.speakerLabels ?? false,
     // N-7: thuat ngu theo pham vi (Chung / Du an / Cuoc hop). Du lieu gia, nho trong bo nho cua trang.
     // N-2: bien ban (Rust: minutes_* va ai_minutes_*). Khoa = `${sessionId}|${lang}`; moi muc giu doc hien tai, ban AI goc va ban truoc.
+    // N-5: ban chup MeetingView (nguon su that o Rust `meeting_*`); cac lenh tra ve ban chup moi sau moi thay doi.
+    meeting: { enabled: false, legalAck: false, invite: "none", apps: [{ id: "zoom", name: "Zoom", muted: false }, { id: "teams", name: "Microsoft Teams", muted: false }], silent: false, snoozedUntilMs: null, pendingApp: null, permission: "unknown", ...(seed.meeting ?? {}) } as any,
     minutes: {} as Record<string, { lang: string; doc: any; aiDoc: any | null; prev: any | null; provider: string | null }>,
     gloss: { terms: [] as any[], projects: (seed.glossaryProjects ?? []).map(p => ({ ...p, note: null, useGlobal: true, sendToSoniox: true, sendToAi: true })) as any[], nextId: 100, sessionProject: {} as Record<string, number | null> },
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
@@ -971,6 +975,28 @@ export function installTauriMock(seed: MockSeed): void {
       if (a.translateTo) { send("translate", 1, 1); translated = cfg.translated ?? { summary: "TRANSLATED " + parts.summary, key_points: ["T1"], action_items: ["T2"] }; }
       return out("completed", parts, translated);
     },
+    // N-5 G1: nhac ghi am cuoc hop. Mock theo luat cua Rust: bat can xac nhan phap ly (loi `legal_required`), khong bao gio tu ghi.
+    meeting_get: () => clone(state.meeting),
+    meeting_set_enabled: (a: any) => {
+      const m = state.meeting;
+      if (a.on && !a.legalAck && !m.legalAck) throw "legal_required";
+      if (a.on && a.legalAck) m.legalAck = true;
+      m.enabled = !!a.on; if (!a.on) m.pendingApp = null;
+      return clone(m);
+    },
+    meeting_dismiss_invite: () => { state.meeting.invite = "done"; return clone(state.meeting); },
+    meeting_note_recording_success: () => { if (!state.meeting.enabled && state.meeting.invite === "none") state.meeting.invite = "pending"; return clone(state.meeting); },
+    meeting_set_app_muted: (a: any) => { const x = state.meeting.apps.find((v: any) => v.id === a.appId); if (x) x.muted = !!a.muted; return clone(state.meeting); },
+    meeting_respond: (a: any) => {
+      const m = state.meeting;
+      if (a.kind === "mute" && a.appId) { const x = m.apps.find((v: any) => v.id === a.appId); if (x) x.muted = true; }
+      if (a.kind === "snooze") m.snoozedUntilMs = 1_900_000_000_000;
+      m.pendingApp = null;
+      return clone(m);
+    },
+    meeting_clear_data: () => { state.meeting.invite = "none"; state.meeting.silent = false; state.meeting.snoozedUntilMs = null; state.meeting.apps.forEach((v: any) => { v.muted = false; }); return clone(state.meeting); },
+    meeting_reset_silent: () => { state.meeting.silent = false; return clone(state.meeting); },
+    meeting_request_permission: () => { state.meeting.permission = "granted"; return clone(state.meeting); },
     // N-2 (hop dong: src/ai/minutes.ts, Rust `minutes_*`, `ai_minutes_*`). Mock giu dung hinh dang tra ve va ba ban (hien tai, AI goc, ban truoc);
     // logic bat bien (ban AI goc bat bien, chi giu mot ban truoc) kiem o test Rust `rlt-store/tests/minutes.rs`, khong lap lai o day.
     minutes_langs: (a: any) => Object.keys(state.minutes).filter(k => k.startsWith(a.sessionId + "|")).map(k => k.split("|")[1]),
