@@ -73,15 +73,19 @@ pub struct AdminResponse {
     pub content_type: &'static str,
     pub headers: Vec<(String, String)>,
     pub body: String,
+    /// Than nhi phan co san (tai nguyen giao dien nhung trong file chay). Co gia tri thi thay `body`.
+    pub static_body: Option<&'static [u8]>,
+    /// Phan hoi cua giao dien tinh: dung CSP rieng co `style-src 'unsafe-inline'` (xem `ui::UI_CSP`).
+    pub ui: bool,
 }
 
 impl AdminResponse {
     pub fn json(status: u16, v: Value) -> AdminResponse {
-        AdminResponse { status, content_type: "application/json", headers: vec![], body: v.to_string() }
+        AdminResponse { status, content_type: "application/json", headers: vec![], body: v.to_string(), static_body: None, ui: false }
     }
 
     pub fn redirect(location: &str) -> AdminResponse {
-        AdminResponse { status: 302, content_type: "text/plain", headers: vec![("Location".into(), location.into())], body: String::new() }
+        AdminResponse { status: 302, content_type: "text/plain", headers: vec![("Location".into(), location.into())], body: String::new(), static_body: None, ui: false }
     }
 
     pub fn header(mut self, k: &str, v: &str) -> AdminResponse {
@@ -170,14 +174,19 @@ pub fn write_response(mut stream: TcpStream, r: &AdminResponse) {
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
+        405 => "Method Not Allowed",
         409 => "Conflict",
+        410 => "Gone",
+        422 => "Unprocessable Entity",
         429 => "Too Many Requests",
         502 => "Bad Gateway",
         503 => "Service Unavailable",
         _ => "Error",
     };
-    let mut head = format!("HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n", r.status, r.content_type, r.body.len());
+    let body: &[u8] = r.static_body.unwrap_or(r.body.as_bytes());
+    let mut head = format!("HTTP/1.1 {} {reason}\r\nContent-Type: {}\r\nContent-Length: {}\r\n", r.status, r.content_type, body.len());
     for (k, v) in security_headers() {
+        let v = if r.ui && k == "Content-Security-Policy" { super::ui::UI_CSP } else { v };
         head.push_str(&format!("{k}: {v}\r\n"));
     }
     for (k, v) in &r.headers {
@@ -188,7 +197,7 @@ pub fn write_response(mut stream: TcpStream, r: &AdminResponse) {
     }
     head.push_str("Connection: close\r\n\r\n");
     let _ = stream.write_all(head.as_bytes());
-    let _ = stream.write_all(r.body.as_bytes());
+    let _ = stream.write_all(body);
 }
 
 /// Header an toan tren MOI phan hoi (ADR muc 4). Khong co CORS: khong bao gio gui `Access-Control-Allow-*`.

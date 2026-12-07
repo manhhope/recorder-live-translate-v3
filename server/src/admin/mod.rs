@@ -10,6 +10,7 @@ pub mod money;
 pub mod perms;
 pub mod read;
 pub mod server;
+pub mod ui;
 
 use crate::config::Secret;
 use crate::service::{ApiError, ApiResult, Service};
@@ -262,6 +263,10 @@ impl AdminService {
     }
 
     fn dispatch(&self, req: &mut AdminRequest) -> ApiResult<AdminResponse> {
+        // Giao dien tinh (khong can phien: HTML/JS/CSS khong chua du lieu; du lieu di qua API co xac thuc).
+        if let Some(r) = ui::serve(req) {
+            return Ok(r);
+        }
         let rel = match req.path.strip_prefix(API_PREFIX) {
             Some(r) if r.starts_with('/') => r.to_string(),
             _ => return Err(err(404, "not_found", "khong co duong dan nay")),
