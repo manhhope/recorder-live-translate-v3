@@ -49,6 +49,11 @@ impl AccountApp {
         }
     }
 
+    /// Da dang nhap va da xac minh voi may chu (che do tai khoan cua `guard`). Khong dung mang.
+    pub fn is_signed_in(&self) -> bool {
+        self.client().is_some_and(|c| c.state() == AccountState::SignedIn)
+    }
+
     pub(crate) fn api_base() -> Option<String> {
         let compiled = option_env!("RLT_ACCOUNT_API_BASE").map(str::to_string);
         let runtime = if cfg!(debug_assertions) { std::env::var("RLT_ACCOUNT_API_BASE").ok() } else { None };

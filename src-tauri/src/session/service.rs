@@ -1158,6 +1158,24 @@ async fn pump(
                 errs.raise(k);
                 update(&sink, &mut shown, errs.current(), &why);
             }
+            CoreEvent::ResumeFailed(error) => {
+                // Tiep tuc khong mo duoc luong Soniox moi: phien van Tam dung (chua co luong, chua tinh tien); bao ro.
+                let k = classify_soniox(&error);
+                if let Some(d) = rejected_detail(&error) {
+                    why = Some(d);
+                }
+                crate::diag::log("soniox", &format!("resume_failed code={}", k.code()));
+                log_event(
+                    "soniox_resume_failed",
+                    &[
+                        ("session", session_id.clone()),
+                        ("code", k.code().into()),
+                        ("detail", error.to_string()),
+                    ],
+                );
+                errs.raise(k);
+                update(&sink, &mut shown, errs.current(), &why);
+            }
             CoreEvent::ContextReduced {
                 percent_kept,
                 terms_kept,

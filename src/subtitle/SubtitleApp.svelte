@@ -9,6 +9,8 @@
   import type { LineDto } from "../lib/api.ts";
   import { dismiss } from "../lib/dismiss.ts";
   import { afterLine, type LiveText } from "../lib/live.ts";
+  import type { GuardView } from "../lib/api.ts";
+  import { GUARD_EVENT, TICK_MS, countdownSeconds } from "../lib/guard.ts";
 
   interface LiveMsg { kind: "partial" | "clear"; source: string; translation: string }
 
@@ -25,6 +27,16 @@
   let intro = $state(true);        // thanh hien 3 giay dau de nguoi dung biet no o dau (UX-2)
   let err = $state("");
   const follow = new Follow();
+  // Chong quen tat phien (AC-QT03.1d): dai "Con ghi khong?" voi so giay, tinh tu han chot tuyet doi. Khong cuop tieu diem, khong am thanh.
+  let guardPrompt = $state<GuardView["prompt"]>(null);
+  let now = $state(Date.now());
+  const guardSecs = $derived(guardPrompt ? countdownSeconds(guardPrompt.deadlineMs, now, guardPrompt.totalSec) : 0);
+  $effect(() => {
+    if (!guardPrompt) return;
+    now = Date.now();
+    const id = setInterval(() => { now = Date.now(); }, TICK_MS);
+    return () => clearInterval(id);
+  });
 
   const rows = $derived([...rowsForLines(s.display_mode, lines), ...liveRows(s.display_mode, live)]);
   const barOn = $derived(toolbarVisible(hover, rustHover, focusIn, menuOpen, intro));
@@ -32,6 +44,7 @@
   onMount(() => {
     const introTimer = setTimeout(() => (intro = false), INTRO_MS);
     invoke<SubtitleSettings>("subtitle_get").then(v => (s = v));
+    invoke<GuardView>("guard_get").then(v => { guardPrompt = v.prompt; }).catch(() => {}); // popup mo luc dang dem nguoc
     // Nghe truoc, lay ban chup sau: dong den trong luc cho ban chup khong bi mat (mergeSnapshot uu tien dong tu su kien).
     const offs = [
       listen<SubtitleSettings>("subtitle://settings", e => (s = e.payload)),
@@ -44,6 +57,7 @@
           ? { source: e.payload.source, translation: e.payload.translation, origin: "system", lang: "", offsetMs: 0 } : null;
       }),
       listen<boolean>("subtitle://hover", e => { rustHover = e.payload; if (!e.payload) menuOpen = false; }),
+      listen<GuardView>(GUARD_EVENT, e => (guardPrompt = e.payload.prompt)),
     ];
     Promise.all(offs).then(() => invoke<LineDto[]>("subtitle_lines")).then(snap => (lines = mergeSnapshot(lines, snap))).catch(() => {});
     return () => { clearTimeout(introTimer); offs.forEach(p => p.then(f => f())); };
@@ -101,6 +115,7 @@
     <button class="mini" onclick={() => invoke("subtitle_close")} title={$_("sub.close")} aria-label={$_("sub.close")}>{$_("sub.close.short")}</button>
   </div>
   {#if err}<p class="err" role="alert">{err}</p>{/if}
+  {#if guardPrompt}<p class="guard" role="status" data-testid="guard-s01-banner">{$_("guard.s01.banner", { values: { seconds: guardSecs } })}</p>{/if}
   <div class="tw">
     <div class="text" style:font-size="{s.font_size_pt}px" use:follow.action>
       {#each rows as r}
@@ -140,4 +155,5 @@
   .text p.live { opacity: 0.7; font-style: italic; }
   .wait { color: #8a939c; font-size: 14px; }
   .err { color: #ffb4a8; font-size: 12px; margin: 0 0 4px; }
+  .guard { flex: none; margin: 0 0 4px; padding: 3px 8px; font-size: 12px; font-weight: 600; color: #fff; background: rgba(150, 90, 0, 0.9); border: 1px solid rgba(255, 255, 255, 0.5); border-radius: 6px; }
 </style>

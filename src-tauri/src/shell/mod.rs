@@ -233,7 +233,9 @@ fn refresh_tray(app: &AppHandle) {
 pub fn refresh_tray_tooltip(app: &AppHandle) {
     let st = state(app);
     let loc = st.locale();
-    let tip = if st.recording.load(Ordering::SeqCst) {
+    let tip = if let Some(t) = crate::guard::tray_tip(app, &loc) {
+        t
+    } else if st.recording.load(Ordering::SeqCst) {
         i18n::t(&loc, "shell.tray.recording")
     } else {
         crate::meeting::tray_tip(app, &loc).unwrap_or_else(|| i18n::t(&loc, "shell.tray.idle"))

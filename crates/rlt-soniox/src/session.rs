@@ -144,22 +144,43 @@ enum Outcome {
     Cancelled,
 }
 
+/// Điểm bắt đầu của một phiên Soniox nối tiếp một phiên đã đóng (Tiếp tục sau Tạm dừng).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct StreamStart {
+    /// `stream_epoch` của luồng đầu tiên (luồng mới đánh nhãn người nói lại từ đầu, nên phải khác mọi epoch đã dùng).
+    pub epoch: u32,
+    /// Mốc audio (ms, không tính lúc tạm dừng) mà luồng này bắt đầu, để `offset_ms` của token vẫn nằm trên cùng dòng thời gian.
+    pub offset_ms: i64,
+}
+
 /// Chạy một phiên: nhận khung PCM s16le 16 kHz mono từ `audio`, đẩy [`Event`] ra `events`.
 /// `audio` đóng = hết âm thanh: gửi khung TEXT rỗng, chờ `finished`. Lỗi có thể thử lại thì tự nối lại;
 /// trong lúc chờ nối lại, khung audio bị bỏ và được bù mốc thời gian (DropCompensator).
 pub async fn run_session(
+    settings: SessionSettings,
+    auth: Auth,
+    audio: mpsc::Receiver<Vec<u8>>,
+    events: mpsc::Sender<Event>,
+) -> Result<(), SonioxError> {
+    run_session_from(settings, auth, audio, events, StreamStart::default()).await
+}
+
+/// Như [`run_session`] nhưng luồng đầu mang `start.epoch` và mốc `start.offset_ms`: dùng khi mở luồng MỚI nối tiếp luồng
+/// đã đóng chủ ý (Tạm dừng rồi Tiếp tục).
+pub async fn run_session_from(
     mut settings: SessionSettings,
     auth: Auth,
     mut audio: mpsc::Receiver<Vec<u8>>,
     events: mpsc::Sender<Event>,
+    first: StreamStart,
 ) -> Result<(), SonioxError> {
     let start = Instant::now();
     let mut tracker = SegmentTracker::new();
-    let mut comp = DropCompensator::new(SAMPLE_RATE, 0);
+    let mut comp = DropCompensator::new(SAMPLE_RATE, first.offset_ms);
     let mut audio_closed = false;
     let mut failures: u32 = 0;
     // Đếm luồng Soniox: tăng mỗi lần `next_stream()`. Luồng mới đánh nhãn người nói lại từ đầu, không liên hệ luồng cũ.
-    let mut stream_epoch: u32 = 0;
+    let mut stream_epoch: u32 = first.epoch;
     // Lùi `context` khi Soniox từ chối vì quá dài: 50%, 25%, 0% rồi thôi (AC-N7.9.4).
     let full_context = settings.config.context.clone();
     let mut backoff_step = 0usize;

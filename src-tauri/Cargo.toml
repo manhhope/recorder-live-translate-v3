@@ -36,6 +36,7 @@ rlt-docs = { path = "../crates/rlt-docs" }
 rlt-soniox = { path = "../crates/rlt-soniox" }
 rlt-segment = { path = "../crates/rlt-segment" }
 rlt-features = { path = "../crates/rlt-features" }
+rlt-guard = { path = "../crates/rlt-guard" }
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "sync", "time"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 png = "0.17"

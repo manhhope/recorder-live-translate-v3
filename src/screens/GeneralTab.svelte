@@ -6,6 +6,7 @@
   import Icon from "../lib/Icon.svelte";
   import LangPicker from "../lib/LangPicker.svelte";
   import MeetingSettings from "../lib/MeetingSettings.svelte";
+  import GuardCard from "../lib/GuardCard.svelte";
   import * as api from "../lib/api.ts";
   import { withTimeout } from "../lib/ipc.ts";
   import { app, setAskFabHidden } from "../lib/app.svelte.ts";
@@ -96,4 +97,5 @@
   {#if err}<div class="hint" role="alert"><span class="bd rec"><Icon name="warn" />{$_(err)}</span>
     {#if autoLoadErr}<button type="button" class="btn sm" disabled={autoBusy} onclick={loadAutostart}><Icon name="refresh" />{$_("common.retry")}</button>{/if}</div>{/if}
 </div>
+<GuardCard />
 <MeetingSettings />
