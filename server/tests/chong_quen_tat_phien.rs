@@ -23,6 +23,17 @@ const NEW_YEAR: i64 = 1_830_297_600;
 /// 2027-04-01 00:00:00 UTC.
 const APRIL: i64 = 1_806_537_600;
 
+/// Dong ho DONG BANG tai MID (RV-S1): khong cong gio that, nen ranh gioi giay khong the lech 1 giay giua cac buoc.
+/// Che ban `svc_with` dung chung (dung gio that) chi trong file nay.
+fn svc_with(c: Config) -> (Arc<Service>, Clock) {
+    let clock = Clock::frozen(MID);
+    (Arc::new(Service::in_memory(c, clock.clone())), clock)
+}
+
+fn svc() -> (Arc<Service>, Clock) {
+    svc_with(cfg())
+}
+
 fn at(clock: &Clock, ts: i64) {
     clock.advance(ts - clock.now());
 }
@@ -865,7 +876,7 @@ fn adr19_2_restart_grace_does_not_ttl_expire_leases_for_360_seconds() {
     std::fs::create_dir_all(&dir).unwrap();
     let path = dir.join("t.sqlite3");
     let p = path.to_str().unwrap();
-    let clock = Clock::system();
+    let clock = Clock::frozen(MID);
     let s1 = Service::new(cfg(), clock.clone(), rlt_account_server::db::open(Some(p)).unwrap());
     let c = ctx(&s1, "sub-1", "a@example.test", "dev-1");
     let g = s1.start_lease(&c).unwrap();
