@@ -128,19 +128,51 @@ fn read_google_secret() -> Result<Option<Secret>, String> {
 }
 
 pub fn read_secret_file(path: &std::path::Path) -> Result<Secret, String> {
+    read_secret_file_named(path, "RLT_GOOGLE_CLIENT_SECRET_FILE")
+}
+
+/// Doc mot file bi mat. `var` chi la TEN bien moi truong dung trong thong bao loi; thong bao khong bao gio chua
+/// duong dan hay noi dung file. Unix: nhom/nguoi khac doc duoc la loi. Noi dung bi cat khoang trang va xuong dong hai dau.
+fn read_secret_file_named(path: &std::path::Path, var: &str) -> Result<Secret, String> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
         let mode = std::fs::metadata(path)
-            .map_err(|_| "RLT_GOOGLE_CLIENT_SECRET_FILE: khong doc duoc file".to_string())?
+            .map_err(|_| format!("{var}: khong doc duoc file"))?
             .permissions()
             .mode();
         if mode & 0o077 != 0 {
-            return Err("RLT_GOOGLE_CLIENT_SECRET_FILE: quyen file qua rong, hay chmod 600".into());
+            return Err(format!("{var}: quyen file qua rong, hay chmod 600"));
         }
     }
-    let raw = std::fs::read_to_string(path).map_err(|_| "RLT_GOOGLE_CLIENT_SECRET_FILE: khong doc duoc file".to_string())?;
-    Secret::new(raw).ok_or_else(|| "RLT_GOOGLE_CLIENT_SECRET_FILE: file rong".to_string())
+    let raw = std::fs::read_to_string(path).map_err(|_| format!("{var}: khong doc duoc file"))?;
+    Secret::new(raw).ok_or_else(|| format!("{var}: file rong"))
+}
+
+/// Do dai toi thieu cua pepper (byte).
+pub const PEPPER_MIN_LEN: usize = 16;
+
+/// Pepper cua may chu. QUY TAC UU TIEN: dat CA HAI `RLT_ACCOUNT_PEPPER` va `RLT_ACCOUNT_PEPPER_FILE` (khong rong) la
+/// LOI cau hinh (khong nguoi nao thang), khac voi bi mat Google (bien truoc, file sau). Chi dat `_FILE`: doc file;
+/// file thieu, rong, quyen qua rong (unix) hoac ngan hon 16 la LOI o MOI ban build (da chi ro file thi khong bao gio
+/// lang le roi ve pepper mac dinh). Chi dat bien: giu hanh vi cu (ban debug bo qua neu ngan, ban release bat buoc >= 16).
+/// Khong dat gi: `Ok(None)` (debug) hoac loi (release). Thong bao loi KHONG chua gia tri pepper.
+fn resolve_pepper(env_val: Option<String>, file_path: Option<String>, release: bool) -> Result<Option<Vec<u8>>, String> {
+    let file_path = file_path.filter(|p| !p.trim().is_empty());
+    let env_val = env_val.filter(|p| !p.is_empty());
+    match (env_val, file_path) {
+        (Some(_), Some(_)) => Err("RLT_ACCOUNT_PEPPER va RLT_ACCOUNT_PEPPER_FILE khong duoc dat cung luc, hay bo mot trong hai".into()),
+        (None, Some(path)) => {
+            let s = read_secret_file_named(std::path::Path::new(path.trim()), "RLT_ACCOUNT_PEPPER_FILE")?;
+            if s.expose().len() < PEPPER_MIN_LEN {
+                return Err(format!("RLT_ACCOUNT_PEPPER_FILE: pepper phai >= {PEPPER_MIN_LEN} ky tu"));
+            }
+            Ok(Some(s.expose().as_bytes().to_vec()))
+        }
+        (Some(p), None) if p.len() >= PEPPER_MIN_LEN => Ok(Some(p.into_bytes())),
+        _ if !release => Ok(None),
+        _ => Err(format!("RLT_ACCOUNT_PEPPER hoac RLT_ACCOUNT_PEPPER_FILE (>= {PEPPER_MIN_LEN} ky tu) la bat buoc o ban release")),
+    }
 }
 
 impl Config {
@@ -149,7 +181,7 @@ impl Config {
         self.fake_idp_active() || self.google_client_secret.is_some()
     }
 
-    /// Doc tu bien moi truong. Ban release bat buoc co `RLT_ACCOUNT_PEPPER`.
+    /// Doc tu bien moi truong. Ban release bat buoc co `RLT_ACCOUNT_PEPPER` hoac `RLT_ACCOUNT_PEPPER_FILE`.
     pub fn from_env() -> Result<Config, String> {
         let mut c = Config {
             blocked_v1: flag("RLT_ACCOUNT_BLOCKED_V1", true),
@@ -159,10 +191,8 @@ impl Config {
             },
             ..Config::default()
         };
-        match env::var("RLT_ACCOUNT_PEPPER") {
-            Ok(p) if p.len() >= 16 => c.pepper = p.into_bytes(),
-            _ if cfg!(debug_assertions) => {}
-            _ => return Err("RLT_ACCOUNT_PEPPER (>= 16 ky tu) la bat buoc o ban release".into()),
+        if let Some(p) = resolve_pepper(env::var("RLT_ACCOUNT_PEPPER").ok(), env::var("RLT_ACCOUNT_PEPPER_FILE").ok(), !cfg!(debug_assertions))? {
+            c.pepper = p;
         }
         if let Ok(id) = env::var("RLT_GOOGLE_CLIENT_ID") {
             c.google_client_id = id;
@@ -181,5 +211,139 @@ impl Config {
     /// Nha cung cap gia chi duoc bat khi la ban debug VA da bat co.
     pub fn fake_idp_active(&self) -> bool {
         cfg!(debug_assertions) && self.fake_provider
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::path::PathBuf;
+    use std::sync::Mutex;
+
+    /// Gia tri gia chi dung trong test; khong phai pepper that.
+    const GOOD: &str = "test-pepper-0123456789-abcdef";
+
+    /// Test dat bien moi truong chung mot tien trinh: chay noi tiep.
+    static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+    /// File tam do test tu tao (chmod 600), tu xoa khi het pham vi.
+    struct TmpFile(PathBuf);
+    impl TmpFile {
+        fn new(tag: &str, content: &str) -> TmpFile {
+            let p = std::env::temp_dir().join(format!("rlt-pepper-test-{}-{tag}", std::process::id()));
+            std::fs::write(&p, content).unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+            }
+            TmpFile(p)
+        }
+        fn path(&self) -> String {
+            self.0.to_string_lossy().into_owned()
+        }
+    }
+    impl Drop for TmpFile {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[test]
+    fn file_hop_le() {
+        let f = TmpFile::new("ok", GOOD);
+        assert_eq!(resolve_pepper(None, Some(f.path()), true).unwrap(), Some(GOOD.as_bytes().to_vec()));
+    }
+
+    #[test]
+    fn file_co_xuong_dong_cuoi_duoc_cat() {
+        for tail in ["\n", "\r\n", " \n\n"] {
+            let f = TmpFile::new("nl", &format!("{GOOD}{tail}"));
+            assert_eq!(resolve_pepper(None, Some(f.path()), true).unwrap(), Some(GOOD.as_bytes().to_vec()), "duoi {tail:?}");
+        }
+    }
+
+    #[test]
+    fn file_ngan_hon_16_bi_tu_choi_va_loi_khong_lo_gia_tri() {
+        let short = "short-pep-15chr"; // 15
+        assert_eq!(short.len(), 15);
+        let f = TmpFile::new("short", &format!("{short}\n"));
+        for release in [true, false] {
+            let e = resolve_pepper(None, Some(f.path()), release).unwrap_err();
+            assert!(e.contains("RLT_ACCOUNT_PEPPER_FILE") && e.contains("16"), "{e}");
+            assert!(!e.contains(short), "loi lo gia tri pepper: {e}");
+        }
+    }
+
+    #[test]
+    fn file_thieu_bi_tu_choi_va_loi_khong_lo_duong_dan() {
+        let p = std::env::temp_dir().join(format!("rlt-pepper-test-{}-khong-co", std::process::id()));
+        let _ = std::fs::remove_file(&p);
+        for release in [true, false] {
+            let e = resolve_pepper(None, Some(p.to_string_lossy().into_owned()), release).unwrap_err();
+            assert!(e.contains("RLT_ACCOUNT_PEPPER_FILE"), "{e}");
+            assert!(!e.contains("khong-co"), "loi lo duong dan: {e}");
+        }
+    }
+
+    #[test]
+    fn file_rong_hoac_chi_khoang_trang_bi_tu_choi() {
+        for (tag, content) in [("empty", ""), ("blank", "  \n\r\n\t ")] {
+            let f = TmpFile::new(tag, content);
+            for release in [true, false] {
+                let e = resolve_pepper(None, Some(f.path()), release).unwrap_err();
+                assert!(e.contains("file rong"), "{e}");
+            }
+        }
+    }
+
+    #[test]
+    fn dat_ca_hai_bien_la_loi_va_khong_lo_gia_tri() {
+        let f = TmpFile::new("both", GOOD);
+        let env_pep = "env-pepper-secret-value-xyz".to_string();
+        for release in [true, false] {
+            let e = resolve_pepper(Some(env_pep.clone()), Some(f.path()), release).unwrap_err();
+            assert!(e.contains("cung luc"), "{e}");
+            assert!(!e.contains(&env_pep) && !e.contains(GOOD), "loi lo gia tri pepper: {e}");
+        }
+    }
+
+    #[test]
+    fn chi_dat_bien_giu_hanh_vi_cu() {
+        assert_eq!(resolve_pepper(Some(GOOD.into()), None, true).unwrap(), Some(GOOD.as_bytes().to_vec()));
+        assert!(resolve_pepper(Some("ngan".into()), None, true).is_err());
+        assert!(resolve_pepper(None, None, true).is_err());
+        assert_eq!(resolve_pepper(Some("ngan".into()), None, false).unwrap(), None);
+        assert_eq!(resolve_pepper(None, None, false).unwrap(), None);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn file_quyen_rong_bi_tu_choi() {
+        use std::os::unix::fs::PermissionsExt;
+        let f = TmpFile::new("perm", GOOD);
+        std::fs::set_permissions(&f.0, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let e = resolve_pepper(None, Some(f.path()), true).unwrap_err();
+        assert!(e.contains("chmod 600") && !e.contains(GOOD), "{e}");
+    }
+
+    /// Di qua `Config::from_env` that: file hop le vao `Config.pepper`, file rong lam `from_env` loi.
+    #[test]
+    fn from_env_doc_pepper_tu_file() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let good = TmpFile::new("env-ok", &format!("{GOOD}\n"));
+        let empty = TmpFile::new("env-empty", "");
+        env::remove_var("RLT_ACCOUNT_PEPPER");
+        env::set_var("RLT_ACCOUNT_PEPPER_FILE", good.path());
+        let c = Config::from_env().unwrap();
+        assert_eq!(c.pepper, GOOD.as_bytes());
+        env::set_var("RLT_ACCOUNT_PEPPER_FILE", empty.path());
+        let e = Config::from_env().unwrap_err();
+        assert!(e.contains("file rong") && !e.contains(GOOD), "{e}");
+        env::set_var("RLT_ACCOUNT_PEPPER", GOOD);
+        let e = Config::from_env().unwrap_err();
+        assert!(e.contains("cung luc") && !e.contains(GOOD), "{e}");
+        env::remove_var("RLT_ACCOUNT_PEPPER_FILE");
+        env::remove_var("RLT_ACCOUNT_PEPPER");
     }
 }
