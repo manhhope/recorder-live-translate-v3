@@ -1,6 +1,7 @@
 <script lang="ts">
   // N-5 G1: hop thoai chan (phap ly), loi moi mot lan, the "Ghi cuoc hop nay?". Mot cai hien tai mot thoi diem.
   // Esc: phap ly = Huy; moi = De sau; the = tam bo qua 5 phut (khong tinh vao 3 lan bo qua).
+  // Nut ✕ o the CUNG la "dong" (Dismiss, 5 phut), nen nhan la "Dong"; "De sau" la nut rieng (Snooze, 60 phut).
   import { _ } from "../i18n/index.ts";
   import Icon from "./Icon.svelte";
   import { app } from "./app.svelte.ts";
@@ -17,7 +18,9 @@
   let startBtn = $state<HTMLButtonElement>();
   let inviteBtn = $state<HTMLButtonElement>();
   $effect(() => { if (!showLegal) return; okBtn?.focus(); return pushLayer("meeting-legal", cancelLegal); });
-  $effect(() => { if (!showCard) return; startBtn?.focus(); return pushLayer("meeting-card", () => { void cardDismiss(); }); });
+  // The nhac hop co the bat len luc nguoi dung dang go o o khac: chi lay focus khi khong co gi dang giu focus (body).
+  const focusIsFree = () => { const a = document.activeElement; return !a || a === document.body; };
+  $effect(() => { if (!showCard) return; if (focusIsFree()) startBtn?.focus(); return pushLayer("meeting-card", () => { void cardDismiss(); }); });
   $effect(() => { if (!showInvite) return; inviteBtn?.focus(); return pushLayer("meeting-invite", () => { void dismissInvite(); }); });
 </script>
 
@@ -36,7 +39,7 @@
   <div class="tdlg wn-scrim">
     <div class="card wn" role="dialog" aria-modal="true" aria-labelledby="mt-card-t" data-testid="meeting-card">
       <header class="wn-h"><h3 id="mt-card-t"><Icon name="mic" />{$_("meet.card.title", { values: { app: name } })}</h3>
-        <button type="button" class="btn icon ghost" aria-label={$_("meet.card.snooze")} onclick={() => void cardDismiss()}><Icon name="close" /></button></header>
+        <button type="button" class="btn icon ghost" aria-label={$_("common.close")} title={$_("common.close")} data-testid="meeting-card-close" onclick={() => void cardDismiss()}><Icon name="close" /></button></header>
       <div class="wn-b">
         <p class="hint">{$_("meet.card.late")}</p>
         {#if needsSourceHint(app.sysOn, app.micOn)}<p class="hint" data-testid="meeting-srchint">{$_("meet.card.srchint")}</p>{/if}

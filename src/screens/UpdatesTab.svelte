@@ -43,7 +43,7 @@
       <small data-testid="data-bk">{#if dinfo && dinfo.backups.length}{h("ab.data.bk.d", { count: dinfo.backups.length, size: formatBytes(bkBytes, decimalSep(loc)), date: bkUntil ? formatDate(new Date(bkUntil), loc) : "" })}{:else}{h("ab.data.none")}{/if}</small></div>
     <div class="rr">
       {#if dinfo && dinfo.backups.length}
-        {#if delState === "confirm"}<span class="hint" style="margin:0">{h("ab.data.del.q")}</span>{/if}
+        {#if delState === "confirm"}<span class="hint" role="status" style="margin:0">{h("ab.data.del.q")}</span>{/if}
         <button type="button" class="btn sm {delState === 'confirm' ? 'primary' : ''}" data-testid="data-del" onclick={delBackups}>{delState === "confirm" ? h("g.done") : h("ab.data.del")}</button>
         {#if delState === "confirm"}<button type="button" class="btn sm ghost" onclick={() => (delState = "idle")}>{h("g.cancel")}</button>{/if}
       {:else if delState === "done"}<span class="bd ok" role="status"><Icon name="check" />{h("ab.data.del.ok")}</span>{/if}

@@ -78,6 +78,16 @@ test.describe("Danh sach phien, tim kiem, xuat", () => {
     }
   }
 
+  // Unslop #7: thong bao sau khi xuat la vung `status` de trinh doc man hinh doc duoc, o ca man chi tiet va man danh sach.
+  test("thong bao xuat xong la vung role=status", async ({ page, rlt }) => {
+    await openWeekly(page, rlt);
+    await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
+    const note = page.getByTestId("ses-notice");
+    await expect(note).toBeVisible();
+    await expect(note).toHaveAttribute("role", "status");
+    await expect(note).toContainText(rlt.t("exp.saved", { path: "/Users/test/Documents/s-weekly.md" }));
+  });
+
   test("mac dinh Md + Ca nguon va dich; nho lua chon va thu muc luu lan truoc", async ({ page, rlt }) => {
     await openWeekly(page, rlt);
     await expect(page.getByRole("radio", { name: /^MD$/ })).toHaveAttribute("aria-checked", "true");

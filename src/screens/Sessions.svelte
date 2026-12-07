@@ -216,7 +216,7 @@
     <ExportDialog sessionId={d.session.sessionId} uiLang={loc} hasSpeakers={(d.speakers?.length ?? 0) > 0} onClose={() => (exportOpen = false)} onDone={onExported} onError={c => (error = c)} />
   {/if}
   {#if error}<div class="card" role="alert" style="margin:8px 18px"><span class="bd rec"><Icon name="warn" />{$_(errKey(error))}</span></div>{/if}
-  {#if notice}<div class="hint" style="padding:0 18px">{notice}</div>{/if}
+  {#if notice}<div class="hint" role="status" data-testid="ses-notice" style="padding:0 18px">{notice}</div>{/if}
   <div class="hint" style="padding:0 18px">
     {subline(d.session)} {"·"}
     {driveLbl(drive ? drive.status : d.session.syncStatus)}
@@ -286,7 +286,7 @@
       {/if}
     </div>
   {:else if rows.length}
-    {#if notice}<div class="hint" style="padding:0 18px">{notice}</div>{/if}
+    {#if notice}<div class="hint" role="status" data-testid="ses-notice" style="padding:0 18px">{notice}</div>{/if}
     <div style="padding:6px 18px">
       {#each rows as s (s.sessionId)}
         {@const b = badge(s)}

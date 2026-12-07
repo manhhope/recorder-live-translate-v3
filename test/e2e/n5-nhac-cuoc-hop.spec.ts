@@ -122,6 +122,42 @@ for (const loc of ["en", "pt-PT", "vi"] as const) {
       expect((await rlt.calls("session_start")).length).toBe(0);
     });
 
+    // Unslop #5: nut ✕ goi `dismiss` (bo qua 5 phut, nhu Esc) nen nhan la "Dong", khong phai "De sau". "De sau" la nut rieng goi `snooze`.
+    test(`unslop #5: nut X cua the nhan "Dong" va goi dismiss; nut "De sau" rieng goi snooze ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, meeting: { enabled: true, legalAck: true, invite: "done", permission: "granted" } });
+      await view(page, { pendingApp: "zoom" });
+      const card = page.getByTestId("meeting-card");
+      const x = card.getByTestId("meeting-card-close");
+      await expect(x).toHaveAccessibleName(rlt.t("common.close"));
+      await expect(card.getByRole("button", { name: rlt.t("meet.card.snooze") })).toHaveCount(1);
+      await x.click();
+      await expect(card).toHaveCount(0);
+      expect((await rlt.calls("meeting_respond")).at(-1)?.args).toMatchObject({ kind: "dismiss" });
+      await view(page, { pendingApp: "zoom" });
+      await card.getByRole("button", { name: rlt.t("meet.card.snooze") }).click();
+      expect((await rlt.calls("meeting_respond")).at(-1)?.args).toMatchObject({ kind: "snooze" });
+    });
+
+    // Unslop #6: the chi lay focus khi focus dang o body; dang go o o khac thi giu nguyen.
+    test(`unslop #6: the nhac hop khong cuop focus cua o dang go, nhung lay focus khi khong co gi giu focus ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, meeting: { enabled: true, legalAck: true, invite: "done", permission: "granted" } });
+      await page.evaluate(() => {
+        const i = document.createElement("input"); i.id = "typing-probe"; i.type = "text"; i.setAttribute("aria-label", "probe");
+        document.body.appendChild(i); i.focus();
+      });
+      await expect(page.locator("#typing-probe")).toBeFocused();
+      await view(page, { pendingApp: "zoom" });
+      const card = page.getByTestId("meeting-card");
+      await expect(card).toBeVisible();
+      await expect(page.locator("#typing-probe")).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(card).toHaveCount(0);
+      await page.evaluate(() => { (document.activeElement as HTMLElement | null)?.blur(); document.getElementById("typing-probe")?.remove(); });
+      await view(page, { pendingApp: "teams" });
+      await expect(card).toBeVisible();
+      await expect(card.getByRole("button", { name: rlt.t("meet.card.start") })).toBeFocused();
+    });
+
     test(`AC-N5-07: the quyen thong bao hien dung ba trang thai va nut ${loc}`, async ({ page, rlt }) => {
       await rlt.open({ locale: loc, meeting: { enabled: true, legalAck: true, invite: "done", permission: "denied" } });
       await openGeneral(rlt);

@@ -105,7 +105,7 @@
         <button type="button" class="btn sm" onclick={cancel}>{$_("auth.google.cancel")}</button>
       </div>
     </div>
-    {#if confirmDelete}<div class="hint">{$_("auth.delete.reauth")}</div>{/if}
+    {#if confirmDelete}<div class="hint" role="status">{$_("auth.delete.reauth")}</div>{/if}
 
   {:else if termsVersion !== null}
     <div class="rw" data-testid="acct-terms">
