@@ -11,7 +11,8 @@ test.describe("Man Ghi: bat dau, tam dung, dung", () => {
     const [prefs] = await rlt.calls("record_prefs_set");
     expect(prefs.args.prefs).toMatchObject({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed" });
     const [start] = await rlt.calls("session_start");
-    expect(start.args.params).toEqual({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed" });
+    // N-7: params co them projectId (du an thuat ngu cua phien); chua chon du an thi la null.
+    expect(start.args.params).toEqual({ targetLang: "pt-PT", listenLangs: ["en"], mode: "mixed", projectId: null });
     await expect(rlt.btn("tool.pause")).toBeVisible();
     await expect(page.locator(".tm")).toHaveText(/^\d\d:\d\d:\d\d$/);
     // Cau hinh bi khoa khi dang ghi.
