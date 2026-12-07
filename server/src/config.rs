@@ -36,7 +36,7 @@ pub enum LeaseBackend {
     Real,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct Config {
     /// Chan moi duong cap lease that. MAC DINH BAT.
     pub blocked_v1: bool,
@@ -65,7 +65,42 @@ pub struct Config {
     pub stream_cap: i64,
     pub rate_per_hour: i64,
     pub rate_global_per_min: i64,
+    /// So nonce toi da mot dia chi IP duoc cap trong 60 giay (`POST /v1/auth/nonce`).
+    pub nonce_per_ip_per_min: i64,
+    /// So nonce toi da toan he thong duoc cap trong 60 giay.
+    pub nonce_global_per_min: i64,
     pub bind: String,
+}
+
+/// `Debug` thu cong: pepper va `fake_secret` KHONG BAO GIO duoc in (chi in do dai de de chan doan).
+/// Them truong moi vao `Config` thi them vao day; test `debug_cua_config_khong_lo_pepper_va_fake_secret` bat loi in nham.
+impl std::fmt::Debug for Config {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Config")
+            .field("blocked_v1", &self.blocked_v1)
+            .field("lease_backend", &self.lease_backend)
+            .field("pepper", &format_args!("***({} byte)", self.pepper.len()))
+            .field("google_client_id", &self.google_client_id)
+            .field("google_client_secret", &self.google_client_secret)
+            .field("google_token_url", &self.google_token_url)
+            .field("fake_provider", &self.fake_provider)
+            .field("fake_secret", &format_args!("***({} byte)", self.fake_secret.len()))
+            .field("terms_version", &self.terms_version)
+            .field("trial_seconds", &self.trial_seconds)
+            .field("max_devices", &self.max_devices)
+            .field("session_ttl", &self.session_ttl)
+            .field("session_absolute_ttl", &self.session_absolute_ttl)
+            .field("nonce_ttl", &self.nonce_ttl)
+            .field("heartbeat_ttl", &self.heartbeat_ttl)
+            .field("lease_max_seconds", &self.lease_max_seconds)
+            .field("stream_cap", &self.stream_cap)
+            .field("rate_per_hour", &self.rate_per_hour)
+            .field("rate_global_per_min", &self.rate_global_per_min)
+            .field("nonce_per_ip_per_min", &self.nonce_per_ip_per_min)
+            .field("nonce_global_per_min", &self.nonce_global_per_min)
+            .field("bind", &self.bind)
+            .finish()
+    }
 }
 
 /// OAuth client ID loai Desktop (V-6). Khong bi mat: nam trong URL dang nhap ma nguoi dung thay.
@@ -102,6 +137,8 @@ impl Default for Config {
             stream_cap: 10,
             rate_per_hour: 6,
             rate_global_per_min: 100,
+            nonce_per_ip_per_min: 30,
+            nonce_global_per_min: 300,
             bind: "127.0.0.1:8787".into(),
         }
     }
@@ -159,7 +196,8 @@ pub const PEPPER_MIN_LEN: usize = 16;
 /// Khong dat gi: `Ok(None)` (debug) hoac loi (release). Thong bao loi KHONG chua gia tri pepper.
 fn resolve_pepper(env_val: Option<String>, file_path: Option<String>, release: bool) -> Result<Option<Vec<u8>>, String> {
     let file_path = file_path.filter(|p| !p.trim().is_empty());
-    let env_val = env_val.filter(|p| !p.is_empty());
+    // Duong chi-bien: cat khoang trang hai dau TRUOC khi do do dai (giong duong file), de 16 dau cach khong qua cua.
+    let env_val = env_val.map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
     match (env_val, file_path) {
         (Some(_), Some(_)) => Err("RLT_ACCOUNT_PEPPER va RLT_ACCOUNT_PEPPER_FILE khong duoc dat cung luc, hay bo mot trong hai".into()),
         (None, Some(path)) => {
@@ -325,6 +363,47 @@ mod tests {
         std::fs::set_permissions(&f.0, std::fs::Permissions::from_mode(0o644)).unwrap();
         let e = resolve_pepper(None, Some(f.path()), true).unwrap_err();
         assert!(e.contains("chmod 600") && !e.contains(GOOD), "{e}");
+    }
+
+    /// Duong chi-bien: khoang trang hai dau bi cat va do dai do SAU khi cat.
+    #[test]
+    fn chi_dat_bien_duoc_cat_khoang_trang_va_do_sau_khi_cat() {
+        // 16 dau cach + xuong dong: truoc day qua cua >= 16, gio phai bi tu choi o ban release.
+        let spaces = format!("{}\n", " ".repeat(16));
+        assert!(resolve_pepper(Some(spaces.clone()), None, true).is_err());
+        assert_eq!(resolve_pepper(Some(spaces), None, false).unwrap(), None);
+        // 10 ky tu that boc trong khoang trang (tong > 16): ngan sau khi cat -> tu choi.
+        let padded_short = format!("   {}   ", "abcdefghij");
+        assert!(padded_short.len() >= PEPPER_MIN_LEN);
+        assert!(resolve_pepper(Some(padded_short), None, true).is_err());
+        // pepper hop le co khoang trang hai dau: luu ban da cat.
+        assert_eq!(resolve_pepper(Some(format!("  {GOOD}\r\n")), None, true).unwrap(), Some(GOOD.as_bytes().to_vec()));
+        // bien chi toan khoang trang coi nhu khong dat: khong gay xung dot voi _FILE.
+        let f = TmpFile::new("ws-env", GOOD);
+        assert_eq!(resolve_pepper(Some("   ".into()), Some(f.path()), true).unwrap(), Some(GOOD.as_bytes().to_vec()));
+    }
+
+    /// In `{:?}` that cua `Config` roi khang dinh khong chua pepper hay fake_secret (ca dang chuoi lan dang so).
+    #[test]
+    fn debug_cua_config_khong_lo_pepper_va_fake_secret() {
+        let cfg = Config {
+            pepper: b"PEPPER-GIA-0123456789-ABCDEF".to_vec(),
+            fake_secret: b"FAKE-SECRET-GIA-XYZ-987654".to_vec(),
+            google_client_secret: Secret::new("BI-MAT-GOOGLE-GIA-4242"),
+            ..Config::default()
+        };
+        for out in [format!("{cfg:?}"), format!("{cfg:#?}")] {
+            for v in ["PEPPER-GIA", "0123456789-ABCDEF", "FAKE-SECRET-GIA", "XYZ-987654", "BI-MAT-GOOGLE-GIA", "4242"] {
+                assert!(!out.contains(v), "Debug cua Config lo {v:?}: {out}");
+            }
+            let pepper_bytes = format!("{:?}", cfg.pepper);
+            let fake_bytes = format!("{:?}", cfg.fake_secret);
+            assert!(!out.contains(&pepper_bytes) && !out.contains(&fake_bytes), "Debug lo mang byte: {out}");
+            assert!(out.contains("pepper") && out.contains("***"), "{out}");
+        }
+        // mac dinh cung khong lo gia tri dev
+        let d = format!("{:?}", Config::default());
+        assert!(!d.contains("dev-pepper") && !d.contains("dev-fake-idp"), "{d}");
     }
 
     /// Di qua `Config::from_env` that: file hop le vao `Config.pepper`, file rong lam `from_env` loi.

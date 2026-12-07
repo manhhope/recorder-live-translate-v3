@@ -96,7 +96,7 @@ fn wrong_code_is_denied_and_creates_no_account() {
 
 #[test]
 fn wrong_server_secret_is_a_config_error_for_the_app_and_leaks_nothing() {
-    let r = rig(Some("GOCSPX-sai-bi-mat-9999"));
+    let r = rig(Some("bi-mat-sai-gia-9999"));
     let (c, _) = client(&r, GOOD_CODE);
     let e = go(&c).unwrap_err();
     assert_eq!(e, AccountError::Config);
