@@ -164,7 +164,7 @@
     {#if confirm?.kind === "restore" || confirm?.kind === "blocked"}
       {@const blocked = confirm.kind === "blocked"}
       <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-      <div class="dlg top-dlg" role="alertdialog" aria-label={$_(blocked ? "set.ai.chips.restore_blocked_title" : "set.ai.chips.restore_title")} data-chip-confirm data-testid={blocked ? "chip-restore-blocked" : "chip-restore-confirm"} onkeydown={e => onConfirmKey(e, '[data-testid="chip-restore"]')}>
+      <div class="dlg top-dlg" role="alertdialog" tabindex="-1" aria-label={$_(blocked ? "set.ai.chips.restore_blocked_title" : "set.ai.chips.restore_title")} data-chip-confirm data-testid={blocked ? "chip-restore-blocked" : "chip-restore-confirm"} onkeydown={e => onConfirmKey(e, '[data-testid="chip-restore"]')}>
         <p>{#if blocked}{$_("set.ai.chips.restore_blocked_body", { values: { total: restoreTotal, max: api.CHIP_MAX, over: restoreTotal - api.CHIP_MAX } })}{:else}{$_("set.ai.chips.restore_body", { values: { n: ownCount } })}{/if}</p>
         <div class="acts">
           {#if !blocked}<button type="button" class="btn sm primary" data-testid="chip-restore-ok" onclick={restoreAll}>{$_("set.ai.chips.restore_ok")}</button>{/if}
@@ -191,7 +191,7 @@
         </li>
         {#if confirm?.kind === "delete" && confirm.id === c.id}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <li class="dlg" role="alertdialog" aria-label={$_("set.ai.chip.delete_title", { values: { name: nameOf(c) } })} data-chip-confirm data-testid="chip-delete-confirm" onkeydown={e => onConfirmKey(e, `[data-chip-del="${c.id}"]`)}>
+          <li class="dlg" role="alertdialog" tabindex="-1" aria-label={$_("set.ai.chip.delete_title", { values: { name: nameOf(c) } })} data-chip-confirm data-testid="chip-delete-confirm" onkeydown={e => onConfirmKey(e, `[data-chip-del="${c.id}"]`)}>
             <p>{$_("set.ai.chip.delete_body", { values: { name: nameOf(c) } })}</p>
             <div class="acts">
               <button type="button" class="btn sm destr" data-testid="chip-delete-ok" onclick={() => remove(c)}>{$_("common.delete")}</button>
@@ -251,7 +251,7 @@
         </div>
         {#if confirm?.kind === "reset" && editing && confirm.id === editing.id}
           <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-          <div class="dlg in-form" role="alertdialog" aria-label={$_("set.ai.chip.reset_title", { values: { name: nameOf(editing) } })} data-chip-confirm data-testid="chip-reset-confirm" onkeydown={e => onConfirmKey(e, '[data-testid="chip-reset"]')}>
+          <div class="dlg in-form" role="alertdialog" tabindex="-1" aria-label={$_("set.ai.chip.reset_title", { values: { name: nameOf(editing) } })} data-chip-confirm data-testid="chip-reset-confirm" onkeydown={e => onConfirmKey(e, '[data-testid="chip-reset"]')}>
             <p>{$_("set.ai.chip.reset_body", { values: { name: nameOf(editing) } })}</p>
             <div class="acts">
               <button type="button" class="btn sm destr" data-testid="chip-reset-ok" onclick={() => reset(editing!)}>{$_("set.ai.chip.reset_ok")}</button>
