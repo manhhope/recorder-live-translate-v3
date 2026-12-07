@@ -30,6 +30,8 @@ pub struct Script {
     pub aud: Option<String>,
     pub email_verified: Option<bool>,
     pub now: i64,
+    /// Co gia tri thi ky HS256 bang bi mat nay (may chu dang o che do nha cung cap gia); khong thi ky RS256 nhu Google that.
+    pub hs256_secret: Option<Vec<u8>>,
 }
 
 pub struct AdminGoogle {
@@ -104,7 +106,8 @@ pub fn start() -> AdminGoogle {
                     "email": sc.email, "email_verified": sc.email_verified.unwrap_or(true), "nonce": sc.nonce,
                     "iat": sc.now, "exp": sc.now + 3600,
                 });
-                reply(&mut s, 200, &json!({"id_token": sign(&claims), "access_token": "ya29.khong-dung", "token_type": "Bearer", "expires_in": 3599}));
+                let id_token = match &sc.hs256_secret { Some(k) => rlt_account_server::idtoken::mint_fake(&claims, k), None => sign(&claims) };
+                reply(&mut s, 200, &json!({"id_token": id_token, "access_token": "ya29.khong-dung", "token_type": "Bearer", "expires_in": 3599}));
             }
         }
     });
