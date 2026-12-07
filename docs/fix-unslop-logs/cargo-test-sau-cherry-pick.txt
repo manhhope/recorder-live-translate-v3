@@ -1,0 +1,2580 @@
+   Compiling rlt-app v3.0.5 (/Volumes/Node/rlt-unslop/src-tauri)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 6.72s
+     Running unittests src/lib.rs (target/debug/build/rlt-account/9da5667ccae6eaa4/out/rlt_account-9da5667ccae6eaa4)
+
+running 22 tests
+test oauth::tests::landing_pages_carry_no_secret_slot ... ok
+test client::tests::release_builds_only_talk_https ... ok
+test client::tests::exchange_errors_map_to_stable_codes ... ok
+test oauth::tests::random_token_is_urlsafe_and_unique ... ok
+test oauth::tests::pkce_matches_rfc7636_appendix_b ... ok
+test runner::tests::heartbeat_every_60s_with_cumulative_reported ... ok
+test runner::tests::end_sends_cumulative_reported_seconds ... ok
+test client::tests::email_outside_test_list_keeps_a_stable_code_for_the_ui ... ok
+test runner::tests::heartbeat_410_lease_ended_reconnects_with_resume_of ... ok
+test runner::tests::start_with_retry_gives_up_after_10_attempts_with_same_request_id ... ok
+test runner::tests::server_closing_the_lease_stops_the_session ... ok
+test runner::tests::start_with_retry_stops_when_cancelled ... ok
+test runner::tests::offline_after_lease_expiry_then_reconnects_with_resume_of ... ok
+test runner::tests::layer2_gate_ask_blocks_renew_until_user_answers ... ok
+test runner::tests::start_with_retry_succeeds_on_third_try_and_does_not_retry_final_codes ... ok
+test runner::tests::temp_key_never_shows_in_debug_output ... ok
+test runner::tests::offline_auto_retry_stops_after_30_minutes_then_manual_retry_works ... ok
+test runner::tests::three_failed_heartbeats_raise_notice_and_a_good_one_clears ... ok
+test runner::tests::renew_retries_reuse_request_id_and_follow_equal_jitter_caps ... ok
+test runner::tests::early_renew_then_switch_stream_with_same_request_id_on_retry ... ok
+test runner::tests::layer2_user_declines_never_renews ... ok
+test runner::tests::cap_errors_are_final_and_not_retried_and_carry_reset_time ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/flow.rs (target/debug/build/rlt-account/cbc04bae46a9b4e7/out/flow-cbc04bae46a9b4e7)
+
+running 25 tests
+test delete_requires_a_signed_in_session ... ok
+test browser_failure_is_reported_and_port_not_leaked ... ok
+test denied_at_google_creates_no_account ... ok
+test auth_request_is_pkce_s256_openid_email_only_and_loopback ... ok
+test locked_account_is_reported_distinctly ... ok
+test first_login_asks_terms_then_creates_account_with_trial ... ok
+test offline_at_start_is_reported_and_nothing_opens ... ok
+test delete_account_reauths_deletes_data_and_never_calls_google_revoke ... ok
+test delete_with_a_different_google_account_is_refused_and_keeps_everything ... ok
+test expired_session_moves_to_reauth_required_and_drops_the_token ... ok
+test losing_the_network_keeps_the_token_and_marks_unverified ... ok
+test deleting_and_signing_up_again_gets_no_second_trial ... ok
+test account_flow_never_touches_byok_or_other_secrets ... ok
+test session_token_never_reaches_the_ui_view ... ok
+test second_login_after_sign_out_skips_terms_and_is_not_created ... ok
+test sign_out_clears_local_token_revokes_session_and_never_calls_google_revoke ... ok
+test sign_out_while_offline_clears_token_at_once_and_retries_later ... ok
+test service_503_after_google_is_retried_three_times_then_succeeds ... ok
+test service_503_four_times_ends_as_service_down_with_no_account ... ok
+test unverified_email_is_refused_without_creating_anything ... ok
+test session_revoked_by_another_device_signout_all_needs_reauth ... ok
+test landing_page_has_no_code_token_or_email ... ok
+test wrong_state_callback_is_rejected_and_login_still_completes ... ok
+test sixth_device_is_rejected_until_one_is_replaced ... ok
+test loopback_port_closes_after_success_and_after_cancel_and_after_timeout ... ok
+
+test result: ok. 25 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.57s
+
+     Running tests/lease_flow.rs (target/debug/build/rlt-account/6c958d222355c682/out/lease_flow-6c958d222355c682)
+
+running 9 tests
+test not_signed_in_is_final_reauth_and_never_retried ... ok
+test same_request_id_replays_the_same_lease ... ok
+test early_renew_keeps_the_lease_and_resume_makes_a_new_one ... ok
+test revoked_session_token_is_dropped_on_401 ... ok
+test start_heartbeat_end_roundtrip_over_http ... ok
+test network_failure_is_status_0_and_retryable ... ok
+test second_lease_while_one_is_active_is_409_lease_active ... ok
+test day_cap_reached_gives_402_with_reset_time_and_runner_goes_fatal ... ok
+test lease_session_runs_a_full_session_against_the_server_with_early_renew ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/real_soniox.rs (target/debug/build/rlt-account/a4a773b06e2a452a/out/real_soniox-a4a773b06e2a452a)
+
+running 1 test
+test real_lease_gives_a_working_temp_key_for_one_short_stream ... ignored, goi Soniox that, ton tien: chay tay
+
+test result: ok. 0 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/server_exchange.rs (target/debug/build/rlt-account/11beb2d929caaa3b/out/server_exchange-11beb2d929caaa3b)
+
+running 5 tests
+test missing_server_secret_refuses_to_start_login ... ok
+test wrong_server_secret_is_a_config_error_for_the_app_and_leaks_nothing ... ok
+test token_with_wrong_audience_never_signs_the_app_in ... ok
+test wrong_code_is_denied_and_creates_no_account ... ok
+test client_sends_code_to_our_server_which_exchanges_it_with_the_secret ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-account-server/bc89ab0dc5c9aa74/out/rlt_account_server-bc89ab0dc5c9aa74)
+
+running 37 tests
+test caps::tests::day_helpers_use_utc_midnight ... ok
+test caps::tests::month_bounds_handle_year_end_and_leap_february ... ok
+test config::tests::chi_dat_bien_giu_hanh_vi_cu ... ok
+test config::tests::debug_cua_config_khong_lo_pepper_va_fake_secret ... ok
+test config::tests::file_thieu_bi_tu_choi_va_loi_khong_lo_duong_dan ... ok
+test config::tests::chi_dat_bien_duoc_cat_khoang_trang_va_do_sau_khi_cat ... ok
+test config::tests::dat_ca_hai_bien_la_loi_va_khong_lo_gia_tri ... ok
+test config::tests::file_quyen_rong_bi_tu_choi ... ok
+test config::tests::file_hop_le ... ok
+test config::tests::file_ngan_hon_16_bi_tu_choi_va_loi_khong_lo_gia_tri ... ok
+test config::tests::file_co_xuong_dong_cuoi_duoc_cat ... ok
+test config::tests::file_rong_hoac_chi_khoang_trang_bi_tu_choi ... ok
+test google_exchange::tests::plain_http_token_url_only_for_loopback_in_debug ... ok
+test config::tests::from_env_doc_client_drive_tu_file_va_loi_khong_lo_gia_tri ... ok
+test google_exchange::tests::redact_removes_plain_urlencoded_and_json_forms ... ok
+test google_exchange::tests::unknown_google_errors_keep_only_redacted_text ... ok
+test http::client_ip_tests::bad_or_missing_header_falls_back_to_peer ... ok
+test google_exchange::tests::verifier_shape_follows_rfc7636 ... ok
+test config::tests::allowed_emails_file_is_parsed_and_fails_closed ... ok
+test http::client_ip_tests::header_is_ignored_when_trust_is_off ... ok
+test http::client_ip_tests::header_is_used_only_from_loopback_when_trusted ... ok
+test jwks::tests::max_age_parsed ... ok
+test jwks::tests::parse_skips_non_rsa_and_short_keys ... ok
+test config::tests::from_env_doc_pepper_tu_file ... ok
+test google_exchange::tests::redirect_must_be_exact_loopback_callback ... ok
+test util::tests::clock_advances ... ok
+test util::tests::b64url_roundtrip ... ok
+test limits::tests::global_limit_holds_across_many_ips ... ok
+test limits::tests::per_ip_limit_and_window_slides ... ok
+test util::tests::hmac_rfc4231_case2 ... ok
+test limits::tests::exchange_tracker_expires_by_deadline_and_fails_closed_when_full_of_live_entries ... ok
+test google_exchange::tests::one_ip_cannot_collect_enough_nonces_to_fill_the_tracker_within_a_ttl ... ok
+test google_exchange::tests::nonce_endpoint_is_rate_limited_per_ip_and_globally ... ok
+test limits::tests::ip_table_is_bounded_without_clear ... ok
+test google_exchange::tests::expired_nonces_are_evicted_by_deadline ... ok
+test util::tests::frozen_clock_ignores_real_time ... ok
+test google_exchange::tests::flood_of_nonces_never_resets_the_three_attempt_limit ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.68s
+
+     Running unittests src/main.rs (target/debug/build/rlt-account-server/fcd5bb20199fa1f7/out/rlt_account_server-fcd5bb20199fa1f7)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/account.rs (target/debug/build/rlt-account-server/aab7c282f19f54f6/out/account-aab7c282f19f54f6)
+
+running 18 tests
+test nonce_requires_client_id_configured ... ok
+test alg_none_and_garbage_tokens_are_rejected ... ok
+test nonce_expires_after_five_minutes_and_unknown_nonce_fails ... ok
+test first_login_needs_terms_and_creates_nothing_until_accepted ... ok
+test locked_account_gets_no_session_and_existing_session_stops ... ok
+test nonce_is_single_use_but_same_sub_may_replay_within_60s ... ok
+test delete_account_needs_fresh_google_login_with_same_sub ... ok
+test no_google_token_is_stored_anywhere ... ok
+test same_sub_same_account_and_email_updates_but_email_does_not_merge ... ok
+test deleted_account_leaves_no_clear_sub_or_email_and_gets_no_second_trial ... ok
+test session_rolls_for_30_days_expires_and_has_90_day_cap ... ok
+test six_bad_tokens_are_rejected_and_create_nothing ... ok
+test sign_out_revokes_session_and_all_devices_option_revokes_every_session ... ok
+test terms_version_must_match ... ok
+test without_fake_idp_nothing_is_accepted ... ok
+test unverified_or_missing_email_creates_nothing ... ok
+test sixth_device_is_rejected_until_user_removes_one ... ok
+test trial_is_also_blocked_by_normalized_email_or_device ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/allowlist.rs (target/debug/build/rlt-account-server/a238447c35c37cf2/out/allowlist-a238447c35c37cf2)
+
+running 3 tests
+test allowlist_compares_normalized_email_and_is_case_insensitive ... ok
+test email_outside_allowlist_is_rejected_and_creates_nothing ... ok
+test empty_allowlist_keeps_old_behaviour ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/chong_quen_tat_phien.rs (target/debug/build/rlt-account-server/1d13f155cdfc9fab/out/chong_quen_tat_phien-1d13f155cdfc9fab)
+
+running 37 tests
+test ac_qt08_4_changing_warn_ratio_takes_effect_on_next_heartbeat ... ok
+test ac_qt07_3_renew_is_refused_when_cap_reached ... ok
+test ac_qt07_1_repeated_report_is_not_counted_twice_and_end_adds_the_rest ... ok
+test ac_qt08_warns_at_80_percent_and_when_5_minutes_left_with_aggregate_fields_only ... ok
+test ac_qt09_1_and_qt10_2_lowering_cap_below_usage_stops_the_session_but_does_not_revoke_the_key ... ok
+test ac_qt07_5_missing_or_invalid_config_falls_back_to_default_never_unlimited ... ok
+test ac_qt09_4_crossing_utc_midnight_mid_session_splits_usage_and_resets_the_day_cap ... ok
+test ac_qt07_1_hundred_fake_heartbeats_add_up_to_used_day_and_month ... ok
+test ac_qt07_6_daily_report_counts_day_hits_month_hits_and_over_seconds ... ok
+test ac_qt09_1_hard_cut_overshoot_is_at_most_60_seconds ... ok
+test ac_qt10_3_per_account_override_and_clear ... ok
+test ac_qt07_4_smaller_of_trial_and_cap_applies_and_names_the_blocking_one ... ok
+test ac_qt10_config_change_applies_to_every_account_at_once_and_is_audited ... ok
+test adr19_1_start_is_idempotent_by_request_id_and_validates_it ... ok
+test adr19_1_early_renew_reserves_next_stream_and_is_idempotent_by_request_id ... ok
+test adr19_1_early_reservation_is_capped_by_what_is_really_left ... ok
+test adr19_1_renew_outside_the_window_is_a_plain_reconnect ... ok
+test ac_qt07_3_day_and_month_have_their_own_error_code_and_resets_at ... ok
+test adr19_2_ttl_still_applies_to_leases_whose_heartbeat_is_after_server_start ... ok
+test defaults_match_the_spec ... ok
+test adr19_2_restart_grace_does_not_ttl_expire_leases_for_360_seconds ... ok
+test adr19_4_resume_after_server_death_is_not_counted_and_not_blocked ... ok
+test adr19_2_renew_has_its_own_hourly_cap ... ok
+test adr19_6_reported_is_cumulative_monotonic_and_end_is_idempotent ... ok
+test adr19_1_last_lease_has_no_early_renew_but_can_reconnect ... ok
+test deleting_an_account_purges_cap_state_but_keeps_nothing_linkable ... ok
+test slow_heartbeat_inside_ttl_is_counted_by_server_observation_and_beyond_ttl_closes ... ok
+test http_new_params_status_422_and_logs_never_contain_keys_or_tokens ... ok
+test racing_accounts_cannot_exceed_the_global_stream_cap ... ok
+test blocked_v1_still_blocks_every_new_lease_path_and_calls_nothing_real ... ok
+test exactly_at_the_cap_boundary ... ok
+test adr19_4_resume_window_is_3600_seconds_after_the_lease_expiry_and_not_after_a_client_end ... ok
+test month_rollover_resets_the_month_cap_at_utc_midnight_of_the_first ... ok
+test clock_skew_backwards_never_reduces_usage_and_fast_app_clock_is_clamped ... ok
+test lease_api_rate_limit_is_per_account_and_slides ... ok
+test two_racing_leases_for_one_account_yield_exactly_one ... ok
+test ac_qt07_2_lease_is_min_of_plan_day_and_month_plus_60 ... ok
+
+test result: ok. 37 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.23s
+
+     Running tests/drive_exchange.rs (target/debug/build/rlt-account-server/b29f99cac8b21dbd/out/drive_exchange-b29f99cac8b21dbd)
+
+running 14 tests
+test rate_limit_only_counts_when_configured_and_does_not_burn_slots_on_a_missing_config ... ok
+test only_the_configured_drive_client_id_is_accepted ... ok
+test malformed_input_never_reaches_google ... ok
+test refresh_ok_returns_a_new_access_token ... ok
+test exchange_ok_sends_secret_to_google_and_returns_only_whitelisted_fields ... ok
+test refresh_is_rate_limited_per_ip_then_globally ... ok
+test exchange_is_rate_limited_per_ip_then_globally_and_google_is_not_called_beyond_the_limit ... ok
+test server_keeps_no_token_anywhere ... ok
+test revoked_refresh_token_is_invalid_grant_and_nothing_is_echoed ... ok
+test token_with_any_scope_other_than_drive_file_is_never_returned ... ok
+test wrong_server_secret_is_a_config_error_and_never_echoed ... ok
+test missing_config_refuses_without_calling_google_or_spending_quota ... ok
+test http_without_config_is_503_and_over_limit_is_429 ... ok
+test http_routes_work_and_neither_log_nor_bodies_contain_secrets_or_tokens ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.08s
+
+     Running tests/google_exchange.rs (target/debug/build/rlt-account-server/5425305b8bf88a40/out/google_exchange-5425305b8bf88a40)
+
+running 15 tests
+test defaults_keep_blocked_v1_on_and_no_secret ... ok
+test secret_debug_and_config_debug_hide_the_value ... ok
+test redact_hides_every_encoding_of_the_secret ... ok
+test secret_file_is_read_trimmed_and_errors_never_contain_the_value ... ok
+test missing_secret_refuses_the_google_login_path_without_calling_google ... ok
+test debug_of_service_and_config_never_contains_pepper_or_secrets ... ok
+test malformed_input_never_reaches_google ... ok
+test wrong_secret_is_a_server_config_error_and_never_echoed ... ok
+test wrong_code_is_invalid_grant_and_never_echoes_the_secret ... ok
+test http_route_without_secret_is_503 ... ok
+test one_nonce_allows_only_three_exchange_attempts ... ok
+test successful_exchange_sends_secret_to_google_and_returns_a_verified_token ... ok
+test http_route_works_and_logs_and_bodies_never_contain_the_secret ... ok
+test id_token_from_google_is_fully_verified_before_it_is_returned ... ok
+test http_nonce_route_returns_429_after_per_ip_limit ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.07s
+
+     Running tests/http.rs (target/debug/build/rlt-account-server/ae63f659e9e547c4/out/http-ae63f659e9e547c4)
+
+running 5 tests
+test fake_idp_routes_do_not_exist_when_flag_is_off ... ok
+test fake_idp_checks_pkce_and_redirect_and_is_single_use ... ok
+test blocked_v1_over_http_returns_403_with_code ... ok
+test full_flow_over_http_and_logs_stay_clean ... ok
+test device_limit_over_http_returns_409_with_device_list ... ok
+
+test result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.04s
+
+     Running tests/idtoken_rs256.rs (target/debug/build/rlt-account-server/4f7fd95f7915e78b/out/idtoken_rs256-4f7fd95f7915e78b)
+
+running 19 tests
+test fake_hs256_provider_is_off_on_the_real_path ... ok
+test defaults_keep_blocked_v1_on_and_use_the_single_client_id ... ok
+test malformed_tokens_are_rejected ... ok
+test alg_none_is_rejected ... ok
+test hs256_signed_with_public_modulus_is_rejected ... ok
+test cache_expires_after_max_age_and_refetches ... ok
+test empty_configured_client_id_rejects_everything ... ok
+test unreachable_jwks_never_lets_a_token_through ... ok
+test key_rotation_new_kid_triggers_one_refetch_and_old_kid_is_dropped ... ok
+test both_google_issuer_spellings_are_accepted ... ok
+test valid_token_is_accepted ... ok
+test jwks_is_cached_between_verifications ... ok
+test missing_or_unknown_kid_is_rejected ... ok
+test wrong_signature_is_rejected ... ok
+test wrong_issuer_is_rejected ... ok
+test full_login_through_service_with_rs256_token ... ok
+test expired_token_is_rejected ... ok
+test wrong_audience_is_rejected ... ok
+test unverified_email_and_nonce_mismatch_are_rejected ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.02s
+
+     Running tests/internal_test.rs (target/debug/build/rlt-account-server/205b75f2787bd384/out/internal_test-205b75f2787bd384)
+
+running 19 tests
+test invalid_internal_cap_env_values_fall_back_to_normal_caps ... ok
+test http_issuer_sends_the_documented_request_and_returns_the_temp_key ... ok
+test http_issuer_maps_errors_without_leaking_the_body ... ok
+test login_of_unverified_email_is_still_rejected_so_flag_cannot_be_forged_by_a_client ... ok
+test flag_off_real_backend_stays_not_implemented_even_for_listed_accounts ... ok
+test issuer_failure_leaves_no_lease_and_no_reservation ... ok
+test internal_accounts_use_the_normal_caps_by_default_and_still_hit_them ... ok
+test editing_the_file_takes_effect_on_the_next_call_without_restart ... ok
+test matching_ignores_case_blank_lines_comments_and_junk_lines ... ok
+test listed_and_verified_account_gets_lease_and_real_temp_key_with_internal_marks ... ok
+test audit_log_never_contains_full_emails_or_keys ... ok
+test internal_caps_can_differ_and_apply_only_to_listed_accounts_with_account_override_on_top ... ok
+test matching_is_exact_no_gmail_dot_or_plus_folding ... ok
+test unlisted_account_is_blocked_with_clear_code_and_gets_no_lease_or_key ... ok
+test simulated_backend_is_unchanged_and_ignores_the_list ... ok
+test missing_master_key_gives_503_and_no_lease ... ok
+test unverified_email_is_blocked_even_when_listed ... ok
+test unset_variable_and_directory_path_block_everyone ... ok
+test missing_empty_unreadable_or_oversized_file_blocks_everyone ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running tests/lease.rs (target/debug/build/rlt-account-server/1c6f78c306fe36fa/out/lease-1c6f78c306fe36fa)
+
+running 18 tests
+test blocked_v1_is_on_by_default_and_backend_is_simulated ... ok
+test even_with_flag_off_real_backend_is_not_implemented ... ok
+test blocked_v1_blocks_every_real_lease_path_with_clear_error ... ok
+test account_with_zero_trial_cannot_start ... ok
+test expiry_is_applied_lazily_by_the_next_start_without_sweep ... ok
+test end_is_idempotent_and_foreign_lease_is_not_found ... ok
+test account_deletion_anonymises_lease_ledger ... ok
+test heartbeat_ttl_expiry_closes_lease_and_charges_conservatively ... ok
+test global_stream_cap_grants_only_below_cap_minus_one ... ok
+test charge_is_max_of_server_observation_and_app_report ... ok
+test one_active_lease_per_account ... ok
+test exhausted_quota_is_refused_with_402 ... ok
+test regular_heartbeats_keep_the_lease_alive ... ok
+test renew_gives_new_fake_key_for_same_lease_without_extra_reservation ... ok
+test simulated_lease_returns_r1_fields_with_fake_key ... ok
+test six_new_leases_per_hour_per_account ... ok
+test lease_closes_itself_when_reservation_is_used_up ... ok
+test reservation_is_remaining_plus_60_capped_at_3600 ... ok
+
+test result: ok. 18 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.09s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-ai/bd25e607f161ddf3/out/rlt_ai-bd25e607f161ddf3)
+
+running 169 tests
+test b64::tests::vector_rfc4648 ... ok
+test chip_vars::tests::ui_lang_name_covers_all_three_ui_languages ... ok
+test chip_vars::tests::tinh_do_dai_truong_hop_xau_nhat ... ok
+test chip_vars::tests::khung_ngan_hon_phien_va_khung_bang_khong ... ok
+test chip_vars::tests::mot_luot_khong_de_quy ... ok
+test chip_vars::tests::bien_rong_dung_gia_tri_du_phong_khong_chuoi_rong ... ok
+test chip_vars::tests::cap_ngon_ngu_bon_ca ... ok
+test chip_vars::tests::ngon_ngu_tra_loi_ba_che_do ... ok
+test cli::tests::codex_doc_stdin_va_chi_doc ... ok
+test cli::tests::co_bat_buoc_luon_co_va_khong_dung_allowed_tools_rong ... ok
+test chip_vars::tests::muoi_mot_bien_co_gia_tri_dung ... ok
+test cli::tests::codex_kem_anh_giu_ephemeral_chi_doc_va_chan_dau_tep ... ok
+test cli::tests::codex_la_nha_cung_cap_cli_nhung_tat_mac_dinh ... ok
+test cli::tests::agy_la_nha_cung_cap_cli_va_doi_so_khong_co_co_nguy_hiem ... ok
+test chip_vars::tests::ten_nguoi_noi_toi_da_muoi_va_cat_bon_muoi ... ok
+test cli::tests::chia_doan_giu_dong_va_lap_dong_cuoi ... ok
+test chip_vars::tests::dau_phan_tram_rieng_va_doi ... ok
+test cli::tests::do_duong_dan_mac_uu_tien_homebrew_roi_home ... ok
+test cli::tests::do_duong_dan_windows_co_npm_va_exe_cmd ... ok
+test cli::tests::chia_doan_toi_da_20_khuc_giu_phan_moi ... ok
+test cli::tests::fake::claude_va_agy_tu_choi_anh_khong_goi_cli ... ok
+test cli::tests::fake::chay_dung_co_stdin_va_cwd_rong ... ok
+test cli::tests::fake::don_thu_muc_anh_cu_cua_pid_khac_sau_60_giay ... ok
+test cli::tests::fake::agy_san_sang_chi_khi_models_thoat_0_va_co_in_danh_sach ... ok
+test cli::tests::fake::khong_cai_dat_thi_bao_not_installed ... ok
+test cli::tests::fake::codex_i_thanh_cong_tep_co_luc_chay_va_bi_xoa_sau ... ok
+test cli::tests::fake::huy_giua_chung_dung_tien_trinh ... ok
+test cli::tests::fake::codex_i_bi_kill_giua_chung_van_xoa_tep ... ok
+test cli::tests::phan_loai_loi ... ok
+test cli::tests::prompt_gom_he_thong_va_cac_luot_va_tu_choi_anh ... ok
+test cli::tests::rao_transcript_khong_thoat_duoc ... ok
+test cli::tests::real_codex::bam_dung_giua_chung_codex_that_tep_bi_xoa ... ignored
+test cli::tests::real_codex::loi_anh_hong_codex_that_tep_bi_xoa ... ignored
+test cli::tests::real_codex::loi_het_han_im_lang_codex_that_tep_bi_xoa ... ignored
+test cli::tests::real_codex::thanh_cong_codex_that_doc_duoc_anh_va_tep_bi_xoa ... ignored
+test cli::tests::thu_muc_tam_rong_va_bi_xoa ... ok
+test cli::tests::tu_choi_bundled_va_windowsapps_va_duong_dan_tuong_doi ... ok
+test compat::tests::chuan_hoa_them_v1_khi_khong_co_duong_dan ... ok
+test compat::tests::doc_danh_sach_model ... ok
+test compat::tests::loopback_dung_cho_localhost_va_ip_vong ... ok
+test compat::tests::loopback_khong_bi_danh_lua_boi_ten_mien_hay_userinfo ... ok
+test compat::tests::url_hop_le_gom_localhost_va_mang_noi_bo ... ok
+test compat::tests::url_sai_bi_tu_choi ... ok
+test docs::tests::block_has_the_documented_shape ... ok
+test docs::tests::bm25_adjacent_pair_beats_scattered_words ... ok
+test docs::tests::bm25_is_diacritic_insensitive_and_ranks_keyword_chunk_first ... ok
+test docs::tests::chunks_never_cross_page_markers ... ok
+test docs::tests::docx_refs_follow_the_nearest_heading ... ok
+test docs::tests::fake_markers_in_content_are_not_markers ... ok
+test docs::tests::hostile_docx_heading_stays_inside_the_ref_attribute ... ok
+test docs::tests::hostile_file_name_cannot_break_the_attribute ... ok
+test docs::tests::hostile_text_cannot_close_tags_or_forge_instructions ... ok
+test docs::tests::long_section_is_split_with_overlap_and_bounded_size ... ok
+test docs::tests::markers_become_refs_and_never_appear_in_text ... ok
+test docs::tests::nhan_trich_dan_trong_cau_tra_loi_chi_nhan_dung_dang_va_trong_so_tai_lieu ... ok
+test docs::tests::normalisation_drops_diacritics_and_d_stroke ... ok
+test docs::tests::overview_intent_samples_first_chunk_and_spreads_evenly ... ok
+test docs::tests::query_mode_picks_keyword_chunk_within_budget_in_reading_order ... ok
+test cli::tests::fake::kiem_dang_nhap_bang_ma_thoat ... ok
+test docs::tests::query_with_and_without_diacritics_selects_the_same_chunks ... ok
+test docs::tests::question_with_zero_score_falls_back_to_sampling ... ok
+test docs::tests::sampling_gives_every_doc_a_floor_and_stays_in_budget ... ok
+test cli::tests::fake::codex_script_tim_duoc_runtime_canh_minh_du_path_khong_co ... ok
+test docs::tests::unbroken_text_is_hard_cut_on_char_boundaries ... ok
+test docs::tests::valid_refs_are_unique_and_match_the_block ... ok
+test docs::tests::whole_when_everything_fits_sends_all_text_without_markers ... ok
+test docs::tests::xem_truoc_doi_dau_trang_thanh_dong_va_tra_diem_neo ... ok
+test gemini::tests::chat_thuong_khong_gui_generation_config ... ok
+test gemini::tests::thu_ket_noi_flash_tat_thinking_con_pro_thi_khong ... ok
+test help::tests::every_url_passes_the_opener_allowlist ... ok
+test help::tests::seven_topics_each_with_a_distinct_https_url ... ok
+test help::tests::topic_comes_from_a_fixed_snake_case_name_only ... ok
+test images::tests::giai_phong_theo_tin_va_debug_khong_lo_noi_dung ... ok
+test images::tests::id_thieu_thi_het_han_ca_lo_khong_tra_mot_phan ... ok
+test docs::tests::selection_counts_and_flags ... ok
+test images::tests::toi_da_4_anh_o_khay_va_anh_da_gui_khong_tinh ... ok
+test images::tests::tong_dung_luong_toi_da_10_mib ... ok
+test install::tests::agy_chay_dung_chuoi_hang_so ... ok
+test docs::tests::rlt_ai_sanitizer_chars_are_a_subset_of_rlt_docs_removed_chars ... ok
+test cli::tests::fake::ma_thoat_loi_thanh_loi_ro_va_khong_lo_dau_ra ... ok
+test install::tests::claude_khong_co_cai_giup ... ok
+test install::tests::codex_can_npm_khong_co_thi_bao_ro_va_khong_chay ... ok
+test install::tests::codex_chay_npm_truc_tiep_khong_qua_shell ... ok
+test install::tests::dong_dau_ra_duoc_loc ... ok
+test install::tests::cai_loi_bao_ma_va_vai_dong_cuoi ... ok
+test install::tests::cai_thanh_cong_hien_tien_trinh_roi_xong ... ok
+test install::tests::chi_giu_vai_dong_cuoi ... ok
+test install::tests::lenh_cai_la_hang_so_dung_nhu_chu_duyet ... ok
+test install::tests::khong_chay_duoc_chuong_trinh_thi_bao_spawn ... ok
+test login::tests::dong_phien_ban_chi_lay_dong_dau_da_loc ... ok
+test login::tests::fake::agy_khong_co_nut_dang_nhap_va_cli_vang_thi_bao_chua_cai ... ok
+test cli::tests::fake::qua_han_im_lang_thi_ngat_va_don_thu_muc ... ok
+test cli::tests::fake::codex_i_loi_thoat_khac_0_van_xoa_tep ... ok
+test install::tests::thoat_app_giet_ngay ... ok
+test install::tests::het_han_thi_giet_va_bao_timeout ... ok
+test install::tests::huy_giet_tien_trinh_va_khong_cho_chay_hai_phien ... ok
+test login::tests::fake::claude_dau_ra_that_2_1_rut_duoc_link_oauth ... ok
+test cli::tests::fake::codex_i_huy_giua_chung_van_xoa_tep ... ok
+test login::tests::fake::claude_in_login_successful_nhung_khong_luu_phien_thi_bao_that_bai ... ok
+test login::tests::fake::claude_hien_link_nhan_ma_roi_kiem_bang_trang_thai ... ok
+test login::tests::fake::codex_dau_ra_that_0_166_rut_duoc_ma_9_ky_tu_va_link ... ok
+test cli::tests::fake::codex_i_het_han_im_lang_van_xoa_tep ... ok
+test cli::tests::fake::codex_tat_co_anh_thi_tu_choi_ngay_khong_goi_cli ... ok
+test login::tests::fake::khong_co_link_trong_han_thi_that_bai_ro_rang ... ok
+test login::tests::lenh_dang_nhap_dung_co_va_agy_khong_ho_tro_nut ... ok
+test login::tests::ma_dan_vao_chi_ky_tu_an_toan ... ok
+test login::tests::ma_thiet_bi_can_dung_dang_va_chu_goi_y ... ok
+test login::tests::url_chi_nhan_https_va_ten_mien_trong_danh_sach ... ok
+test minutes::tests::dich_chi_gui_van_ban_khong_gui_nguoi_han_moc ... ok
+test minutes::tests::dich_vo_hieu_hoa_tieu_de_gia_trong_van_ban ... ok
+test minutes::tests::doc_ban_dich_theo_chi_so ... ok
+test minutes::tests::html_va_ky_tu_dieu_khien_bi_loai ... ok
+test minutes::tests::huy_giua_chung_khong_co_ban_nhap ... ok
+test minutes::tests::mot_khuc_mot_luot_va_rao_chan_van_con ... ok
+test minutes::tests::nam_tra_loi_sai_dinh_dang_deu_loi ... ok
+test minutes::tests::nhieu_khuc_giu_moc_qua_map_reduce ... ok
+test minutes::tests::none_va_dong_khong_rong_duoc_xu_ly ... ok
+test minutes::tests::phan_tich_dung_ba_phan ... ok
+test minutes::tests::tra_loi_sai_dinh_dang_khong_luu_gi ... ok
+test sanitize::tests::dangerous_links_lose_target ... ok
+test sanitize::tests::idempotent_and_capped ... ok
+test sanitize::tests::images_become_alt_text ... ok
+test sanitize::tests::keeps_non_tag_angle_brackets ... ok
+test sanitize::tests::keeps_unicode_text_and_newlines ... ok
+test sanitize::tests::nested_obfuscation_does_not_reassemble ... ok
+test sanitize::tests::partial_tag_at_end_of_stream_is_dropped ... ok
+test sanitize::tests::removes_control_and_bidi_chars ... ok
+test sanitize::tests::removes_zero_width_format_characters ... ok
+test sanitize::tests::strips_script_with_content ... ok
+test sanitize::tests::strips_style_iframe_and_plain_tags ... ok
+test login::tests::fake::het_han_toan_phien_thi_dung ... ok
+test login::tests::fake::link_ngoai_danh_sach_khong_bao_gio_duoc_hien ... ok
+test ses_context::tests::long_line_is_cut_at_punctuation ... ok
+test ses_context::tests::main_label_uses_name_or_fallback ... ok
+test login::tests::fake::huy_giet_tien_trinh_va_don_thu_muc_tam ... ok
+test ses_context::tests::ollama_budget_is_min_of_config_and_8000 ... ok
+test ses_context::tests::ollama_trim_cuts_docs_then_sessions_and_never_main ... ok
+test ses_context::tests::query_picks_matching_chunk_and_keeps_chronological_order ... ok
+test ses_context::tests::refs_are_validated_against_sent_lines ... ok
+test ses_context::tests::refs_by_label_parses_history ... ok
+test ses_context::tests::minimum_share_with_budget_5000_and_three_sessions ... ok
+test ses_context::tests::speaker_names_off_never_leaks_names_and_on_uses_them ... ok
+test ses_context::tests::tags_in_text_and_name_are_neutralised ... ok
+test ses_context::tests::water_filling_gives_leftover_to_long_sessions ... ok
+test ses_context::tests::whole_when_fits_and_labels_start_at_s2 ... ok
+test ses_context::tests::zero_score_and_chip_fall_back_to_even_sampling ... ok
+test ses_service::tests::dates_are_validated_strictly ... ok
+test ses_service::tests::range_order_and_blank_handling ... ok
+test summary::tests::ban_ghi_la_du_lieu_khong_tin_cay ... ok
+test summary::tests::da_huy_truoc_khi_chay_thi_khong_goi_gi ... ok
+test summary::tests::dai_chia_doan_map_reduce_dung_so_lenh_goi ... ok
+test summary::tests::dich_chi_gui_van_ban_tom_tat_khong_gui_lai_ban_ghi ... ok
+test summary::tests::huy_giua_chung_dung_ngay_khong_ket_qua_gia ... ok
+test summary::tests::loi_dich_giu_lai_tom_tat ... ok
+test summary::tests::loi_o_khuc_i_dung_va_bao_khuc ... ok
+test summary::tests::mot_khuc_mot_luot_ba_phan ... ok
+test summary::tests::tach_ba_phan_va_none ... ok
+test login::tests::fake::huy_o_pha_kiem_trang_thai_co_tac_dung ... ok
+test summary::tests::tran_dau_vao_bao_da_cat ... ok
+test summary::tests::uoc_tinh_dem_dung_so_luot ... ok
+test summary::tests::toi_da_20_khuc_bao_bo_phan_dau ... ok
+test service::n3_tests::named_context_uses_effective_labels ... ok
+test service::n3_tests::switch_off_context_has_no_name_at_all ... ok
+test login::tests::fake::shutdown_khi_thoat_app_giet_tien_trinh_ngay ... ok
+test login::tests::fake::inspect_tra_duong_dan_phien_ban_va_trang_thai ... ok
+test login::tests::fake::codex_hien_ma_thiet_bi_va_link_roi_kiem_bang_trang_thai ... ok
+test ses_context::tests::six_of_six_budgets_never_exceeded ... ok
+test login::tests::fake::url_den_tung_manh_khong_bi_rut_nua_chung ... ok
+test cli::tests::fake::agy_treo_o_menu_dang_nhap_thi_het_han_thanh_unknown ... ok
+
+test result: ok. 165 passed; 0 failed; 4 ignored; 0 measured; 0 filtered out; finished in 5.35s
+
+     Running tests/chips.rs (target/debug/build/rlt-ai/ebcc0dbe2e29ca82/out/chips-ebcc0dbe2e29ca82)
+
+running 30 tests
+test gioi_han_prompt_1000_1001_ky_tu_va_rong ... ok
+test chip_what_now_them_tu_menu_mau_khong_bat_san ... ok
+test khoi_phuc_ba_chip_co_san_giu_chip_khac_va_don_xuong_sau ... ok
+test ba_chip_co_san_dung_thu_tu_va_prompt_mac_dinh ... ok
+test bien_la_bao_ten_sai_va_goi_y_bien_gan_nhat ... ok
+test gioi_han_khung_thoi_gian_0_120_121 ... ok
+test gioi_han_ten_1_24_25_ky_tu ... ok
+test doi_cho_len_xuong_va_o_bien_khong_doi ... ok
+test gui_bang_chip_giong_xem_truoc_va_chup_nhan ... ok
+test chip_what_now_gui_tra_loi_hai_ngon_ngu_theo_reply_langs ... ok
+test khoi_phuc_bi_chan_khi_tong_vuot_8_va_khong_doi_gi ... ok
+test reset_chi_ten_hoac_chi_khung_cung_dua_ve_mac_dinh ... ok
+test my_name_qua_dai_va_ngon_ngu_co_dinh_sai_bi_tu_choi ... ok
+test prompt_what_now_vuot_qua_kiem_tra_va_dai_khong_qua_1000 ... ok
+test reset_chip_tu_tao_bao_khong_co_mac_dinh ... ok
+test reset_dua_ten_prompt_khung_ve_mac_dinh_giu_vi_tri ... ok
+test sua_chip_co_nguon_giu_null_khi_bang_mac_dinh ... ok
+test phan_tram_don_va_doi_khong_phai_bien ... ok
+test my_name_va_ngon_ngu_tra_loi_luu_va_doc_lai ... ok
+test ten_trung_khong_phan_biet_hoa_thuong_ke_ca_ten_mac_dinh ... ok
+test sua_chip_khong_ton_tai_bao_not_found ... ok
+test truong_hop_xau_nhat_1500_mot_lan_ok_bon_lan_bi_chan ... ok
+test toi_da_8_chip_chip_thu_9_bi_chan ... ok
+test them_chip_tu_tao_xuong_cuoi_va_sua_giu_vi_tri ... ok
+test khung_thoi_gian_trong_bi_chan_chip_khung_0_van_gui ... ok
+test tuy_chon_ngon_ngu_tra_loi_theo_ui_va_theo_ngon_ngu_dich ... ok
+test xem_truoc_mau_va_xem_truoc_phien_gan_nhat ... ok
+test xem_truoc_bao_bien_la_va_do_dai_xau_nhat_khong_goi_mang ... ok
+test xoa_giua_danh_so_lai_vi_tri_lien_tuc ... ok
+test xoa_tung_chip_ke_ca_ba_chip_co_san_cho_phep_khong_chip ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.74s
+
+     Running tests/docs_ask.rs (target/debug/build/rlt-ai/9104a0cd2304d8b4/out/docs_ask-9104a0cd2304d8b4)
+
+running 12 tests
+test doi_so_kieu_dong_y_va_cai_dat_ngan_sach ... ok
+test nha_cung_cap_cli_va_dam_may_can_dong_y_tai_lieu_rieng_va_khong_co_ham_tra_khoa ... ok
+test khong_co_tai_lieu_thi_khong_co_num_ctx_va_prompt_giu_nguyen ... ok
+test chua_dong_y_tai_lieu_thi_tu_choi_va_khong_de_lai_cuoc_chat_rong_va_khong_gui_gi ... ok
+test ollama_loopback_khong_can_dong_y_ngan_sach_8000_va_gui_num_ctx ... ok
+test gioi_han_nam_tai_lieu_tra_doc_limit_reached ... ok
+test hoi_voi_tai_lieu_dat_khoi_documents_truoc_transcript_va_ghi_lich_su_va_nhan_hop_le ... ok
+test nhap_pdf_docx_pptx_that_luu_md_trong_thu_muc_du_lieu_va_khong_giu_tep_goc ... ok
+test tep_md_bi_sua_tay_thi_bao_doc_missing_truoc_khi_gui ... ok
+test nhap_kem_cuoc_chat_gan_luon_va_chua_set_thu_muc_thi_bao_loi ... ok
+test xem_truoc_phan_trang_va_diem_neo_va_dto_khong_lo_duong_dan ... ok
+test nhap_tep_xau_tra_ma_loi_va_khong_de_lai_gi ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.09s
+
+     Running tests/docs_integration.rs (target/debug/build/rlt-ai/c8ee32f76d6405fb/out/docs_integration-c8ee32f76d6405fb)
+
+running 3 tests
+test injection_text_in_documents_stays_data_inside_tags ... ok
+test vietnamese_query_without_diacritics_finds_content_in_a_small_budget ... ok
+test three_formats_build_one_block_with_valid_refs ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.05s
+
+     Running tests/images_ask.rs (target/debug/build/rlt-ai/068dba91871f7c02/out/images_ask-068dba91871f7c02)
+
+running 12 tests
+test cli_khong_nhan_anh_bao_ngay_khong_ghi_gi ... ok
+test dong_y_anh_khong_thay_dong_y_ban_ghi_va_nguoc_lai ... ok
+test codex_nhan_anh_nhung_chua_dong_y_gui_anh_thi_chan_truoc_khi_chay_cli ... ok
+test chua_dong_y_gui_anh_thi_chan_truoc_mang_va_khong_ghi_gi ... ok
+test id_anh_khong_ton_tai_hoac_trung_hoac_qua_4_thi_loi_khong_goi_mang ... ok
+test ollama_co_vision_gui_anh_trong_truong_images ... ok
+test thu_lai_khi_anh_da_mat_bao_image_expired_va_khong_gui_chu_rieng ... ok
+test that_bai_giu_anh_va_thu_lai_gan_lai_dung_anh_roi_giai_phong ... ok
+test gui_anh_thanh_cong_chi_luu_so_anh_va_giai_phong_anh_va_luot_sau_khong_co_anh ... ok
+test ollama_cuc_bo_khong_can_dong_y_anh_va_model_khong_vision_thi_khong_goi_chat ... ok
+test khay_toi_da_4_anh_va_10mib ... ok
+test xoa_lich_su_va_xoa_cuoc_chat_giai_phong_anh_giu_lai_de_thu_lai ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.47s
+
+     Running tests/javis_ask.rs (target/debug/build/rlt-ai/b67cb0d2a91d7689/out/javis_ask-b67cb0d2a91d7689)
+
+running 36 tests
+test brain_list_rules ... ok
+test images_and_other_sessions_are_rejected_without_network ... ok
+test changing_default_brain_or_url_invalidates_consent ... ok
+test happy_path_saves_once_pairs_session_and_checks_brain ... ok
+test client_closes_after_response_packet_without_waiting_for_server ... ok
+test db_error_after_taking_the_slot_does_not_leave_the_chat_busy ... ok
+test disconnect_without_response_is_connection_lost ... ok
+test cancel_stops_within_a_second_and_saves_no_answer ... ok
+test at_most_six_turns_a_minute ... ok
+test minutes_run_through_javis_with_no_regular_provider_configured ... ok
+test minutes_through_javis_bad_format_is_a_parse_error_not_a_draft ... ok
+test minutes_through_javis_reject_an_answer_from_the_wrong_brain ... ok
+test minutes_through_javis_still_need_consent_and_send_nothing_without_it ... ok
+test minutes_through_javis_without_a_default_brain_fail_with_a_clear_code ... ok
+test minutes_translation_through_javis_works_and_needs_the_same_gates ... ok
+test opening_settings_never_reads_the_keychain ... ok
+test redirect_is_not_followed_and_second_server_gets_zero_requests ... ok
+test only_one_turn_per_chat_at_a_time ... ok
+test second_turn_has_no_marker_and_checks_brain_by_session_id ... ok
+test response_from_another_session_key_is_filtered_out ... ok
+test server_error_response_ok_false_is_a_server_error ... ok
+test session_pairing_with_no_match_is_unconfirmed_not_a_failure ... ok
+test session_canary_only_the_paired_id_is_kept_among_fifty ... ok
+test test_connection_reads_health_and_version_and_locks_after_429 ... ok
+test three_bad_packets_in_a_row_fail_the_turn ... ok
+test silence_reports_still_working_then_times_out ... ok
+test token_rules_format_sync_clash_and_keychain_first ... ok
+test unknown_packet_type_is_ignored_and_one_bad_packet_is_tolerated ... ok
+test unsafe_or_credentialed_urls_are_rejected_on_save ... ok
+test unreadable_brain_is_unconfirmed_but_completes ... ok
+test verify_brain_sends_only_the_fixed_message ... ok
+test without_consent_nothing_is_sent_and_no_chat_is_left ... ok
+test wrong_brain_fails_the_turn_without_saving_text_and_blocks_the_next ... ok
+test token_canary_never_appears_in_history_errors_events_or_settings ... ok
+test status_flags_overlap_only_when_sync_is_on_and_same_server ... ok
+test http_status_mapping_and_no_retry ... ok
+
+test result: ok. 36 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.19s
+
+     Running tests/providers.rs (target/debug/build/rlt-ai/65ac67655e4838be/out/providers-65ac67655e4838be)
+
+running 52 tests
+test co_codex_bat_mac_dinh_trong_cargo_toml ... ok
+test compat_base_da_co_v1_khong_bi_noi_doi_v1 ... ok
+test compat_co_khoa_thi_gui_bearer ... ok
+test chip_da_xoa_khi_gui_bao_not_found_va_khong_goi_mang ... ok
+test chua_co_khoa_hoac_chua_dong_y_thi_khong_gui_va_khong_ghi ... ok
+test chip_dung_prompt_mac_dinh_cong_cau_tra_loi_theo_ngon_ngu_dich ... ok
+test compat_hoi_ai_qua_service_luu_bien_ban_khong_can_khoa_va_dong_y ... ok
+test codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc ... ok
+test compat_loi_khong_chua_khoa_trong_thong_bao_hay_debug ... ok
+test cai_dat_khong_tra_khoa_ra_ngoai_chi_co_co_khong ... ok
+test cau_hoi_go_tay_giu_nguyen_khong_thay_bien ... ok
+test chip_tu_tao_what_now_va_cau_go_tay_gui_dung_noi_dung_va_chup_nhan ... ok
+test compat_danh_sach_model_gioi_han_200 ... ok
+test debug_cua_anh_chi_in_kich_thuoc ... ok
+test debug_va_loi_khong_lo_khoa ... ok
+test gemini_400_khoa_sai_la_unauthorized ... ok
+test compat_stream_kieu_lm_studio_khong_khoa_khong_gui_authorization ... ok
+test chat_nhieu_luot_luu_gan_bien_ban_va_ngu_canh_co_lich_su ... ok
+test compat_khoa_chi_vao_kho_khoa_khong_vao_json_cai_dat_hay_file_db ... ok
+test compat_khong_dung_cho_ocr_anh ... ok
+test compat_liet_ke_model_tu_get_models ... ok
+test gemini_stream_bo_phan_thought_va_gom_moi_parts ... ok
+test gemini_stream_ra_tung_manh_va_dung_header_khoa ... ok
+test compat_luu_url_hop_le_va_tu_choi_url_xau ... ok
+test gemini_chi_than_that_su_hong_moi_la_bad_response ... ok
+test compat_thieu_model_thi_khong_gui_gi_va_khong_ghi ... ok
+test khong_co_khoa_thi_khong_gui_gi ... ok
+test loi_401_ca_ba_nha_cung_cap ... ok
+test compat_may_chu_ngoai_loopback_can_dong_y_truoc ... ok
+test loi_429_ca_ba_nha_cung_cap ... ok
+test gemini_loi_nhet_trong_goi_sse_duoc_phan_loai ... ok
+test huy_giua_chung_tra_cancelled_nhanh ... ok
+test ollama_khong_vision_va_khong_co_khoa_cho_nha_cung_cap_can_khoa ... ok
+test ollama_stream_ndjson_khong_can_khoa ... ok
+test openai_stream_ra_tung_manh_va_dung_bearer ... ok
+test openai_va_ollama_cung_phan_loai_loi ... ok
+test stream_toi_dan_truoc_khi_ket_thuc ... ok
+test compat_liet_ke_model_loi_thi_tra_ma_loi_de_giao_dien_cho_nhap_tay ... ok
+test gemini_test_max_tokens_khong_co_text_van_la_ket_noi_tot ... ok
+test gemini_test_tra_loi_hop_le_co_phan_thought_thi_thanh_cong ... ok
+test loi_401_luu_tin_that_bai_va_thu_lai_thay_tai_cho ... ok
+test noi_dung_mo_hinh_di_qua_sanitizer_truoc_khi_luu ... ok
+test tin_co_anh_dung_dinh_dang_rieng_cua_tung_nha_cung_cap ... ok
+test tin_khong_anh_van_nhu_cu_khong_co_truong_anh ... ok
+test thu_ket_noi_bao_ma_loi ... ok
+test timeout_khi_stream_im_lang_giua_chung ... ok
+test loi_429_va_timeout_duoc_luu_voi_ma_rieng ... ok
+test gemini_mang_loi_va_than_rong ... ok
+test gemini_prompt_feedback_block_reason_la_blocked ... ok
+test xoa_lich_su_giu_cuoc_chat ... ok
+test timeout_ca_ba_nha_cung_cap ... ok
+test gemini_loi_http_duoc_phan_biet ... ok
+
+test result: ok. 52 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.89s
+
+     Running tests/ses_ask.rs (target/debug/build/rlt-ai/c18550ee23d302d8/out/ses_ask-c18550ee23d302d8)
+
+running 11 tests
+test xem_truoc_chi_voi_session_dang_gan_hoac_da_dung ... ok
+test khong_co_session_phu_thi_prompt_giu_nguyen_tung_byte_va_khong_co_s1 ... ok
+test danh_sach_loc_theo_ngay_va_ten_va_bao_loi_ngay ... ok
+test hoi_voi_session_phu_gui_khoi_sessions_giua_documents_va_transcript_ghi_lich_su_va_nhan_hop_le ... ok
+test thu_hoi_dong_y_chan_hoi_tiep_va_thu_lai_va_khong_gui_byte ... ok
+test toi_da_3_session_phu_va_tu_choi_ca_lot_khi_vuot ... ok
+test apply_bao_loi_tung_id_self_missing_empty_va_van_gan_id_hop_le ... ok
+test ollama_noi_bo_khong_can_dong_y_va_dat_num_ctx ... ok
+test chua_dong_y_session_thi_tu_choi_khong_de_lai_cuoc_chat_rong_va_khong_gui_byte ... ok
+test bat_cong_tac_ten_nguoi_noi_thi_gui_ten_that_o_ca_hai_phia ... ok
+test xoa_session_phu_thi_go_khoi_cuoc_chat_va_lich_su_giu_ten ... ok
+
+test result: ok. 11 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.42s
+
+     Running unittests src/main.rs (target/debug/build/rlt-app/7ddd095b3f709f33/out/rlt_app-7ddd095b3f709f33)
+
+running 372 tests
+test account::tests::command_list_is_exactly_the_account_surface ... ok
+test ai::docs::tests::percent_decode_giu_tieng_viet_va_chiu_duoc_chuoi_hong ... ok
+test ai::images::tests::ma_loi_chuan_bi_anh_la_ma_image ... ok
+test account::tests::api_base_precedence_runtime_then_build_then_release_default ... ok
+test ai::docs::tests::header_ten_va_cuoc_chat ... ok
+test ai::javis::tests::no_command_returns_the_token_and_source_never_reads_it ... ok
+test account::tests::not_configured_by_default_means_no_network_and_pending_plan ... ok
+test ask_ai::tests::hotkey_decision_follows_ac_71_2 ... ok
+test ai::tests::no_command_returns_the_key ... ok
+test ai::docs::tests::khong_lenh_tai_lieu_tra_khoa_hay_duong_dan ... ok
+test account::tests::device_list_marks_current ... ok
+test ask_ai::tests::size_limits_match_the_spec_and_the_default_fits_them ... ok
+test ai::javis::tests::thirteen_commands_in_manifest_and_main_json_only_four_in_ask_ai ... ok
+test account::tests::status_json_never_has_a_token_field ... ok
+test ask_ai::tests::target_serializes_camel_case_for_the_window ... ok
+test capture::image::tests::rejects_bad_buffers ... ok
+test account::tests::every_account_command_is_in_the_manifest_and_main_capability_only ... ok
+test account::tests::device_id_is_stable_hex ... ok
+test capture::image::tests::thumbnail_averages_blocks ... ok
+test capture::image::tests::sha256_known_vector ... ok
+test ask_ai::tests::screen_share_is_off_by_default_and_prefs_roundtrip ... ok
+test capture::overlay::tests::a_rust_panic_inside_the_capture_step_becomes_an_error ... ok
+test capture::overlay::tests::empty_and_tiny_selection_are_coded_errors ... ok
+test capture::image::tests::detects_all_black_but_not_a_single_lit_pixel ... ok
+test capture::overlay::tests::every_error_code_has_a_message_key ... ok
+test capture::overlay::tests::esc_can_be_rearmed_for_the_next_selection ... ok
+test capture::overlay::tests::esc_is_registered_once_while_overlay_open_and_removed_on_cancel ... ok
+test capture::overlay::tests::failed_registration_leaves_scope_closed_so_overlay_can_still_use_other_exits ... ok
+test capture::overlay::tests::missing_permission_or_no_monitor_is_a_coded_error_not_a_panic ... ok
+test capture::image::tests::png_has_signature_and_decodes_back_to_the_same_pixels ... ok
+test capture::overlay::tests::overlay_window_accepts_first_click_and_becomes_key ... ok
+test capture::overlay::tests::region_selection_on_retina_and_left_monitor_maps_to_pixels ... ok
+test capture::persist::tests::base64_matches_rfc4648_vectors ... ok
+test capture::image::tests::small_image_passes_through_untouched ... ok
+test capture::image::tests::thumbnail_keeps_aspect_ratio_and_never_upscales ... ok
+test capture::image::tests::pure_noise_that_cannot_fit_reports_too_large_instead_of_oversized_file ... ok
+test capture::screen_perm::tests::both_false_after_opening_settings_needs_restart ... ok
+test capture::screen_perm::tests::both_false_without_opening_settings_is_denied ... ok
+test capture::screen_perm::tests::classifies_the_tcc_decline_message ... ok
+test capture::screen_perm::tests::no_probe_never_claims_needs_restart ... ok
+test capture::screen_perm::tests::preflight_true_is_granted_whatever_the_probe_says ... ok
+test capture::screen_perm::tests::probe_ok_overrides_a_false_preflight ... ok
+test capture::screen_perm::tests::strings_are_the_closed_set_the_ui_knows ... ok
+test capture::win::tests::bgra_becomes_opaque_rgba ... ok
+test capture::win::tests::converted_buffer_is_accepted_by_rgba ... ok
+test capture::win::tests::fractional_scale_rounds_origin_and_empty_buffer_is_noop ... ok
+test capture::win::tests::mixed_dpi_uses_each_monitors_own_scale ... ok
+test capture::win::tests::monitor_left_of_primary_gives_negative_virtual_x ... ok
+test capture::win::tests::primary_monitor_at_origin_keeps_pixels ... ok
+test crashlog::tests::append_creates_dir_and_rotates ... ok
+test crashlog::tests::entry_has_message_location_and_backtrace ... ok
+test crashlog::tests::guard_swallows_panic_and_returns_none ... ok
+test crashlog::tests::redact_hides_key_like_strings_only ... ok
+test capture::persist::tests::same_offset_and_pixels_twice_is_a_db_error_and_leaves_no_orphan_file_count_change ... ok
+test capture::persist::tests::exactly_50_by_50_is_accepted ... ok
+test capture::persist::tests::rejects_small_black_and_unsafe_ids_without_touching_disk_or_db ... ok
+test capture::persist::tests::captures_of_a_session_are_listed_in_timeline_order_with_thumbnail_and_abs_path ... ok
+test data_upgrade::tests::file_uri_escapes_spaces_and_windows_paths ... ok
+test data_upgrade::tests::fresh_dir_needs_no_dialog_and_no_report ... ok
+test data_upgrade::tests::gate_prunes_old_backups_even_when_no_upgrade_needed ... ok
+test data_upgrade::tests::low_body_has_no_unfilled_placeholders ... ok
+test ai::images::tests::khong_phai_anh_hoac_qua_4_anh_thi_loi_ma_va_khay_khong_doi ... ok
+test capture::persist::tests::saves_file_thumbnail_and_row_with_matching_hash ... ok
+test ai::images::tests::them_anh_vao_kho_ram_va_tra_thong_tin_hien_thi_khong_tra_byte_goc ... ok
+test data_upgrade::tests::strings_have_all_languages_and_no_em_dash ... ok
+test diag::tests::command_guard_tracks_inflight_and_clears ... ok
+test diag::tests::diag_js_is_in_the_manifest_and_granted_to_every_instrumented_window ... ok
+test diag::tests::init_script_is_ascii_and_reports_only_whitelisted_kinds ... ok
+test diag::tests::line_never_leaks_key_like_strings_or_newlines ... ok
+test diag::tests::long_line_is_truncated ... ok
+test diag::tests::rotation_keeps_total_bounded_and_one_backup ... ok
+test diag::tests::sleep_or_throttle_is_not_a_ui_stall_but_a_real_hang_still_is ... ok
+test diag::tests::stall_threshold_is_five_seconds ... ok
+test diag::tests::timed_build_passes_result_through ... ok
+test diskwatch::tests::full_cycle_ok_paused_resumable_resume_with_hysteresis ... ok
+test diskwatch::tests::pause_failure_resets_guard_so_next_tick_can_try_again ... ok
+test diskwatch::tests::paused_event_json_keys ... ok
+test diskwatch::tests::phase_mapping ... ok
+test diskwatch::tests::status_json_has_exact_camel_case_keys_and_flags ... ok
+test diskwatch::tests::unknown_free_does_not_pause_or_block_resume ... ok
+test diskwatch::tests::write_failure_pauses_even_when_free_looks_fine ... ok
+test external::tests::accepts_only_release_repo_md_pages_on_github ... ok
+test external::tests::accepts_soniox_hosts_over_https ... ok
+test external::tests::rejects_lookalikes_schemes_and_tricks ... ok
+test external::tests::rejects_overlong_url ... ok
+test guard::tests::prompt_view_dung_dang_camel_case_cho_giao_dien ... ok
+test guard::tests::tat_ma_chua_xac_nhan_bi_tu_choi_va_luu_dung_gia_tri ... ok
+test guard::tests::thiet_lap_hong_thi_mac_dinh_10_phut_khong_phai_tat ... ok
+test guard::tests::view_co_du_khoa_giao_dien_can ... ok
+test meeting::tests::a_hundred_detections_only_raise_reminders_and_no_code_path_starts_a_session ... ok
+test meeting::tests::a_meeting_raises_one_reminder_after_t_hold_and_never_a_recording ... ok
+test meeting::tests::a_new_recording_clears_the_pending_card ... ok
+test meeting::tests::a_signal_error_backs_off_five_minutes_and_does_not_panic ... ok
+test meeting::tests::caps_hold_through_the_core_loop ... ok
+test meeting::tests::corrupt_prefs_file_falls_back_to_off ... ok
+test meeting::tests::enabling_requires_the_legal_ack_and_turning_off_clears_state ... ok
+test meeting::tests::feature_is_off_by_default_and_nothing_runs ... ok
+test meeting::tests::nothing_is_read_while_recording_or_paused ... ok
+test meeting::tests::pending_expires_when_the_meeting_is_gone_for_t_gap ... ok
+test meeting::tests::prefs_file_holds_only_the_minimum_and_no_meeting_history ... ok
+test meeting::tests::prefs_survive_three_restarts_and_the_invite_is_shown_once ... ok
+test meeting::tests::processes_outside_the_allowlist_never_raise_anything ... ok
+test meeting::tests::recording_in_a_meeting_does_not_remind_for_that_meeting_but_a_later_one_does ... ok
+test meeting::tests::snooze_dismiss_and_mute_clear_the_pending_reminder_and_mute_persists ... ok
+test meeting::tests::the_view_names_only_allowlisted_apps_and_no_titles ... ok
+test meeting::tests::to_sample_drops_unknown_names_and_dedups ... ok
+test quick::deepl::tests::bon_lenh_deepl_co_trong_manifest_handler_va_capability_chinh ... ok
+test quick::deepl::tests::chua_co_khoa_thi_bao_chua_cau_hinh_deepl_khong_gui_gi ... ok
+test quick::deepl::tests::khong_lenh_nao_tra_khoa_ra_frontend ... ok
+test quick::deepl::tests::luu_khoa_xong_bo_dich_dung_ngay_khong_can_khoi_dong_lai ... ok
+test quick::deepl::tests::luu_kiem_xoa_khoa_qua_secret_store ... ok
+test quick::deepl::tests::san_pham_khong_dung_mock_hay_soniox_planned_cho_dich_chu ... ok
+test quick::panel::tests::flags_are_appkit_values ... ok
+test quick::panel::tests::refuses_null_and_off_main_thread ... ok
+test quick::tests::every_quick_command_is_in_manifest_and_registered ... ok
+test quick::tests::prefs_default_is_safe_and_roundtrips ... ok
+test quick::tests::quick_window_cannot_reach_secrets_shortcuts_or_quit_and_toolbar_only_inline ... ok
+test quick::win::clip_fmt::tests::gdi_and_owner_display_formats_are_not_backed_up ... ok
+test quick::win::clip_fmt::tests::parse_uti_rejects_handle_formats_garbage_and_empty_names ... ok
+test quick::win::clip_fmt::tests::privacy_formats_are_the_documented_names ... ok
+test quick::win::clip_fmt::tests::registered_format_without_name_is_skipped_and_boundaries_hold ... ok
+test quick::win::clip_fmt::tests::synthesized_text_is_dropped_only_when_unicode_is_present ... ok
+test quick::win::clip_fmt::tests::synthesized_text_kept_when_no_unicode_present ... ok
+test quick::win::clip_fmt::tests::unicode_text_cuts_at_first_nul_and_survives_odd_length_and_astral ... ok
+test quick::win::clip_fmt::tests::unicode_text_roundtrips_with_diacritics_and_terminator ... ok
+test quick::win::clip_fmt::tests::uti_roundtrip_for_builtin_and_registered_formats ... ok
+test quick::win::keys_fmt::tests::chord_presses_ctrl_then_key_and_releases_in_reverse ... ok
+test quick::win::keys_fmt::tests::excluded_list_is_matched_case_insensitively ... ok
+test quick::win::keys_fmt::tests::exe_name_edge_cases ... ok
+test quick::win::keys_fmt::tests::exe_name_handles_both_separators_and_case ... ok
+test quick::win::keys_fmt::tests::gives_up_after_the_cap_and_still_returns ... ok
+test quick::win::keys_fmt::tests::modifier_wait_polls_at_most_cap_times_and_sleeps_between ... ok
+test quick::win::keys_fmt::tests::modifier_wait_returns_immediately_when_nothing_held ... ok
+test quick::win::keys_fmt::tests::waits_until_released_then_stops_early ... ok
+test quota::tests::budget_roundtrip_validation_and_clear ... ok
+test capture::image::tests::large_busy_image_is_downscaled_under_2mb ... ok
+test capture::persist::tests::stops_at_200_per_session_and_other_sessions_unaffected ... ok
+test data_upgrade::tests::continue_without_backup_is_only_on_explicit_choice ... ok
+test quota::tests::month_bounds_december_rolls_into_january_and_leap_february ... ok
+test quota::tests::month_bounds_regular_month_and_exact_edges ... ok
+test data_upgrade::tests::dismissing_dialog_means_retry_and_never_continues_without_backup ... ok
+test data_upgrade::tests::low_space_quit_leaves_db_untouched_and_exits ... ok
+test data_upgrade::tests::saved_locale_reads_without_side_files ... ok
+test data_upgrade::tests::failed_upgrade_restores_notifies_and_exits ... ok
+test quota::tests::local_month_sum_respects_half_open_bounds ... ok
+test data_upgrade::tests::low_space_retry_then_ok_uses_backup ... ok
+test data_upgrade::tests::enough_space_upgrades_and_reports_backup ... ok
+test session::display_merge::tests::a_line_that_would_pass_the_cap_starts_a_new_line_instead_of_growing ... ok
+test session::display_merge::tests::alternating_speakers_never_share_a_display_line_even_with_short_pauses ... ok
+test session::display_merge::tests::consecutive_sentences_of_one_speaker_join_and_a_new_speaker_cuts_the_open_line ... ok
+test session::display_merge::tests::different_source_or_language_never_join ... ok
+test session::display_merge::tests::lines_without_speaker_keys_keep_merging_as_before ... ok
+test session::display_merge::tests::long_pause_starts_a_new_line ... ok
+test session::display_merge::tests::mode_none_keeps_one_line_per_segment ... ok
+test session::display_merge::tests::one_segment_over_the_cap_splits_into_distinct_ids ... ok
+test session::display_merge::tests::reconfigure_applies_from_the_next_sentence_and_keeps_the_open_line_as_it_was ... ok
+test session::display_merge::tests::short_lines_join_in_place_with_the_same_id ... ok
+test quota::tests::missing_key_falls_back_to_local_month_with_reason_and_no_network ... ok
+test quota::tests::network_error_falls_back_to_local ... ok
+test session::glossary_api::tests::scope_arg_rejects_unknown_kind_and_project_without_id ... ok
+test quota::tests::soniox_month_uses_summary_for_the_utc_month_and_json_shape ... ok
+test session::glossary_api::tests::project_terms_edit_promote_and_preview_match_the_start_request ... ok
+test session::integration_tests::active_lines_is_empty_when_idle ... ok
+test quota::tests::no_budget_means_null_left_and_overspend_clamps_to_zero ... ok
+test quota::tests::new_month_does_not_reuse_previous_month_cache ... ok
+test session::integration_tests::export_writes_via_unique_temp_and_never_leaves_part_files ... ok
+test session::glossary_api::tests::csv_round_trip_through_the_api_and_error_codes_are_stable ... ok
+test session::integration_tests::alternating_speakers_never_share_a_display_line_but_the_same_speaker_joins ... ok
+test session::integration_tests::busy_database_reports_storage_not_network ... ok
+test session::integration_tests::consecutive_short_sentences_show_as_one_growing_line_while_the_store_keeps_one_row_each ... ok
+test session::integration_tests::dead_ui_sink_does_not_clear_active_and_stop_pause_still_work ... ok
+test session::integration_tests::measure_app_latency ... ignored, do thu cong, in bang so do
+test session::integration_tests::full_flow_start_lines_stop_read_search_export ... ok
+test quota::tests::transient_failure_after_success_keeps_last_soniox_value_marked_stale ... ok
+test session::integration_tests::glossary_roundtrip ... ok
+test session::integration_tests::glossary_goes_into_soniox_start_config_and_changes_apply_to_next_session_only ... ok
+test session::integration_tests::glossary_context_is_size_capped_and_absent_when_empty ... ok
+test session::integration_tests::key_never_leaves_rust ... ok
+test quota::tests::rate_limit_pauses_calls_for_60s_and_falls_back_to_local ... ok
+test quota::tests::key_never_leaks_into_output_or_error_codes ... ok
+test session::integration_tests::merge_mode_none_with_speaker_labels_is_one_line_per_sentence ... ok
+test session::integration_tests::merge_mode_none_keeps_one_display_line_per_sentence ... ok
+test session::integration_tests::mic_and_system_modes_keep_their_fixed_source ... ok
+test session::integration_tests::mixed_without_microphone_falls_back_to_system_only_and_tells_the_user ... ok
+test session::integration_tests::mixed_mode_records_mic_or_system_per_line_and_keeps_mixed_mode_column ... ok
+test session::integration_tests::n3_edit_merge_and_overlay_follow_the_effective_label ... ok
+test session::integration_tests::n7_no_project_means_global_only_and_adopted_draft_is_not_reused ... ok
+test session::integration_tests::n7_project_and_meeting_terms_reach_soniox_and_session_adopts_drafts ... ok
+test session::integration_tests::owner_config_system_auto_vi_starts_and_stores_the_row ... ok
+test session::integration_tests::poisoned_store_lock_reports_storage_not_network ... ok
+test session::integration_tests::prefs_roundtrip_and_validation ... ok
+test session::integration_tests::partial_text_reaches_ui_before_final_replaces_in_place_and_labels_mixed_sources ... ok
+test session::integration_tests::segment_prefs_roundtrip_validation_and_defaults ... ok
+test session::integration_tests::quota_exhausted_keeps_recording_locally_and_says_there_is_no_translation ... ok
+test session::integration_tests::session_with_real_audio_writes_usage_row_visible_in_current_week ... ok
+test session::integration_tests::speaker_labels_default_off_sends_the_old_first_message_and_stores_no_speakers ... ok
+test session::integration_tests::speaker_labels_toggle_is_locked_while_recording ... ok
+test session::javis::tests::disconnect_ca_hai_xong_thi_ok ... ok
+test session::javis::tests::disconnect_van_xoa_db_khi_token_loi_va_bao_loi_keychain ... ok
+test session::javis::tests::disconnect_xoa_token_ke_ca_khi_buoc_db_loi ... ok
+test session::integration_tests::speaker_labels_toggle_on_records_speakers_renames_and_sends_the_flag ... ok
+test session::integration_tests::stuck_recording_session_gives_clear_code_then_startup_recovery_unblocks_start ... ok
+test session::integration_tests::usage_row_uses_local_date_not_utc ... ok
+test session::integration_tests::without_speaker_labels_sentences_still_merge_by_source_pause_and_words_only ... ok
+test session::integration_tests::wrong_key_shows_auth_status_and_returns_to_idle ... ok
+test session::minutes_api::tests::dich_giu_nguyen_nguoi_han_moc ... ok
+test session::integration_tests::start_is_blocked_without_consent_or_key ... ok
+test session::minutes_api::tests::luu_ban_nhap_loc_moc_va_nguoi_bia_roi_doc_lai ... ok
+test session::records::name_tests::long_cjk_name_fits_255_bytes_with_extension_and_temp_wrapper ... ok
+test session::records::name_tests::long_diacritic_name_is_capped_by_chars_and_bytes ... ok
+test session::records::name_tests::windows_reserved_names_are_prefixed ... ok
+test session::service::tests::audio_start_codes_are_specific ... ok
+test session::service::tests::core_errors_map_to_specific_codes_never_network ... ok
+test session::service::tests::diag_line_keeps_scrubbed_detail_capped_at_200 ... ok
+test session::service::tests::expired_temp_key_is_not_reported_as_a_wrong_key ... ok
+test session::service::tests::only_real_soniox_hosts_receive_the_temp_key ... ok
+test session::service::tests::priority_order_is_permission_auth_quota_network_timeout ... ok
+test session::service::tests::scrub_log_masks_key_like_tokens ... ok
+test session::service::tests::scrub_log_masks_short_bearer_and_authorization ... ok
+test session::service::tests::session_settings_pass_the_diarization_flag_through_and_default_to_the_old_message ... ok
+test session::service::tests::soniox_errors_map_to_codes ... ok
+test session::service::tests::start_error_string_carries_short_detail_only_for_storage_and_internal ... ok
+test session::service::tests::storage_and_internal_rank_below_network_in_tracker ... ok
+test session::service::tests::test_connection_never_enables_speaker_diarization ... ok
+test session::service::tests::transient_errors_clear_but_persistent_ones_stay ... ok
+test session::service::tests::uuid_is_36_chars_v4 ... ok
+test session::minutes_api::tests::luu_tu_choi_vuot_gioi_han_va_ngon_ngu_sai ... ok
+test session::minutes_api::tests::nguon_chi_tra_dong_that ... ok
+test session::minutes_api::tests::nhan_xuat_doi_theo_ngon_ngu_chon_noi_dung_giu_nguyen ... ok
+test session::minutes_api::tests::tao_lai_giu_mot_ban_truoc_va_khoi_phuc_duoc ... ok
+test session::minutes_api::tests::xem_truoc_va_xuat_khong_chua_gia_tri_chua_kiem ... ok
+test session::minutes_api::tests::xoa_va_danh_sach_phien ... ok
+test session::source_toggle_tests::enabling_a_source_without_permission_reports_a_clear_error_and_changes_nothing ... ok
+test session::source_toggle_tests::both_off_closes_soniox_stream_and_one_back_on_opens_a_new_one ... ok
+test session::tests::every_session_command_is_allowed_for_main_window ... ok
+test session::tests::javis_commands_are_main_window_only ... ok
+test session::tests::no_command_returns_the_key ... ok
+test session::tests::save_target_gets_right_extension_and_start_dir_falls_back_to_documents ... ok
+test session::source_toggle_tests::manual_pause_is_not_undone_by_toggling_a_source ... ok
+test session::source_toggle_tests::mic_off_at_start_then_on_mid_session_is_captured ... ok
+test session::integration_tests::test_connection_reports_auth_and_ok ... ok
+test quota::tests::refresh_within_60s_is_cached_then_calls_again_after_ttl ... ok
+test session::source_toggle_tests::mic_on_at_start_then_off_mid_session_stops_capture_and_sending ... ok
+test session::source_toggle_tests::resume_button_is_rejected_while_every_source_is_off ... ok
+test session::source_toggle_tests::system_off_at_start_then_on_mid_session_is_captured ... ok
+test session::source_toggle_tests::system_on_at_start_then_off_mid_session_stops_capture_and_sending ... ok
+test session::integration_tests::source_failing_at_start_returns_specific_code_and_marks_interrupted_zero_duration ... ok
+test session::usage_soniox::tests::api_failure_keeps_the_previous_snapshot_untouched ... ok
+test session::usage_soniox::tests::cache_is_dropped_when_timezone_changes_or_basis_is_old_utc ... ok
+test session::usage_soniox::tests::clear_local_wipes_usage_logs_and_both_soniox_caches ... ok
+test session::usage_soniox::tests::csv_has_source_column_for_both_sources ... ok
+test session::usage_soniox::tests::empty_local_fallback_keeps_reason_so_the_ui_can_explain ... ok
+test session::usage_soniox::tests::expired_snapshot_is_dropped_and_first_open_shows_local_with_no_cache_reason ... ok
+test session::usage_soniox::tests::fresh_soniox_result_is_persisted_per_week_and_read_back_marked_cached ... ok
+test shell::deeplink::tests::actions_outside_the_closed_list_are_rejected ... ok
+test shell::deeplink::tests::args_with_non_ascii_or_quotes_do_not_panic ... ok
+test shell::deeplink::tests::attack_inputs_never_become_actions ... ok
+test shell::deeplink::tests::extracts_urls_from_args ... ok
+test shell::deeplink::tests::id_length_boundary ... ok
+test shell::deeplink::tests::missing_or_extra_arguments_are_rejected ... ok
+test shell::deeplink::tests::no_action_can_start_recording_or_touch_keys ... ok
+test shell::deeplink::tests::valid_links_parse ... ok
+test shell::deeplink::tests::wrong_scheme_is_rejected ... ok
+test shell::i18n::tests::every_rust_key_exists_in_all_locales ... ok
+test shell::i18n::tests::locales_differ_and_fallback_works ... ok
+test shell::lifecycle::tests::autostart_is_off_by_default ... ok
+test shell::lifecycle::tests::autostart_launch_stays_hidden ... ok
+test shell::lifecycle::tests::closing_main_hides_instead_of_quitting ... ok
+test shell::lifecycle::tests::keep_awake_only_while_recording_and_when_enabled ... ok
+test shell::lifecycle::tests::quit_while_recording_asks_confirmation ... ok
+test shell::settings_pane::tests::anything_else_is_rejected ... ok
+test shell::settings_pane::tests::whitelist_maps_the_four_panes ... ok
+test shell::shortcuts::tests::canonical_merges_aliases_and_orders_modifiers ... ok
+test shell::shortcuts::tests::canonical_rejects_bad_input ... ok
+test shell::shortcuts::tests::clear_unassigns_the_key_and_gives_it_back_to_the_os ... ok
+test shell::shortcuts::tests::config_roundtrips_through_json_bytes ... ok
+test shell::shortcuts::tests::corrupt_saved_key_falls_back_to_default ... ok
+test shell::shortcuts::tests::debounce_drops_repeats_under_400ms_per_action_only ... ok
+test shell::shortcuts::tests::default_keys_are_valid_and_distinct ... ok
+test shell::shortcuts::tests::disabled_key_is_not_registered_at_startup_and_does_not_conflict ... ok
+test shell::shortcuts::tests::duplicate_between_new_actions_is_detected ... ok
+test shell::shortcuts::tests::enabling_a_key_the_os_refuses_stays_disabled ... ok
+test shell::shortcuts::tests::enabling_again_retries_a_key_that_failed_at_startup ... ok
+test shell::shortcuts::tests::every_action_has_a_distinct_name_default_and_a_dispatch ... ok
+test shell::shortcuts::tests::five_conflicting_keys_are_all_reported_and_none_saved ... ok
+test shell::shortcuts::tests::internal_conflict_never_calls_the_os ... ok
+test shell::shortcuts::tests::letters_and_digits_need_two_modifiers_only_on_a_new_save ... ok
+test shell::shortcuts::tests::main_toggle_hides_only_when_visible_focused_and_not_minimized ... ok
+test shell::shortcuts::tests::new_format_has_a_version_and_both_formats_load ... ok
+test shell::shortcuts::tests::old_four_action_file_still_loads_and_new_actions_get_defaults ... ok
+test shell::shortcuts::tests::parse_saved_skips_unknown_actions_but_keeps_the_rest ... ok
+test shell::shortcuts::tests::rebind_applies_immediately_and_survives_a_second_rebind ... ok
+test shell::shortcuts::tests::rebind_registers_new_first_then_drops_old ... ok
+test shell::shortcuts::tests::rebind_to_a_key_taken_by_another_app_keeps_old_key_and_does_not_save ... ok
+test shell::shortcuts::tests::rebind_to_same_key_is_a_noop_for_the_os ... ok
+test shell::shortcuts::tests::register_all_registers_every_default ... ok
+test shell::shortcuts::tests::register_failure_is_reported_for_that_key_only ... ok
+test shell::shortcuts::tests::registered_key_is_bound_to_its_own_action ... ok
+test shell::shortcuts::tests::release_all_returns_every_key_to_the_os ... ok
+test shell::shortcuts::tests::reset_all_returns_to_defaults_even_after_swaps ... ok
+test shell::shortcuts::tests::reset_fails_cleanly_when_default_is_taken_by_another_action ... ok
+test shell::shortcuts::tests::reset_restores_default_and_reenables ... ok
+test shell::shortcuts::tests::save_then_load_from_disk_and_reregister_after_restart ... ok
+test shell::shortcuts::tests::saved_duplicate_keys_fall_back_to_default_for_the_later_action ... ok
+test shell::shortcuts::tests::suspend_releases_every_key_and_resume_registers_them_again_once ... ok
+test shell::shortcuts::tests::there_are_eight_actions_and_the_two_new_ones_have_their_own_default_keys ... ok
+test shell::shortcuts::tests::toggle_off_unregisters_and_on_reregisters ... ok
+test shell::shortcuts::tests::windows_maps_commandorcontrol_to_ctrl_and_cmd_to_super ... ok
+test shell::tests::ask_ai_window_gets_only_the_approved_permissions ... ok
+test shell::tests::autostart_is_never_enabled_by_the_app_itself ... ok
+test shell::tests::csp_is_strict ... ok
+test shell::tests::each_window_type_has_its_own_capability_with_its_own_label ... ok
+test shell::tests::every_granted_command_is_declared_in_the_app_manifest ... ok
+test shell::tests::main_has_no_get_api_key_and_no_broad_plugin_grants ... ok
+test shell::tests::main_may_run_the_ask_ai_chat_commands ... ok
+test shell::tests::main_owns_the_ask_ai_controls_and_the_new_shortcut_commands ... ok
+test shell::tests::non_main_windows_cannot_touch_shell_secrets_or_quit ... ok
+test shell::tests::single_instance_is_the_first_plugin_in_the_chain ... ok
+test subtitle::feed::tests::clear_empties_the_buffer ... ok
+test subtitle::feed::tests::cursor_inside_is_half_open ... ok
+test subtitle::feed::tests::keeps_only_the_latest_max_lines ... ok
+test subtitle::feed::tests::same_id_replaces_in_place ... ok
+test subtitle::feed::tests::snapshot_returns_lines_in_arrival_order ... ok
+test subtitle::positions::tests::ask_ai_profile_opens_bottom_right_on_the_preferred_monitor_until_a_position_is_remembered ... ok
+test subtitle::positions::tests::first_launch_is_bottom_center_of_primary ... ok
+test subtitle::positions::tests::record_reports_change_only_when_something_changed ... ok
+test subtitle::positions::tests::remembers_a_separate_position_for_each_monitor ... ok
+test subtitle::positions::tests::save_load_roundtrip_and_corrupt_file_gives_empty_book ... ok
+test subtitle::positions::tests::saved_position_is_pulled_back_inside_a_smaller_screen ... ok
+test subtitle::positions::tests::unplugged_last_monitor_uses_primary_default_when_primary_has_no_memory ... ok
+test subtitle::settings::tests::atomic_write_leaves_no_temp_file ... ok
+test subtitle::settings::tests::contrast_matches_wcag_reference_values ... ok
+test subtitle::settings::tests::corrupt_values_fall_back_individually_ac_14_5 ... ok
+test subtitle::settings::tests::display_mode_serializes_like_the_db_column ... ok
+test subtitle::settings::tests::font_has_13_even_levels_with_default_18 ... ok
+test subtitle::settings::tests::font_never_leaves_range_even_after_20_presses ... ok
+test subtitle::settings::tests::lock_and_click_through_default_off_and_survive_roundtrip ... ok
+test subtitle::settings::tests::old_file_without_lock_fields_loads_with_both_off_and_bad_values_fall_back ... ok
+test subtitle::settings::tests::old_settings_file_with_opacity_60_loads_clamped_from_disk ... ok
+test subtitle::settings::tests::opacity_is_clamped_to_0_28_so_background_alpha_stays_at_least_0_72 ... ok
+test subtitle::settings::tests::rejected_color_changes_nothing_and_valid_color_is_normalized ... ok
+test subtitle::settings::tests::save_then_load_roundtrip_and_survives_garbage_file ... ok
+test subtitle::settings::tests::saved_opacity_above_the_new_ceiling_is_pulled_down_not_dropped ... ok
+test subtitle::settings::tests::spec_sample_colors_ac_12_5 ... ok
+test subtitle::tests::subtitle_window_stays_focusable_false_with_lock_and_click_through ... ok
+test support::tests::destination_that_is_a_file_fails_with_a_code_and_leaves_no_part_file ... ok
+test support::tests::diag_report_has_expected_fields_and_no_private_data ... ok
+test support::tests::export_without_log_files_still_has_diag_and_again_overwrites ... ok
+test support::tests::export_zip_has_diag_and_only_masked_log_files ... ok
+test session::usage_soniox::tests::local_fallback_and_cache_hits_are_never_persisted ... ok
+test support::tests::io_errors_map_to_stable_codes ... ok
+test support::tests::mask_is_idempotent_and_keeps_line_structure ... ok
+test support::tests::masks_bearer_and_basic_tokens_in_any_case ... ok
+test support::tests::masks_prefixed_and_long_key_like_strings ... ok
+test support::tests::masks_user_home_paths ... ok
+test support::tests::masks_values_after_sensitive_names_but_not_lookalikes ... ok
+test support::tests::missing_logs_dir_is_a_coded_error ... ok
+test support::tests::non_utf8_bytes_do_not_panic ... ok
+test support::tests::notice_is_embedded_and_not_empty ... ok
+test support::tests::read_only_destination_reports_not_writable ... ok
+test update::tests::khoa_mau_hoac_rong_la_chua_cau_hinh ... ok
+test update::tests::phan_loai_loi ... ok
+test update::tests::su_kien_tien_do_serialize_dung_dang ... ok
+test support::tests::huge_log_keeps_only_masked_tail_starting_at_a_full_line ... ok
+test session::usage_soniox::tests::local_timezone_regroups_the_same_logs_and_csv_carries_the_offset ... ok
+test session::usage_soniox::tests::local_fallback_uses_machine_days_and_never_mixes_with_utc ... ok
+test session::usage_soniox::tests::missing_key_falls_back_to_local_with_reason_and_no_network ... ok
+test session::usage_soniox::tests::network_failure_falls_back_with_network_reason ... ok
+test session::usage_soniox::tests::rate_limit_pauses_calls_then_resumes ... ok
+test session::usage_soniox::tests::uses_soniox_when_available_and_labels_local ... ok
+test session::usage_soniox::tests::refresh_within_ttl_is_served_from_cache_and_calls_api_once ... ok
+test session::usage_soniox::tests::api_errors_fall_back_with_matching_reason_and_never_leak_key ... ok
+
+test result: ok. 371 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 40.88s
+
+     Running tests/docs_helper.rs (target/debug/build/rlt-app/3e1b9b04898280ae/out/docs_helper-3e1b9b04898280ae)
+
+running 4 tests
+test import_document_refuses_to_parse_in_the_app_process_when_no_helper_is_set ... ok
+test import_document_goes_through_the_helper_process ... ok
+test the_app_binary_converts_real_fixtures_in_helper_mode ... ok
+test the_app_binary_enforces_the_hard_memory_cap ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.49s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-core/f3050089f69580a1/out/rlt_core-f3050089f69580a1)
+
+running 12 tests
+test session::tests::iso_now_has_schema_shape ... ok
+test audio::tests::frame_bytes_are_s16le ... ok
+test session::tests::pause_ledger_shifts_only_later_offsets ... ok
+test mix::tests::silence_or_empty_log_gives_none_and_pause_is_not_recorded ... ok
+test state::tests::failure_can_end_a_recording_or_paused_session ... ok
+test state::tests::happy_path ... ok
+test state::tests::stop_from_paused_is_allowed ... ok
+test state::tests::invalid_transitions_are_rejected ... ok
+test audio::tests::frame_duration_at_16khz ... ok
+test tests::core_version_is_set ... ok
+test wav::tests::wav_header_is_patched_with_real_length ... ok
+test mix::tests::dominant_picks_louder_source_per_window ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/session.rs (target/debug/build/rlt-core/2251eeff46e3eed0/out/session-2251eeff46e3eed0)
+
+running 21 tests
+test error_408_reconnects_and_session_keeps_recording ... ok
+test account_mode_resume_asks_for_a_fresh_key_and_byok_reuses_its_key ... ok
+test pause_then_stop_ends_cleanly_without_a_second_close_or_any_extra_byte ... ok
+test quota_exhausted_stops_session_without_reconnect ... ok
+test pause_with_a_hanging_server_gives_up_after_the_drain_timeout ... ok
+test idle_auto_stop_closes_the_stream_with_zero_bytes_after ... ok
+test pause_while_the_network_is_down_stops_the_reconnect_loop ... ok
+test pause_closes_the_stream_resume_opens_a_new_one_and_shifts_offsets ... ok
+test pause_keeps_the_last_sentence_and_the_pause_goes_into_the_ledger ... ok
+test pause_sends_nothing_not_even_keepalive_and_closes_the_stream ... ok
+test reconnect_bumps_the_epoch_so_the_same_label_becomes_a_new_speaker ... ok
+test resume_bumps_the_epoch_so_speakers_never_collide ... ok
+test resume_fails_loudly_when_no_key_can_be_obtained_and_stays_paused ... ok
+test repeated_pause_resume_cycles_open_and_close_one_stream_each ... ok
+test source_start_failure_marks_session_interrupted_and_returns_error ... ok
+test speaker_labels_off_ignores_labels_even_when_tokens_carry_them ... ok
+test speaker_key_uses_mix_tag_for_mixed_sessions_and_not_the_line_source ... ok
+test speaker_labels_on_single_source_writes_keys_speakers_and_emits_speaker_seen_before_line ... ok
+test start_records_lines_into_store_and_emits_events ... ok
+test stop_drains_queued_frames_and_collects_final_segment ... ok
+test stop_gives_up_after_drain_timeout ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.85s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-docs/2eb80a6ad0caa5c2/out/rlt_docs-2eb80a6ad0caa5c2)
+
+running 30 tests
+test detect::tests::ole_is_unsupported_with_hint ... ok
+test clean::tests::collapse_keeps_at_most_two_blank_lines ... ok
+test detect::tests::rejects_empty_and_unknown ... ok
+test clean::tests::truncate_is_char_safe ... ok
+test detect::tests::pdf_header_with_leading_junk ... ok
+test helper::tests::limits_round_trip ... ok
+test helper::tests::truncated_reply_is_not_decoded ... ok
+test detect::tests::broken_zip_is_corrupt ... ok
+test clean::tests::normalizes_to_nfc ... ok
+test clean::tests::strips_tag_chars_bidi_zero_width_and_controls ... ok
+test pdf::tests::rejects_lzw_filter_names_before_pdf_parser_runs ... ok
+test clean::tests::crlf_and_trailing_spaces ... ok
+test pkg::tests::entry_name_rules ... ok
+test clean::tests::cells_escape_pipes ... ok
+test clean::tests::keeps_newline_and_tab_and_vietnamese ... ok
+test pkg::tests::resolves_relative_and_absolute_targets ... ok
+test helper::tests::reply_round_trips ... ok
+test clean::tests::cannot_forge_page_markers ... ok
+test tests::warning_codes_match_adr_examples ... ok
+test tests::oversize_file_is_rejected_before_parsing ... ok
+test xml::tests::node_limit_and_malformed ... ok
+test xml::tests::keeps_spaces_inside_t_only ... ok
+test xml::tests::entity_declaration_is_rejected ... ok
+test xml::tests::resolves_namespaces_by_uri_not_prefix ... ok
+test pdf::tests::table_heuristic_needs_a_run_of_numeric_short_columns ... ok
+test xml::tests::strict_namespace_is_normalized ... ok
+test xml::tests::unknown_entity_is_dropped_not_expanded ... ok
+test tests::panic_becomes_corrupt_not_a_crash ... ok
+test xml::tests::depth_limit ... ok
+test tests::timeout_returns_doc_timeout ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.06s
+
+     Running unittests src/bin/rlt-docs-helper.rs (target/debug/build/rlt-docs/6372c10a3e71b0aa/out/rlt_docs_helper-6372c10a3e71b0aa)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/convert.rs (target/debug/build/rlt-docs/10fcd5b12eb46d7a/out/convert-10fcd5b12eb46d7a)
+
+running 33 tests
+test every_error_code_matches_the_adr_list ... ok
+test ole_file_is_unsupported_with_hint ... ok
+test docx_without_text_is_empty_text ... ok
+test docx_injection_text_stays_data ... ok
+test docx_alt_text_is_cut_to_200_chars ... ok
+test deeply_nested_xml_is_rejected ... ok
+test docx_vertical_merge_images_and_skipped_parts ... ok
+test docx_styles_lists_footnotes_changes_and_hidden ... ok
+test pdf_lzw_filter_is_rejected_before_unbounded_decoder_runs ... ok
+test pdf_page_limit_gives_too_large ... ok
+test encrypted_pdf_gives_doc_encrypted ... ok
+test pdf_with_too_little_text_is_empty_text ... ok
+test pdf_without_text_layer_is_empty_text ... ok
+test extension_mismatch_is_a_warning_not_an_error ... ok
+test pptx_with_only_images_is_empty_text ... ok
+test pptx_slide_limit_gives_too_large ... ok
+test pptx_follows_sldidlst_not_file_names_and_keeps_original_numbers ... ok
+test pptx_notes_charts_and_injection ... ok
+test pdf_injection_is_data_and_cannot_forge_page_markers ... ok
+test unknown_empty_and_foreign_zip_are_rejected ... ok
+test zero_timeout_gives_doc_timeout_for_every_format ... ok
+test real_pptx_order_notes_table_hidden ... ok
+test pdf_md_length_limit_gives_too_large ... ok
+test xml_with_entity_declaration_is_corrupt ... ok
+test pdf_vietnamese_diacritics_pages_and_nfc ... ok
+test zip_entry_with_parent_directory_is_rejected ... ok
+test real_text_pdf_has_page_markers ... ok
+test scanned_pdf_gives_clear_empty_text_error ... ok
+test real_docx_vietnamese_table_list_heading ... ok
+test pdf_flate_bomb_is_rejected_before_extracting_the_page ... ok
+test zip_entry_lying_about_its_size_is_stopped ... ok
+test zip_bomb_by_real_bytes_is_stopped ... ok
+test truncated_and_bit_flipped_files_never_panic ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.36s
+
+     Running tests/isolated.rs (target/debug/build/rlt-docs/3dbeaa59407bfc33/out/isolated-3dbeaa59407bfc33)
+
+running 10 tests
+test missing_helper_program_is_a_clean_error ... ok
+test a_helper_that_crashes_without_the_cap_marker_is_corrupt_not_too_large ... ok
+test helper_without_a_memory_flag_refuses_to_run ... ok
+test real_fixtures_convert_the_same_in_the_helper_process ... ok
+test a_helper_that_never_answers_is_killed_at_the_hard_deadline ... ok
+test error_codes_survive_the_process_boundary ... ok
+test flate_bomb_is_stopped_by_the_decoded_byte_cap_in_the_helper ... ok
+test hard_memory_cap_kills_the_helper_even_when_the_decoded_byte_cap_is_lifted ... ok
+test the_calling_process_stays_healthy_after_the_helper_dies ... ok
+test lzw_bomb_with_an_escaped_filter_name_is_contained_by_the_memory_cap ... ok
+
+test result: ok. 10 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 13.10s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-features/24b4cc1fecf21fec/out/rlt_features-24b4cc1fecf21fec)
+
+running 92 tests
+test docx::tests::fit_keeps_ratio_and_never_upscales ... ok
+test drive_google::tests::b64url_has_no_padding_and_url_safe_alphabet ... ok
+test docx::tests::esc_strips_control_chars ... ok
+test docx::tests::rel_paths_are_confined ... ok
+test javis_sync::tests::classify_and_backoff ... ok
+test drive_google::tests::pkce_matches_rfc7636_appendix_b ... ok
+test javis_sync::tests::endpoint_lan_chi_khi_da_xac_nhan ... ok
+test javis_sync::tests::endpoint_loopback_la_ip_that_khong_phai_tien_to_chuoi ... ok
+test javis_sync::tests::endpoint_rules ... ok
+test javis_sync::tests::disabled_toggle_does_nothing_and_never_reads_the_token ... ok
+test javis_sync::tests::duplicate_200_counts_as_delivered_and_retry_after_crash_does_not_duplicate ... ok
+test javis_sync::tests::happy_path_delivers_each_block_once_and_second_round_is_quiet ... ok
+test javis_sync::tests::backfill_pushes_recorded_part_of_running_session_and_tracks_progress ... ok
+test javis_sync::tests::new_line_in_delivered_block_resends_with_new_key_and_no_duplicate_lines ... ok
+test javis_sync::tests::gap_line_is_rendered ... ok
+test javis_sync::tests::disconnect_deletes_queue_and_javis_settings ... ok
+test javis_sync::tests::test_connection_maps_codes_and_never_writes ... ok
+test javis_sync::tests::time_helpers_roundtrip ... ok
+test javis_sync::tests::network_loss_waits_without_counting_attempts ... ok
+test javis_sync::tests::queue_cap_drops_oldest_failed_blocks ... ok
+test javis_sync::tests::big_block_is_split_into_parts_without_losing_or_duplicating_lines ... ok
+test javis_sync::tests::rate_limit_uses_retry_after_then_succeeds ... ok
+test javis_sync::tests::save_config_default_input_is_a_noop_and_keeps_toggle_off ... ok
+test javis_sync::tests::render_follows_hook_doc_no_status_line ... ok
+test meeting::tests::a_response_resets_the_ignore_streak ... ok
+test meeting::tests::active_requires_process_and_audio ... ok
+test meeting::tests::alert_comes_within_t_latency ... ok
+test meeting::tests::alert_texts_never_contain_titles ... ok
+test meeting::tests::allowlist_is_exact_and_closed ... ok
+test meeting::tests::daily_cap_is_eight ... ok
+test meeting::tests::default_is_off ... ok
+test meeting::tests::detector_does_nothing_while_disabled ... ok
+test meeting::tests::disabling_resets_detector_state ... ok
+test meeting::tests::dismiss_is_five_minutes_and_not_an_ignore ... ok
+test meeting::tests::enable_needs_the_legal_acknowledgement ... ok
+test meeting::tests::enabling_clears_the_invite_and_disabling_clears_state ... ok
+test meeting::tests::error_injection_never_panics_and_pauses_detection ... ok
+test meeting::tests::f1_background_app_never_alerts ... ok
+test meeting::tests::f2_short_sounds_never_alert ... ok
+test meeting::tests::f5_real_meeting_gives_exactly_one_alert_after_hold ... ok
+test meeting::tests::f6_short_dropout_inside_a_meeting_keeps_one_alert ... ok
+test javis_sync::tests::save_config_rules_consent_and_destination_change ... ok
+test meeting::tests::f7_second_meeting_after_gap_alerts_again ... ok
+test meeting::tests::f8_recording_then_stop_mid_meeting_gives_no_more_alert ... ok
+test meeting::tests::hourly_cap_is_three_and_not_queued ... ok
+test meeting::tests::hourly_cap_allows_again_after_the_hour ... ok
+test meeting::tests::invite_appears_only_after_first_successful_recording_and_once ... ok
+test meeting::tests::invite_is_not_shown_when_already_enabled ... ok
+test meeting::tests::meeting_that_starts_during_snooze_is_not_reminded_later ... ok
+test meeting::tests::min_spacing_of_ten_minutes ... ok
+test meeting::tests::long_meeting_gets_one_alert_only ... ok
+test meeting::tests::mute_app_persists_and_other_app_still_alerts ... ok
+test meeting::tests::no_sampling_while_recording_or_after_an_error ... ok
+test meeting::tests::recent_older_than_a_day_is_pruned ... ok
+test meeting::tests::recording_without_a_meeting_does_not_silence_the_next_meeting ... ok
+test meeting::tests::same_scenarios_give_same_result_on_either_platform ... ok
+test meeting::tests::silent_alerts_do_not_count_toward_caps ... ok
+test meeting::tests::snooze_silences_for_an_hour_and_not_the_ongoing_meeting ... ok
+test meeting::tests::three_unanswered_alerts_switch_to_silent_mode ... ok
+test minutes::tests::b2_ban_ghi_khong_ten_khong_ngay_thi_khong_giu_nguoi_han ... ok
+test minutes::tests::b3_tiem_lenh_khong_tao_viec_hay_han_ngoai_dong_nguon ... ok
+test minutes::tests::dem_muc_chua_sua_va_dau_hieu_da_sua ... ok
+test meeting::tests::simulated_100_detections_never_start_a_recording ... ok
+test minutes::tests::han_khong_phai_ngay_phai_la_cum_tu_co_mat ... ok
+test minutes::tests::hai_muoi_moc_bia_khong_vao_tai_lieu ... ok
+test minutes::tests::han_theo_thu_ngay_tuong_doi ... ok
+test minutes::tests::han_theo_ngay_so_va_thang ... ok
+test minutes::tests::moc_chuan_hoa_va_loai_bia ... ok
+test minutes::tests::nguoi_dung_go_khong_bi_kiem_va_khong_bi_xoa ... ok
+test minutes::tests::json_khu_hoi_va_gioi_han ... ok
+test minutes::tests::nhan_nguoi_noi_va_dai_tu_bi_loai ... ok
+test minutes::tests::nguoi_phu_trach_co_that_duoc_giu ... ok
+test minutes::tests::sanitize_bo_gia_tri_ai_khong_khop ... ok
+test minutes_export::tests::bo_het_muc_khong_in_tieu_de_rong ... ok
+test minutes_export::tests::bon_mau_chi_xuat_dung_cac_phan ... ok
+test minutes_export::tests::chan_trang_chi_noi_nguon_goc_va_co_the_tat ... ok
+test minutes_export::tests::markdown_thoat_ky_tu ... ok
+test minutes_export::tests::muc_bi_bo_khong_vao_file_va_cot_nguon_theo_mau ... ok
+test minutes_export::tests::nhan_va_ngay_theo_ngon_ngu ... ok
+test minutes_export::tests::docx_thoat_xml_va_cau_truc_hop_le ... ok
+test minutes_export::tests::phu_luc_theo_che_do_noi_dung ... ok
+test minutes_export::tests::viec_trong_nguoi_han_in_nhan_khong_neu ... ok
+test zipmini::tests::crc32_known_value ... ok
+test zipmini::tests::round_trip ... ok
+test javis_sync::tests::stopping_the_session_sends_final_block_immediately ... ok
+test javis_sync::tests::server_errors_back_off_then_fail_after_six_attempts_and_retry_now_recovers ... ok
+test javis_sync::tests::title_hidden_and_speaker_names_follow_switch ... ok
+test javis_sync::tests::token_canary_never_leaks_over_a_full_cycle ... ok
+test javis_sync::tests::too_large_413_splits_and_resends ... ok
+test javis_sync::tests::unauthorized_stops_without_retry_until_retry_now ... ok
+test javis_sync::tests::worker_thread_delivers_wakes_on_stop_and_does_not_block_the_pipeline ... ok
+test javis_sync::tests::worker_survives_a_panic_logs_it_and_recovers ... ok
+
+test result: ok. 92 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 7.70s
+
+     Running tests/drive.rs (target/debug/build/rlt-features/b4a1b662a6420bf0/out/drive-b4a1b662a6420bf0)
+
+running 16 tests
+test thanh_cong_ngay_lan_dau ... ok
+test drive_mac_dinh_khong_gui_ten_nguoi_noi ... ok
+test drive_tuy_chon_mac_dinh_tat_va_tat_van_khong_co_ten ... ok
+test bam_thu_lai_sau_loi_la_chuoi_moi_tu_0 ... ok
+test moi_phien_mot_file_lan_sau_cap_nhat_de_len ... ok
+test loi_luu_chi_la_ma_khong_chua_noi_dung ... ok
+test drive_bat_cong_tac_moi_co_ten_nguoi_noi ... ok
+test chi_mot_viec_mo_cho_moi_phien ... ok
+test mat_mang_nhieu_lan_khong_bao_gio_that_bai ... ok
+test mat_mang_cho_mang_khong_tru_luot ... ok
+test thanh_cong_sau_loi_tam_thoi ... ok
+test that_bai_sau_khi_het_6_lan_1_gui_dau_cong_5_thu_lai ... ok
+test token_bi_thu_hoi_dung_ngay_trang_thai_loi ... ok
+test viec_da_dong_khong_chay_lai ... ok
+test thieu_cau_hinh_client_giu_chua_ket_noi ... ok
+test xoa_ten_chi_o_ban_gui_khong_dong_vao_csdl ... ok
+
+test result: ok. 16 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.82s
+
+     Running tests/drive_google.rs (target/debug/build/rlt-features/57e63455619c0908/out/drive_google-57e63455619c0908)
+
+running 33 tests
+test co_client_id_nhung_chua_dang_nhap ... ok
+test client_id_nguoi_dung_nhap_uu_tien_hon_ban_dung_san ... ok
+test client_id_dung_san_bat_nut_ket_noi_khi_khong_co_client_id_nao_khac ... ok
+test http_429_la_loi_tam_thoi_de_thu_lai ... ok
+test ket_noi_bi_cat_giua_chung_la_loi_tam_thoi ... ok
+test http_401_hai_lan_lien_tiep_la_token_bi_thu_hoi ... ok
+test luu_client_id_cho_phep_chuyen_trang_thai ... ok
+test cat_mang_khi_dang_gui_noi_dung_thi_hoi_phien_va_nhan_tiep ... ok
+test http_401_lam_moi_token_mot_lan_roi_gui_lai ... ok
+test ma_nguon_drive_khong_log_va_khong_ghi_file ... ok
+test ngat_ket_noi_khi_mat_mang_van_xoa_cuc_bo_va_bao_chua_thu_hoi_duoc ... ok
+test ngat_ket_noi_thu_hoi_token_roi_xoa_cuc_bo ... ok
+test client_secret_do_nguoi_dung_nhap_moi_duoc_gui ... ok
+test ket_noi_thanh_cong_luu_email_va_ngat_ket_noi_xoa_email ... ok
+test loi_mang_khi_doi_code_lay_token_la_drive_network_va_khong_luu_gi ... ok
+test nguoi_dung_tu_choi_quyen_khong_goi_may_chu_token ... ok
+test khong_lay_duoc_email_van_ket_noi_thanh_cong ... ok
+test oauth_sai_state_bi_tu_choi_va_khong_luu_gi ... ok
+test oauth_google_khong_tra_refresh_token_thi_bao_loi_ro ... ok
+test refresh_bi_invalid_grant_thi_thu_hoi_va_xoa_token_cuc_bo ... ok
+test thieu_client_id_bao_chua_cau_hinh_va_khong_goi_mang ... ok
+test oauth_pkce_loopback_doi_token_va_luu_refresh_vao_kho_bi_mat ... ok
+test upload_de_len_file_cu_dung_patch_va_404_thi_tao_file_moi ... ok
+test upload_moi_resumable_hai_buoc_va_tra_file_id ... ok
+test nut_huy_dung_viec_cho_trinh_duyet_va_khong_luu_gi ... ok
+test het_thoi_gian_cho_la_timeout_va_co_the_ket_noi_lai_sau_do ... ok
+test token_chi_nam_trong_kho_bi_mat_khong_vao_ma_loi ... ok
+test oauth_nguoi_dung_tu_choi_va_het_gio ... ok
+test loi_va_trang_thai_khong_chua_token ... ok
+test ngat_mang_khong_co_may_chu_la_offline_khong_tinh_lan_thu ... ok
+test qua_run_job_429_hai_lan_roi_thanh_cong_theo_lich_thu_lai ... ok
+test qua_run_job_429_mai_mai_dung_o_6_lan_va_bao_loi ... ok
+test chua_ket_noi_qua_run_job_giu_trang_thai_chua_ket_noi_khong_gia_vo_da_dong_bo ... ok
+
+test result: ok. 33 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.33s
+
+     Running tests/drive_server_exchange.rs (target/debug/build/rlt-features/bf8d28c619c58df6/out/drive_server_exchange-bf8d28c619c58df6)
+
+running 8 tests
+test revoked_refresh_via_server_clears_the_connection ... ok
+test users_own_client_goes_straight_to_google_with_their_own_secret_and_never_to_our_server ... ok
+test bad_code_via_server_is_invalid_grant ... ok
+test builtin_client_without_a_server_cannot_exchange_and_does_not_fall_back_to_google ... ok
+test wrong_secret_on_the_server_surfaces_a_stable_error_without_leaking_it ... ok
+test users_own_client_id_alone_also_skips_the_server ... ok
+test builtin_client_connects_via_server_and_the_app_never_touches_google_or_a_secret ... ok
+test plain_http_to_a_remote_server_is_refused ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.58s
+
+     Running tests/export.rs (target/debug/build/rlt-features/76bc9adf0324fbb8/out/export-76bc9adf0324fbb8)
+
+running 6 tests
+test dinh_dang_thoi_gian ... ok
+test dong_khoang_lang_van_xuat_hien ... ok
+test srt_dung_khuon_va_thoi_gian_ket_thuc ... ok
+test xuat_phien_khong_ton_tai_bao_loi ... ok
+test markdown_du_dong_va_danh_dau ... ok
+test nhan_bo_dao_nha ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.06s
+
+     Running tests/export_modes.rs (target/debug/build/rlt-features/c4b696242bf61dac/out/export_modes-c4b696242bf61dac)
+
+running 15 tests
+test export_labels_match_flat_locale_keys ... ok
+test docx_anh_mat_file_van_giu_chu_thich_va_khong_loi ... ok
+test docx_du_doan_ba_che_do ... ok
+test che_do_mac_dinh_giong_ham_cu ... ok
+test docx_anh_xen_dung_thu_tu_va_chi_anh_da_dinh_kem ... ok
+test docx_dau_sao_va_ky_tu_dieu_khien ... ok
+test docx_dich_thieu_co_nhan_ca_o_che_do_ca_hai ... ok
+test docx_khong_dinh_kem_thi_khong_co_anh ... ok
+test che_do_parse_va_khong_xuat_docx_dang_chuoi ... ok
+test md_che_do_mot_ben_khong_co_dong_trich_dan ... ok
+test docx_sau_anh_xoa_mot_file_bao_thieu_mot_va_header_tach_dem ... ok
+test phien_rong_xuat_duoc_docx ... ok
+test srt_hop_le_ba_che_do ... ok
+test txt_md_cho_ba_che_do ... ok
+test srt_bo_cue_rong_va_danh_lai_so ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.21s
+
+     Running tests/export_speakers.rs (target/debug/build/rlt-features/c7ee82b8c87e79e8/out/export_speakers-c7ee82b8c87e79e8)
+
+running 6 tests
+test srt_translation_only_prefixes_the_translation ... ok
+test old_sessions_are_unchanged_whatever_the_option ... ok
+test srt_with_and_without_labels_uses_name_only ... ok
+test docx_name_is_bold_and_option_off_matches_old_sessions ... ok
+test md_with_and_without_labels_escapes_names ... ok
+test txt_with_and_without_labels ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.18s
+
+     Running tests/glossary.rs (target/debug/build/rlt-features/a6d872ea7badc07f/out/glossary-a6d872ea7badc07f)
+
+running 14 tests
+test context_rong_khong_gui_khoa_context ... ok
+test kiem_tra_du_lieu_vao ... ok
+test csv_nhap_bao_dong_trung_va_sai ... ok
+test context_loc_theo_ngon_ngu_dich_va_ngon_ngu_nghe ... ok
+test luu_nhanh_ngay_ca_khi_moi_gap_mot_lan ... ok
+test them_sua_xoa_va_trung_khong_phan_biet_hoa_thuong ... ok
+test context_soniox_3_muc_co_giu_nguyen ... ok
+test context_tran_9000_ky_tu_va_dem_muc_khong_gui ... ok
+test csv_500_dong_nhanh ... ok
+test csv_het_cho_thi_rollback_tat_ca ... ok
+test tim_thuat_ngu_khong_phan_biet_dau ... ok
+test thu_tu_uu_tien_last_used_roi_updated_roi_id ... ok
+test tu_moi_gap_ten_rieng_lap_tu_3_lan_chua_co_trong_bang ... ok
+test tran_1000_muc_muc_1001_bi_tu_choi ... ok
+
+test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.45s
+
+     Running tests/glossary_n7.rs (target/debug/build/rlt-features/484c44b4a8ff2a1d/out/glossary_n7-484c44b4a8ff2a1d)
+
+running 30 tests
+test ac_n7_11_5_loi_khong_chua_chu_thuat_ngu ... ok
+test ac_n7_9_5_rong_thi_khong_co_context ... ok
+test ac_n7_4_2_porto_oporto_muc_hep_hon_thang ... ok
+test ac_n7_4_5_khong_du_an_giong_truoc_n7 ... ok
+test ac_n7_4_3_tat_dung_chung_va_ac_n7_11_2_tat_gui_soniox ... ok
+test ac_n7_4_1_35_muc_dung_thu_tu_va_cung_so_phan_tu ... ok
+test ac_n7_7_5_hai_ngon_ngu_nguon_cung_chu_chi_gui_mot_cap ... ok
+test ac_n7_9_1_tran_ky_tu_khong_nhat_muc_ngan_hon_va_dem_dung ... ok
+test adopt_drafts_va_xoa_phien_xoa_muc_cuoc_hop_ac_n7_3_4 ... ok
+test bao_cao_kiem_dem_dung_ranh_gioi_chu_va_dong_chua_khop ... ok
+test csv_dinh_dang_xau_kich_thuoc_va_khong_phai_van_ban ... ok
+test csv_cot_theo_ten_va_cham_phay_va_vao_dung_pham_vi ... ok
+test ba_pham_vi_tach_biet_va_ham_cu_chi_thay_chung ... ok
+test bao_cao_kiem_bo_hieu_luc_gom_ca_muc_cuoc_hop_va_ton_trong_dung_chung ... ok
+test bbo_dem_gui_ghi_vao_phien ... ok
+test ac_n7_9_6_3000_muc_tinh_nhanh ... ok
+test ac_n7_8_5_200_thuat_ngu_2000_dong_duoi_3_giay ... ok
+test csv_dong_trung_va_dong_hong_duoc_bao_so_dong ... ok
+test csv_hai_cot_cu_va_tieu_de_cu_van_chay ... ok
+test csv_import_giu_dau_nhay_hop_le_khong_bi_go ... ok
+test loc_theo_ngon_ngu_dich_va_nghe ... ok
+test du_an_tao_doi_ten_xoa_va_phien_con_nguyen ... ok
+test gan_du_an_cho_phien_khong_dong_vao_phu_de_ac_n7_3_2 ... ok
+test muc_ghim_di_truoc_moi_pham_vi_va_dung_gan_day_di_truoc ... ok
+test promote_sao_chep_giu_ban_goc_va_xu_ly_xung_dot_ac_n7_3_5 ... ok
+test sua_day_du_ac_n7_2_2_loai_ghim_va_tu_choi_trung ... ok
+test csv_tran_hoan_tac_toan_bo_ac_n7_5_5 ... ok
+test tu_moi_gap_chi_tinh_da_biet_trong_bo_hieu_luc_cua_phien ... ok
+test tran_so_muc_moi_pham_vi_va_tran_ghim_va_tran_du_an ... ok
+test csv_xuat_nhap_vong_tron_1000_muc_pt_pt_ac_n7_6_2 ... ok
+
+test result: ok. 30 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.54s
+
+     Running tests/highlights_search.rs (target/debug/build/rlt-features/436ccc8f34d43203/out/highlights_search-436ccc8f34d43203)
+
+running 7 tests
+test danh_dau_bat_tat_va_dem ... ok
+test dong_cua_phien_khac_bi_tu_choi ... ok
+test tim_kiem_khong_phan_biet_dau_va_hoa_thuong ... ok
+test tim_kiem_ky_tu_dac_biet_khong_gay_loi ... ok
+test dong_khoang_lang_khong_danh_dau_duoc ... ok
+test ghi_chu_toi_da_500_ky_tu ... ok
+test tim_kiem_gom_thuat_ngu ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.05s
+
+     Running tests/import_dotnet.rs (target/debug/build/rlt-features/8afcad21f25eceb3/out/import_dotnet-8afcad21f25eceb3)
+
+running 8 tests
+test chuan_hoa_ma_ngon_ngu ... ok
+test phien_ban_khong_ho_tro_hoac_khong_phai_sqlite ... ok
+test dich_dich_khong_rong_bi_tu_choi_va_khong_sua_gi ... ok
+test chuyen_cap_ngon_ngu_a_b_sang_dich_va_nghe ... ok
+test thuat_ngu_doi_ten_cot_va_dong_bo_hoa_trang_thai_drive ... ok
+test nhap_du_lieu_dem_dong_khop_nguon_khong_bi_dung ... ok
+test tim_kiem_hoat_dong_ngay_sau_khi_nhap ... ok
+test dich_dong_vao_giao_dich_duy_nhat_loi_giua_chung_thi_khong_con_gi ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.95s
+
+     Running tests/minutes_export.rs (target/debug/build/rlt-features/09ca906da0350544/out/minutes_export-09ca906da0350544)
+
+running 6 tests
+test docx_mo_lai_duoc_va_chu_dac_biet_nguyen_ven ... ok
+test phien_khong_ton_tai_bao_loi ... ok
+test hai_tram_muc_xuat_duoc ... ok
+test xem_truoc_khong_ghi_gi_va_theo_mau ... ok
+test khong_xuat_nguoi_han_ai_chua_kiem ... ok
+test dinh_kem_ban_ghi_giong_tung_byte ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.56s
+
+     Running tests/soniox_usage.rs (target/debug/build/rlt-features/10f7f11327f8a71a/out/soniox_usage-10f7f11327f8a71a)
+
+running 13 tests
+test source_code_has_no_logging_of_the_key ... ok
+test money_strings_parse_exactly ... ok
+test rejects_responses_that_break_the_schema ... ok
+test week_math_is_local_monday_to_monday ... ok
+test parses_schema_examples ... ok
+test missing_key_is_reported_without_calling_the_server ... ok
+test network_failure_is_network_error ... ok
+test summary_uses_start_end_only ... ok
+test paginates_with_cursor_same_sort_and_sends_schema_params ... ok
+test week_report_groups_money_and_audio_from_logs_by_local_day ... ok
+test repeated_cursor_is_an_error_not_an_infinite_loop ... ok
+test http_errors_map_to_stable_codes ... ok
+test key_never_leaks_into_errors_or_results ... ok
+
+test result: ok. 13 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running tests/speaker_effective_n3.rs (target/debug/build/rlt-features/8ba1379656e46f95/out/speaker_effective_n3-8ba1379656e46f95)
+
+running 4 tests
+test effective_lines_follow_manual_edit_then_merge ... ok
+test export_and_javis_sync_agree_on_effective_labels ... ok
+test neutral_paths_never_carry_the_real_name ... ok
+test export_note_only_when_asked_labelled_and_some_line_is_not_edited ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.64s
+
+     Running tests/usage.rs (target/debug/build/rlt-features/c93bb0c6aba3c2c9/out/usage-c93bb0c6aba3c2c9)
+
+running 7 tests
+test bang_gia_uoc_tinh_va_ngay_cap_nhat ... ok
+test gia_tri_sai_bi_tu_choi ... ok
+test csv_7_cot_co_nguon_va_xoa_toan_bo ... ok
+test tran_chi_canh_bao_khong_chan_ghi ... ok
+test ghi_va_tong_theo_ngay_va_phien ... ok
+test tran_theo_ngay_tu_cai_dat ... ok
+test tuan_bat_dau_thu_hai_va_bieu_do_7_ngay ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.66s
+
+     Running tests/usage_cache.rs (target/debug/build/rlt-features/fd161c9bb6364604/out/usage_cache-fd161c9bb6364604)
+
+running 4 tests
+test moi_tuan_co_cache_rieng_va_ghi_de_ban_cu ... ok
+test ghi_moi_don_cac_hang_het_han ... ok
+test clear_xoa_het_va_bang_khong_co_cot_khoa ... ok
+test het_han_sau_30_ngay_khong_tra_ve_va_bi_xoa ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.76s
+
+     Running tests/usage_local_date.rs (target/debug/build/rlt-features/793cf46ed273277f/out/usage_local_date-793cf46ed273277f)
+
+running 3 tests
+test year_and_leap_boundaries ... ok
+test utc_midnight_is_not_the_local_day_boundary ... ok
+test records_across_local_midnight_group_into_two_days ... ok
+
+test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running tests/usage_local_group.rs (target/debug/build/rlt-features/af12b5d041b0a6a2/out/usage_local_group-af12b5d041b0a6a2)
+
+running 8 tests
+test week_starts_monday_in_local_time_not_utc ... ok
+test rfc3339_parses_z_offsets_and_fractions ... ok
+test midnight_boundary_east_utc_plus_7 ... ok
+test utc_midnight_data_moves_to_the_local_day ... ok
+test midnight_boundary_west_utc_minus_8_and_half_hour_zone ... ok
+test models_costs_and_unreadable_times_are_handled ... ok
+test dst_spring_forward_day_is_23_hours ... ok
+test dst_fall_back_day_is_25_hours ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/usage_local_tz.rs (target/debug/build/rlt-features/5a6190213b9708a5/out/usage_local_tz-5a6190213b9708a5)
+
+running 1 test
+test local_date_follows_machine_timezone_and_crosses_midnight ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/usage_local_tz_windows.rs (target/debug/build/rlt-features/1705322506d5b55d/out/usage_local_tz_windows-1705322506d5b55d)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-guard/25fe6816755128a1/out/rlt_guard-25fe6816755128a1)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/catchup_ac.rs (target/debug/build/rlt-guard/e5372ccf025e62bb/out/catchup_ac-e5372ccf025e62bb)
+
+running 4 tests
+test q_m2_tran_khoang_10_phut_la_19_2_mb ... ok
+test a_qt11_nguoi_dung_dung_trong_luc_mat_lien_lac_thi_bo_dem_khong_gui_bu ... ok
+test q_m2_day_thi_bo_phan_cu_nhat_va_danh_dau_khoang_trong_phu_de ... ok
+test q_m2_gui_bu_khi_noi_lai_giu_thu_tu_va_moc ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/idle_ac.rs (target/debug/build/rlt-guard/c4bbb6a952915d2c/out/idle_ac-c4bbb6a952915d2c)
+
+running 19 tests
+test ac_qt02_1_hop_thoai_co_du_thong_tin ... ok
+test ac_qt01_6_khong_tra_loi_thi_dung_sau_t_idle_cong_60_giay ... ok
+test ac_qt01_9b_mat_luong_ma_con_am_thanh_cuc_bo_la_hoat_dong ... ok
+test ac_qt01_9_tam_dung_hoac_luong_khong_mo_thi_dong_ho_khong_chay ... ok
+test ac_qt01_4_loi_hop_thoai_im_lang_that_va_co_am_thanh_khong_loi ... ok
+test ac_qt01_5_byok_khong_goi_endpoint_nao_cua_server_minh ... ok
+test ac_qt02_3_co_token_trong_luc_dem_nguoc_thi_tu_dong_va_bao_autoclosed ... ok
+test ac_qt02_4_dung_ngay_khong_cho_het_dem_nguoc ... ok
+test ac_qt02_6_may_ngu_qua_han_chot_thi_dung_ngay_khong_mo_dem_nguoc_moi ... ok
+test ac_qt04_1_mac_dinh_bat_10_phut ... ok
+test ac_qt04_2_che_do_tai_khoan_chi_5_den_30_va_khong_tat ... ok
+test ac_qt04_3_tat_o_byok_can_xac_nhan ... ok
+test ac_qt04_5_doi_gia_tri_khi_dang_ghi_khong_dat_lai_ve_0 ... ok
+test ac_qt04_6_chuyen_sang_tai_khoan_gia_tri_ngoai_khoang_bi_ep_30_va_byok_con_nguyen ... ok
+test nf_qt9_cau_hinh_hong_thi_dung_mac_dinh_khong_phai_tat ... ok
+test ac_qt01_1_het_t_idle_thi_hop_thoai_hien_trong_5_giay ... ok
+test ac_qt01_2_token_o_giay_599_dua_dong_ho_ve_0 ... ok
+test ac_qt02_2_tiep_tuc_ghi_dua_dong_ho_ve_0_khong_dung_toi_luong_va_lease ... ok
+test ac_qt01_3_nghe_nguoi_khac_3_gio_khong_bao_gio_dung_nham ... ok
+
+test result: ok. 19 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/lease_ac.rs (target/debug/build/rlt-guard/17e248855a68fec8/out/lease_ac-17e248855a68fec8)
+
+running 21 tests
+test ac_qt02_5_hai_lop_cung_toi_han_chi_mot_hop_thoai_va_giu_ghi_thoa_ca_hai ... ok
+test ac_qt06_6_lease_ngan_thi_dem_nguoc_la_min_60_giay_va_con_lai_tru_60 ... ok
+test ac_qt06_5_should_renew_chi_la_goi_y_khong_ra_lenh_gia_han ... ok
+test nhip_tim_gui_so_giay_tich_luy_don_dieu_tang ... ok
+test ma_loi_khong_thu_lai_thi_di_thang_toi_thong_bao ... ok
+test ac_qt06_3b_co_token_trong_luc_dem_nguoc_gia_han_thi_goi_renew_ngay ... ok
+test t12_byok_khi_server_chet_khong_goi_server_lease ... ok
+test ac_qt06_7b_khong_hoat_dong_sau_khi_mat_lien_lac_thi_hoi_nguoi_truoc_khi_xin_lease_moi ... ok
+test t2_lich_backoff_equal_jitter_va_toi_da_402_giay ... ok
+test ac_qt06_3_dong_y_thi_goi_renew_ngay_voi_khoa_660_giay_va_cung_request_id ... ok
+test ac_qt06_4_tu_choi_hoac_het_60_giay_thi_dung_voi_ly_do_renew_declined ... ok
+test t4_nhip_tim_loi_bac_0_o_nhip_1_va_2_bac_1_o_nhip_3_va_khong_dung_phien ... ok
+test t6_ac_qt06_7_server_ve_sau_khi_lease_het_co_hoat_dong_thi_resume_tu_dong ... ok
+test retry_after_duoc_ton_trong ... ok
+test t7_mat_phan_hoi_sau_khi_mint_thi_thu_lai_cung_request_id_chi_mint_mot_lan ... ok
+test t3_server_chet_luc_con_1000_giay_hoi_phuc_sau_300_giay ... ok
+test t5_server_chet_suot_lease_het_thi_offline_va_tu_noi_lai_toi_da_30_phut ... ok
+test t8_bao_hoi_phuc_9_app_gia_tong_yeu_cau_60_giay_dau_khong_vuot_40 ... ok
+test ac_qt06_1_co_hoat_dong_gan_day_thi_gia_han_tu_dong_khong_hoi ... ok
+test ac_qt06_2_khong_hoat_dong_thi_khong_goi_renew_va_hien_hop_thoai ... ok
+test t1_moc_gia_han_som_lease_3600_va_lease_900 ... ok
+
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.01s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-javis-ask/21f606156b7ab346/out/rlt_javis_ask-21f606156b7ab346)
+
+running 70 tests
+test brain::tests::empty_long_control_and_padded_are_invalid ... ok
+test brain::tests::absolute_paths_are_accepted ... ok
+test brain::tests::default_brain_fallback_is_a_mismatch_with_both_paths ... ok
+test brain::tests::normalize_table ... ok
+test brain::tests::short_names_and_relative_paths_are_rejected ... ok
+test brain::tests::symlink_brain_matches_after_first_confirmation_via_server_path ... ok
+test brain::tests::compare_matches_through_normalisation_but_unix_case_matters ... ok
+test endpoint::tests::only_four_families_of_paths ... ok
+test endpoint::tests::whitelist_rejects_everything_else ... ok
+test endpoint::tests::form_roundtrips_unicode_newlines_and_percent ... ok
+test endpoint::tests::form_sends_agent_and_project_only_when_filled ... ok
+test endpoint::tests::form_sends_required_fields_exactly_and_omits_empty_optionals ... ok
+test error::tests::http_mapping_table ... ok
+test error::tests::codes_are_unique_except_the_documented_pairs ... ok
+test error::tests::scrub_masks_known_token_value ... ok
+test error::tests::scrub_strips_controls_masks_tokens_and_caps_length ... ok
+test message::tests::plain_question_has_no_frame_and_first_has_marker ... ok
+test hash::tests::hashes_are_64_lowercase_hex ... ok
+test message::tests::no_agent_required_text_anywhere ... ok
+test hash::tests::dest_hash_changes_with_either_part ... ok
+test message::tests::fake_closing_tag_in_data_cannot_escape_the_frame ... ok
+test hash::tests::trailing_slash_and_case_do_not_change_the_hash_but_another_address_does ... ok
+test message::tests::unrelated_angle_brackets_are_kept ... ok
+test message::tests::data_goes_inside_exactly_one_frame_with_instruction_first ... ok
+test message::tests::variants_with_case_and_spaces_are_neutralised ... ok
+test message::tests::verify_message_is_fixed_and_carries_only_the_marker ... ok
+test session::tests::key_and_id_validation ... ok
+test session::tests::marker_must_be_at_line_start_not_quoted_mid_text ... ok
+test session::tests::pairing_channel_rules_with_and_without_agent ... ok
+test session::tests::pairing_single_match_by_marker ... ok
+test session::tests::pairing_time_window_allows_5s_skew_and_skips_when_missing ... ok
+test session::tests::pairing_two_matches_is_ambiguous_and_bad_id_is_ignored ... ok
+test session::tests::canary_50_sessions_only_paired_id_is_returned ... ok
+test session::tests::time_offset_is_applied ... ok
+test session::tests::session_brain_top_level_and_nested ... ok
+test session::tests::time_parsing ... ok
+test session::tests::wire_server_and_marker_forms ... ok
+test sse::tests::crlf_and_comments_and_other_fields ... ok
+test sse::tests::last_block_without_blank_line_is_flushed_on_finish ... ok
+test sse::tests::multiple_data_lines_join_with_newline ... ok
+test session::tests::parse_sessions_accepts_array_and_wrapped_and_drops_unknown_fields ... ok
+test sse::tests::non_object_json_and_missing_type_are_skipped_without_counting_as_bad ... ok
+test sse::tests::ok_false_response_keeps_error_text ... ok
+test sse::tests::one_bad_packet_is_skipped_three_in_a_row_is_a_stream_error ... ok
+test sse::tests::unknown_type_is_skipped_and_resets_bad_run ... ok
+test token::tests::equality_compares_whole_value ... ok
+test sse::tests::three_status_then_response ... ok
+test token::tests::format_accepts_canary_and_trims ... ok
+test token::tests::format_rejects_abc_inner_space_short_long_and_wrong_prefix ... ok
+test token::tests::mask_hides_token_like_strings_and_bearer_values ... ok
+test token::tests::mask_keeps_plain_text_and_short_prefix_words ... ok
+test token::tests::scrub_masks_the_exact_known_token_even_without_prefix ... ok
+test turn::tests::answered_is_not_terminal_and_cannot_fail_or_cancel ... ok
+test turn::tests::cannot_skip_connecting_or_go_backwards ... ok
+test turn::tests::chat_with_100_turns_is_full ... ok
+test turn::tests::clock_thresholds ... ok
+test turn::tests::db_strings_are_unique_and_match_the_v20_check_list ... ok
+test turn::tests::happy_path_is_valid_and_terminal_states_are_final ... ok
+test turn::tests::one_turn_at_a_time_per_chat_but_other_chats_are_free ... ok
+test turn::tests::rejected_start_does_not_consume_a_rate_slot ... ok
+test turn::tests::seventh_turn_in_a_minute_is_rate_limited_then_frees_up ... ok
+test url_class::tests::table_has_at_least_15_rows ... ok
+test url_class::tests::normalized_base_drops_trailing_slash ... ok
+test url_class::tests::address_table_for_ask ... ok
+test url_class::tests::address_table_for_sync ... ok
+test session::tests::keys_are_8_chars_a_z0_9_and_unique_enough ... ok
+test sse::tests::utf8_split_inside_a_character ... ok
+test sse::tests::packet_split_across_every_possible_byte_boundary ... ok
+test message::tests::empty_question_and_over_limit_are_rejected ... ok
+test sse::tests::block_over_one_mib_is_an_error ... ok
+
+test result: ok. 70 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-platform/2626de57212a925d/out/rlt_platform-2626de57212a925d)
+
+running 108 tests
+test disk::tests::blocks_times_fragment_size_saturates ... ok
+test audio_convert::tests::wav_header_is_correct ... ok
+test audio_convert::tests::rms_of_silence_and_full_scale ... ok
+test audio_convert::tests::mono_from_interleaved_averages_pairs_and_drops_tail ... ok
+test audio_convert::tests::bytes_to_f32_roundtrip_and_drops_remainder ... ok
+test audio_convert::tests::f32_to_i16_clamps_and_rounds ... ok
+test audio_convert::tests::mono_from_planar_averages_channels ... ok
+test disk::tests::disk_full_messages_are_recognised_and_others_are_not ... ok
+test disk::tests::idle_clears_guard ... ok
+test disk::tests::ok_to_paused_to_resumable_with_hysteresis ... ok
+test disk::tests::resume_refused_below_resume_threshold_whoever_paused ... ok
+test disk::tests::simulated_full_disk_sequence ... ok
+test disk::tests::thresholds_are_ordered ... ok
+test disk::tests::user_pause_without_guard_never_becomes_resumable ... ok
+test disk::tests::write_failed_flag_is_taken_once ... ok
+test disk::tests::unknown_free_does_not_change_state_and_write_failure_forces_pause ... ok
+test mic::tests::backoff_doubles_and_is_capped ... ok
+test mic::tests::classify_separates_xrun_from_real_failures ... ok
+test mic::tests::overrun_beyond_the_ring_is_counted_not_fatal ... ok
+test mic::tests::pipeline_16k_mono_passes_through_in_100ms_frames ... ok
+test disk::tests::free_bytes_of_real_dir_and_of_missing_child ... ok
+test audio_convert::tests::resample_48k_to_16k_gives_one_third_of_samples ... ok
+test mic::tests::windows_asks_for_a_200ms_buffer_and_falls_back_to_default ... ok
+test audio_convert::tests::resample_preserves_low_tone_amplitude ... ok
+test mic_ring::tests::overflow_drops_whole_chunk_and_counts_it ... ok
+test mic::tests::pipeline_44100_mono_resamples_to_16k ... ok
+test mic_ring::tests::preserves_order_across_wraparound ... ok
+test audio_convert::tests::resample_chunked_matches_one_shot_length ... ok
+test mix::tests::mix_adds_and_saturates ... ok
+test mic::tests::a_stalled_consumer_loses_nothing_within_one_second_of_audio ... ok
+test mic::tests::pipeline_48k_stereo_gives_16k_mono_frames ... ok
+test mic_ring::tests::two_threads_lose_nothing_when_the_reader_keeps_up ... ok
+test mix::tests::mixed_sums_both_and_flushes_solo_on_stop ... ok
+test meeting_signal::tests::nothing_leaves_the_module_when_the_filter_rejects_everything ... ok
+test mic::tests::reroute_reports_device_changed_once_without_rebuild ... ok
+test mix::tests::tap_forwards_frames_and_reports_level ... ok
+test notify_permission::tests::only_granted_can_notify ... ok
+test notify_permission::tests::un_status_maps_to_three_real_states ... ok
+test opener::tests::allows_only_web_and_settings_schemes ... ok
+test opener::tests::disallowed_uri_is_never_opened ... ok
+test opener::tests::only_own_platform_settings_scheme_is_allowed ... ok
+test opener::tests::open_dir_rejects_missing_or_file_paths ... ok
+test panel::tests::apply_ex_style_is_idempotent_and_keeps_unrelated_bits ... ok
+test panel::tests::apply_refuses_off_main_thread_and_null ... ok
+test panel::tests::ask_ai_panel_is_key_window_between_subtitle_and_capture_overlay ... ok
+test panel::tests::ask_ai_window_takes_keyboard_on_windows_and_is_still_a_floating_tool_window ... ok
+test panel::tests::capture_flag_of_ask_ai_is_a_parameter_not_a_constant_of_the_plan ... ok
+test panel::tests::capture_overlay_takes_key_but_stays_nonactivating_and_above_menu_bar ... ok
+test panel::tests::constants_match_appkit_values ... ok
+test panel::tests::error_codes_are_stable_strings ... ok
+test panel::tests::only_capture_overlay_is_made_key_when_shown ... ok
+test panel::tests::restore_class_does_nothing_for_window_never_swapped ... ok
+test panel::tests::source_keeps_original_class_for_restore_before_window_dealloc ... ok
+test panel::tests::source_never_changes_app_activation_policy ... ok
+test panel::tests::subtitle_panel_never_takes_key_and_joins_fullscreen_spaces ... ok
+test panel::tests::win_affinity_values_match_win32_and_never_use_monitor ... ok
+test panel::tests::win_plan_sets_noactivate_toolwindow_topmost_for_every_kind_but_ask_ai ... ok
+test panel_geometry::tests::drag_normalizes_in_any_direction ... ok
+test panel_geometry::tests::fit_into_clamps_size_and_position ... ok
+test panel_geometry::tests::missing_monitor_falls_back_to_primary_and_stays_visible ... ok
+test panel_geometry::tests::monitor_key_is_stable_and_handles_missing_name ... ok
+test panel_geometry::tests::no_saved_placement_uses_bottom_center_and_no_monitor_gives_none ... ok
+test panel_geometry::tests::placement_roundtrip_per_monitor ... ok
+test panel_geometry::tests::point_picks_the_right_monitor_including_negative_origin ... ok
+test panel_geometry::tests::rect_basics_and_half_open_contains ... ok
+test panel_geometry::tests::rect_picks_largest_overlap_else_nearest ... ok
+test panel_geometry::tests::region_is_clipped_to_the_screen_edge ... ok
+test panel_geometry::tests::region_scales_by_retina_factor_of_the_start_monitor ... ok
+test panel_geometry::tests::region_spanning_two_monitors_keeps_only_start_monitor_part ... ok
+test panel_geometry::tests::region_too_small_or_outside_is_rejected ... ok
+test panel_geometry::tests::remembered_follows_monitor_when_arrangement_changes ... ok
+test panel_geometry::tests::saved_size_larger_than_new_monitor_is_shrunk ... ok
+test paths::tests::macos_uses_application_support ... ok
+test paths::tests::missing_home_gives_none_on_unix ... ok
+test paths::tests::other_uses_local_share ... ok
+test paths::tests::windows_uses_appdata_and_ignores_home ... ok
+test permission::tests::maps_every_av_status ... ok
+test mix::tests::late_mic_makes_system_go_solo_then_pairs_again_when_mic_catches_up ... ok
+test permission::tests::real_status_query_returns_one_of_four_states ... ok
+test permission::tests::unexpected_value_is_never_authorized ... ok
+test permission::tests::windows_consent_value_maps_to_permission ... ok
+test permission::tests::wire_strings_are_the_four_states_and_never_unknown ... ok
+test power::tests::acquire_is_idempotent_and_makes_one_assertion ... ok
+test power::tests::calls_from_many_threads_still_hit_the_same_keeper_thread ... ok
+test power::tests::create_and_release_run_on_the_same_dedicated_thread ... ok
+test power::tests::drop_releases_a_held_assertion_on_the_keeper_thread ... ok
+test power::tests::drop_without_hold_releases_nothing ... ok
+test power::tests::each_new_session_gets_a_fresh_assertion_id ... ok
+test power::tests::failed_create_is_reported_and_not_held_then_retry_works ... ok
+test mic::tests::fatal_error_rebuilds_the_stream_with_retries_and_reports_once ... ok
+test power::tests::release_without_acquire_is_a_noop ... ok
+test system_win::tests::a_wait_that_runs_out_its_timeout_is_normal_silence_not_an_error ... ok
+test system_win::tests::after_a_long_silence_the_total_matches_the_wall_clock ... ok
+test system_win::tests::bursty_packets_do_not_trigger_spurious_fill ... ok
+test system_win::tests::no_fill_while_audio_keeps_up ... ok
+test system_win::tests::real_audio_ahead_of_the_clock_never_causes_negative_fill ... ok
+test system_win::tests::silence_fills_the_gap_once_it_passes_the_threshold ... ok
+test tests::microphone_source_can_be_created_without_touching_hardware ... ok
+test tests::system_audio_source_can_be_created_without_touching_hardware ... ok
+test power::tests::iokit_backend_creates_and_releases_a_real_assertion ... ok
+test permission::tests::request_without_usage_description_returns_error_instead_of_aborting ... ok
+test mic::tests::silent_mic_produces_no_frames_then_recovers_when_audio_arrives ... ok
+test mix::tests::switchable_enable_opens_the_device_and_mixes_it_in ... ok
+test mix::tests::switchable_enable_failure_is_reported_and_leaves_the_source_off ... ok
+test mix::tests::switchable_single_source_passes_through_without_waiting_for_the_other ... ok
+test mix::tests::switchable_keeps_the_activity_log_aligned_when_a_source_is_off ... ok
+test mix::tests::switchable_disable_stops_the_device_and_drops_late_and_queued_frames ... ok
+test mic::tests::xruns_do_not_emit_device_changed_nor_rebuild ... ok
+
+test result: ok. 108 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.19s
+
+     Running unittests src/bin/s1_capture.rs (target/debug/build/rlt-platform/9e89a13cd69452dd/out/s1_capture-9e89a13cd69452dd)
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/panel_real_window.rs (target/debug/build/rlt-platform/61242fd28e714c72/out/panel_real_window-61242fd28e714c72)
+good: ExitStatus(unix_wait_status(0)) child good: exit sach
+
+bad: ExitStatus(unix_wait_status(6)) fatal runtime error: Rust cannot catch foreign exceptions, aborting
+
+panel_real_window: ok
+     Running tests/w3_windows_logic.rs (target/debug/build/rlt-platform/6bb4d266af37bfb1/out/w3_windows_logic-6bb4d266af37bfb1)
+
+running 8 tests
+test affinity_never_uses_the_black_image_monitor_mode ... ok
+test ex_style_keeps_unrelated_bits_removes_appwindow_and_is_idempotent ... ok
+test silence_clock_fills_gap_once_and_not_below_threshold ... ok
+test win_plan_is_identical_for_every_panel_kind_and_never_activates ... ok
+test ask_ai_is_the_one_kind_that_activates_and_takes_the_keyboard ... ok
+test consent_registry_value_fails_closed ... ok
+test data_dir_per_os_and_missing_env ... ok
+test opener_rejects_every_non_web_scheme_and_control_chars ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-quick/80225f71d0ef3228/out/rlt_quick-80225f71d0ef3228)
+
+running 100 tests
+test clipboard::tests::debug_khong_lo_noi_dung_clipboard ... ok
+test clipboard::tests::loi_giua_chung_van_tra_clipboard_trong_drop ... ok
+test clipboard::tests::clipboard_rong_luc_dau_thi_rong_lai_khong_con_chu_thua ... ok
+test clipboard::tests::bi_ghi_de_giua_chung_thi_khong_khoi_phuc_de_len_noi_dung_moi ... ok
+test clipboard::tests::bat_chu_roi_khoi_phuc_du_4_loai_noi_dung_tung_byte ... ok
+test deepl::tests::chon_endpoint_theo_khoa ... ok
+test deepl::tests::anh_xa_ngon_ngu ... ok
+test clipboard::tests::dan_nguoc_khong_ghi_de_khi_app_khac_doi_clipboard_luc_cho ... ok
+test deepl::tests::chua_co_khoa_bao_chua_cau_hinh ... ok
+test deepl::tests::huy_truoc_khi_gui ... ok
+test clipboard::tests::dan_nguoc_khi_clipboard_rong_thi_rong_lai ... ok
+test deepl::tests::dong_qua_dai_bi_cat_theo_gioi_han_kich_thuoc ... ok
+test deepl::tests::ngon_ngu_khong_ho_tro_khong_gui_gi ... ok
+test clipboard::tests::dan_nguoc_ghi_ban_dich_roi_tra_clipboard ... ok
+test deepl::tests::pack_ton_trong_so_doan_va_kich_thuoc ... ok
+test clipboard::tests::tu_choi_khi_vuot_50_muc_hoac_50_mb_va_clipboard_khong_doi ... ok
+test deepl::tests::mat_mang_la_network ... ok
+test deepl::tests::khoa_va_noi_dung_khong_lo_qua_debug_hay_loi ... ok
+test deepl::tests::loi_456_het_quota ... ok
+test deepl::tests::loi_5xx ... ok
+test deepl::tests::loi_403_khoa_sai ... ok
+test deepl::tests::nguon_en_va_dich_pt_pt ... ok
+test deepl::tests::loi_429_qua_tai ... ok
+test deepl::tests::thanh_cong_gui_header_va_than_dung ... ok
+test deepl::tests::usage_tra_ky_tu_da_dung_va_han_muc ... ok
+test deepl::tests::van_ban_dai_chia_goi_va_ghep_dung_thu_tu ... ok
+test image_prep::tests::anh_nho_di_thang_khong_doi_byte ... ok
+test image_prep::tests::b64_khop_vi_du_chuan ... ok
+test image_prep::tests::anh_xam_va_xam_alpha_duoc_doi_sang_rgb ... ok
+test image_prep::tests::anh_rgba_trong_suot_duoc_dat_len_nen_trang ... ok
+test clipboard::tests::khong_chon_gi_thi_tra_none_va_clipboard_nguyen_ven ... ok
+test image_prep::tests::chat_dau_vao_hong_bi_tu_choi ... ok
+test image_prep::tests::chat_jpeg_lon_hon_4mib_bi_tu_choi_va_jpeg_nho_doc_duoc_kich_thuoc ... ok
+test image_prep::tests::dau_vao_hong_hoac_khong_phai_anh_bi_tu_choi ... ok
+test image_prep::tests::debug_khong_lo_noi_dung_anh ... ok
+test image_prep::tests::jpeg_nho_di_thang_jpeg_qua_lon_bi_bao_loi ... ok
+test image_prep::tests::chat_anh_nho_tra_kich_thuoc_va_anh_thu_nho_data_url ... ok
+test image_prep::tests::s9_do_thoi_gian_prepare_chat ... ignored, spike S9: do thoi gian/RAM, khong phai kiem tra dung sai
+test inline::tests::ax_doc_duoc_thi_khong_cham_clipboard ... ok
+test inline::tests::ax_khong_ho_tro_thi_roi_ve_clipboard_va_tra_lai ... ok
+test inline::tests::clipboard_qua_lon_thi_tu_choi_kem_thong_diep_dung_quick ... ok
+test inline::tests::dan_nguoc_uu_tien_ax_roi_clipboard_roi_sao_chep ... ok
+test inline::tests::dan_that_bai_thi_sao_chep_ban_dich_thay_vi_im_lang ... ok
+test inline::tests::khong_chon_gi_va_toan_khoang_trang_thi_bao_khong_co_chu ... ok
+test inline::tests::o_mat_khau_khong_doc_va_khong_thu_clipboard ... ok
+test inline::tests::qua_5000_ky_tu_bi_tu_choi_o_ca_hai_duong_va_clipboard_khong_doi ... ok
+test inline::tests::sao_chep_dua_dung_nguyen_van_chu_viet_co_dau_va_emoji ... ok
+test inline::tests::thieu_quyen_thi_bao_huong_dan_va_khong_dung_clipboard ... ok
+test ocr::tests::debug_khong_lo_chu_nhan_duoc ... ok
+test ocr::tests::dich_lai_chu_da_sua_va_chu_qua_dai_bi_chan ... ok
+test ocr::tests::khong_co_chu_thi_khong_gui_yeu_cau_dich ... ok
+test ocr::tests::loi_ocr_va_loi_dich_duoc_tach_rieng ... ok
+test ocr::tests::nhan_chu_roi_dich_qua_translator ... ok
+test ocr_ai::consent_tests::hop_thoai_noi_ro_anh_roi_khoi_may_va_ten_nha_cung_cap ... ok
+test ocr_ai::tests::anh_hong_bi_chan_truoc_khi_gui_ra_ngoai ... ok
+test ocr_ai::tests::ban_soniox_mac_dinh_van_la_duong_dich_va_chua_xac_nhan ... ok
+test deepl::tests::qua_thoi_gian_cho ... ok
+test ocr_ai::tests::chua_co_khoa_thi_khong_gui_gi ... ok
+test ocr_ai::tests::config_debug_khong_lo_khoa ... ok
+test ocr_ai::tests::cong_chan_thu_tu_dong_y_truoc_khoa_sau_va_ollama_khong_can_khoa ... ok
+test ocr_ai::tests::dich_van_di_qua_translator_ai_chi_goi_mot_lan_de_doc_chu ... ok
+test ocr_ai::tests::gemini_gui_anh_inline_data_va_tra_chu_tho ... ok
+test ocr_ai::tests::chua_dong_y_thi_khong_tao_engine_va_khong_gui_gi ... ok
+test ocr_ai::tests::hang_rao_code_bi_bo_khi_chuan_hoa ... ok
+test ocr_ai::tests::khong_thay_chu_thi_translator_khong_duoc_goi ... ok
+test ocr_ai::tests::goi_y_ngon_ngu_di_vao_prompt_va_dau_hieu_khong_co_chu_thanh_chuoi_rong ... ok
+test ocr_ai::tests::loi_ai_thi_khong_dich_gi_va_loi_dich_tach_rieng ... ok
+test ocr_ai::tests::may_chu_khong_ton_tai_thanh_unreachable_va_loi_khong_lo_khoa ... ok
+test ocr_ai::tests::ollama_400_khong_lien_quan_anh_la_loi_nha_cung_cap ... ok
+test ocr_ai::tests::ollama_ban_cu_khong_co_capabilities_loi_400_van_thanh_vision_unsupported ... ok
+test ocr_ai::tests::ollama_co_vision_gui_anh_trong_mang_images_khong_can_khoa ... ok
+test ocr_ai::tests::loi_401_429_5xx_ca_ba_nha_cung_cap ... ok
+test ocr_ai::tests::openai_gui_anh_image_url_data_uri ... ok
+test queue::tests::chay_tuan_tu_cac_origin_khac_nhau_theo_thu_tu_nop ... ok
+test queue::tests::dau_vao_sai_bi_chan_o_cua_khong_vao_hang_doi ... ok
+test queue::tests::esc_huy_yeu_cau_dang_cho_va_khong_goi_nha_cung_cap ... ok
+test queue::tests::huy_luc_dang_chay_bo_ket_qua_ve_sau ... ok
+test queue::tests::loi_giu_nguyen_chu_da_nhap_va_dung_ma_loi ... ok
+test queue::tests::nop_yeu_cau_moi_trong_luc_chay_huy_ket_qua_cu ... ok
+test queue::tests::worker_nen_tra_ket_qua_va_dung_gon ... ok
+test queue::tests::yeu_cau_moi_cung_origin_thay_yeu_cau_dang_cho ... ok
+test toolbar::tests::app_khong_theo_doi_bi_loai ... ok
+test toolbar::tests::hien_khi_boi_chon_it_nhat_mot_ky_tu ... ok
+test toolbar::tests::mac_dinh_tat ... ok
+test toolbar::tests::o_mat_khau_khong_bao_gio_hien_du_moi_dieu_kien_khac_dung ... ok
+test toolbar::tests::thieu_quyen_thi_khong_bat_duoc_va_van_tat ... ok
+test toolbar::tests::tu_an_sau_dung_5_giay ... ok
+test translator::tests::ban_soniox_du_kien_khong_gia_vo_chay_duoc ... ok
+test translator::tests::debug_cua_yeu_cau_khong_lo_noi_dung ... ok
+test translator::tests::khoa_khong_lo_qua_debug ... ok
+test translator::tests::validate_dem_ky_tu_khong_dem_byte ... ok
+test ocr_ai::tests::ollama_model_khong_co_vision_bao_loi_ro_va_khong_gui_anh ... ok
+test image_prep::tests::chat_anh_lon_duoc_thu_nho_va_thumb_toi_da_160 ... ok
+test image_prep::tests::anh_rong_thi_thu_nho_ve_canh_dai_toi_da_giu_ti_le ... ok
+test history::tests::loi_va_huy_khong_vao_lich_su ... ok
+test history::tests::xoa_lich_su_sach ... ok
+test history::tests::chi_ghi_khi_thanh_cong_va_dung_origin ... ok
+test image_prep::tests::anh_nang_hon_han_byte_duoc_nen_lai_den_khi_vua ... ok
+test image_prep::tests::chat_cap_thap_hon_chan_anh_5000x5000_nhung_prepare_thuong_van_nhan ... ok
+test image_prep::tests::qua_gioi_han_dau_vao_hoac_so_diem_anh_bi_chan ... ok
+
+test result: ok. 99 passed; 0 failed; 1 ignored; 0 measured; 0 filtered out; finished in 24.58s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-secrets/aa4c94674b0d232e/out/rlt_secrets-aa4c94674b0d232e)
+
+running 15 tests
+test tests::debug_redacts_value ... ok
+test tests::backend_error_is_remembered_briefly_so_denied_prompt_does_not_repeat ... ok
+test tests::empty_value_rejected ... ok
+test tests::accounts_are_unique_and_ask_token_has_its_own_account ... ok
+test tests::error_display_has_no_value ... ok
+test tests::ask_token_and_sync_token_are_stored_independently ... ok
+test tests::exists_does_not_read_value_and_is_cached ... ok
+test tests::debug_of_containers_redacts_value ... ok
+test tests::cache_reads_backend_once_per_key_even_when_called_many_times ... ok
+test tests::kinds_are_independent ... ok
+test tests::in_memory_roundtrip_three_kinds ... ok
+test tests::service_is_v3_specific ... ok
+test tests::set_and_delete_update_cache_without_extra_backend_reads ... ok
+test tests::concurrent_gets_hit_backend_once ... ok
+test tests::real_keychain_roundtrip_fake_key_cleaned_up ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.15s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-segment/42b8b2e07b1475d0/out/rlt_segment-42b8b2e07b1475d0)
+
+running 49 tests
+test offset::tests::dropped_frames_shift_later_offsets_only ... ok
+test offset::tests::next_stream_adds_wall_clock_elapsed ... ok
+test merger::speaker_tests::same_label_in_another_stream_epoch_is_another_person ... ok
+test merger::speaker_tests::live_text_continues_a_labelled_open_line ... ok
+test merger::speaker_tests::different_speakers_never_merge_even_when_close_in_time ... ok
+test merger::speaker_tests::some_versus_none_does_not_merge_but_none_none_does ... ok
+test merger::speaker_tests::same_speaker_fragments_merge_as_before ... ok
+test merger::speaker_tests::returning_speaker_starts_a_new_line_and_later_same_speaker_joins_it ... ok
+test merger::speaker_tests::retranslation_groups_are_cut_per_speaker_incrementally ... ok
+test merger::speaker_tests::split_to_max_words_keeps_the_key_on_every_part ... ok
+test sentence::tests::splits_after_terminator_before_space_or_capital ... ok
+test sentence::tests::supplementary_capital_is_not_lu_like_dotnet ... ok
+test speaker::tests::a_long_middle_span_is_not_absorbed ... ok
+test speaker::tests::empty_spans_and_no_prev_is_none ... ok
+test speaker::tests::guess_a_short_line_pulled_back_to_previous_label ... ok
+test speaker::tests::guess_b_inherited_label ... ok
+test speaker::tests::guess_bits_can_combine ... ok
+test speaker::tests::guess_c_ignores_a_blip_that_smoothing_absorbed ... ok
+test speaker::tests::guess_c_minority_at_least_thirty_percent ... ok
+test speaker::tests::guess_flag_never_changes_the_chosen_label ... ok
+test speaker::tests::majority_by_duration_not_by_span_count ... ok
+test speaker::tests::majority_falls_back_to_chars_when_any_mark_is_missing ... ok
+test speaker::tests::missing_labels_inherit_previous_only_within_the_pause ... ok
+test speaker::tests::never_looks_forward ... ok
+test speaker::tests::pause_threshold_follows_the_config ... ok
+test speaker::tests::push_token_counts_chars_not_bytes_and_fills_missing_start ... ok
+test speaker::tests::push_token_extends_same_label_and_ignores_unlabelled ... ok
+test speaker::tests::short_blip_at_the_edge_is_not_absorbed_but_loses_by_majority ... ok
+test speaker::tests::short_blip_sandwiched_between_same_label_is_absorbed ... ok
+test speaker::tests::short_sentence_uses_chars_when_marks_are_missing ... ok
+test speaker::tests::short_sentence_with_a_different_label_keeps_the_previous_one ... ok
+test speaker::tests::single_label_wins ... ok
+test speaker::tests::smoothing_changes_the_outcome_when_it_applies ... ok
+test speaker::tests::tie_prefers_previous_label_then_first_seen ... ok
+test tracker::live_tests::batch_without_a_kind_keeps_the_previous_non_final_of_that_kind ... ok
+test tracker::live_tests::end_with_translation_completes_segment_and_clears_live ... ok
+test tracker::live_tests::final_tokens_stay_and_non_final_tail_follows ... ok
+test tracker::live_tests::flush_clears_live ... ok
+test tracker::live_tests::flush_ends_the_stream_so_the_next_stream_does_not_inherit_labels ... ok
+test tracker::live_tests::identical_partial_is_not_reported_twice ... ok
+test tracker::live_tests::non_final_source_and_translation_show_immediately_and_are_replaced_not_appended ... ok
+test tracker::live_tests::non_final_speaker_tokens_do_not_count ... ok
+test tracker::live_tests::segment_carries_the_guess_flag_and_it_is_zero_without_a_label ... ok
+test tracker::live_tests::segment_gets_the_majority_label_and_keeps_raw_spans ... ok
+test tracker::live_tests::sentence_waiting_for_translation_stays_visible_until_its_segment_closes ... ok
+test tracker::live_tests::short_sentence_keeps_the_previous_label_and_unlabelled_sentence_inherits_within_pause ... ok
+test tracker::live_tests::speaker_on_translation_tokens_is_ignored ... ok
+test tracker::live_tests::waiting_for_translation_segments_are_labelled_in_closing_order ... ok
+test tracker::live_tests::without_speaker_tokens_there_is_no_label_and_no_spans ... ok
+
+test result: ok. 49 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/golden_cases.rs (target/debug/build/rlt-segment/fd9568213d536ea0/out/golden_cases-fd9568213d536ea0)
+
+running 158 tests
+test merger_006_gap_over_pause_opens_new_line ... ok
+test merger_005_mid_word_join ... ok
+test merger_008_duration_over_cap_opens_new_line ... ok
+test merger_003_real_log_v2_vi_tin_tuc ... ok
+test merger_001_real_log_v2_ts3003a ... ok
+test merger_007_gap_exactly_pause_joins ... ok
+test merger_004_real_log_v2_vi_noi_dung_hon_hop ... ok
+test merger_009_different_source ... ok
+test merger_002_real_log_v2_is1000a ... ok
+test merger_000_real_log_v2_es2002a ... ok
+test merger_010_different_lang ... ok
+test merger_011_gap_line_type ... ok
+test merger_016_two_fragments_40_plus_40 ... ok
+test merger_013_single_fragment_150_words ... ok
+test merger_015_single_fragment_71_words ... ok
+test merger_012_null_and_blank_texts ... ok
+test merger_018_split_with_mid_word_at_cap ... ok
+test merger_019_pt_pt_text ... ok
+test merger_014_single_fragment_70_words_exact ... ok
+test merger_017_two_fragments_35_plus_35_fit ... ok
+test merger_020_random_seed_1 ... ok
+test merger_021_random_seed_2 ... ok
+test merger_024_random_seed_5 ... ok
+test merger_022_random_seed_3 ... ok
+test merger_025_random_seed_6 ... ok
+test merger_023_random_seed_4 ... ok
+test merger_027_random_seed_8 ... ok
+test merger_026_random_seed_7 ... ok
+test merger_028_random_seed_9 ... ok
+test merger_029_random_seed_10 ... ok
+test merger_030_random_seed_11 ... ok
+test merger_031_random_seed_12 ... ok
+test merger_035_random_seed_16 ... ok
+test merger_032_random_seed_13 ... ok
+test merger_038_random_seed_19 ... ok
+test merger_037_random_seed_18 ... ok
+test merger_036_random_seed_17 ... ok
+test merger_033_random_seed_14 ... ok
+test merger_034_random_seed_15 ... ok
+test sentence_001_en_no_space_capital ... ok
+test sentence_002_en_lower_after_dot ... ok
+test merger_040_random_seed_21 ... ok
+test sentence_000_en_basic ... ok
+test merger_039_random_seed_20 ... ok
+test merger_043_random_seed_24 ... ok
+test merger_044_random_seed_25 ... ok
+test sentence_003_en_ellipsis ... ok
+test sentence_005_en_multiple_spaces ... ok
+test sentence_008_en_trailing_space ... ok
+test merger_042_random_seed_23 ... ok
+test sentence_004_en_ellipsis_three_dots ... ok
+test merger_041_random_seed_22 ... ok
+test sentence_007_en_no_terminator ... ok
+test sentence_006_en_question_bang ... ok
+test sentence_014_vi_basic ... ok
+test sentence_015_vi_capital_no_space ... ok
+test sentence_012_pt_pt_accents_capital ... ok
+test sentence_016_vi_combining_decomposed ... ok
+test sentence_010_en_decimal ... ok
+test sentence_013_pt_pt_lowercase_after ... ok
+test sentence_011_pt_pt_basic ... ok
+test sentence_017_vi_lowercase_after ... ok
+test sentence_018_greek_capital ... ok
+test sentence_019_cyrillic_capital ... ok
+test sentence_023_supplementary_uppercase_deseret ... ok
+test sentence_020_titlecase_lt ... ok
+test sentence_021_roman_numeral_other_uppercase ... ok
+test sentence_025_only_punctuation ... ok
+test sentence_026_empty ... ok
+test sentence_024_digit_after ... ok
+test sentence_022_circled_letter_other_uppercase ... ok
+test sentence_027_whitespace_only ... ok
+test sentence_028_nbsp_separator ... ok
+test sentence_030_terminator_inside_quotes ... ok
+test sentence_032_mixed_lang ... ok
+test sentence_009_en_abbreviations ... ok
+test sentence_029_zero_width_after ... ok
+test sentence_031_terminator_close_paren ... ok
+test tracker_001_translation_after_end_then_next ... ok
+test sentence_033_long_chain ... ok
+test tracker_007_flush_awaiting ... ok
+test tracker_003_ac24_4_held_with_extra_sentences ... ok
+test tracker_006_flush_open_current ... ok
+test tracker_002_b15_no_translation_for_first_segment ... ok
+test tracker_000_translation_before_end ... ok
+test tracker_005_held_then_flush ... ok
+test tracker_004_ac24_4_held_no_extra ... ok
+test tracker_008_non_final_ignored ... ok
+test tracker_010_language_majority ... ok
+test tracker_009_empty_end_ignored ... ok
+test tracker_012_language_null ... ok
+test tracker_011_language_tie_first_wins ... ok
+test tracker_016_two_held_in_a_row ... ok
+test tracker_017_no_flush_leaves_open ... ok
+test tracker_013_end_ms_only_last_non_null ... ok
+test tracker_014_vi_multi_sentence_held ... ok
+test tracker_015_vi_held_extra_capital_no_space ... ok
+test tracker_018_current_translation_visible ... ok
+test tracker_020_random_seed_2 ... ok
+test tracker_019_random_seed_1 ... ok
+test tracker_022_random_seed_4 ... ok
+test tracker_024_random_seed_6 ... ok
+test tracker_025_random_seed_7 ... ok
+test tracker_023_random_seed_5 ... ok
+test tracker_027_random_seed_9 ... ok
+test tracker_021_random_seed_3 ... ok
+test tracker_026_random_seed_8 ... ok
+test tracker_034_random_seed_16 ... ok
+test tracker_029_random_seed_11 ... ok
+test tracker_036_random_seed_18 ... ok
+test tracker_033_random_seed_15 ... ok
+test tracker_028_random_seed_10 ... ok
+test tracker_030_random_seed_12 ... ok
+test tracker_032_random_seed_14 ... ok
+test tracker_031_random_seed_13 ... ok
+test tracker_035_random_seed_17 ... ok
+test tracker_037_random_seed_19 ... ok
+test tracker_039_random_seed_21 ... ok
+test tracker_042_random_seed_24 ... ok
+test tracker_044_random_seed_26 ... ok
+test tracker_046_random_seed_28 ... ok
+test tracker_043_random_seed_25 ... ok
+test tracker_041_random_seed_23 ... ok
+test tracker_040_random_seed_22 ... ok
+test tracker_038_random_seed_20 ... ok
+test tracker_047_random_seed_29 ... ok
+test tracker_045_random_seed_27 ... ok
+test tracker_048_random_seed_30 ... ok
+test tracker_049_random_seed_31 ... ok
+test tracker_052_random_seed_34 ... ok
+test tracker_051_random_seed_33 ... ok
+test tracker_050_random_seed_32 ... ok
+test tracker_053_random_seed_35 ... ok
+test tracker_054_random_seed_36 ... ok
+test tracker_055_random_seed_37 ... ok
+test tracker_057_random_seed_39 ... ok
+test tracker_056_random_seed_38 ... ok
+test tracker_059_random_seed_41 ... ok
+test tracker_058_random_seed_40 ... ok
+test tracker_062_random_seed_44 ... ok
+test tracker_061_random_seed_43 ... ok
+test tracker_064_random_seed_46 ... ok
+test tracker_063_random_seed_45 ... ok
+test tracker_065_random_seed_47 ... ok
+test tracker_060_random_seed_42 ... ok
+test tracker_066_random_seed_48 ... ok
+test tracker_068_random_seed_50 ... ok
+test tracker_070_random_seed_52 ... ok
+test tracker_069_random_seed_51 ... ok
+test tracker_067_random_seed_49 ... ok
+test tracker_071_random_seed_53 ... ok
+test tracker_073_random_seed_55 ... ok
+test tracker_075_random_seed_57 ... ok
+test tracker_074_random_seed_56 ... ok
+test tracker_072_random_seed_54 ... ok
+test tracker_076_random_seed_58 ... ok
+test tracker_078_random_seed_60 ... ok
+test tracker_077_random_seed_59 ... ok
+
+test result: ok. 158 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.70s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-soniox/f66b75b620234bea/out/rlt_soniox-f66b75b620234bea)
+
+running 17 tests
+test config::tests::trim_context_keeps_the_head_of_both_lists_and_other_keys ... ok
+test config::tests::soniox_code_keeps_primary_subtag_only ... ok
+test error::tests::retryable_set ... ok
+test error::tests::classifies_by_code_and_error_type ... ok
+test config::tests::flag_on_adds_only_the_diarization_key ... ok
+test config::tests::listen_codes_are_normalised_and_deduplicated ... ok
+test config::tests::start_message_has_no_api_key_and_uses_v6_pcm16k ... ok
+test config::tests::target_en_vi_zh_hans ... ok
+test config::tests::empty_listen_omits_hints ... ok
+test config::tests::start_message_is_byte_identical_to_the_pre_diarization_one_when_flag_off ... ok
+test config::tests::target_pt_pt_is_normalised_and_not_in_hints ... ok
+test error::tests::temp_key_expiry_is_split_from_auth ... ok
+test parser::tests::parses_error ... ok
+test parser::tests::rejects_garbage ... ok
+test parser::tests::parses_speaker_as_string_or_number_and_ignores_empty_or_missing ... ok
+test parser::tests::parses_tokens_and_flags ... ok
+test config::tests::context_is_sent_in_start_message_and_capped ... ok
+
+test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/fake_server.rs (target/debug/build/rlt-soniox/0364c2e69de67696/out/fake_server-0364c2e69de67696)
+
+running 22 tests
+test auth_debug_hides_key ... ok
+test scenario_close_frame_without_json_keeps_code_and_reason_in_network_detail ... ok
+test scenario_400_without_context_is_not_retried ... ok
+test scenario_context_too_long_retries_with_half_and_session_continues ... ok
+test scenario_context_too_long_steps_50_25_0_then_no_context ... ok
+test scenario_flag_off_first_message_on_the_wire_is_the_old_one ... ok
+test scenario_flag_on_sends_the_flag_and_segments_carry_the_speaker_of_source_tokens ... ok
+test scenario_handshake_400_with_context_also_backs_off ... ok
+test scenario_408_is_classified_and_reconnects ... ok
+test scenario_non_final_text_is_emitted_before_final_and_replaced ... ok
+test scenario_network_cut_reconnects_and_keeps_offset ... ok
+test scenario_tokens_flow_into_segment_tracker ... ok
+test static_key_expiry_is_still_a_final_failure ... ok
+test scenario_epoch_increases_on_every_new_stream_and_labels_do_not_cross_streams ... ok
+test handshake_401_is_auth_failure_and_not_retried ... ok
+test scenario_context_too_long_gives_up_after_three_steps ... ok
+test scenario_400_json_config_error_is_rejected_not_network ... ok
+test catchup_off_keeps_old_drop_behaviour ... ok
+test catchup_overflow_drops_oldest_and_reports_gap ... ok
+test catchup_replays_audio_buffered_while_disconnected ... ok
+test scenario_quota_exhausted_stops_without_reconnect ... ok
+test refreshable_key_survives_temp_key_expiry_and_reconnects_with_new_key ... ok
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.41s
+
+     Running tests/tls_server.rs (target/debug/build/rlt-soniox/108980c292df9b9d/out/tls_server-108980c292df9b9d)
+
+running 2 tests
+test refused_and_dns_failures_are_labelled ... ok
+test private_ca_fails_with_cert_detail_then_passes_when_system_store_has_it ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.14s
+
+     Running unittests src/lib.rs (target/debug/build/rlt-store/845bd59060c5bdcf/out/rlt_store-845bd59060c5bdcf)
+
+running 6 tests
+test upgrade::tests::stamp_rejects_nonsense ... ok
+test upgrade::tests::need_bytes_is_db_plus_wal_plus_margin ... ok
+test documents::tests::file_names_are_recognised_strictly ... ok
+test upgrade::tests::backup_names_parse_back ... ok
+test documents::tests::abs_rejects_escapes ... ok
+test upgrade::tests::stamp_roundtrip_and_known_value ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/chips_migration.rs (target/debug/build/rlt-store/64c710cc7d5a1cdc/out/chips_migration-64c710cc7d5a1cdc)
+
+running 1 test
+test nang_cap_tu_23_len_24_giu_prompt_cat_1000_giu_thu_tu_va_lich_su_chat ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+     Running tests/documents.rs (target/debug/build/rlt-store/623003320fe30382/out/documents-623003320fe30382)
+
+running 9 tests
+test quet_mo_coi_xoa_tmp_va_md_khong_co_dong_db_va_giu_tep_la ... ok
+test trung_noi_dung_goc_bi_tu_choi_boi_unique ... ok
+test them_that_bai_khong_de_lai_dong_hay_tep ... ok
+test xoa_cuoc_hoi_thoai_chi_go_gan_xoa_tai_lieu_thi_xoa_dong_va_tep_con_lich_su_giu_ten ... ok
+test tep_bi_sua_tay_hoac_mat_thi_bao_doc_missing ... ok
+test them_tai_lieu_ghi_tep_md_va_dong_db_khop_nhau ... ok
+test nang_cap_tu_15_len_16_giu_du_lieu_cu_va_them_cot_moi ... ok
+test thong_ke_va_ghi_message_documents_thay_the ... ok
+test gioi_han_nam_tai_lieu_moi_cuoc_hoi_thoai_va_gan_lap_lai_khong_sao ... ok
+
+test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.93s
+
+     Running tests/minutes.rs (target/debug/build/rlt-store/1df1fb6698f789e2/out/minutes-1df1fb6698f789e2)
+
+running 8 tests
+test repor_ban_ai_giu_ban_dang_sua_thanh_ban_truoc_va_doi_cho_duoc ... ok
+test ngon_ngu_la_la_bi_tu_choi_boi_check ... ok
+test soan_tay_khong_co_ban_ai_goc ... ok
+test luu_va_mo_lai_dung_ban_da_luu ... ok
+test debug_che_noi_dung ... ok
+test tao_lai_giu_dung_mot_ban_truoc ... ok
+test tu_luu_khong_dong_toi_ban_ai_goc_va_ban_truoc ... ok
+test xoa_phien_xoa_het_bien_ban ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.56s
+
+     Running tests/recording_stuck.rs (target/debug/build/rlt-store/00329451883972b8/out/recording_stuck-00329451883972b8)
+
+running 6 tests
+test khong_co_phien_ket_thi_khong_doi_gi ... ok
+test bat_dau_phien_moi_khi_con_phien_ket_tra_loi_ro_rang ... ok
+test mot_phien_ket_duoc_chuyen_interrupted_va_giu_du_lieu ... ok
+test tai_hien_phien_ket_chan_phien_moi ... ok
+test phien_ket_kem_audio_dang_ghi_thi_dong_ca_file ... ok
+test chay_hai_lan_lien_tiep_la_idempotent ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.58s
+
+     Running tests/session_links.rs (target/debug/build/rlt-store/ef65d73628e0f924/out/session_links-ef65d73628e0f924)
+
+running 6 tests
+test date_filter_is_half_open_by_local_calendar ... ok
+test apply_is_atomic_and_labels_follow_order ... ok
+test brief_has_text_flag_and_recording ... ok
+test max_aux_sessions_matches_trigger ... ok
+test cannot_attach_own_main_session_or_missing ... ok
+test deleting_session_unlinks_but_conversation_survives_and_message_use_keeps_name ... ok
+
+test result: ok. 6 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.12s
+
+     Running tests/speakers_n3.rs (target/debug/build/rlt-store/2ca64890973db1d4/out/speakers_n3-2ca64890973db1d4)
+
+running 15 tests
+test bo_giai_khong_treo_khi_du_lieu_co_vong ... ok
+test dau_doan_va_dau_da_sua_khong_di_cung_nhau ... ok
+test goi_y_gop_chi_cho_nhan_moi_sau_noi_lai_va_nho_cap_da_bam_no ... ok
+test nguoi_noi_moi_khong_trung_nhan_soniox_va_van_trong_danh_sach ... ok
+test doi_cac_dong_sau_cung_khoa_goc_dung_o_khoa_goc_khac ... ok
+test gop_theo_chuoi_va_tu_choi_vong ... ok
+test bo_dem_cuc_bo_chi_la_so ... ok
+test mac_dinh_tat_cho_cai_moi_va_hang_duy_nhat_la_false ... ok
+test nang_cap_tu_22_len_23_giu_cong_tat_tat_va_hien_thong_bao_dung_mot_lan ... ok
+test bien_ban_thanh_cu_khi_doi_ten_sua_nhan_hoac_gop_va_khong_cu_khi_chua_doi ... ok
+test nhanh_bat_cua_hang_so_chi_tac_dong_len_cai_moi ... ok
+test sua_tay_giu_nhan_goc_va_nhan_tay_thang ... ok
+test schema_khong_co_cot_mau_giong ... ok
+test sua_tay_khoa_la_bi_tu_choi_va_khong_doi_gi ... ok
+test xoa_phien_xoa_ten_nhan_tay_gop_va_cap_tu_choi ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.26s
+
+     Running tests/store.rs (target/debug/build/rlt-store/ed5abe3df9937b0c/out/store-ed5abe3df9937b0c)
+
+running 32 tests
+test chi_con_mot_file_schema_v3_trong_repo ... ok
+test auto_update_enabled_mac_dinh_bat_va_ghi_duoc ... ok
+test migration_13_cho_phep_claude_cli_va_codex_cli_va_giu_du_lieu_cu ... ok
+test anh_chup_va_ghi_chu_tao_doc_tim ... ok
+test anh_chup_ton_trong_khoa_ngoai_va_rang_buoc ... ok
+test dem_anh_dinh_kem_gop_theo_phien_bang_mot_truy_van ... ok
+test dong_gan_nguoi_noi_phai_co_hang_nguoi_noi_truoc_va_cascade_khi_xoa_phien ... ok
+test migration_14_cho_phep_antigravity_cli ... ok
+test fts_tra_dung_ket_qua_va_theo_doi_cap_nhat_xoa ... ok
+test khoa_ngoai_tu_choi_dong_mo_coi_va_cascade_khi_xoa_phien ... ok
+test file_db_bat_wal_va_foreign_keys_va_mo_lai_khong_chay_lai_migration ... ok
+test migration_ap_dung_dung_mot_lan_va_bang_ton_tai ... ok
+test nang_cap_tu_user_version_14_len_16_giu_du_lieu_cu_va_tinh_nang_nguoi_noi_tat ... ok
+test migration_18_chi_nhan_tin_nguoi_dung_co_anh ... ok
+test moi_doan_la_mot_hang_rieng_va_doc_lai_dung_thu_tu ... ok
+test quick_debug_khong_lo_noi_dung ... ok
+test nang_cap_tu_user_version_13_giu_du_lieu_cu_va_nhan_antigravity_cli ... ok
+test nang_cap_tu_user_version_16_len_17_roi_18_giu_du_lieu_cu_va_cot_moi_mac_dinh_dung ... ok
+test nang_cap_tu_v11_len_v12_giu_nguyen_chat_cu_va_cho_phep_compat ... ok
+test nang_cap_tu_user_version_18_len_19_giu_du_lieu_cu_tran_3_va_cam_chinh_phien ... ok
+test schema_nhung_giong_het_file_duy_nhat_o_docs ... ok
+test nang_cap_tu_user_version_19_len_20_giu_du_lieu_cu_tran_10_brain_va_path_norm_duy_nhat ... ok
+test nang_cap_tu_user_version_20_len_21_thuat_ngu_cu_thanh_chung_va_pham_vi_moi_dung ... ok
+test nguoi_noi_ghi_doc_doi_ten_va_xoa_ten ... ok
+test quick_5000_ky_tu_duoc_5001_bi_tu_choi_va_origin_la_la_bi_chan ... ok
+test quick_giu_toi_da_50_muc_gan_nhat_moi_origin ... ok
+test phien_chup_co_nhan_luc_mo ... ok
+test quick_them_va_liet_ke_moi_nhat_truoc_khong_lan_vao_bien_ban ... ok
+test quick_xoa_lich_su_va_xoa_theo_tuoi ... ok
+test rang_buoc_check_tu_choi_du_lieu_sai ... ok
+test tao_doc_phien_va_danh_sach_moi_nhat_truoc ... ok
+test tieng_bo_dao_nha_co_dau_luu_va_tim_dung ... ok
+
+test result: ok. 32 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 9.26s
+
+     Running tests/ui_language_migration.rs (target/debug/build/rlt-store/37342e2785eb6426/out/ui_language_migration-37342e2785eb6426)
+
+running 2 tests
+test db_moi_o_ban_25_nhan_ca_ba_ngon_ngu ... ok
+test nang_cap_24_len_25_giu_lua_chon_cu_en_va_pt_va_moi_cot ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.38s
+
+     Running tests/upgrade.rs (target/debug/build/rlt-store/12edb7c7c8284cf5/out/upgrade-12edb7c7c8284cf5)
+
+running 12 tests
+test prune_removes_only_backups_older_than_30_days ... ok
+test list_is_newest_first_with_keep_until_and_delete_all_counts ... ok
+test plan_flags_old_db_and_leaves_bytes_untouched ... ok
+test plan_does_not_touch_missing_or_current_db ... ok
+test failure_without_backup_reports_not_restored ... ok
+test restore_removes_stale_wal_and_shm ... ok
+test backup_is_consistent_named_and_holds_wal_content ... ok
+test user_may_continue_without_backup_when_space_is_low ... ok
+test low_space_leaves_db_untouched_and_makes_no_backup ... ok
+test failed_verification_also_restores ... ok
+test upgrade_success_keeps_data_and_reports_backup ... ok
+test broken_migration_restores_exact_previous_bytes_and_content ... ok
+
+test result: ok. 12 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 3.50s
+
+   Doc-tests rlt_account
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_account_server
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_ai
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_core
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_docs
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_features
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_guard
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_javis_ask
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_platform
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_quick
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_secrets
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_segment
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_soniox
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+   Doc-tests rlt_store
+
+running 0 tests
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+EXIT 0
