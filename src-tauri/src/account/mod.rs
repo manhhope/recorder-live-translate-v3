@@ -2,7 +2,8 @@
 //!
 //! - Ma phien chi di tu `rlt-secrets` vao `rlt-account`; KHONG co lenh nao tra ma ra giao dien.
 //! - Giao dien chi nhan anh chup (email, goi, thoi gian con, danh sach may, co `blocked_v1`).
-//! - Chua cau hinh `RLT_ACCOUNT_API_BASE` (luc build; ban debug con doc duoc luc chay) => `configured: false`,
+//! - Dia chi server: `RLT_ACCOUNT_API_BASE` luc build (ban debug con doc duoc luc chay); BAN PHAT HANH khong dat thi dung
+//!   `DEFAULT_RELEASE_API_BASE` = https://api.tapme.space. Ban debug chua cau hinh => `configured: false`,
 //!   man hinh Tai khoan hien "goi chua mo". Khong goi mang.
 //! - BYOK (khoa Soniox, Gemini, OpenAI cua nguoi dung) khong lien quan: dang nhap hay khong, no van chay (R-3).
 
@@ -14,6 +15,19 @@ use std::sync::{Arc, Mutex, OnceLock};
 use tauri::State;
 
 type Res<T> = Result<T, String>;
+
+/// Dia chi mac dinh cua server tai khoan o BAN PHAT HANH (Cloudflare Tunnel -> Mac mini). Doi luc build bang bien
+/// `RLT_ACCOUNT_API_BASE`; ban debug khong co mac dinh (khong goi mang neu chua cau hinh).
+pub const DEFAULT_RELEASE_API_BASE: &str = "https://api.tapme.space";
+
+/// Thu tu uu tien: bien luc chay (chi ban debug) > bien luc build (`RLT_ACCOUNT_API_BASE`) > mac dinh ban phat hanh.
+fn resolve_api_base(runtime: Option<String>, compiled: Option<String>, release: bool) -> Option<String> {
+    let clean = |s: String| Some(s.trim().to_string()).filter(|s| !s.is_empty());
+    runtime
+        .and_then(clean)
+        .or_else(|| compiled.and_then(clean))
+        .or_else(|| release.then(|| DEFAULT_RELEASE_API_BASE.to_string()))
+}
 
 #[cfg(test)]
 pub const ACCOUNT_COMMANDS: &[&str] = &[
@@ -62,7 +76,7 @@ impl AccountApp {
     pub(crate) fn api_base() -> Option<String> {
         let compiled = option_env!("RLT_ACCOUNT_API_BASE").map(str::to_string);
         let runtime = if cfg!(debug_assertions) { std::env::var("RLT_ACCOUNT_API_BASE").ok() } else { None };
-        runtime.or(compiled).map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+        resolve_api_base(runtime, compiled, !cfg!(debug_assertions))
     }
 
     fn device_id(&self) -> String {
@@ -361,6 +375,20 @@ mod tests {
             assert!(st.blocked_v1);
             assert!(st.email.is_none());
         }
+    }
+
+    #[test]
+    fn api_base_precedence_runtime_then_build_then_release_default() {
+        let some = |s: &str| Some(s.to_string());
+        // Ban phat hanh khong dat gi: dung mac dinh api.tapme.space.
+        assert_eq!(resolve_api_base(None, None, true), some("https://api.tapme.space"));
+        assert_eq!(resolve_api_base(None, some("   "), true), some("https://api.tapme.space"));
+        // Bien luc build thang mac dinh.
+        assert_eq!(resolve_api_base(None, some(" https://khac.example "), true), some("https://khac.example"));
+        // Bien luc chay (debug) thang bien luc build.
+        assert_eq!(resolve_api_base(some("http://127.0.0.1:8787"), some("https://khac.example"), false), some("http://127.0.0.1:8787"));
+        // Ban debug khong co mac dinh: chua cau hinh thi khong goi mang.
+        assert_eq!(resolve_api_base(None, None, false), None);
     }
 
     #[test]
