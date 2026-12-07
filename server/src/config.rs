@@ -469,4 +469,46 @@ mod tests {
         env::remove_var("RLT_ACCOUNT_PEPPER_FILE");
         env::remove_var("RLT_ACCOUNT_PEPPER");
     }
+
+    /// Di qua `Config::from_env` that cho client Drive: id + bi mat tu file; loi khong lo gia tri hay duong dan.
+    #[test]
+    fn from_env_doc_client_drive_tu_file_va_loi_khong_lo_gia_tri() {
+        let _g = ENV_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        const SECRET: &str = "GIA-DRIVE-BI-MAT-FILE-4455";
+        let good = TmpFile::new("drive-ok", &format!("{SECRET}\n"));
+        let empty = TmpFile::new("drive-empty", "");
+        for v in ["RLT_DRIVE_OAUTH_CLIENT_SECRET", "RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", "RLT_DRIVE_OAUTH_CLIENT_ID", "RLT_ACCOUNT_PEPPER", "RLT_ACCOUNT_PEPPER_FILE"] {
+            env::remove_var(v);
+        }
+        // khong dat gi: may chu van chay, Drive chua cau hinh
+        let c = Config::from_env().unwrap();
+        assert!(!c.drive_ready() && c.drive_client_secret.is_none());
+        env::set_var("RLT_DRIVE_OAUTH_CLIENT_ID", "  drive-id.apps.invalid ");
+        env::set_var("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", good.path());
+        let c = Config::from_env().unwrap();
+        assert_eq!(c.drive_client_id, "drive-id.apps.invalid");
+        assert_eq!(c.drive_client_secret.as_ref().unwrap().expose(), SECRET);
+        assert!(c.drive_ready());
+        assert!(!format!("{c:?}").contains(SECRET), "Debug lo bi mat Drive");
+        // bien truc tiep duoc uu tien hon file
+        env::set_var("RLT_DRIVE_OAUTH_CLIENT_SECRET", "GIA-DRIVE-BIEN-1122");
+        assert_eq!(Config::from_env().unwrap().drive_client_secret.unwrap().expose(), "GIA-DRIVE-BIEN-1122");
+        env::remove_var("RLT_DRIVE_OAUTH_CLIENT_SECRET");
+        // file rong: loi, chi nhac TEN bien
+        env::set_var("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", empty.path());
+        let e = Config::from_env().unwrap_err();
+        assert!(e.contains("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE") && !e.contains(&empty.path()), "{e}");
+        // quyen rong: loi, khong lo gia tri/duong dan
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&good.0, std::fs::Permissions::from_mode(0o644)).unwrap();
+            env::set_var("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", good.path());
+            let e = Config::from_env().unwrap_err();
+            assert!(e.contains("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE") && !e.contains(SECRET) && !e.contains(&good.path()), "{e}");
+        }
+        for v in ["RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", "RLT_DRIVE_OAUTH_CLIENT_ID"] {
+            env::remove_var(v);
+        }
+    }
 }
