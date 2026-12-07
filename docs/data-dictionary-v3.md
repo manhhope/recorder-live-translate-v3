@@ -121,12 +121,12 @@ File ghi âm nằm ngoài DB. `file_path` bắt đầu `sessions/<session_id>/au
 - `vocabulary_suggestions`: gợi ý từ mới theo phiên. `suggestion_status` `new|saved|dismissed`, `origin` `auto|manual`; tự động cần >= 3 lần gặp, thủ công >= 1 (US-27). Duy nhất theo `(session_id, term)`.
 - View `v_new_words` gom theo chữ.
 
-### 3.10 Hỏi AI (US-46, US-47): `ai_conversations`, `ai_messages` (+ FTS), `ai_message_citations`, `ai_provider_settings`, `ai_chip_prompts`
+### 3.10 Hỏi AI (US-46, US-47): `ai_conversations`, `ai_messages` (+ FTS), `ai_message_citations`, `ai_provider_settings`, `ai_chips`
 - `ai_conversations`: nhiều cuộc chat mỗi phiên (AC-46.8). `provider` (`gemini`, `openai`, `ollama`; `javis` chỉ để nhập chat cũ của v2), `model_name` cố định lúc tạo (AC-47.2), `title`, `conversation_ref` (nhánh Javis, ADR-12). FK CASCADE theo `sessions` (AC-46.8).
-- `ai_messages`: `role` `user|assistant`; `chip_kind` (`summary`, `explain`, `action_items`, NULL nếu gõ tay; AC-46.3); `retry_of_message_id` (AC-46.7); `content` [NHẠY CẢM] (lượt user <= 1000 ký tự); `message_status` `pending|streaming|completed|failed`; nhóm cột `context_*` ghi khoảng biên bản đã gửi và cờ cắt (AC-47.5); `screen_capture_id`, `image_sha256` cho ảnh gửi kèm (AC-48.5; băm giữ lại kể cả khi ảnh bị xoá); `not_found`; `model_name`, `input_tokens`, `output_tokens` (AC-47.7); `error_code` chỉ khi `failed`. Trigger `trg_ai_messages_check_bi` kiểm cuộc chat và ảnh cùng phiên và chặn lượt user thứ 101 của một phiên.
+- `ai_messages`: `role` `user|assistant`; `chip_kind` (`summary`, `explain`, `action_items`, `what_now`, `custom`, NULL nếu gõ tay; AC-46.3, US-160), `chip_label` (tên chip chụp lúc gửi); `retry_of_message_id` (AC-46.7); `content` [NHẠY CẢM] (lượt user <= 1000 ký tự); `message_status` `pending|streaming|completed|failed`; nhóm cột `context_*` ghi khoảng biên bản đã gửi và cờ cắt (AC-47.5); `screen_capture_id`, `image_sha256` cho ảnh gửi kèm (AC-48.5; băm giữ lại kể cả khi ảnh bị xoá); `not_found`; `model_name`, `input_tokens`, `output_tokens` (AC-47.7); `error_code` chỉ khi `failed`. Trigger `trg_ai_messages_check_bi` kiểm cuộc chat và ảnh cùng phiên và chặn lượt user thứ 101 của một phiên.
 - `ai_message_citations(ai_message_id, caption_line_id)` PK ghép, WITHOUT ROWID: trích dẫn tới dòng biên bản (nhảy tới mốc, AC-46.5).
 - `ai_provider_settings(provider PK, model_name, base_url, consent_version, consent_accepted_at, updated_at)`: cấu hình từng nhà cung cấp, **không có cột khoá**. `base_url` chỉ dùng cho Ollama.
-- `ai_chip_prompts(chip_kind PK, prompt_text, updated_at)`: NULL = dùng prompt mặc định (AC-47.4).
+- `ai_chips(ai_chip_id PK, position, origin, name, prompt_text, window_minutes, created_at, updated_at)` (migration 24, US-160..165): tối đa 8 dòng; `origin` NULL = chip tự tạo, `summary|explain|action_items|what_now` = chip có nguồn; `name` NULL = theo chuỗi giao diện, `prompt_text` NULL = prompt mặc định tiếng Anh trong lõi. Bảng `ai_chip_prompts` đã bỏ; `settings` thêm `ai_my_name`, `ai_reply_lang_mode`, `ai_reply_lang_fixed`.
 
 ### 3.11 `quick_translations` (US-31 AC-31.7)
 `origin` (`quick_translate`, `inline_translate`, `ocr_translate`), `source_text` (1 đến 5000, [NHẠY CẢM]), `translated_text`, `source_lang` (NULL = chưa biết), `detected_lang`, `target_lang`, `created_at`. Trigger giữ 50 mục gần nhất mỗi `origin`. Xoá theo tuổi 30 ngày do app chạy lúc mở và hằng ngày (truy vấn mục 8). Tách hẳn khỏi biên bản: không có khoá ngoại tới `sessions`.
@@ -220,7 +220,7 @@ Lý do:
 | US-44 | Chọn ngôn ngữ nghe và đích | `sessions` (`target_lang`, `listen_langs`), `settings` (`record_*`, `quick_*`) |
 | US-46 | Hỏi AI trên biên bản | `ai_conversations`, `ai_messages`, `ai_message_citations`, `ai_messages_fts` |
 | US-100..US-112 | Hỏi AI gọi Javis bằng token chat (ADR-25) | `javis_ask_settings`, `javis_ask_brains`, `ai_javis_chats`, `ai_javis_turns`, `ai_conversations`, `ai_messages` |
-| US-47 | Cấu hình nhà cung cấp AI | `ai_provider_settings`, `ai_chip_prompts`, `settings` (`ai_*`) |
+| US-47 | Cấu hình nhà cung cấp AI | `ai_provider_settings`, `ai_chips`, `settings` (`ai_*`) |
 | US-48 | Ảnh chụp vùng màn hình | `screen_captures`, `highlights`, `ai_messages` (`screen_capture_id`, `image_sha256`) |
 | US-49 | Ngôn ngữ giao diện | `settings.ui_language` |
 | US-50 | Phím tắt toàn cục | `hotkeys` |
@@ -267,7 +267,7 @@ Quy tắc chung: v3 **mặc định bắt đầu trống**, 0 file của bản 2
 | settings.(segment_*, audio_*, cost_cap_usd_cents_per_hour, sync_enabled, drive_*, consent_*, show_provisional_translation, retranslate_paragraph_enabled, render/capture_device_*) | cùng tên | Chép nguyên. |
 | settings.* mới ở v3 | (không có ở v2) | `cost_cap_usd_cents_per_day`, `quick_*`, `ai_*`, `auto_update_enabled`, `launch_at_login`, `keep_awake_while_recording`: dùng mặc định. |
 | overlay_settings.* | cùng tên | Chép nguyên. |
-| (không có ở v2) | quick_translations, usage_logs, hotkeys, window_states, ai_provider_settings, ai_chip_prompts | Bảng mới, bắt đầu trống hoặc theo giá trị khởi tạo. Số liệu chi phí cũ (nếu có) không nhập. |
+| (không có ở v2) | quick_translations, usage_logs, hotkeys, window_states, ai_provider_settings, ai_chips | Bảng mới, bắt đầu trống hoặc theo giá trị khởi tạo. Số liệu chi phí cũ (nếu có) không nhập. |
 | Khoá bí mật (Soniox, Drive, Javis) | (Keychain) | Không nằm trong DB v2 hay v3; v3 đọc lại từ Keychain nếu bản 2 đã dùng Windows Credential Manager hoặc Keychain, nếu không thì hỏi lại người dùng. [CHƯA XÁC MINH cách bản 2 lưu] |
 
 ## 8. Truy vấn mẫu cho các tiêu chí đo được

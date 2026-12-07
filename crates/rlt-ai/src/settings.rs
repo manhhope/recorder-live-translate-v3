@@ -1,4 +1,4 @@
-//! Cau hinh Hoi AI (US-47): doc/ghi `settings`, `ai_provider_settings`, `ai_chip_prompts`.
+//! Cau hinh Hoi AI (US-47): doc/ghi `settings`, `ai_provider_settings`. Chip hanh dong nhanh nam o `chips.rs`.
 //! Khong co khoa o day: khoa nam o rlt-secrets.
 
 use crate::error::{AiError, Result};
@@ -19,36 +19,55 @@ pub const SES_CONSENT_VERSION: &str = "1";
 pub const SES_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
 /// Mien hop le cua `ai_doc_context_max_chars` (khop CHECK o schema).
 pub const DOC_CONTEXT_RANGE: std::ops::RangeInclusive<i64> = 5000..=200_000;
-pub const MAX_PROMPT_CHARS: usize = 2000;
+pub const MY_NAME_MAX: usize = 40;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// Ngon ngu `%reply_lang%` (US-165, muc 17.4): theo ngon ngu dich cua phien, theo giao dien, hay co dinh.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
-pub enum Chip {
-    Summary,
-    Explain,
-    ActionItems,
+pub enum ReplyLangMode {
+    #[default]
+    Target,
+    Ui,
+    Fixed,
 }
 
-impl Chip {
-    pub const ALL: [Chip; 3] = [Chip::Summary, Chip::Explain, Chip::ActionItems];
+impl ReplyLangMode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Chip::Summary => "summary",
-            Chip::Explain => "explain",
-            Chip::ActionItems => "action_items",
+            ReplyLangMode::Target => "target",
+            ReplyLangMode::Ui => "ui",
+            ReplyLangMode::Fixed => "fixed",
         }
     }
-    pub fn default_prompt(self, lang: &str) -> &'static str {
-        let pt = lang.starts_with("pt");
-        match (self, pt) {
-            (Chip::Summary, false) => "Summarise this transcript in 5 bullet points, naming the key decisions and who is responsible.",
-            (Chip::Explain, false) => "Explain the selected passage in simple language; if nothing is selected, explain the most recent content.",
-            (Chip::ActionItems, false) => "List the action items in the transcript, with the owner and deadline when available.",
-            (Chip::Summary, true) => "Resume esta transcrição em 5 pontos, indicando as decisões principais e quem é responsável.",
-            (Chip::Explain, true) => "Explica a passagem selecionada em linguagem simples; se nada estiver selecionado, explica o conteúdo mais recente.",
-            (Chip::ActionItems, true) => "Lista as tarefas da transcrição, com o responsável e o prazo quando existirem.",
+    pub fn parse(s: &str) -> Option<Self> {
+        match s {
+            "target" => Some(Self::Target),
+            "ui" => Some(Self::Ui),
+            "fixed" => Some(Self::Fixed),
+            _ => None,
         }
     }
+}
+
+/// Cac cai dat cua chip dung de thay bien: "ten cua toi" va quy tac ngon ngu tra loi.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ChipEnv {
+    pub my_name: Option<String>,
+    pub reply_mode: ReplyLangMode,
+    pub reply_fixed: Option<String>,
+}
+
+pub fn load_chip_env(st: &Store) -> Result<ChipEnv> {
+    let (name, mode, fixed): (Option<String>, String, Option<String>) = st.conn().query_row(
+        "SELECT ai_my_name, ai_reply_lang_mode, ai_reply_lang_fixed FROM settings WHERE settings_id = 1",
+        [],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )?;
+    Ok(ChipEnv {
+        my_name: name,
+        reply_mode: ReplyLangMode::parse(&mode).unwrap_or_default(),
+        reply_fixed: fixed,
+    })
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -86,14 +105,11 @@ pub struct AiSettings {
     pub send_speaker_names: bool,
     pub context_max_turns: i64,
     pub providers: Vec<ProviderSettings>,
-    /// `None` = dung prompt mac dinh theo ngon ngu.
-    pub chip_prompts: Vec<ChipPrompt>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-pub struct ChipPrompt {
-    pub chip: Chip,
-    pub prompt: Option<String>,
+    /// "Ten cua toi" cho bien `%my_name%` (rong = chua dat).
+    pub my_name: Option<String>,
+    pub reply_lang_mode: ReplyLangMode,
+    /// Ma ngon ngu khi `reply_lang_mode = fixed`.
+    pub reply_lang_fixed: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -112,7 +128,15 @@ pub struct AiSettingsInput {
     pub context_max_turns: i64,
     /// (provider, model_name, base_url). Model rong = mac dinh.
     pub providers: Vec<ProviderInput>,
-    pub chip_prompts: Vec<ChipPrompt>,
+    /// `None` = giu nguyen. Chuoi rong = xoa ten.
+    #[serde(default)]
+    pub my_name: Option<String>,
+    /// `None` = giu nguyen.
+    #[serde(default)]
+    pub reply_lang_mode: Option<ReplyLangMode>,
+    /// `None` = giu nguyen. Chuoi rong = bo ngon ngu co dinh.
+    #[serde(default)]
+    pub reply_lang_fixed: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -187,15 +211,7 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
             accepts_images: crate::service::accepts_images(kind),
         });
     }
-    let mut chip_prompts = Vec::new();
-    for chip in Chip::ALL {
-        let p: Option<String> = st.conn().query_row(
-            "SELECT prompt_text FROM ai_chip_prompts WHERE chip_kind = ?1",
-            [chip.as_str()],
-            |r| r.get(0),
-        )?;
-        chip_prompts.push(ChipPrompt { chip, prompt: p });
-    }
+    let env = load_chip_env(st)?;
     Ok(AiSettings {
         default_provider: dp
             .as_deref()
@@ -207,7 +223,9 @@ pub fn load(st: &Store, has_key: impl Fn(ProviderKind) -> bool) -> Result<AiSett
         send_speaker_names: names != 0,
         context_max_turns: turns,
         providers,
-        chip_prompts,
+        my_name: env.my_name,
+        reply_lang_mode: env.reply_mode,
+        reply_lang_fixed: env.reply_fixed,
     })
 }
 
@@ -276,13 +294,19 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
             }
         }
     }
-    for c in &input.chip_prompts {
-        if let Some(t) = &c.prompt {
-            let n = t.trim().chars().count();
-            if n == 0 || n > MAX_PROMPT_CHARS {
-                return Err(AiError::InvalidInput("chip_prompt_length".into()));
-            }
-        }
+    let my_name = input
+        .my_name
+        .as_deref()
+        .map(|n| n.split_whitespace().collect::<Vec<_>>().join(" "));
+    if my_name
+        .as_deref()
+        .is_some_and(|n| n.chars().count() > MY_NAME_MAX)
+    {
+        return Err(AiError::Chip("my_name_length"));
+    }
+    let fixed = input.reply_lang_fixed.as_deref().map(str::trim);
+    if fixed.is_some_and(|f| f.chars().count() > 16 || f.chars().any(char::is_control)) {
+        return Err(AiError::Chip("reply_lang_invalid"));
     }
     let conn = st.conn();
     conn.execute(
@@ -317,10 +341,22 @@ pub fn save(st: &Store, input: &AiSettingsInput) -> Result<()> {
             params![p.provider.as_str(), model, url],
         )?;
     }
-    for c in &input.chip_prompts {
+    if let Some(n) = my_name {
         conn.execute(
-            &format!("UPDATE ai_chip_prompts SET prompt_text = ?2, updated_at = {NOW} WHERE chip_kind = ?1"),
-            params![c.chip.as_str(), c.prompt.as_deref().map(str::trim)],
+            &format!("UPDATE settings SET ai_my_name = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            [Some(n).filter(|n| !n.is_empty())],
+        )?;
+    }
+    if let Some(m) = input.reply_lang_mode {
+        conn.execute(
+            &format!("UPDATE settings SET ai_reply_lang_mode = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            [m.as_str()],
+        )?;
+    }
+    if let Some(f) = fixed {
+        conn.execute(
+            &format!("UPDATE settings SET ai_reply_lang_fixed = ?1, updated_at = {NOW} WHERE settings_id = 1"),
+            [Some(f).filter(|f| !f.is_empty())],
         )?;
     }
     Ok(())

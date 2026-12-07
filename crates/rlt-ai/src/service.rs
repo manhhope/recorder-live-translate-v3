@@ -6,6 +6,7 @@
 use crate::doc_service::{
     build_doc_context, decorate_messages, intent_for, ollama_num_ctx, DocContext,
 };
+use crate::chips;
 use crate::error::{AiError, Result};
 use crate::history::{self, Conversation, Message, UserTurn};
 use crate::images::ImageStore;
@@ -13,7 +14,7 @@ use crate::provider::*;
 use crate::sanitize::sanitize_model_output;
 use crate::ses_context;
 use crate::ses_service::{decorate_ses_messages, SesContext};
-use crate::settings::{self, AiSettings, AiSettingsInput, Chip};
+use crate::settings::{self, AiSettings, AiSettingsInput};
 use crate::summary::{
     self, SummaryOutcome, SummaryPlan, SummaryProgress, SUMMARY_CHUNK_CHARS, SUMMARY_INPUT_CAP,
 };
@@ -72,9 +73,11 @@ pub struct AskParams {
     pub session_id: String,
     pub conversation_id: Option<i64>,
     pub text: Option<String>,
-    pub chip: Option<Chip>,
+    /// Chip hanh dong nhanh bam (`ai_chips.ai_chip_id`). Co chip thi `text` bi bo qua.
+    #[serde(default)]
+    pub chip_id: Option<i64>,
     pub provider: Option<ProviderKind>,
-    /// "en" | "pt-PT": chon prompt mac dinh cua chip.
+    /// "en" | "pt-PT": ngon ngu giao dien, cho ten chip chup lai va bien `%ui_lang%`.
     pub ui_lang: Option<String>,
     /// Tai lieu can gan vao cuoc chat truoc khi dung ngu canh (lap lai khong sao). Toi da 5 moi cuoc chat.
     #[serde(default)]
@@ -379,7 +382,8 @@ impl AiService {
             .unwrap_or_default()
     }
 
-    pub(crate) fn db(&self) -> std::sync::MutexGuard<'_, Store> {
+    /// Kho cho cac lenh chip (chi du lieu chip, khong khoa).
+    pub fn db(&self) -> std::sync::MutexGuard<'_, Store> {
         self.store.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -799,23 +803,27 @@ impl AiService {
                 return Err(AiError::InvalidInput("session_not_found".into()));
             }
             let cfg = settings::load(&st, |_| true)?;
-            let content: String = match (p.chip, p.text.as_deref()) {
-                (Some(c), _) => cfg
-                    .chip_prompts
-                    .iter()
-                    .find(|x| x.chip == c)
-                    .and_then(|x| x.prompt.clone())
-                    .unwrap_or_else(|| c.default_prompt(lang).to_string())
-                    .chars()
-                    .take(history::MAX_USER_CHARS)
-                    .collect(),
+            let chip = match p.chip_id {
+                Some(id) => Some(chips::resolve(
+                    &st,
+                    id,
+                    &p.session_id,
+                    Some(lang),
+                    cfg.send_speaker_names,
+                )?),
+                None => None,
+            };
+            let content: String = match (&chip, p.text.as_deref()) {
+                (Some(c), _) => c.content.clone(),
                 (None, Some(t)) => t.trim().to_string(),
                 (None, None) => return Err(AiError::InvalidInput("empty_message".into())),
             };
             if content.is_empty() {
                 return Err(AiError::InvalidInput("empty_message".into()));
             }
-            if content.chars().count() > history::MAX_USER_CHARS {
+            if content.chars().count()
+                > history::max_user_chars(chip.is_some())
+            {
                 return Err(AiError::InvalidInput("message_too_long".into()));
             }
             let created = p.conversation_id.is_none();
@@ -850,7 +858,7 @@ impl AiService {
                 conv,
                 &p.attach_document_ids,
                 &content,
-                p.chip.is_some(),
+                chip.is_some(),
                 cfg.doc_context_max_chars,
             );
             let dc = match prep {
@@ -870,7 +878,7 @@ impl AiService {
                 &p.session_id,
                 &p.attach_session_ids,
                 &content,
-                p.chip.is_some(),
+                chip.is_some(),
                 cfg.ses_context_max_chars,
                 cfg.send_speaker_names,
             ) {
@@ -894,7 +902,8 @@ impl AiService {
                 &p.session_id,
                 &UserTurn {
                     content: &content,
-                    chip_kind: p.chip.map(|c| c.as_str()),
+                    chip_kind: chip.as_ref().map(|c| c.kind.as_str()),
+                    chip_label: chip.as_ref().map(|c| c.label.as_str()),
                     context_from_offset_ms: ctx.from_ms,
                     context_until_offset_ms: ctx.until_ms,
                     context_line_count: ctx.used,

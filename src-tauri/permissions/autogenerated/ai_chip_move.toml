@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-chip-move"
+description = "Enables the ai_chip_move command without any pre-configured scope."
+commands.allow = ["ai_chip_move"]
+
+[[permission]]
+identifier = "deny-ai-chip-move"
+description = "Denies the ai_chip_move command without any pre-configured scope."
+commands.deny = ["ai_chip_move"]

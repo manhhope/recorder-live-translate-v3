@@ -1307,23 +1307,25 @@ impl AiService {
                 return Err(AiError::InvalidInput("session_not_found".into()));
             }
             let cfg = settings::load(&st, |_| true)?;
-            let content: String = match (p.chip, p.text.as_deref()) {
-                (Some(c), _) => cfg
-                    .chip_prompts
-                    .iter()
-                    .find(|x| x.chip == c)
-                    .and_then(|x| x.prompt.clone())
-                    .unwrap_or_else(|| c.default_prompt(lang).to_string())
-                    .chars()
-                    .take(history::MAX_USER_CHARS)
-                    .collect(),
+            let chip = match p.chip_id {
+                Some(id) => Some(crate::chips::resolve(
+                    &st,
+                    id,
+                    &p.session_id,
+                    Some(lang),
+                    cfg.send_speaker_names,
+                )?),
+                None => None,
+            };
+            let content: String = match (&chip, p.text.as_deref()) {
+                (Some(c), _) => c.content.clone(),
                 (None, Some(t)) => t.trim().to_string(),
                 (None, None) => return Err(AiError::InvalidInput("empty_message".into())),
             };
             if content.is_empty() {
                 return Err(AiError::InvalidInput("empty_message".into()));
             }
-            if content.chars().count() > history::MAX_USER_CHARS {
+            if content.chars().count() > history::max_user_chars(chip.is_some()) {
                 return Err(AiError::InvalidInput("message_too_long".into()));
             }
             let raw = load_raw(&st)?;
@@ -1391,7 +1393,7 @@ impl AiService {
                 conv,
                 &p.attach_document_ids,
                 &content,
-                p.chip.is_some(),
+                chip.is_some(),
                 cfg.doc_context_max_chars,
             ) {
                 Ok(dc) => dc,
@@ -1429,7 +1431,8 @@ impl AiService {
                 &p.session_id,
                 &UserTurn {
                     content: &content,
-                    chip_kind: p.chip.map(|c| c.as_str()),
+                    chip_kind: chip.as_ref().map(|c| c.kind.as_str()),
+                    chip_label: chip.as_ref().map(|c| c.label.as_str()),
                     context_from_offset_ms: ctx.from_ms,
                     context_until_offset_ms: ctx.until_ms,
                     context_line_count: ctx.used,

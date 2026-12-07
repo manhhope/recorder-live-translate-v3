@@ -19,7 +19,7 @@
   import { fmtMb, upsertDoc } from "./doc-ui.ts";
   import JavisSheets from "./JavisSheets.svelte";
   import { brainWarn, javisErrKey, javisRetryAllowed, jvConfigured, jvNeedsConsent, jvNeedsSetup, JV_LINE_START, nextLine, parseBrainCheck, verifyFirstNeeded, type BrainCheckInfo, type JvLine } from "./javis-ui.ts";
-  import type { AiSettings, ChipKind, Conversation, Message, Provider } from "./api.ts";
+  import type { AiSettings, Chip, Conversation, Message, Provider } from "./api.ts";
 
   // `summary` (nut Tom tat o man chi tiet, US-63): true thi hien the Tom tat thay cho cuoc chat.
   // `floating`: dang la cua so Hoi AI noi (ADR-22): hang tieu de keo duoc (data-tauri-drag-region), lap day khung cha; thu nho chi hien khi cha truyen `onMinimize`.
@@ -28,11 +28,6 @@
     sessionId: string; onOpenSettings?: () => void; onClose?: () => void; onMinimize?: () => void; floating?: boolean; busy?: boolean; focusSeq?: number; summary?: boolean;
   } = $props();
 
-  const CHIPS: { kind: ChipKind; label: string }[] = [
-    { kind: "summary", label: "ask.chip.summary" },
-    { kind: "explain", label: "ask.chip.explain" },
-    { kind: "action_items", label: "ask.chip.todo" },
-  ];
   const MAX = 1000;
 
   // Phien dang HIEN trong popup. `sessionId` (dich moi) co the doi khi popup mo lai o ngu canh khac; popup KHONG dung lai,
@@ -58,9 +53,9 @@
   let jvVerifying = $state(false);
   let jvVerify = $state<{ state: "verified" | "mismatch" | "unconfirmed"; path: string | null } | null>(null);
   let jvSendAnyway = $state(false);
-  let jvFirst = $state<ChipKind | "text" | null>(null);
+  let jvFirst = $state<number | "text" | null>(null);
   // Mot popover mo mot luc (bang doi chat, (i), danh sach tai lieu, menu kep giay); moi cai la mot lop Esc.
-  type Pop = "hist" | "info" | "tray" | "attach" | "ses";
+  type Pop = "hist" | "info" | "tray" | "attach" | "ses" | "more";
   let pop = $state<Pop | null>(null);
   let confirmClear = $state(false);
   let toast = $state(false);
@@ -106,11 +101,32 @@
   let infoEl: HTMLButtonElement | undefined = $state();
   let lineEl: HTMLButtonElement | undefined = $state();
   let menuEl: HTMLElement | undefined = $state();
+  // Hanh dong nhanh (US-160): danh sach do nguoi dung cau hinh, doc tu kho moi lan mo va moi lan cua so duoc chu y.
+  let chips = $state<Chip[]>([]);
+  let chipsW = $state(0);
+  let chipW = $state<number[]>([]);
+  let moreEl: HTMLButtonElement | undefined = $state();
+  let measureEl: HTMLElement | undefined = $state();
+  const chipName = (c: Chip) => api.chipLabel(c, k => $_(k));
+  async function loadChips() { chips = await api.chipsList().then(r => r.chips).catch(() => chips); }
+  // Mot hang 24px: pill vua hang thi hien, du thi vao menu "Them" (chieu rong do tu ban sao an, khong phu thuoc phong chu).
+  const MORE_W = 76, INFO_W = 34, GAP = 6;
+  const shown = $derived.by(() => {
+    if (chipW.length !== chips.length || chipsW <= 0) return chips.length;
+    const room = chipsW - (lineShown ? 0 : INFO_W);
+    let used = 0, n = 0;
+    for (const w of chipW) { if (used + w + (n ? GAP : 0) > room) break; used += w + (n ? GAP : 0); n++; }
+    if (n === chips.length) return n;
+    n = 0; used = 0;
+    for (const w of chipW) { if (used + w + (n ? GAP : 0) + GAP + MORE_W > room) break; used += w + (n ? GAP : 0); n++; }
+    return n;
+  });
+  $effect(() => { void chips; void $locale; void tick().then(() => { chipW = Array.from(measureEl?.children ?? [], el => Math.ceil((el as HTMLElement).getBoundingClientRect().width)); }); });
   let cancelEl: HTMLButtonElement | undefined = $state();
 
   // Esc dong LOP TREN CUNG truoc (xac nhan xoa, tam dong y tai lieu, popover/menu), Esc cuoi moi dong popup (ADR-19 R-P4).
   // Esc di qua `pushLayer` (bat o cap window) nen khong qua nut: tra tieu diem ve nut mo ra no ngay trong ham dong.
-  const popTrigger = (p: Pop) => ({ hist: histBtn, info: infoEl, tray: lineEl, attach: clipEl, ses: sesLineEl })[p];
+  const popTrigger = (p: Pop) => ({ hist: histBtn, info: infoEl, tray: lineEl, attach: clipEl, ses: sesLineEl, more: moreEl })[p];
   function closePop(focus = true) {
     const p = pop;
     pop = null;
@@ -222,7 +238,7 @@
       await refreshJv();
       const pending = jvFirst;
       jvFirst = null;
-      if (r.state === "verified" && pending) startAsk(pending === "text" ? null : pending);
+      if (r.state === "verified" && pending) startAsk(pending === "text" ? null : (chips.find(c => c.id === pending) ?? null));
     } catch (e) { jvDlg = false; jvFirst = null; errCode = String(e); }
     finally { jvVerifying = false; }
   }
@@ -240,7 +256,7 @@
   function sendAnyway() {
     const f = jvFirst;
     jvSendAnyway = true; jvFirst = null;
-    if (f) startAsk(f === "text" ? null : f);
+    if (f) startAsk(f === "text" ? null : (chips.find(c => c.id === f) ?? null));
   }
   const jvWork = (m: Message) => useJv && m.role === "assistant" && m.status === "streaming";
   const retryOk = (m: Message) => !useJv || javisRetryAllowed(m.error_code) || (m.error_code === "javis_wrong_brain" && jvAdopted.includes(m.message_id));
@@ -336,17 +352,17 @@
     } finally { busy = false; jvLine = null; scrollDown(); }
   }
 
-  function startAsk(chip: ChipKind | null) {
+  function startAsk(chip: Chip | null) {
     const text = chip ? null : input.trim();
     if (!chip && !text) return;
     // Brain chua xac minh: hoi MOT lan "Xac minh truoc / Van gui" (khong gui gi cho den khi chon).
-    if (useJv && verifyFirstNeeded(jv?.default_brain_state, jvSendAnyway)) { jvFirst = chip ?? "text"; return; }
+    if (useJv && verifyFirstNeeded(jv?.default_brain_state, jvSendAnyway)) { jvFirst = chip ? chip.id : "text"; return; }
     jvFirst = null; jvVerify = null;
     const ids = chip ? [] : imgs.map(i => i.image_id);
     if (ids.length && cur && !cur.image_consented) { imgAsk = true; return; }
-    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip, content: chip ? $_(CHIPS.find(c => c.kind === chip)!.label) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length, sessions_used: [], ses_refs: [] };
+    const stubUser: Message = { message_id: -1, conversation_id: convId ?? -1, role: "user", reply_to_message_id: null, chip_kind: chip ? (chip.origin ?? "custom") : null, chip_label: chip ? chipName(chip) : null, content: chip ? chipName(chip) : text!, status: "completed", model_name: null, error_code: null, context_truncated: null, context_doc_truncated: null, docs_used: [], doc_refs: [], image_count: ids.length, sessions_used: [], ses_refs: [] };
     const stubAi: Message = { ...stubUser, message_id: -2, role: "assistant", content: "", status: "streaming", chip_kind: null };
-    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip, provider: useJv ? "javis" : provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
+    const params: api.AskParams = { session_id: active, conversation_id: convId, text, chip_id: chip ? chip.id : null, provider: useJv ? "javis" : provider, ui_lang: lang, attach_document_ids: docs.map(d => d.document_id), attach_image_ids: ids, attach_session_ids: ses.map(s => s.session_id) };
     if (!chip) input = "";
     stubAi.message_id = -2;
     imgNote = null;
@@ -577,6 +593,13 @@
     else if (e.key === "End") go(items.length - 1);
     else if (e.key === "Tab") pop = null;
   }
+  async function openMore() {
+    if (pop === "more") { closePop(); return; }
+    pop = "more";
+    await tick();
+    menuEl?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+  }
+  function onMoreKey(e: KeyboardEvent) { if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); void openMore(); } }
   function onClipKey(e: KeyboardEvent) {
     if (e.key === "ArrowDown" && pop !== "attach" && !useJv && !docConsentMissing() && ready) { e.preventDefault(); void openAttach(); }
   }
@@ -611,8 +634,8 @@
 
   onDestroy(() => { clearTimeout(copiedTimer); clearTimeout(toastTimer); for (const i of imgs) void api.imageRemove(i.image_id).catch(() => {}); });
   // Cai dat Javis co the doi o cua so chinh trong luc popup dang mo: nap lai trang thai khi cua so duoc chu y.
-  const onFocus = () => { if (useJv) void refreshJv(); };
-  onMount(() => { reload().catch(e => (errCode = String(e))); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); });
+  const onFocus = () => { void loadChips(); if (useJv) void refreshJv(); };
+  onMount(() => { void loadChips(); reload().catch(e => (errCode = String(e))); window.addEventListener("focus", onFocus); return () => window.removeEventListener("focus", onFocus); });
 </script>
 
 {#snippet infoBtn()}
@@ -741,7 +764,7 @@
             </div>
           {:else if !jvWork(m)}
           <div class="bw">
-            <div class="bub">{#if m.role === "assistant" && (m.doc_refs?.length || m.ses_refs?.length)}{#each splitCitations(m.content, m.doc_refs, m.ses_refs) as part}{#if part.kind === "ses"}{@const su = sesOfLabel(m, part.ses)}{#if su?.session_id && convId !== null}<button type="button" class="cite" data-testid="ses-cite" title={$_("ask.ses.cite", { values: { label: part.label } })} aria-label={$_("ask.ses.cite", { values: { label: part.label } })} onclick={() => openSesCite(m, part.ses, part.time)}>{part.label}</button>{:else}<span class="cite dead" data-testid="ses-cite-dead" title={$_("ask.ses.deleted", { values: { name: su?.session_name ?? part.label } })}>{part.label}</span>{/if}{:else if part.kind === "chip"}<button type="button" class="cite" title={$_("ask.doc.cite", { values: { label: part.label } })} aria-label={$_("ask.doc.cite", { values: { label: part.label } })} onclick={() => openCite(m, part.doc, part.anchor)}>{part.label}</button>{:else}{part.text}{/if}{/each}{:else}{m.content}{/if}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
+            <div class="bub">{#if m.role === "assistant" && (m.doc_refs?.length || m.ses_refs?.length)}{#each splitCitations(m.content, m.doc_refs, m.ses_refs) as part}{#if part.kind === "ses"}{@const su = sesOfLabel(m, part.ses)}{#if su?.session_id && convId !== null}<button type="button" class="cite" data-testid="ses-cite" title={$_("ask.ses.cite", { values: { label: part.label } })} aria-label={$_("ask.ses.cite", { values: { label: part.label } })} onclick={() => openSesCite(m, part.ses, part.time)}>{part.label}</button>{:else}<span class="cite dead" data-testid="ses-cite-dead" title={$_("ask.ses.deleted", { values: { name: su?.session_name ?? part.label } })}>{part.label}</span>{/if}{:else if part.kind === "chip"}<button type="button" class="cite" title={$_("ask.doc.cite", { values: { label: part.label } })} aria-label={$_("ask.doc.cite", { values: { label: part.label } })} onclick={() => openCite(m, part.doc, part.anchor)}>{part.label}</button>{:else}{part.text}{/if}{/each}{:else}{m.role === "user" && m.chip_label ? m.chip_label : m.content}{/if}{#if m.status === "streaming" && !m.content}<span class="dots" aria-label={$_("ai.thinking")}>…</span>{/if}</div>
             {#if m.role === "assistant" && m.status === "completed"}
               {@const done = copiedId === m.message_id}
               <button type="button" class="cp" class:done={done} title={$_(done ? "ask.copied" : "ask.copy")} aria-label={$_(done ? "ask.copied" : "ask.copy")} onclick={() => copy(m.message_id, m.content)}><Icon name={done ? "check" : "copy"} /></button>
@@ -876,11 +899,22 @@
       {/if}
     {/if}
     <ImageTray images={imgs} preparing={imgPrep} onRemove={removeImg} />
-    <div class="chips" role="group" aria-label={$_("ai.chips")}>
-      {#each CHIPS as c (c.kind)}
-        <button type="button" class="btn sm pill" disabled={blocked || imgs.length > 0} onclick={() => startAsk(c.kind)}>{$_(c.label)}</button>
+    <div class="chips" role="group" aria-label={$_("ai.chips")} bind:clientWidth={chipsW} data-testid="ask-chips">
+      {#each chips.slice(0, shown) as c (c.id)}
+        <button type="button" class="btn sm pill" data-testid="ask-chip" disabled={blocked || imgs.length > 0} onclick={() => startAsk(c)}>{chipName(c)}</button>
       {/each}
+      {#if shown < chips.length}
+        <button type="button" class="btn sm pill" bind:this={moreEl} data-pop-zone="more" data-testid="ask-chip-more" aria-haspopup="menu" aria-expanded={pop === "more"} disabled={blocked || imgs.length > 0} onclick={() => void openMore()} onkeydown={onMoreKey}>{$_("ask.chip.more")}</button>
+      {/if}
       {#if !lineShown}<span class="iwr">{@render infoBtn()}</span>{/if}
+      {#if pop === "more"}
+        <div class="pop amenu mm" role="menu" tabindex="-1" bind:this={menuEl} data-pop-zone="more" aria-label={$_("ask.chip.more")} onkeydown={onMenuKey} data-testid="ask-chip-menu">
+          {#each chips.slice(shown) as c (c.id)}
+            <button type="button" class="mi" role="menuitem" tabindex="-1" data-testid="ask-chip-item" onclick={() => { closePop(false); startAsk(c); }}>{chipName(c)}</button>
+          {/each}
+        </div>
+      {/if}
+      <div class="meas" aria-hidden="true" bind:this={measureEl}>{#each chips as c (c.id)}<span class="btn sm pill">{chipName(c)}</span>{/each}</div>
     </div>
     {#if useJv}<p class="fh" data-testid="jv-text-only"><Icon name="text" /><span>{busy ? $_("ask.jv.one_at_a_time") : $_("ask.jv.text_only")}</span></p>{/if}
     <div class="inbox">
@@ -1033,7 +1067,10 @@
   .banner .hint{font-size:11px;line-height:1.35}
   /* Chan: dong tai lieu, chip nhanh, o nhap */
   .pfoot{flex:none;display:flex;flex-direction:column;gap:6px;margin-top:8px}
-  .chips{display:flex;gap:6px;align-items:center;min-height:24px;flex-wrap:wrap}
+  .chips{display:flex;gap:6px;align-items:center;min-height:24px;flex-wrap:nowrap;position:relative}
+  .chips .meas{position:absolute;left:0;top:0;visibility:hidden;pointer-events:none;display:flex;gap:6px;white-space:nowrap;height:0;overflow:hidden}
+  .chips .pill{white-space:nowrap;flex:none}
+  .pop.amenu.mm{left:0;bottom:calc(100% + 6px)}
   .chips .pill{height:24px;padding:0 12px;border-radius:99px;background:transparent;border:1px solid var(--rlt-line);color:var(--rlt-text)}
   .chips .iwr :global(.ibtn){margin:-2px 0}
   .inbox{position:relative;display:flex;align-items:center;gap:4px;height:40px;padding:4px;border:1px solid var(--rlt-line);border-radius:10px;background:var(--rlt-card)}

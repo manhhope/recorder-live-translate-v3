@@ -80,7 +80,7 @@ fn nang_cap_tu_22_len_23_giu_cong_tat_tat_va_hien_thong_bao_dung_mot_lan() {
 
     // May cu: nguoi dung chua tung bat. Nang cap len 23.
     let s = Store::open(&path).unwrap();
-    assert_eq!(s.user_version().unwrap(), 23);
+    assert_eq!(s.user_version().unwrap(), 24);
     assert!(!s.speaker_labels_default().unwrap(), "KHONG duoc tu bat cho nguoi dung cu (AC-N3-01.2)");
     // Ban hien tai (hang so false): khong bao gio hien thong bao.
     assert!(!s.speaker_notice_pending(SPEAKER_LABELS_DEFAULT_ON).unwrap());
