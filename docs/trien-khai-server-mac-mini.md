@@ -1,5 +1,7 @@
 # Triển khai server tài khoản Sayboth trên Mac mini
 
+> **Cập nhật 2026-12-07 (đổi địa chỉ):** bản thử 2 trỏ tới **`https://api.tapme.space`** (Cloudflare Tunnel, cloudflared -> `http://localhost:8787`). Địa chỉ tailnet bên dưới VẪN chạy song song, không tắt, và được giữ lại trong tài liệu này làm lịch sử. Chi tiết, điều kiện và kết quả đo: `docs/doi-dia-chi-tapme-bao-cao.md`.
+
 Ngày: 2026-12-07. Người làm: Developer. Trạng thái: **đã chạy thật trên Mac mini, trong tailnet, chưa mở ra Internet**. Đây vẫn là server MÔ PHỎNG (khóa giả `.invalid`), `blocked_v1` BẬT. Không có khóa Soniox thật nào được cấp hay gọi.
 
 ## 1. Tóm tắt
