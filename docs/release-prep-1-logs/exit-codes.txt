@@ -1,0 +1,9 @@
+cargo-test 0
+cargo-clippy 0
+npm-test-unit 0
+npm-test-i18n 0
+npm-test-api 0
+npm-test-release 0
+check-caps 0
+scan-i18n 0
+playwright 0

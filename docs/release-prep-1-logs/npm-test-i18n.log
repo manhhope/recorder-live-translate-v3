@@ -1,0 +1,24 @@
+
+> recorder-live-translate-v3@3.0.5 test:i18n
+> node --test src/i18n/i18n.test.ts
+
+✔ tap khoa en va pt-PT khop nhau (0 thieu, 0 thua) (1.088125ms)
+✔ diffKeys bao loi khi thieu khoa va khi co khoa thua (1.267834ms)
+✔ moi khoa deu hop le theo quy uoc dat khoa (0.406083ms)
+✔ khong co chuoi gia, trong, placeholder trong en va pt-PT (1.690917ms)
+✔ findFakeStrings bat duoc chuoi gia (0.082084ms)
+✔ 0 ky tu hay chuoi tieng Viet trong en va pt-PT (1.2165ms)
+✔ locale mac dinh la pt-PT bat ke gia tri luu khong hop le (0.052709ms)
+✔ giao dien chay pt-PT mac dinh, doi sang en ngay, khong con chuoi en o pt-PT (8.695417ms)
+✔ thieu khoa o pt-PT roi ve chu tieng Anh va ghi canh bao (AC-49.3) (1.439708ms)
+✔ dinh dang ngay khac nhau dung theo locale (3.172917ms)
+✔ dinh dang so va tien khac nhau dung theo locale (1.182792ms)
+✔ script quet chuoi cung bat duoc chuoi cung va cho qua ma dung i18n (171.249458ms)
+ℹ tests 12
+ℹ suites 0
+ℹ pass 12
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 337.548833

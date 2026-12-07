@@ -1,0 +1,23 @@
+
+> recorder-live-translate-v3@3.0.5 test:release
+> node --test scripts/bump-version.test.mjs scripts/check-sig-version.test.mjs
+
+✔ semver hop le / khong hop le (0.467458ms)
+✔ so sanh semver (0.110542ms)
+✔ sua dong loat 5 file, giu nguyen phan con lai (1.633584ms)
+✔ --dry-run khong ghi file nhung in diff (0.574084ms)
+✔ tu choi semver sai, version khong tang, thieu doi so (0.852708ms)
+✔ tu choi khi cac file dang lech version voi nhau (0.571291ms)
+✔ chay that tren repo hien tai o che do --dry-run khong loi (2.098541ms)
+✔ co version:<VERSION> thi dat (0.4175ms)
+✔ thieu version thi hong (loi Mac 3.0.4) (0.343375ms)
+✔ version khac hoac chi trung tien to thi hong (0.05875ms)
+✔ khong co trusted comment hoac khong phai base64 thi hong (0.053125ms)
+ℹ tests 11
+ℹ suites 0
+ℹ pass 11
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 103.902458

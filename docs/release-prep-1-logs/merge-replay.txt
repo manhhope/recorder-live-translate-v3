@@ -1,0 +1,39 @@
+goc origin/main = 8441ae2d; nhanh release/prep-1-verify2
+[01/13] feat/hoan-thien-1 @ d9da88df: xung dot 6 tep
+    giai package.json: luat tu dong pkg-unit
+    giai src/ai/AiSettingsTab.svelte: tep giai tay da ghi
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+    giai test/e2e/settings-compat.spec.ts: tep giai tay da ghi
+    giai test/e2e/settings.spec.ts: tep giai tay da ghi
+    ap patch di kem extra.patch
+[02/13] feat/tai-khoan-khung @ e19b8e1a: xung dot 5 tep
+    giai Cargo.lock: luat tu dong lock-union
+    giai package.json: luat tu dong pkg-unit
+    giai src/lib/api.ts: luat tu dong concat
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+[03/13] feat/google-id-token @ bc0042d0: sach
+[04/13] feat/google-server-exchange @ 94e120c9: sach
+[05/13] feat/pepper-file @ dd3fee75: sach
+[06/13] feat/google-hardening @ 8c14c77a: sach
+[07/13] feat/drive-server-exchange @ 7f3048cf: sach
+[08/13] feat/n7-thuat-ngu @ 1faf22c9: xung dot 5 tep
+    giai package.json: luat tu dong pkg-unit
+    giai playwright.config.ts: luat tu dong superset
+    giai src/lib/api.ts: luat tu dong concat
+    giai src/locales/en.json: luat tu dong json-union
+    giai src/locales/pt-PT.json: luat tu dong json-union
+[09/13] feat/n2-bien-ban @ cb4f7260: xung dot 1 tep
+    giai package.json: luat tu dong pkg-unit
+[10/13] feat/n5-cuoc-hop @ 97ca5177: xung dot 1 tep
+    giai package.json: luat tu dong pkg-unit
+[11/13] feat/doi-ten-sayboth @ acdac9a6: sach
+[12/13] feat/n3-nhan-nguoi-noi @ 25520d0a: xung dot 3 tep
+    giai crates/rlt-store/src/lib.rs: tep giai tay da ghi
+    giai crates/rlt-store/tests/store.rs: tep giai tay da ghi
+    giai package.json: luat tu dong pkg-unit
+[13/13] chore/license-manhhope @ 8b8df689: xung dot 2 tep
+    giai NOTICE: tep giai tay da ghi
+    giai scripts/gen-notice.mjs: tep giai tay da ghi
+xong: release/prep-1-verify2 = 4713d397baf429cf4aaf746f0148cbf55a7304cd
