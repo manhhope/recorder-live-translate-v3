@@ -1878,6 +1878,7 @@
   "auth.delete.reauth": "Xác nhận bằng Google để xóa tài khoản",
   "auth.delete.notice": "Chúng tôi xóa dữ liệu của bạn phía chúng tôi. Quyền truy cập bạn đã cấp cho ứng dụng vẫn còn trong Tài khoản Google cho đến khi bạn gỡ.",
   "auth.delete.wrongAccount": "Đây là tài khoản Google khác. Hãy dùng tài khoản bạn đang xóa.",
+  "err.account.notAllowed": "Tài khoản Google này chưa nằm trong danh sách thử nghiệm. Hãy đăng nhập bằng tài khoản đã được mời, hoặc nhờ chủ dịch vụ thêm tài khoản của bạn.",
   "err.account.locked": "Tài khoản này đã bị khóa. Hãy liên hệ bộ phận hỗ trợ.",
   "err.account.browser": "Không thể mở trình duyệt. Hãy mở lại trang đăng nhập.",
   "err.account.notconfigured": "Bản dựng này chưa thiết lập đăng nhập tài khoản.",

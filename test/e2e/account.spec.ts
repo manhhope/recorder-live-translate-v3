@@ -71,6 +71,7 @@ test.describe("Cai dat: Tai khoan (dang nhap Google)", () => {
       ["account_offline", "auth.google.offline"],
       ["account_service_down", "auth.google.serviceDown"],
       ["account_server_nonce_used", "err.account.generic"],
+      ["account_server_email_not_allowed", "err.account.notAllowed"],
     ];
     await rlt.open();
     await openAccount(page, rlt);

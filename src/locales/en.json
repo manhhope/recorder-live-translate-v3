@@ -1878,6 +1878,7 @@
   "auth.delete.reauth": "Confirm with Google to delete your account",
   "auth.delete.notice": "We delete your data on our side. The access you gave this app stays in your Google Account until you remove it.",
   "auth.delete.wrongAccount": "This is a different Google account. Use the account you are deleting.",
+  "err.account.notAllowed": "This Google account is not on the test list yet. Sign in with an invited account, or ask the owner to add yours.",
   "err.account.locked": "This account is locked. Contact support.",
   "err.account.browser": "Could not open your browser. Open the sign-in page again.",
   "err.account.notconfigured": "Account sign-in is not set up in this build.",

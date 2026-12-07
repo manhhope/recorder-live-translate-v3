@@ -460,4 +460,13 @@ mod tests {
         assert_eq!(e(503, "idp_unavailable"), AccountError::ServiceDown);
         assert_eq!(e(429, "too_many_attempts"), AccountError::Server { status: 429, code: "too_many_attempts".into() });
     }
+
+    /// Loi that tren may chu thu nghiem: email ngoai danh sach cho phep bi tu choi 403. Ma nay phai ra den giao dien dung chu
+    /// `account_server_email_not_allowed` (xem `src/lib/account-ui.ts`), neu khong nguoi dung chi thay thong bao chung.
+    #[test]
+    fn email_outside_test_list_keeps_a_stable_code_for_the_ui() {
+        let e = AccountClient::server_err(403, &json!({"error": "email_not_allowed"}));
+        assert_eq!(e, AccountError::Server { status: 403, code: "email_not_allowed".into() });
+        assert_eq!(e.code(), "server_email_not_allowed");
+    }
 }
