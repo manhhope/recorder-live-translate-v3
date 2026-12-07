@@ -50,6 +50,11 @@ button{font:inherit;color:inherit;cursor:default}
 .cfg .sel>.i{flex:none}
 .cfg .sel .i{width:14px;height:14px}
 .cfg.lock .sel,.cfg.lock .seg{opacity:.6}
+/* N-7: hang chon du an thuat ngu o man Ghi. Co lop rieng (khong dung .cfg/.sel) de duoc xuong dong, khong day .main rong ra o 720 px. */
+.n7cfg{display:flex;flex-direction:column;gap:6px;margin:8px 14px 0;padding:8px 10px;border:1px solid var(--rlt-line);border-radius:var(--rlt-rc);background:var(--rlt-card);font-size:12px;min-width:0}
+.n7g{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;min-width:0}
+.n7g>label.hint{display:inline-flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0;max-width:100%}
+.n7sel{height:var(--rlt-hc);padding:0 8px;border:1px solid var(--rlt-line);border-radius:var(--rlt-rb);background:var(--rlt-card);color:var(--rlt-text);font-size:12px;min-width:0;max-width:100%}
 .ar2{display:inline-flex;flex:none;color:var(--rlt-text2)}
 .vsep{flex:none;width:1px;height:22px;background:var(--rlt-text2);opacity:.5}
 .fl{font-size:16px;width:20px;text-align:center;line-height:1}

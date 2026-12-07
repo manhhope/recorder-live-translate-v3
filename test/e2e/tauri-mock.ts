@@ -32,6 +32,8 @@ export interface MockSeed {
   exportMissing?: number;
   // Cong tac "Speaker labels (experimental)" luc dau (record_prefs_get); mac dinh tat.
   speakerLabels?: boolean;
+  // N-7: du an thuat ngu co san (de test chon du an o man Ghi).
+  glossaryProjects?: { id: number; name: string }[];
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
   // installNpmMissing = may khong co npm; installFail = lan cai gia thoat loi; installSteps = so lan poll truoc khi xong.
   cli?: Record<string, { path: string | null; version: string | null; status: string }>;
@@ -161,6 +163,8 @@ export function installTauriMock(seed: MockSeed): void {
     // Cai dat cua so phu de (Rust: SubtitleSettings). Tran do trong suot 28 khop OPACITY_MAX (alpha nen >= 0,72).
     subtitle: { display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 28, hidden_from_capture: false } as any,
     speakerLabels: seed.speakerLabels ?? false,
+    // N-7: thuat ngu theo pham vi (Chung / Du an / Cuoc hop). Du lieu gia, nho trong bo nho cua trang.
+    gloss: { terms: [] as any[], projects: (seed.glossaryProjects ?? []).map(p => ({ ...p, note: null, useGlobal: true, sendToSoniox: true, sendToAi: true })) as any[], nextId: 100, sessionProject: {} as Record<string, number | null> },
     segment: { mergeEnabled: true, pauseSeconds: 10, maxWords: 70, maxDurationSeconds: 60 },
     liveSpeakers: {} as Record<string, any[]>,
     perms: { mic: "authorized", screen: "granted", screenProbe: "denied", ax: true, micAnswer: "authorized", ...(seed.perms ?? {}) } as any,
@@ -465,6 +469,56 @@ export function installTauriMock(seed: MockSeed): void {
       return l.highlighted;
     },
     glossary_list: () => [],
+    // N-7 (hop dong: src-tauri/src/glossary, api.ts `glossary*`). Pham vi = { kind: "global" | "project" | "meeting", projectId?, sessionId? }.
+    // Mock giu dung hinh dang tra ve; phan chong lop `effective` va gioi han nam o test Rust (glossary_n7), khong lap lai o day.
+    glossary_terms: (a: any) => {
+      const sc = a.scope ?? { kind: "global" };
+      return clone(state.gloss.terms.filter((t: any) => t.scope === sc.kind && (sc.kind !== "project" || t.projectId === (sc.projectId ?? null)) && (sc.kind !== "meeting" || t.sessionId === (sc.sessionId ?? null))));
+    },
+    glossary_add_in: (a: any) => {
+      const sc = a.scope ?? { kind: "global" }, t = a.term;
+      const id = state.gloss.nextId++;
+      state.gloss.terms.push({ id, termSource: t.termSource, termTarget: t.termTarget ?? null, keepOriginal: !!t.keepOriginal, kind: t.kind ?? "term", pinned: !!t.pinned, scope: sc.kind, projectId: sc.projectId ?? null, sessionId: sc.sessionId ?? null, addedFrom: "manual", sourceLang: t.sourceLang, targetLang: t.targetLang });
+      return id;
+    },
+    glossary_edit: (a: any) => {
+      const t = state.gloss.terms.find((x: any) => x.id === a.id);
+      if (!t) throw "not_found";
+      Object.assign(t, { termSource: a.term.termSource, termTarget: a.term.termTarget ?? null, keepOriginal: !!a.term.keepOriginal, kind: a.term.kind, pinned: !!a.term.pinned });
+    },
+    glossary_promote: (a: any) => {
+      const t = state.gloss.terms.find((x: any) => x.id === a.id);
+      if (!t) throw "not_found";
+      const id = state.gloss.nextId++;
+      state.gloss.terms.push({ ...clone(t), id, scope: a.to.kind, projectId: a.to.projectId ?? null, sessionId: a.to.sessionId ?? null, addedFrom: "promoted" });
+      return { status: "copied", id };
+    },
+    glossary_projects: () => clone(state.gloss.projects.map((p: any) => ({ ...p, termCount: state.gloss.terms.filter((t: any) => t.scope === "project" && t.projectId === p.id).length, sessionCount: 0 }))),
+    glossary_project_create: (a: any) => {
+      if (state.gloss.projects.some((p: any) => p.name === a.name)) throw "project_exists";
+      const id = state.gloss.nextId++;
+      state.gloss.projects.push({ id, name: a.name, note: a.note ?? null, useGlobal: true, sendToSoniox: true, sendToAi: true });
+      return id;
+    },
+    glossary_project_update: (a: any) => { const p = state.gloss.projects.find((x: any) => x.id === a.id); if (!p) throw "not_found"; p.name = a.name; p.note = a.note ?? null; },
+    glossary_project_flags: (a: any) => { const p = state.gloss.projects.find((x: any) => x.id === a.id); if (!p) throw "not_found"; Object.assign(p, { useGlobal: !!a.useGlobal, sendToSoniox: !!a.sendToSoniox, sendToAi: !!a.sendToAi }); },
+    glossary_project_impact: (a: any) => ({ terms: state.gloss.terms.filter((t: any) => t.scope === "project" && t.projectId === a.id).length, meetings: 0 }),
+    glossary_project_delete: (a: any) => {
+      const n = state.gloss.projects.length;
+      state.gloss.projects = state.gloss.projects.filter((p: any) => p.id !== a.id);
+      state.gloss.terms = state.gloss.terms.filter((t: any) => !(t.scope === "project" && t.projectId === a.id));
+      return state.gloss.projects.length < n;
+    },
+    glossary_preview: (a: any) => {
+      const n = state.gloss.terms.length;
+      return { sent: n, skipped: 0, total: n, global: state.gloss.terms.filter((t: any) => t.scope === "global").length, project: state.gloss.terms.filter((t: any) => t.scope === "project").length, meeting: state.gloss.terms.filter((t: any) => t.scope === "meeting").length, chars: 0, conflicts: [] };
+    },
+    glossary_import_csv_in: () => ({ imported: 0, duplicateLines: [], invalidLines: [] }),
+    glossary_export_csv: () => "source,target,keep_original,kind,pinned\n",
+    glossary_check: () => [],
+    glossary_check_lines: () => [],
+    session_set_project: (a: any) => { state.gloss.sessionProject[a.sessionId] = a.projectId ?? null; },
+    session_get_project: (a: any) => state.gloss.sessionProject[a.sessionId] ?? null,
     drive_status: () => ["not_connected", null],
     shell_set_locale: () => undefined,
     shell_set_recording: () => undefined,

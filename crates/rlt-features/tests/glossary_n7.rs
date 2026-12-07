@@ -309,12 +309,24 @@ fn ac_n7_9_6_3000_muc_tinh_nhanh() {
         .unwrap();
     }
     conn.execute_batch("COMMIT").unwrap();
-    let t = Instant::now();
-    let ctx = build_context(&s, &req(Some(p), Meeting::Draft)).unwrap();
-    let ms = t.elapsed().as_millis();
-    assert_eq!(ctx.total, 3000);
-    assert_eq!(ctx.sent + ctx.skipped, 3000);
-    assert!(ms <= 200, "tinh bo hieu luc mat {ms} ms (ban debug)");
+    // Cach do (doi o vong sua review N-7): ngan sach 200 ms cua AC la cho BAN RELEASE. Ban debug cham hon nhieu va rat nhay tai may
+    // (mot lan do don le cho 234 ms luc may co load average 43 vi nhieu cargo/Playwright chay cung), nen: do 7 lan, lay TRUNG VI
+    // (mot lan bi tranh CPU khong lam do), va o ban debug cho he so 5 (1000 ms) de bat loi thuat toan (O(n^2) se tinh bang giay)
+    // ma khong do theo tai may. Chay `cargo test --release -p rlt-features --test glossary_n7` de kiem dung 200 ms cua AC.
+    let mut ms: Vec<u128> = (0..7)
+        .map(|_| {
+            let t = Instant::now();
+            let ctx = build_context(&s, &req(Some(p), Meeting::Draft)).unwrap();
+            let el = t.elapsed().as_millis();
+            assert_eq!(ctx.total, 3000);
+            assert_eq!(ctx.sent + ctx.skipped, 3000);
+            el
+        })
+        .collect();
+    ms.sort_unstable();
+    let median = ms[ms.len() / 2];
+    let budget: u128 = if cfg!(debug_assertions) { 1000 } else { 200 };
+    assert!(median <= budget, "tinh bo hieu luc: trung vi {median} ms > {budget} ms (cac lan do: {ms:?})");
 }
 
 #[test]
