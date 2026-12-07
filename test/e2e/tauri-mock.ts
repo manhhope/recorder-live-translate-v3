@@ -32,6 +32,8 @@ export interface MockSeed {
   exportMissing?: number;
   // Cong tac "Speaker labels (experimental)" luc dau (record_prefs_get); mac dinh tat.
   speakerLabels?: boolean;
+  // N-3 (AC-N3-07.7): true = backend bao 'nguoi dung cu chua xem thong bao nang cap' (Rust tra true chi khi hang so mac dinh BAT, cong tac tat, chua xem).
+  speakerNotice?: boolean;
   // N-7: du an thuat ngu co san (de test chon du an o man Ghi).
   glossaryProjects?: { id: number; name: string }[];
   // N-2: bien ban co san theo phien va ngon ngu (mac dinh khong co bien ban nao). `doc` bo trong = ban nhap mau cua AI.
@@ -165,6 +167,7 @@ export function installTauriMock(seed: MockSeed): void {
     // Cai dat cua so phu de (Rust: SubtitleSettings). Tran do trong suot 28 khop OPACITY_MAX (alpha nen >= 0,72).
     subtitle: { display_mode: "bilingual", font_size_pt: 24, source_color: "#FFFFFF", translation_color: "#FFD60A", opacity_percent: 28, hidden_from_capture: false } as any,
     speakerLabels: seed.speakerLabels ?? false,
+    speakerNotice: seed.speakerNotice ?? false,
     // N-7: thuat ngu theo pham vi (Chung / Du an / Cuoc hop). Du lieu gia, nho trong bo nho cua trang.
     // N-2: bien ban (Rust: minutes_* va ai_minutes_*). Khoa = `${sessionId}|${lang}`; moi muc giu doc hien tai, ban AI goc va ban truoc.
     minutes: {} as Record<string, { lang: string; doc: any; aiDoc: any | null; prev: any | null; provider: string | null }>,
@@ -421,8 +424,8 @@ export function installTauriMock(seed: MockSeed): void {
       sp.displayName = name || null;
     },
     // N-3: sua / gop nhan nguoi noi. Du lieu gia: nhan sua tay theo dong va quan he gop theo nguoi noi, session_get tinh nhan hieu luc.
-    speaker_notice_get: () => false,
-    speaker_notice_seen: () => undefined,
+    speaker_notice_get: () => !!state.speakerNotice,
+    speaker_notice_seen: () => { state.speakerNotice = false; },
     speaker_merge_suggestions: () => [],
     speaker_counters_get: (a) => {
       const n3 = state.n3[a.sessionId] ?? { manual: {}, merged: {} };

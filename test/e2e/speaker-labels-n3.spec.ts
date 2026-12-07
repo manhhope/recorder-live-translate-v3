@@ -75,12 +75,46 @@ test.describe("Nhan nguoi noi N-3: xuat file", () => {
   });
 });
 
+async function toTranslateTab(page: Page, rlt: Rlt) {
+  await rlt.nav("nav.settings").click();
+  await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
+}
+
 test.describe("Nhan nguoi noi N-3: cai dat", () => {
   test("thong bao nang cap khong hien khi backend tra false, doan rieng tu luon hien", async ({ page, rlt }) => {
     await rlt.open(seed);
     await rlt.nav("nav.settings").click();
     await page.getByRole("navigation", { name: rlt.t("nav.settings") }).getByRole("button", { name: rlt.t("set.tab.translate") }).click();
     await expect(page.getByTestId("spk-privacy")).toBeVisible();
+    await expect(page.getByTestId("spk-notice")).toHaveCount(0);
+  });
+
+  // AC-N3-07.7 (review N-3 muc 9.6): hop thoai nang cap "Bat" / "De tat". Backend that chi tra `true` khi hang so mac dinh doi sang BAT
+  // (hien la TAT, nen o ban phat hanh nay thong bao khong bao gio hien); e2e nay kiem phan giao dien bang cach seed `speakerNotice`.
+  test("thong bao nang cap: hien khi backend bao chua xem; 'Bat' bat cong tac roi danh dau da xem", async ({ page, rlt }) => {
+    await rlt.open({ ...seed, speakerNotice: true });
+    await toTranslateTab(page, rlt);
+    await expect(page.getByTestId("spk-notice")).toBeVisible();
+    await expect(page.getByTestId("spk-toggle")).not.toBeChecked();
+    await page.getByTestId("spk-notice-on").click();
+    await expect(page.getByTestId("spk-notice")).toHaveCount(0);
+    await expect(page.getByTestId("spk-toggle")).toBeChecked();
+    expect((await rlt.calls("record_prefs_set")).at(-1)!.args.prefs.speakerLabels).toBe(true);
+    expect((await rlt.calls("speaker_notice_seen")).length).toBe(1);
+  });
+
+  test("thong bao nang cap: 'De tat' giu cong tac tat, danh dau da xem, khong hien lai khi mo lai tab", async ({ page, rlt }) => {
+    await rlt.open({ ...seed, speakerNotice: true });
+    await toTranslateTab(page, rlt);
+    await expect(page.getByTestId("spk-notice")).toBeVisible();
+    await page.getByTestId("spk-notice-off").click();
+    await expect(page.getByTestId("spk-notice")).toHaveCount(0);
+    await expect(page.getByTestId("spk-toggle")).not.toBeChecked();
+    expect(await rlt.calls("record_prefs_set")).toHaveLength(0);
+    expect((await rlt.calls("speaker_notice_seen")).length).toBe(1);
+    await rlt.nav("nav.record").click();
+    await toTranslateTab(page, rlt);
+    await expect(page.getByTestId("spk-card")).toBeVisible();
     await expect(page.getByTestId("spk-notice")).toHaveCount(0);
   });
 });

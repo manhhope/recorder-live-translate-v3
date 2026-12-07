@@ -72,7 +72,8 @@ test.describe("Danh sach phien, tim kiem, xuat", () => {
         await page.getByRole("dialog").getByRole("button", { name: rlt.t("exp.go") }).click();
         await expect(page.getByText(rlt.t("exp.saved", { path: `/Users/test/Documents/s-weekly.${fmt}` }))).toBeVisible();
         const [call] = await rlt.calls("session_export");
-        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null, withSpeakers: true });
+        // N-3: lenh xuat gui them `speakerNote` (mac dinh true: ghi chu "nhan do may doan"); phien nay khong co nguoi noi nen khong co o chon.
+        expect(call.args).toEqual({ sessionId: "s-weekly", format: fmt, content, uiLang: "en", dir: null, withSpeakers: true, speakerNote: true });
       });
     }
   }

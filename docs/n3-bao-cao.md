@@ -70,3 +70,44 @@ Kiem tra mac dinh TAT: `speakers_n3.rs` (hang so la false, thong bao nang cap kh
 - Khoa Soniox va mau giong co dong y, de chay thu that va do muc 8 (chua lam).
 - Quyet dinh review va merge.
 - Xem giao dien tren may that (hop chip, thanh hoan tac, goi y, xuat file). Test e2e chi chay voi lop Tauri gia.
+
+## Vong sua sau review NO-GO (vong 1/3): R-1, R-2, R-3, N-3
+
+Nguon: `docs/review-n3.md` muc 9 (muc 9.9: 34 test Playwright do vi lop Tauri gia thieu lenh cua N-2 va N-7) va `docs/review-n7-n2-n5-doi-ten.md` (R-1 den R-3). Nhanh nay nhan bang merge `feat/n2-bien-ban` (commit `cb4f726`, da co mock N-7 va N-2 co trang thai). N-3 dung tren N-2, khong dung tren N-5, nen khong co mock `meeting_*`.
+
+### Merge va xung dot duy nhat
+
+`git merge --no-ff feat/n2-bien-ban` (khong rebase, khong force-push). Xung dot o `test/e2e/tauri-mock.ts`: nhanh n3 co san mock RONG cho `glossary_projects`, `glossary_preview`, `session_get_project`, `minutes_langs`, `minutes_get`, `minutes_sessions`. Giu ban mock co trang thai cua n2 va bo cac mock rong cua n3 (khong de trung khoa; da kiem khong con khoa nao lap). Commit merge `35a0ad7`.
+
+### R-1 Lop gia Tauri
+
+Doi chieu `generate_handler![...]` o dau nhanh voi mock: ngoai 23 lenh cu da liet ke o `docs/n7-bao-cao.md` (khong thuoc chuoi nay), khong con lenh nao chua mock; 11 lenh `speaker_*` va `speakers_list` da co san mock tu truoc.
+
+### R-2 Test do con lai
+
+Sau merge con 12 test do cua `sessions.spec.ts` (xuat MD, TXT, SRT, DOCX x noi dung): lenh `session_export` o N-3 gui them `speakerNote` (o "nhan do may doan", mac dinh bat), test cu ky vong khong co truong nay. Day la thay doi dung cua san pham, nen cap nhat ky vong (`speakerNote: true`), khong xoa hay bo qua. Truoc do 12 test nay nam lan trong 34 test do ma review da thay.
+
+### N-3 e2e cho thong bao nang cap "Bat" / "De tat" (review muc 9.6)
+
+Lam duoc ngay, nen da lam. Rust that chi tra `speaker_notice_get = true` khi hang so mac dinh doi sang BAT (nay la TAT) nen o ban phat hanh ban dau thong bao khong bao gio hien; test kiem phan GIAO DIEN bang cach seed `speakerNotice` o lop gia (them seed va `speaker_notice_get/seen` co trang thai trong `tauri-mock.ts`). Hai test moi trong `speaker-labels-n3.spec.ts`: (1) "Bat" bat cong tac, ghi `record_prefs_set(speakerLabels=true)`, danh dau da xem, an thong bao; (2) "De tat" giu cong tac tat, khong ghi tuy chon, danh dau da xem, khong hien lai khi mo lai tab. Chua kiem: hanh vi Rust thuc (chi co test store `speakers_n3.rs`); can e2e that khi chu doi hang thanh `true`.
+
+### Ghi chu theo goi y cua review: commit `40bf629`
+
+Commit `40bf629` ("sua hai canh bao clippy") khong chi sua mot tep test: no doi `crates/rlt-store/tests/speakers_n3.rs` (mot dong, khang dinh hang so) VA mot dong ma san pham `src-tauri/src/session/records.rs` (them `#[allow(...)]` cho canh bao `export_bytes` nhieu doi so). Khong doi hanh vi.
+
+### R-3 Ket qua that tai dau nhanh sau sua
+
+| Lenh | Ket qua |
+|---|---|
+| `RLT_E2E_PORT=4415 npx playwright test` (chromium + chromium-win, toan bo) | **693 qua, 0 do, 204 bo qua** (204 = so test bo qua cua goc, ly do chua dieu tra) |
+| `npm run test:unit` | 247 qua, 0 do |
+| `npm run test:i18n` | 12 qua, 0 do |
+| `npm run scan:i18n` | 0 chuoi cung |
+
+Vong nay khong doi ma Rust cua N-3 ngoai nhung gi da merge tu n2, nen chua chay lai bo test Rust o dau nhanh nay.
+
+### CAU HOI CHO CHU (khong lam, cho quyet dinh)
+
+1. **SRT thieu chu thich "nhan do may doan"** (AC-N3-06.3 yeu cau TXT, MD, SRT, DOCX; code moi chi lam TXT, MD, DOCX). Chu chap nhan lech (SRT khong co dong dau file, vi SRT khong co cho cho dong ghi chu ma khong lam hong phu de) hay muon bat them? Neu them: de xuat gan chu thich vao khoi phu de dau tien hoac mot muc phu de rieng o 00:00:00.
+2. **`spk.minutes.unknown` va quy tac "Chua ro nguoi noi"** (AC-N3-08.2, 08.3, 08.7) chua noi vao giao dien hay prompt bien ban; chuoi dang chet. Chu muon lam trong N-3 hay hoan sang dot sau (hien chi co ghi chu canh bao `spk.minutes.warn` va dau "cu")?
+3. **`spk.rec.hint.noisy`**: spec coi la tin hieu "nhieu tieng on" nhung chua co tin hieu nao de phat. Chu chap nhan hoan lai den khi co tin hieu, hay muon dinh nghia tin hieu ngay bay gio?
