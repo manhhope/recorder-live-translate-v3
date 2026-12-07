@@ -5,13 +5,13 @@
 
 use super::display_merge::{DisplayMergeCfg, DisplayMerger};
 use rlt_core::{
-    start_session, ActivityLog, ActivitySource, AudioError, AudioSource, AudioSourceKind,
-    AudioSourceProvider, CoreError, CoreEvent, DeviceEvent, LineSource, PartialLine, SessionConfig,
-    SessionHandle, SessionState,
+    start_session, ActivityLog, AudioError, AudioSource, AudioSourceKind, AudioSourceProvider,
+    CoreError, CoreEvent, DeviceEvent, PartialLine, SessionConfig, SessionHandle, SessionState,
+    SourceMask,
 };
 use rlt_features::glossary;
 use rlt_features::usage::{local_date_now, record_usage, UsageRecord};
-use rlt_platform::mix::{LevelFn, MixedSource, TappedSource};
+use rlt_platform::mix::{LevelFn, SwitchableSource, TappedSource};
 use rlt_secrets::{SecretKind, SecretStore, SecretValue};
 use rlt_soniox::{Auth, Event as SonioxEvent, SessionSettings, SonioxConfig, SonioxError};
 use rlt_store::Store;
@@ -184,6 +184,7 @@ type BuiltSource = (
     Option<&'static str>,
     Option<Arc<ActivityLog>>,
     Option<&'static str>,
+    SourceMask,
 );
 
 /// Ket qua chan doan WebSocket (`soniox_diag_realtime`). `detail` la ly do ky thuat da che khoa.
@@ -520,7 +521,7 @@ fn classify_core(e: &CoreError) -> ErrKind {
         CoreError::Audio(a) => classify_audio(a),
         CoreError::Store(_) => ErrKind::Storage,
         CoreError::RecordingExists => ErrKind::Storage,
-        CoreError::Transition(_) | CoreError::Closed => ErrKind::Internal,
+        CoreError::Transition(_) | CoreError::Closed | CoreError::NoSource => ErrKind::Internal,
     }
 }
 
@@ -828,55 +829,69 @@ impl SessionService {
         (built.context, built.sent, built.skipped)
     }
 
+    /// Dung nguon theo che do luc bat dau. LUON la `SwitchableSource` (du chi mot nguon) de cong tac Micro / Am thanh he
+    /// thong doi duoc giua phien; nguon tat luc bat dau chi la chua mo, bat giua phien thi mo qua `provider`.
     fn build_source(&self, mode: RecordMode, on_level: LevelFn) -> Result<BuiltSource, AudioError> {
-        let (inner, kind, label, activity): (Box<dyn AudioSource>, _, _, _) = match mode {
+        let (sys, mic, kind, label, notice): (
+            Option<Box<dyn AudioSource>>,
+            Option<Box<dyn AudioSource>>,
+            AudioSourceKind,
+            Option<&'static str>,
+            Option<&'static str>,
+        ) = match mode {
             RecordMode::Mic => (
-                self.provider.open(AudioSourceKind::Microphone)?,
+                None,
+                Some(self.provider.open(AudioSourceKind::Microphone)?),
                 AudioSourceKind::Microphone,
                 None,
                 None,
             ),
             RecordMode::System => (
-                self.provider.open(AudioSourceKind::System)?,
+                Some(self.provider.open(AudioSourceKind::System)?),
+                None,
                 AudioSourceKind::System,
                 None,
                 None,
             ),
             RecordMode::Mixed => {
-                let log = ActivityLog::new();
-                let sys_raw = self.provider.open(AudioSourceKind::System)?;
-                let mic = match self.provider.open(AudioSourceKind::Microphone) {
-                    Ok(m) => m,
+                let sys = self.provider.open(AudioSourceKind::System)?;
+                match self.provider.open(AudioSourceKind::Microphone) {
+                    Ok(m) => (
+                        Some(sys),
+                        Some(m),
+                        AudioSourceKind::System,
+                        Some("mixed"),
+                        None,
+                    ),
                     // Khong co micro: ha xuong chi am thanh he thong va bao nguoi dung (khong tu choi bat dau phien).
                     Err(e) if audio_start_code(&e) == "no_mic" => {
                         log_event("mixed_fallback_system_only", &[("detail", e.to_string())]);
-                        return Ok((
-                            Box::new(TappedSource::new(sys_raw, on_level)),
+                        (
+                            Some(sys),
+                            None,
                             AudioSourceKind::System,
                             None,
-                            None,
                             Some("mixed_no_mic"),
-                        ));
+                        )
                     }
                     Err(e) => return Err(e),
-                };
-                let sys = ActivitySource::new(sys_raw, LineSource::System, log.clone());
-                let mic = ActivitySource::new(mic, LineSource::Mic, log.clone());
-                // Tron xong khong con biet ai noi, nen moi dong duoc gan nguon theo nang luong tung nguon (rlt-core::mix).
-                (
-                    Box::new(MixedSource::new(Box::new(sys), Box::new(mic))),
-                    AudioSourceKind::System,
-                    Some("mixed"),
-                    Some(log),
-                )
+                }
             }
         };
+        let mask = SourceMask {
+            mic: mic.is_some(),
+            system: sys.is_some(),
+        };
+        // Nhat ky nang luong theo tung nguon: moi dong duoc gan nguon theo nguon dang noi (ke ca sau khi bat/tat giua phien).
+        let log = ActivityLog::new();
+        let switchable = SwitchableSource::new(self.provider.clone(), [sys, mic], Some(log.clone()));
         Ok((
-            Box::new(TappedSource::new(inner, on_level)),
+            Box::new(TappedSource::new(Box::new(switchable), on_level)),
             kind,
             label,
-            activity,
-            None,
+            Some(log),
+            notice,
+            mask,
         ))
     }
 
@@ -895,7 +910,7 @@ impl SessionService {
         let auth = self.read_key()?;
         let level_sink = sink.clone();
         let on_level: LevelFn = Arc::new(move |l| level_sink(UiEvent::Level { level: l }));
-        let (source, kind, label, activity, notice) =
+        let (source, kind, label, activity, notice, mask) =
             self.build_source(p.mode, on_level).map_err(|e| {
                 let code = audio_start_code(&e);
                 log_event(
@@ -937,6 +952,7 @@ impl SessionService {
         cfg.source_kind = kind;
         cfg.audio_mode = label;
         cfg.activity = activity;
+        cfg.initial_sources = Some(mask);
         cfg.drain_timeout = self.drain_timeout;
         cfg.local_audio_dir = self
             .data_dir
@@ -1015,6 +1031,7 @@ impl SessionService {
         let a = g.as_ref().ok_or_else(|| "not_recording".to_string())?;
         f(&a.handle).map_err(|e| match e {
             CoreError::Transition(_) => "invalid_state".to_string(),
+            CoreError::NoSource => "no_source".to_string(),
             _ => "session_closed".to_string(),
         })
     }
@@ -1035,8 +1052,31 @@ impl SessionService {
     }
 
     /// Bat/tat mot nguon (micro / am thanh he thong) giua phien.
-    pub async fn set_source(&self, _kind: AudioSourceKind, _on: bool) -> Result<(), String> {
-        Err("not_supported".into())
+    /// Tat het = Tam dung (dong luong Soniox, khong tinh tien); bat lai mot nguon = luong Soniox moi. Loi mo thiet bi
+    /// (thieu quyen macOS...) tra ma loi ro (`permission_screen`, `permission_mic`, `audio_device`...) va khong doi gi.
+    pub async fn set_source(&self, kind: AudioSourceKind, on: bool) -> Result<(), String> {
+        // Lay bo nhan ket qua duoi khoa roi NHA khoa truoc khi cho tac vu nen mo/dong thiet bi.
+        let rx = self.with_handle(|h| h.set_source_begin(kind, on))?;
+        match rx.await {
+            Ok(Ok(())) => Ok(()),
+            Ok(Err(CoreError::Audio(a))) => {
+                let code = audio_start_code(&a);
+                log_event(
+                    "source_toggle_failed",
+                    &[
+                        ("kind", format!("{kind:?}")),
+                        ("on", on.to_string()),
+                        ("code", code.into()),
+                        ("detail", a.to_string()),
+                    ],
+                );
+                Err(code.to_string())
+            }
+            Ok(Err(CoreError::Transition(_))) => Err("invalid_state".into()),
+            Ok(Err(CoreError::NoSource)) => Err("no_source".into()),
+            Ok(Err(CoreError::Closed)) | Err(_) => Err("session_closed".into()),
+            Ok(Err(other)) => Err(classify_core(&other).code().to_string()),
+        }
     }
 
     pub fn pause(&self) -> Result<(), String> {

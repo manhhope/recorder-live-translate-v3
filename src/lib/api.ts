@@ -81,6 +81,9 @@ export function newChannel(onEvent: (e: UiEvent) => void): Channel<UiEvent> {
 export const sessionStart = (params: StartParams, onEvent: Channel<UiEvent>) => invoke<string>("session_start", { params, onEvent });
 export const sessionPause = () => invoke<void>("session_pause");
 export const sessionResume = () => invoke<void>("session_resume");
+/** Cong tac Micro / Am thanh he thong giua phien. Loi (thieu quyen macOS...) la ma `err.*`; khong doi gi khi loi. */
+export const sessionSetSource = (kind: "mic" | "system", on: boolean) =>
+  invoke<void>("session_set_source", { kind, on });
 export const sessionStop = () => invoke<void>("session_stop");
 export const sessionNew = () => invoke<boolean>("session_new");
 export const sessionState = () => invoke<[string, string | null]>("session_state");

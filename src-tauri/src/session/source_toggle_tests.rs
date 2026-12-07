@@ -53,9 +53,6 @@ impl Rig {
     fn capturing(&self, k: AudioSourceKind) -> bool {
         self.side(k).started.load(Ordering::SeqCst)
     }
-    fn starts(&self, k: AudioSourceKind) -> usize {
-        self.side(k).starts.load(Ordering::SeqCst)
-    }
     fn fail_start(&self, k: AudioSourceKind, e: Option<AudioError>) {
         *self.side(k).fail.lock().unwrap() = e;
     }
