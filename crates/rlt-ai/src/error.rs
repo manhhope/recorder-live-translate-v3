@@ -64,6 +64,10 @@ pub enum AiError {
     /// `javis_connection_lost`, `javis_server_error`, `javis_forbidden`, `javis_agent_not_found`, `javis_no_images`...
     /// Chi giu MA, khong giu noi dung may chu, token hay duong brain.
     Javis(&'static str),
+    /// Loi chip hanh dong nhanh (US-160..165): `chip_name_empty`, `chip_name_long`, `chip_name_dup`, `chip_prompt_empty`,
+    /// `chip_prompt_long`, `chip_window_range`, `chip_var_unknown`, `chip_expanded`, `chip_limit_reached`,
+    /// `chip_not_found`, `chip_no_default`, `chip_invalid`, `chip_no_content`. Chi giu MA.
+    Chip(&'static str),
 }
 
 impl AiError {
@@ -94,7 +98,8 @@ impl AiError {
             AiError::Doc(code)
             | AiError::Image(code)
             | AiError::Ses(code)
-            | AiError::Javis(code) => code,
+            | AiError::Javis(code)
+            | AiError::Chip(code) => code,
         }
     }
 }

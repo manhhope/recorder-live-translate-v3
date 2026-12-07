@@ -13,6 +13,7 @@
     "core:event:allow-listen",
     "core:event:allow-unlisten",
     "allow-ai-get-settings",
+    "allow-ai-chips-list",
     "allow-ai-accept-consent",
     "allow-ai-list-conversations",
     "allow-ai-list-messages",

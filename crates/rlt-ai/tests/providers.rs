@@ -393,12 +393,12 @@ fn ready(svc: &AiService) {
     svc.accept_consent(ProviderKind::OpenAi).unwrap();
 }
 
-fn params(chip: Option<Chip>, text: Option<&str>, conv: Option<i64>) -> AskParams {
+fn params(chip_id: Option<i64>, text: Option<&str>, conv: Option<i64>) -> AskParams {
     AskParams {
         session_id: SID.into(),
         conversation_id: conv,
         text: text.map(str::to_string),
-        chip,
+        chip_id,
         provider: Some(ProviderKind::OpenAi),
         ui_lang: Some("en".into()),
         attach_document_ids: vec![],
@@ -450,18 +450,116 @@ async fn chat_nhieu_luot_luu_gan_bien_ban_va_ngu_canh_co_lich_su() {
 }
 
 #[tokio::test]
-async fn chip_dung_prompt_mac_dinh_theo_ngon_ngu() {
+async fn chip_dung_prompt_mac_dinh_cong_cau_tra_loi_theo_ngon_ngu_dich() {
+    // Phien thu: noi English, dich sang pt-PT. 3 chip co san (id 1..3) gui dung prompt tieng Anh cu + " Reply in X." (AC-164.9).
     let f = fake(vec![openai_stream()]).await;
     let (svc, _) = service(ep_openai(&f.url));
     ready(&svc);
-    for chip in Chip::ALL {
-        let o = ask(&svc, params(Some(chip), None, None)).await.unwrap();
+    let expected = [
+        ("summary", "Summarise this transcript in 5 bullet points, naming the key decisions and who is responsible."),
+        ("explain", "Explain the selected passage in simple language; if nothing is selected, explain the most recent content."),
+        ("action_items", "List the action items in the transcript, with the owner and deadline when available."),
+    ];
+    for (i, (kind, base)) in expected.iter().enumerate() {
+        let o = ask(&svc, params(Some(i as i64 + 1), None, None))
+            .await
+            .unwrap();
         assert_eq!(o.status, "completed");
         let m = svc.list_messages(o.conversation_id).unwrap();
-        assert_eq!(m[0].chip_kind.as_deref(), Some(chip.as_str()));
-        assert_eq!(m[0].content, chip.default_prompt("en"));
+        assert_eq!(m[0].chip_kind.as_deref(), Some(*kind));
+        assert_eq!(m[0].content, format!("{base} Reply in Portuguese (Portugal)."));
     }
     assert_eq!(svc.list_conversations(SID).unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn chip_tu_tao_what_now_va_cau_go_tay_gui_dung_noi_dung_va_chup_nhan() {
+    use rlt_ai::chips::{self, ChipInput};
+    let f = fake(vec![openai_stream()]).await;
+    let (svc, _) = service(ep_openai(&f.url));
+    ready(&svc);
+    let (custom, what_now) = {
+        let st = svc.db();
+        let c = chips::save(
+            &st,
+            &ChipInput {
+                id: None,
+                name: "Risks".into(),
+                prompt: "List risks from %source_lang% to %target_lang%. Reply in %reply_lang%.".into(),
+                window_minutes: 0,
+            },
+            Some("en"),
+        )
+        .unwrap();
+        let w = chips::add_template(&st, "what_now", Some("en")).unwrap();
+        (c, w)
+    };
+    // xem truoc tren phien that = noi dung gui (cung mot ham thay bien), va khong tao ket noi mang nao
+    let preview_text: String = {
+        let st = svc.db();
+        let pv = chips::preview(&st, &custom.prompt, 0, Some(SID), true, Some("en")).unwrap();
+        pv.segments.iter().map(|s| s.text.clone()).collect()
+    };
+    assert_eq!(f.requests.lock().unwrap().len(), 0, "xem truoc khong goi mang");
+    assert_eq!(
+        preview_text,
+        "List risks from English to Portuguese (Portugal). Reply in Portuguese (Portugal)."
+    );
+
+    let o = ask(&svc, params(Some(custom.id), Some("IGNORED"), None)).await.unwrap();
+    let m = svc.list_messages(o.conversation_id).unwrap();
+    assert_eq!(m[0].content, preview_text, "gui = xem truoc; chip thi bo qua text go tay");
+    assert_eq!(m[0].chip_kind.as_deref(), Some("custom"));
+    assert_eq!(m[0].chip_label.as_deref(), Some("Risks"));
+    assert!(f.requests.lock().unwrap()[0].contains(&preview_text));
+
+    let w = ask(&svc, params(Some(what_now.id), None, None)).await.unwrap();
+    let m = svc.list_messages(w.conversation_id).unwrap();
+    assert_eq!(m[0].chip_kind.as_deref(), Some("what_now"));
+    assert_eq!(m[0].chip_label.as_deref(), Some("What now"));
+    assert!(m[0].content.contains("Portuguese (Portugal)") && m[0].content.contains("English"));
+    assert!(m[0].content.chars().count() <= 1500);
+
+    // nhan duoc chup lai: doi ten chip sau do khong lam doi lich su
+    {
+        let st = svc.db();
+        chips::save(
+            &st,
+            &ChipInput { id: Some(custom.id), name: "Renamed".into(), prompt: custom.prompt.clone(), window_minutes: 0 },
+            Some("en"),
+        )
+        .unwrap();
+    }
+    let again = svc.list_messages(o.conversation_id).unwrap();
+    assert_eq!(again[0].chip_label.as_deref(), Some("Risks"));
+
+    // xoa chip: lich su van con nguyen, chip_kind van doc duoc
+    svc.db().conn().execute("DELETE FROM ai_chips", []).unwrap();
+    let after = svc.list_messages(o.conversation_id).unwrap();
+    assert_eq!(after[0].chip_label.as_deref(), Some("Risks"));
+    assert_eq!(after[0].content, preview_text);
+}
+
+#[tokio::test]
+async fn cau_hoi_go_tay_giu_nguyen_khong_thay_bien() {
+    let f = fake(vec![openai_stream()]).await;
+    let (svc, _) = service(ep_openai(&f.url));
+    ready(&svc);
+    let q = "What does %target_lang% mean here?";
+    let o = ask(&svc, params(None, Some(q), None)).await.unwrap();
+    let m = svc.list_messages(o.conversation_id).unwrap();
+    assert_eq!(m[0].content, q);
+    assert!(m[0].chip_kind.is_none() && m[0].chip_label.is_none());
+}
+
+#[tokio::test]
+async fn chip_da_xoa_khi_gui_bao_not_found_va_khong_goi_mang() {
+    let f = fake(vec![openai_stream()]).await;
+    let (svc, _) = service(ep_openai(&f.url));
+    ready(&svc);
+    let r = ask(&svc, params(Some(9999), None, None)).await;
+    assert_eq!(r.expect_err("phai loi").code(), "chip_not_found");
+    assert_eq!(f.requests.lock().unwrap().len(), 0);
 }
 
 #[tokio::test]
@@ -906,7 +1004,9 @@ fn set_compat(svc: &AiService, model: &str, url: Option<&str>) {
             context_max_chars: s.context_max_chars,
             context_max_turns: s.context_max_turns,
             providers: vec![],
-            chip_prompts: s.chip_prompts,
+            my_name: None,
+            reply_lang_mode: None,
+            reply_lang_fixed: None,
             ses_context_max_chars: None,
             send_speaker_names: None,
         }
@@ -1075,7 +1175,9 @@ async fn compat_luu_url_hop_le_va_tu_choi_url_xau() {
                 model_name: None,
                 base_url: Some(bad.into()),
             }],
-            chip_prompts: vec![],
+            my_name: None,
+            reply_lang_mode: None,
+            reply_lang_fixed: None,
             ses_context_max_chars: None,
             send_speaker_names: None,
         };
@@ -1220,7 +1322,9 @@ async fn compat_khong_dung_cho_ocr_anh() {
         context_max_chars: 20_000,
         context_max_turns: 6,
         providers: vec![],
-        chip_prompts: vec![],
+        my_name: None,
+            reply_lang_mode: None,
+            reply_lang_fixed: None,
         ses_context_max_chars: None,
         send_speaker_names: None,
     };
@@ -1276,7 +1380,9 @@ fn codex_cli_hien_trong_cai_dat_can_dong_y_va_chon_lam_mac_dinh_duoc() {
             model_name: None,
             base_url: Some(abs.into()),
         }],
-        chip_prompts: s.chip_prompts.clone(),
+        my_name: None,
+            reply_lang_mode: None,
+            reply_lang_fixed: None,
         ses_context_max_chars: None,
         send_speaker_names: None,
     };
@@ -1344,7 +1450,9 @@ fn codex_tat_mac_dinh_an_khoi_cai_dat_va_khong_chon_duoc_nhung_claude_van_bat() 
         context_max_chars: s.context_max_chars,
         context_max_turns: s.context_max_turns,
         providers: vec![],
-        chip_prompts: s.chip_prompts.clone(),
+        my_name: None,
+            reply_lang_mode: None,
+            reply_lang_fixed: None,
         ses_context_max_chars: None,
         send_speaker_names: None,
     };

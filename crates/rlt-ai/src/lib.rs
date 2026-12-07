@@ -6,6 +6,8 @@
 //! - Moi chu do mo hinh tra ve di qua `sanitize_model_output`.
 
 mod b64;
+pub mod chip_vars;
+pub mod chips;
 pub mod cli;
 pub mod compat;
 pub mod doc_service;
@@ -44,4 +46,4 @@ pub use service::{
 pub use ses_service::{
     AttachedSessionDto, SesApplyItem, SesApplyResult, SesPreview, SessionBriefDto,
 };
-pub use settings::{AiSettings, AiSettingsInput, Chip};
+pub use settings::{AiSettings, AiSettingsInput, ReplyLangMode};

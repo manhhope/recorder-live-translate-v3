@@ -7,7 +7,18 @@ use rusqlite::{params, OptionalExtension};
 use serde::Serialize;
 
 const NOW: &str = "strftime('%Y-%m-%dT%H:%M:%fZ','now')";
+/// Cau hoi go tay toi da 1.000 ky tu.
 pub const MAX_USER_CHARS: usize = 1000;
+/// Tin cua chip sau khi thay bien toi da 1.500 ky tu (AC-162.6).
+pub const MAX_CHIP_CHARS: usize = 1500;
+
+pub fn max_user_chars(chip: bool) -> usize {
+    if chip {
+        MAX_CHIP_CHARS
+    } else {
+        MAX_USER_CHARS
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 pub struct Conversation {
@@ -26,6 +37,8 @@ pub struct Message {
     pub role: String,
     pub reply_to_message_id: Option<i64>,
     pub chip_kind: Option<String>,
+    /// Ten chip chup lai luc bam (AC-161.7); `None` voi tin cu va tin go tay.
+    pub chip_label: Option<String>,
     pub content: String,
     pub status: String,
     pub model_name: Option<String>,
@@ -79,6 +92,7 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
         role: r.get("role")?,
         reply_to_message_id: r.get("reply_to_message_id")?,
         chip_kind: r.get("chip_kind")?,
+        chip_label: r.get("chip_label")?,
         content: r.get("content")?,
         status: r.get("message_status")?,
         model_name: r.get("model_name")?,
@@ -99,7 +113,7 @@ fn message_from(r: &rusqlite::Row) -> rusqlite::Result<Message> {
     })
 }
 
-const MSG_COLS: &str = "ai_message_id, ai_conversation_id, role, reply_to_message_id, chip_kind, content, \
+const MSG_COLS: &str = "ai_message_id, ai_conversation_id, role, reply_to_message_id, chip_kind, chip_label, content, \
      message_status, model_name, error_code, input_tokens, output_tokens, context_truncated, context_doc_truncated, image_count";
 
 pub fn create_conversation(
@@ -187,6 +201,7 @@ pub fn get_message(st: &Store, id: i64) -> Result<Option<Message>> {
 pub struct UserTurn<'a> {
     pub content: &'a str,
     pub chip_kind: Option<&'a str>,
+    pub chip_label: Option<&'a str>,
     pub context_from_offset_ms: Option<i64>,
     pub context_until_offset_ms: Option<i64>,
     pub context_line_count: i64,
@@ -202,15 +217,15 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
     if t.content.trim().is_empty() {
         return Err(AiError::InvalidInput("empty_message".into()));
     }
-    if t.content.chars().count() > MAX_USER_CHARS {
+    if t.content.chars().count() > max_user_chars(t.chip_kind.is_some()) {
         return Err(AiError::InvalidInput("message_too_long".into()));
     }
     st.conn().execute(
         &format!(
             "INSERT INTO ai_messages (ai_conversation_id, session_id, role, chip_kind, content, message_status, \
              context_from_offset_ms, context_until_offset_ms, context_line_count, context_total_line_count, \
-             context_truncated, context_doc_truncated, image_count, created_at, completed_at) \
-             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, ?10, ?11, {NOW}, {NOW})"
+             context_truncated, context_doc_truncated, image_count, chip_label, created_at, completed_at) \
+             VALUES (?1, ?2, 'user', ?3, ?4, 'completed', ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, {NOW}, {NOW})"
         ),
         params![
             conv,
@@ -223,7 +238,8 @@ pub fn insert_user_message(st: &Store, conv: i64, session_id: &str, t: &UserTurn
             t.context_total_line_count,
             t.context_truncated as i64,
             t.context_doc_truncated.map(|v| v as i64),
-            t.image_count
+            t.image_count,
+            t.chip_label
         ],
     )?;
     touch(st, conv)?;

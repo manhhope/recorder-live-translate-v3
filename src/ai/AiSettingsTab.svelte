@@ -7,17 +7,13 @@
   import LoadError from "../lib/LoadError.svelte";
   import { withTimeout } from "../lib/ipc.ts";
   import * as api from "./api.ts";
-  import type { AiSettings, ChipKind, Provider } from "./api.ts";
+  import type { AiSettings, Provider, ReplyLangMode } from "./api.ts";
+  import ChipsEditor from "./ChipsEditor.svelte";
   import ModelHelpDialog from "./ModelHelpDialog.svelte";
   import { HELP, TOPIC_PROVIDER, providerTopic } from "./model-help.ts";
   import type { HelpTopic } from "./model-help.ts";
 
-  const CHIPS: { kind: ChipKind; label: string; def: string }[] = [
-    { kind: "summary", label: "ask.chip.summary", def: "set.ai.p1" },
-    { kind: "explain", label: "ask.chip.explain", def: "set.ai.p2" },
-    { kind: "action_items", label: "ask.chip.todo", def: "set.ai.p3" },
-  ];
-  const MAX_PROMPT = 2000;
+  const REPLY_MODES: ReplyLangMode[] = ["target", "ui", "fixed"];
   const KEYED: Provider[] = ["gemini", "openai"];
 
   let s = $state<AiSettings | null>(null);
@@ -36,7 +32,9 @@
   let namesOn = $state(false);
   let namesAsk = $state(false);
   let docStats = $state<api.DocStats | null>(null);
-  let prompts = $state<Record<string, string>>({});
+  let myName = $state("");
+  let replyMode = $state<ReplyLangMode>("target");
+  let replyFixed = $state("");
   let keyInput = $state<Record<string, string>>({ gemini: "", openai: "", compat: "" });
   let show = $state<Record<string, boolean>>({});
   let test = $state<Record<string, "idle" | "running" | "ok" | string>>({});
@@ -69,7 +67,6 @@
     : compatList === "manual" ? $_("set.compat.models.manual")
     : !compatModelOk ? $_("set.compat.model.required")
     : $_("set.compat.model.hint"));
-  const defPrompt = (k: ChipKind) => $_(CHIPS.find(c => c.kind === k)!.def);
 
   function load(v: AiSettings) {
     s = v; defaultProvider = v.default_provider;
@@ -81,7 +78,7 @@
     ollamaUrl = v.providers.find(p => p.provider === "ollama")?.base_url ?? "";
     compatUrl = v.providers.find(p => p.provider === "compat")?.base_url ?? api.COMPAT_DEFAULT_URL;
     for (const p of api.CLI_PROVIDERS) cliPaths[p] = v.providers.find(x => x.provider === p)?.base_url ?? "";
-    for (const c of v.chip_prompts) prompts[c.chip] = c.prompt ?? defPrompt(c.chip);
+    myName = v.my_name ?? ""; replyMode = v.reply_lang_mode; replyFixed = v.reply_lang_fixed ?? "";
   }
   async function refresh() { load(await withTimeout(api.getSettings())); docStats = await api.docStats().catch(() => null); }
   // Ollama / endpoint tuong thich o chinh may nay khong can dong y gui tai lieu, nen khong co gi de thu hoi.
@@ -218,7 +215,7 @@
         model_name: models[p]?.trim() && models[p].trim() !== defModel(p) ? models[p].trim() : null,
         base_url: p === "ollama" ? (ollamaUrl.trim() || null) : p === "compat" ? (compatUrl.trim() || null) : api.isCli(p) ? (cliPaths[p]?.trim() || null) : null,
       })),
-      chip_prompts: CHIPS.map(c => ({ chip: c.kind, prompt: prompts[c.kind]?.trim() && prompts[c.kind].trim() !== defPrompt(c.kind) ? prompts[c.kind].trim() : null })),
+      my_name: myName.trim(), reply_lang_mode: replyMode, reply_lang_fixed: replyFixed.trim(),
     };
     await withTimeout(api.saveSettings(input));
   }
@@ -232,7 +229,7 @@
     ollamaUrl = "http://localhost:11434";
     compatUrl = api.COMPAT_DEFAULT_URL; compatModels = []; compatList = "idle";
     for (const p of cliProvs) cliPaths[p] = "";
-    for (const c of CHIPS) prompts[c.kind] = defPrompt(c.kind);
+    myName = ""; replyMode = "target"; replyFixed = "";
   }
   const testText = (p: Provider) => {
     const t = test[p];
@@ -247,8 +244,6 @@
     try { await persist(); compatModels = await api.listModels("compat"); compatList = compatModels.length ? "ok" : "manual"; }
     catch { compatList = "manual"; }
   }
-  // Doi ngon ngu thi prompt mac dinh (chua sua) doi theo.
-  $effect(() => { void $locale; if (s) for (const c of s.chip_prompts) if (c.prompt === null) prompts[c.chip] = defPrompt(c.chip); });
 
   // Huong dan cai dat tung model (nut "?"): hop thoai dung ngan xep lop Esc; dong thi tra tieu diem ve dung nut "?" da mo no (AC-HM-05).
   let helpTopic_ = $state<HelpTopic | null>(null);
@@ -505,13 +500,19 @@
   </div>
   {/each}
 
+<ChipsEditor />
+
 <div class="card">
-  <h4>{$_("set.ai.prompts")}</h4>
-  {#each CHIPS as c (c.kind)}
-    <div class="lab"><span>{$_(c.label)}</span><button type="button" class="btn sm ghost" onclick={() => (prompts[c.kind] = defPrompt(c.kind))}>{$_("common.restore")}</button></div>
-    <textarea class="ta" rows="2" maxlength={MAX_PROMPT} aria-label={$_(c.label)} bind:value={prompts[c.kind]}></textarea>
-    <div class="cnt">{(prompts[c.kind] ?? "").length} / {MAX_PROMPT}</div>
-  {/each}
+  <h4>{$_("set.ai.chip.who")}</h4>
+  <div class="rw"><b>{$_("set.ai.chip.my_name")}</b><div class="rr"><label class="fld"><input maxlength="40" autocomplete="off" aria-label={$_("set.ai.chip.my_name")} data-testid="my-name" bind:value={myName} /></label><span class="hint">{$_("set.ai.chip.my_name_hint")}</span></div></div>
+  <div class="rw" role="radiogroup" aria-label={$_("set.ai.chip.reply_lang")}><b>{$_("set.ai.chip.reply_lang")}</b>
+    <div class="rr">
+      {#each REPLY_MODES as m (m)}
+        <label class="rd"><input type="radio" name="reply-mode" value={m} bind:group={replyMode} />{$_(`set.ai.chip.reply.${m}`)}</label>
+      {/each}
+      {#if replyMode === "fixed"}<label class="fld"><input maxlength="16" autocomplete="off" aria-label={$_("set.ai.chip.reply_fixed")} data-testid="reply-fixed" bind:value={replyFixed} /></label>{/if}
+    </div>
+  </div>
 </div>
 
 <div class="card">

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-ai-chip-add-template"
+description = "Enables the ai_chip_add_template command without any pre-configured scope."
+commands.allow = ["ai_chip_add_template"]
+
+[[permission]]
+identifier = "deny-ai-chip-add-template"
+description = "Denies the ai_chip_add_template command without any pre-configured scope."
+commands.deny = ["ai_chip_add_template"]

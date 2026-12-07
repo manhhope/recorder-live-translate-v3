@@ -3,28 +3,31 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 
 export type Provider = "gemini" | "openai" | "ollama" | "compat" | "claude_cli" | "codex_cli" | "antigravity_cli";
-export type ChipKind = "summary" | "explain" | "action_items";
+// Nguon chip (`origin` o ai_chips; `custom` = chip tu tao). Luot chat luu `chip_kind` = nguon hoac `custom`.
+export type ChipKind = "summary" | "explain" | "action_items" | "what_now" | "custom";
 
 // `image_consented`: dong y gui ANH (rieng); `accepts_images`: nha cung cap doc duoc anh (nguon: backend, khong tu doan).
 // `doc_consented`: dong y gui TAI LIEU toi nha cung cap nay (rieng voi `consented` cho ban ghi). Ollama o may nay khong can.
 export interface ProviderSettings { provider: Provider; model_name: string; base_url: string | null; has_key: boolean; consented: boolean; doc_consented: boolean; image_consented: boolean; accepts_images: boolean; ses_consented: boolean }
-export interface ChipPrompt { chip: ChipKind; prompt: string | null }
+export type ReplyLangMode = "target" | "ui" | "fixed";
 export interface AiSettings {
   default_provider: Provider | null; context_max_chars: number; doc_context_max_chars: number; context_max_turns: number;
-  providers: ProviderSettings[]; chip_prompts: ChipPrompt[];
+  providers: ProviderSettings[];
   // Session phu (ADR-24): ngan sach ky tu rieng (5.000 den 200.000) va cong tat gui ten nguoi noi (mac dinh tat).
   ses_context_max_chars: number; send_speaker_names: boolean;
+  // Hanh dong nhanh: ten chu trong cuoc hop (%my_name%) va ngon ngu AI tra loi (%reply_lang%).
+  my_name: string | null; reply_lang_mode: ReplyLangMode; reply_lang_fixed: string | null;
 }
 export interface AiSettingsInput {
   default_provider: Provider | null; context_max_chars: number; doc_context_max_chars?: number | null; context_max_turns: number;
   providers: { provider: Provider; model_name: string | null; base_url: string | null }[];
-  chip_prompts: ChipPrompt[];
   ses_context_max_chars?: number | null; send_speaker_names?: boolean | null;
+  my_name?: string | null; reply_lang_mode?: ReplyLangMode | null; reply_lang_fixed?: string | null;
 }
 export interface Conversation { conversation_id: number; session_id: string; provider: string; model_name: string | null; title: string | null; updated_at: string }
 export interface Message {
   message_id: number; conversation_id: number; role: "user" | "assistant"; reply_to_message_id: number | null;
-  chip_kind: ChipKind | null; content: string; status: "streaming" | "completed" | "failed";
+  chip_kind: ChipKind | null; chip_label?: string | null; content: string; status: "streaming" | "completed" | "failed";
   model_name: string | null; error_code: string | null; context_truncated: boolean | null;
   // Tai lieu (ADR-21): chi co o tin tra loi sau khi hoi kem tai lieu.
   context_doc_truncated?: boolean | null; docs_used?: MessageDocument[]; doc_refs?: string[];
@@ -47,7 +50,7 @@ export interface AskOutcome {
 }
 /** `javis` = tro ly Javis cua nguoi dung (ADR-25): khong nam trong `AiSettings.providers`, cau hinh o muc Hoi Javis cua tab Javis. */
 export type AskProvider = Provider | "javis";
-export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip: ChipKind | null; provider: AskProvider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[]; attach_session_ids?: string[] }
+export interface AskParams { session_id: string; conversation_id: number | null; text: string | null; chip_id: number | null; provider: AskProvider | null; ui_lang: string; attach_document_ids?: number[]; attach_image_ids?: number[]; attach_session_ids?: string[] }
 
 // Danh sach DAY DU cac gia tri co the co. Nha cung cap nao that su hien/chon duoc do BACKEND quyet (`AiSettings.providers`):
 // `codex_cli` BAT mac dinh tu 3.0.6 (tinh nang Cargo `codex-cli`); van loc qua `enabledProviders` de build tat co van dung.
@@ -149,6 +152,7 @@ const ERR_KEY: Record<string, string> = {
   ses_empty: "ai.err.ses_empty",
   ses_self: "ai.err.ses_self",
   context_too_long: "ai.err.context_too_long",
+  chip_no_content: "ai.err.chip_no_content",
   invalid_date: "ask.ses.date.err_invalid",
   date_order: "ask.ses.date.err_order",
 };
@@ -359,3 +363,30 @@ export const javisAcceptConsent = (kind: "text" | "docs", version: string = JAVI
 export const javisRevokeConsent = (kind: "text" | "docs") => invoke<void>("javis_ask_revoke_consent", { kind });
 export const javisVerifyBrain = (brainId: number, verifyConsentAck: boolean) => invoke<JavisVerify>("javis_ask_verify_brain", { brainId, verifyConsentAck });
 export const javisUseBrainAnyway = (brainId: number, serverPath: string) => invoke<void>("javis_ask_use_brain_anyway", { brainId, serverPath });
+
+// ---------- Hanh dong nhanh tu cau hinh (US-160..US-165) ----------
+export const CHIP_MAX = 8, CHIP_NAME_MAX = 24, CHIP_PROMPT_MAX = 1000, CHIP_EXPANDED_MAX = 1500, CHIP_WINDOW_MAX = 120;
+export type ChipOrigin = "summary" | "explain" | "action_items" | "what_now";
+/** `name` = ten da luu (null = theo chuoi giao dien cua `origin`); `prompt` = prompt hieu luc (da luu hoac mac dinh). */
+export interface Chip { id: number; position: number; origin: ChipOrigin | null; name: string | null; prompt: string; prompt_is_default: boolean; window_minutes: number; can_reset: boolean }
+export interface ChipsState { chips: Chip[]; max: number; my_name: string | null; reply_lang_mode: ReplyLangMode; reply_lang_fixed: string | null; latest_session_id: string | null }
+export interface ChipInput { id: number | null; name: string; prompt: string; window_minutes: number }
+export interface ChipIssue { code: string; names?: string[]; hint?: string; n?: number }
+export interface ChipSegment { text: string; kind: "text" | "value" | "default" | "unknown" }
+export interface ChipPreview { segments: ChipSegment[]; len: number; issues: ChipIssue[]; source: "sample" | "latest" }
+export const CHIP_VARS = ["source_lang", "target_lang", "ui_lang", "session_lang_pair", "reply_lang", "reply_langs", "my_name", "speakers", "now", "recent_from", "recent_minutes"] as const;
+export const chipsList = () => invoke<ChipsState>("ai_chips_list");
+export const chipSave = (input: ChipInput, uiLang: string) => invoke<Chip>("ai_chip_save", { input, uiLang });
+export const chipAddTemplate = (origin: "what_now", uiLang: string) => invoke<Chip>("ai_chip_add_template", { origin, uiLang });
+export const chipDelete = (id: number) => invoke<void>("ai_chip_delete", { id });
+export const chipMove = (id: number, delta: -1 | 1) => invoke<Chip[]>("ai_chip_move", { id, delta });
+export const chipReset = (id: number) => invoke<Chip>("ai_chip_reset", { id });
+export const chipsRestoreDefaults = () => invoke<Chip[]>("ai_chips_restore_defaults");
+export const chipPreview = (prompt: string, windowMinutes: number, useLatest: boolean, uiLang: string) =>
+  invoke<ChipPreview>("ai_chip_preview", { prompt, windowMinutes, useLatest, uiLang });
+/** Ten hien cua chip: ten da luu, hoac chuoi giao dien theo nguon. `t` la ham dich (khoa `ask.chip.*`). */
+export const chipLabel = (c: Pick<Chip, "name" | "origin">, t: (key: string) => string): string =>
+  c.name ?? (c.origin ? t(CHIP_NAME_KEY[c.origin]) : "");
+export const CHIP_NAME_KEY: Record<ChipOrigin, string> = {
+  summary: "ask.chip.summary", explain: "ask.chip.explain", action_items: "ask.chip.todo", what_now: "ask.chip.what_now",
+};

@@ -1986,3 +1986,149 @@ INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, no
 VALUES (23, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL, 'N-3: nhãn người nói (sửa tay, gộp, đoán, cặp từ chối, cờ thông báo)');
 PRAGMA user_version = 23;
 -- @@MIGRATION 23 END
+
+-- @@MIGRATION 24 BEGIN
+-- Hành động nhanh tự cấu hình (spec-hanh-dong-nhanh.md, US-160..US-165).
+-- 1) Bảng chip mới thay ai_chip_prompts: thứ tự, tên, prompt, khung thời gian. origin NOT NULL = chip có nguồn mặc định
+--    (name NULL = theo chuỗi giao diện, prompt_text NULL = prompt mặc định tiếng Anh trong lõi, nên chip chưa sửa theo bản mới).
+CREATE TABLE ai_chips (
+    ai_chip_id      INTEGER NOT NULL PRIMARY KEY AUTOINCREMENT,
+    position        INTEGER NOT NULL CHECK (typeof(position) = 'integer' AND position BETWEEN 0 AND 7),
+    origin          TEXT    CHECK (origin IS NULL OR origin IN ('summary', 'explain', 'action_items', 'what_now')),
+    name            TEXT    CHECK (name IS NULL OR length(name) BETWEEN 1 AND 24),
+    prompt_text     TEXT    CHECK (prompt_text IS NULL OR length(prompt_text) BETWEEN 1 AND 1000),
+    window_minutes  INTEGER NOT NULL DEFAULT 0
+                    CHECK (typeof(window_minutes) = 'integer' AND window_minutes BETWEEN 0 AND 120),
+    created_at      TEXT    NOT NULL,
+    updated_at      TEXT    NOT NULL,
+    CHECK (origin IS NOT NULL OR (name IS NOT NULL AND prompt_text IS NOT NULL))
+);
+CREATE INDEX idx_ai_chips_position ON ai_chips (position);
+-- Dữ liệu cũ: 3 chip theo đúng thứ tự cũ, giữ prompt đã tùy chỉnh (NULL = mặc định). Prompt dài hơn 1.000 ký tự được cắt
+-- còn 1.000 ký tự đầu: đúng phần đã thực sự gửi trước đây (AC-160.10); số prompt bị cắt ghi ở ghi chú của khối này.
+INSERT INTO ai_chips (position, origin, name, prompt_text, window_minutes, created_at, updated_at)
+SELECT CASE chip_kind WHEN 'summary' THEN 0 WHEN 'explain' THEN 1 ELSE 2 END,
+       chip_kind, NULL, substr(prompt_text, 1, 1000), 0,
+       strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+FROM ai_chip_prompts
+ORDER BY CASE chip_kind WHEN 'summary' THEN 0 WHEN 'explain' THEN 1 ELSE 2 END;
+-- 2) Hai cài đặt mới: tên chủ trong cuộc họp (%my_name%) và ngôn ngữ AI trả lời cho chip (%reply_lang%).
+ALTER TABLE settings ADD COLUMN ai_my_name TEXT
+    CHECK (ai_my_name IS NULL OR length(ai_my_name) BETWEEN 1 AND 40);
+ALTER TABLE settings ADD COLUMN ai_reply_lang_mode TEXT NOT NULL DEFAULT 'target'
+    CHECK (ai_reply_lang_mode IN ('target', 'ui', 'fixed'));
+ALTER TABLE settings ADD COLUMN ai_reply_lang_fixed TEXT
+    CHECK (ai_reply_lang_fixed IS NULL OR length(ai_reply_lang_fixed) BETWEEN 1 AND 16);
+-- 3) ai_messages: nới CHECK chip_kind (thêm what_now, custom) và độ dài tin người dùng 1.000 -> 1.500 (sau khi thay biến),
+--    thêm chip_label (tên chip chụp lại lúc bấm, AC-161.7). SQLite không đổi CHECK tại chỗ nên dựng lại bảng (quy trình 12 bước;
+--    trình chạy đã tắt foreign_keys và bật legacy_alter_table). Tin cũ giữ nguyên từng cột.
+CREATE TABLE ai_messages_new (
+    ai_message_id       INTEGER NOT NULL PRIMARY KEY,
+    ai_conversation_id  INTEGER NOT NULL
+                        REFERENCES ai_conversations (ai_conversation_id) ON DELETE CASCADE,
+    session_id          TEXT    NOT NULL
+                        REFERENCES sessions (session_id) ON DELETE CASCADE,
+    role                TEXT    NOT NULL CHECK (role IN ('user', 'assistant')),
+    reply_to_message_id INTEGER
+                        REFERENCES ai_messages (ai_message_id) ON DELETE CASCADE,
+    retry_of_message_id INTEGER
+                        REFERENCES ai_messages (ai_message_id) ON DELETE SET NULL,
+    chip_kind           TEXT
+                        CHECK (chip_kind IS NULL OR (chip_kind IN ('summary', 'explain', 'action_items', 'what_now', 'custom') AND role = 'user')),
+    content             TEXT    NOT NULL DEFAULT ''              -- [NHẠY CẢM]
+                        CHECK (role <> 'user' OR length(content) <= 1500),
+    message_status      TEXT    NOT NULL DEFAULT 'pending'
+                        CHECK (message_status IN ('pending', 'streaming', 'completed', 'failed')),
+    context_from_offset_ms  INTEGER
+                        CHECK (context_from_offset_ms IS NULL OR (context_from_offset_ms >= 0 AND role = 'user')),
+    context_until_offset_ms INTEGER
+                        CHECK (context_until_offset_ms IS NULL OR context_until_offset_ms >= 0),
+    context_line_count      INTEGER
+                        CHECK (context_line_count IS NULL OR (context_line_count >= 0 AND role = 'user')),
+    context_total_line_count INTEGER
+                        CHECK (context_total_line_count IS NULL OR (context_total_line_count >= 0 AND role = 'user')),
+    context_truncated       INTEGER
+                        CHECK (context_truncated IS NULL OR (context_truncated IN (0, 1) AND role = 'user')),
+    screen_capture_id   INTEGER
+                        REFERENCES screen_captures (screen_capture_id) ON DELETE SET NULL,
+    image_sha256        TEXT
+                        CHECK (image_sha256 IS NULL
+                               OR (length(image_sha256) = 64 AND image_sha256 NOT GLOB '*[^0-9a-f]*')),
+    received_image_sha256 TEXT
+                        CHECK (received_image_sha256 IS NULL
+                               OR (role = 'user' AND length(received_image_sha256) = 64
+                                   AND received_image_sha256 NOT GLOB '*[^0-9a-f]*')),
+    remote_request_id   TEXT
+                        CHECK (remote_request_id IS NULL OR (length(remote_request_id) = 36 AND role = 'user')),
+    not_found           INTEGER
+                        CHECK (not_found IS NULL OR (not_found IN (0, 1) AND role = 'assistant')),
+    model_name          TEXT,
+    input_tokens        INTEGER
+                        CHECK (input_tokens IS NULL OR (input_tokens >= 0 AND role = 'assistant')),
+    output_tokens       INTEGER
+                        CHECK (output_tokens IS NULL OR (output_tokens >= 0 AND role = 'assistant')),
+    error_code          TEXT
+                        CHECK (error_code IS NULL OR message_status = 'failed'),
+    created_at          TEXT    NOT NULL,
+    completed_at        TEXT,
+    context_doc_truncated INTEGER
+                        CHECK (context_doc_truncated IS NULL OR (context_doc_truncated IN (0, 1) AND role = 'user')),
+    image_count         INTEGER NOT NULL DEFAULT 0
+                        CHECK (typeof(image_count) = 'integer' AND image_count BETWEEN 0 AND 4 AND (image_count = 0 OR role = 'user')),
+    chip_label          TEXT                                     -- AC-161.7: tên chip lúc bấm; NULL = tin cũ (giao diện lấy nhãn theo chip_kind)
+                        CHECK (chip_label IS NULL OR (length(chip_label) BETWEEN 1 AND 24 AND chip_kind IS NOT NULL)),
+    CHECK (role <> 'user' OR length(trim(content)) >= 1 OR image_sha256 IS NOT NULL),
+    CHECK (role = 'user' OR (screen_capture_id IS NULL AND image_sha256 IS NULL
+                             AND context_until_offset_ms IS NULL AND reply_to_message_id IS NOT NULL)),
+    CHECK (screen_capture_id IS NULL OR image_sha256 IS NOT NULL),
+    CHECK ((message_status = 'completed') = (completed_at IS NOT NULL))
+);
+INSERT INTO ai_messages_new (ai_message_id, ai_conversation_id, session_id, role, reply_to_message_id, retry_of_message_id,
+    chip_kind, content, message_status, context_from_offset_ms, context_until_offset_ms, context_line_count,
+    context_total_line_count, context_truncated, screen_capture_id, image_sha256, received_image_sha256, remote_request_id,
+    not_found, model_name, input_tokens, output_tokens, error_code, created_at, completed_at, context_doc_truncated, image_count)
+SELECT ai_message_id, ai_conversation_id, session_id, role, reply_to_message_id, retry_of_message_id,
+    chip_kind, content, message_status, context_from_offset_ms, context_until_offset_ms, context_line_count,
+    context_total_line_count, context_truncated, screen_capture_id, image_sha256, received_image_sha256, remote_request_id,
+    not_found, model_name, input_tokens, output_tokens, error_code, created_at, completed_at, context_doc_truncated, image_count
+FROM ai_messages;
+DROP TABLE ai_messages;
+ALTER TABLE ai_messages_new RENAME TO ai_messages;
+CREATE INDEX idx_ai_messages_conversation ON ai_messages (ai_conversation_id, ai_message_id);
+CREATE INDEX idx_ai_messages_session_role ON ai_messages (session_id, role);
+CREATE INDEX idx_ai_messages_screen_capture ON ai_messages (screen_capture_id) WHERE screen_capture_id IS NOT NULL;
+CREATE INDEX idx_ai_messages_reply_to ON ai_messages (reply_to_message_id) WHERE reply_to_message_id IS NOT NULL;
+CREATE UNIQUE INDEX uq_ai_messages_remote_request_id ON ai_messages (remote_request_id)
+    WHERE remote_request_id IS NOT NULL;
+CREATE TRIGGER trg_ai_messages_check_bi
+BEFORE INSERT ON ai_messages
+BEGIN
+    SELECT RAISE(ABORT, 'ai_message_session_mismatch')
+    WHERE (SELECT session_id FROM ai_conversations WHERE ai_conversation_id = new.ai_conversation_id)
+              IS NOT new.session_id
+       OR (new.screen_capture_id IS NOT NULL
+           AND (SELECT session_id FROM screen_captures WHERE screen_capture_id = new.screen_capture_id)
+               IS NOT new.session_id);
+    SELECT RAISE(ABORT, 'ai_turn_limit_reached')
+    WHERE new.role = 'user'
+      AND (SELECT count(*) FROM ai_messages WHERE session_id = new.session_id AND role = 'user') >= 100;
+END;
+CREATE TRIGGER trg_ai_messages_fts_ai AFTER INSERT ON ai_messages BEGIN
+    INSERT INTO ai_messages_fts (rowid, content) VALUES (new.ai_message_id, new.content);
+END;
+CREATE TRIGGER trg_ai_messages_fts_ad AFTER DELETE ON ai_messages BEGIN
+    INSERT INTO ai_messages_fts (ai_messages_fts, rowid, content) VALUES ('delete', old.ai_message_id, old.content);
+END;
+CREATE TRIGGER trg_ai_messages_fts_au AFTER UPDATE OF content ON ai_messages BEGIN
+    INSERT INTO ai_messages_fts (ai_messages_fts, rowid, content) VALUES ('delete', old.ai_message_id, old.content);
+    INSERT INTO ai_messages_fts (rowid, content) VALUES (new.ai_message_id, new.content);
+END;
+INSERT INTO ai_messages_fts (ai_messages_fts) VALUES ('rebuild');
+-- 4) Nhật ký chuyển đổi (AC-160.10): số prompt cũ dài hơn 1.000 ký tự bị cắt, ghi ở ghi chú của khối; rồi bỏ bảng cũ.
+INSERT INTO schema_migrations (version, applied_at, app_version, backup_file, note)
+VALUES (24, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), '3.0.0-dev', NULL,
+        'Hành động nhanh tự cấu hình (US-160..165): ai_chips thay ai_chip_prompts, ai_messages nới chip_kind và 1.500 ký tự + chip_label, settings.ai_my_name/ai_reply_lang_*; prompt cũ bị cắt về 1.000 ký tự: '
+        || (SELECT count(*) FROM ai_chip_prompts WHERE length(prompt_text) > 1000));
+DROP TABLE ai_chip_prompts;
+PRAGMA user_version = 24;
+-- @@MIGRATION 24 END

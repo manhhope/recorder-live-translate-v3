@@ -23,6 +23,14 @@ use tauri::State;
 pub const AI_COMMANDS: &[&str] = &[
     "ai_get_settings",
     "ai_save_settings",
+    "ai_chips_list",
+    "ai_chip_save",
+    "ai_chip_add_template",
+    "ai_chip_delete",
+    "ai_chip_move",
+    "ai_chip_reset",
+    "ai_chips_restore_defaults",
+    "ai_chip_preview",
     "ai_set_api_key",
     "ai_clear_api_key",
     "ai_accept_consent",
@@ -136,6 +144,111 @@ pub async fn ai_get_settings(s: State<'_, AiState>) -> Result<AiSettings, String
 #[tauri::command]
 pub async fn ai_save_settings(s: State<'_, AiState>, input: AiSettingsInput) -> Result<(), String> {
     code(s.svc.save_settings(&input))
+}
+
+// ---------- Hanh dong nhanh (US-160..US-165) ----------
+// Chi la du lieu chip (ten, prompt, khung). Khong co khoa, khong goi mang. Loi tra ra la ma ngan (`chip_name_dup`...).
+
+#[derive(serde::Serialize)]
+pub struct ChipsState {
+    pub chips: Vec<rlt_ai::chips::ChipDto>,
+    pub max: usize,
+    pub my_name: Option<String>,
+    pub reply_lang_mode: rlt_ai::ReplyLangMode,
+    pub reply_lang_fixed: Option<String>,
+    /// Phien gan nhat, de nut "My latest session" cua xem truoc biet co bat duoc khong.
+    pub latest_session_id: Option<String>,
+}
+
+fn chips_state(s: &AiState) -> Result<ChipsState, String> {
+    let st = s.svc.db();
+    let env = code(rlt_ai::settings::load_chip_env(&st))?;
+    Ok(ChipsState {
+        chips: code(rlt_ai::chips::list(&st))?,
+        max: rlt_ai::chips::MAX_CHIPS,
+        my_name: env.my_name,
+        reply_lang_mode: env.reply_mode,
+        reply_lang_fixed: env.reply_fixed,
+        latest_session_id: code(rlt_ai::chips::latest_session_id(&st))?,
+    })
+}
+
+#[tauri::command]
+pub async fn ai_chips_list(s: State<'_, AiState>) -> Result<ChipsState, String> {
+    chips_state(&s)
+}
+
+#[tauri::command]
+pub async fn ai_chip_save(
+    s: State<'_, AiState>,
+    input: rlt_ai::chips::ChipInput,
+    ui_lang: Option<String>,
+) -> Result<rlt_ai::chips::ChipDto, String> {
+    code(rlt_ai::chips::save(&s.svc.db(), &input, ui_lang.as_deref()))
+}
+
+#[tauri::command]
+pub async fn ai_chip_add_template(
+    s: State<'_, AiState>,
+    origin: String,
+    ui_lang: Option<String>,
+) -> Result<rlt_ai::chips::ChipDto, String> {
+    code(rlt_ai::chips::add_template(&s.svc.db(), &origin, ui_lang.as_deref()))
+}
+
+#[tauri::command]
+pub async fn ai_chip_delete(s: State<'_, AiState>, id: i64) -> Result<(), String> {
+    code(rlt_ai::chips::delete(&s.svc.db(), id))
+}
+
+#[tauri::command]
+pub async fn ai_chip_move(
+    s: State<'_, AiState>,
+    id: i64,
+    delta: i64,
+) -> Result<Vec<rlt_ai::chips::ChipDto>, String> {
+    code(rlt_ai::chips::move_chip(&s.svc.db(), id, delta))
+}
+
+#[tauri::command]
+pub async fn ai_chip_reset(
+    s: State<'_, AiState>,
+    id: i64,
+) -> Result<rlt_ai::chips::ChipDto, String> {
+    code(rlt_ai::chips::reset(&s.svc.db(), id))
+}
+
+#[tauri::command]
+pub async fn ai_chips_restore_defaults(
+    s: State<'_, AiState>,
+) -> Result<Vec<rlt_ai::chips::ChipDto>, String> {
+    code(rlt_ai::chips::restore_defaults(&s.svc.db()))
+}
+
+/// Xem truoc tren ban nhap chua luu. `use_latest` = dung phien gan nhat; khong thi du lieu mau.
+#[tauri::command]
+pub async fn ai_chip_preview(
+    s: State<'_, AiState>,
+    prompt: String,
+    window_minutes: i64,
+    use_latest: bool,
+    ui_lang: Option<String>,
+) -> Result<rlt_ai::chips::PreviewDto, String> {
+    let st = s.svc.db();
+    let names_on = code(rlt_ai::settings::load(&st, |_| true))?.send_speaker_names;
+    let sid = if use_latest {
+        code(rlt_ai::chips::latest_session_id(&st))?
+    } else {
+        None
+    };
+    code(rlt_ai::chips::preview(
+        &st,
+        &prompt,
+        window_minutes,
+        sid.as_deref(),
+        names_on,
+        ui_lang.as_deref(),
+    ))
 }
 
 /// Chi nhan khoa vao Keychain. Khong co lenh doc lai.

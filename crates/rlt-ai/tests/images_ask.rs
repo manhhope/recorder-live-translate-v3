@@ -142,7 +142,7 @@ fn params(text: &str, imgs: Vec<u64>, kind: ProviderKind, conv: Option<i64>) -> 
         session_id: SID.into(),
         conversation_id: conv,
         text: Some(text.into()),
-        chip: None,
+        chip_id: None,
         provider: Some(kind),
         ui_lang: Some("en".into()),
         attach_document_ids: vec![],

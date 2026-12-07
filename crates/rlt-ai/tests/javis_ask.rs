@@ -352,7 +352,7 @@ fn params(text: &str, conv: Option<i64>) -> AskParams {
         session_id: SID.into(),
         conversation_id: conv,
         text: Some(text.into()),
-        chip: None,
+        chip_id: None,
         provider: Some(ProviderKind::Javis),
         ui_lang: Some("en".into()),
         attach_document_ids: vec![],
