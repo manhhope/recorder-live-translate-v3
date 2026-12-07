@@ -319,6 +319,18 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
     Ok(ServerHandle { addr, stop, thread: Some(thread) })
 }
 
+/// Cong rieng cua dashboard quan tri (mac dinh 127.0.0.1:8788): router rieng, cookie rieng, khong chung xac thuc voi `serve`.
+/// CHI nhan dia chi loopback; khong co duong tunnel nao tro toi cong nay (ADR-27 muc 3).
+pub fn serve_admin(admin: Arc<crate::admin::AdminService>, bind: &str, log: Option<LogSink>) -> std::io::Result<ServerHandle> {
+    let addr: SocketAddr = bind.parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "dia chi nghe cua dashboard khong hop le"))?;
+    if !addr.ip().is_loopback() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "dashboard chi duoc nghe tren loopback"));
+    }
+    let listener = TcpListener::bind(addr)?;
+    let (addr, stop, thread) = crate::admin::server::spawn(admin, listener, log)?;
+    Ok(ServerHandle { addr, stop, thread: Some(thread) })
+}
+
 #[cfg(test)]
 mod client_ip_tests {
     use super::client_ip;

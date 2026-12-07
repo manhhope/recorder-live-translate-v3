@@ -1,0 +1,313 @@
+//! Vai, quyen va bang route cua dashboard (ADR-27 muc 6, 24.3).
+//!
+//! - `Perm` la quyen (26 quyen: 23 cua muc 6 + `view.revenue`, `view.revenue.detail`, `revenue.write` cua muc 24.3).
+//! - `PERM_ROLES` (qua `Role::allows`) la bang duy nhat noi quyen voi vai. Thao tac chua khai bao quyen la khong chay:
+//!   `validate_routes` tu choi khoi dong (AC-AD02.5).
+//! - `OPERATIONS` la 27 thao tac cua spec (hang 24 dung lai `view.core`, nen 27 hang nhung 26 quyen).
+//! - `ADMIN_ROUTES` (`admin_routes()`) la bang route that. M1 chi co R01, R01b, R02, R03; cac route sau them vao day.
+
+use super::audit::{ActorRole, AuditAction};
+use std::collections::HashSet;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Role {
+    Owner,
+    Admin,
+    Viewer,
+}
+
+impl Role {
+    pub const ALL: [Role; 3] = [Role::Owner, Role::Admin, Role::Viewer];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Role::Owner => "owner",
+            Role::Admin => "admin",
+            Role::Viewer => "viewer",
+        }
+    }
+
+    pub fn parse(s: &str) -> Option<Role> {
+        Role::ALL.into_iter().find(|r| r.as_str() == s)
+    }
+
+    pub fn actor_role(self) -> ActorRole {
+        match self {
+            Role::Owner => ActorRole::Owner,
+            Role::Admin => ActorRole::Admin,
+            Role::Viewer => ActorRole::Viewer,
+        }
+    }
+
+    /// Vai nay duoc quyen `p` khong (tra tu `PERM_ROLES`).
+    pub fn allows(self, p: Perm) -> bool {
+        p.roles().contains(&self)
+    }
+}
+
+macro_rules! perms {
+    ($($variant:ident => $code:literal : [$($role:ident),*]),+ $(,)?) => {
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Perm { $($variant),+ }
+        impl Perm {
+            pub const ALL: &'static [Perm] = &[$(Perm::$variant),+];
+            pub fn code(self) -> &'static str {
+                match self { $(Perm::$variant => $code),+ }
+            }
+            /// Bang `PERM_ROLES`: vai nao co quyen nay.
+            pub fn roles(self) -> &'static [Role] {
+                match self { $(Perm::$variant => &[$(Role::$role),*]),+ }
+            }
+        }
+    };
+}
+
+perms! {
+    ViewCore => "view.core": [Owner, Admin, Viewer],
+    ViewConfig => "view.config": [Owner, Admin, Viewer],
+    ViewAudit => "view.audit": [Owner, Admin],
+    AcctLock => "acct.lock": [Owner, Admin],
+    SessionRevokeAccount => "session.revoke_account": [Owner, Admin],
+    SessionRevokeAll => "session.revoke_all": [Owner],
+    LeaseTerminate => "lease.terminate": [Owner, Admin],
+    ServicePauseSoft => "service.pause_soft": [Owner, Admin],
+    ServicePauseHard => "service.pause_hard": [Owner, Admin],
+    ServiceResume => "service.resume": [Owner, Admin],
+    BudgetWrite => "budget.write": [Owner],
+    QuotaOverride => "quota.override": [Owner, Admin],
+    QuotaDefault => "quota.default": [Owner],
+    AllowlistWrite => "allowlist.write": [Owner],
+    BlockedEnable => "blocked.enable": [Owner, Admin],
+    BlockedDisable => "blocked.disable": [Owner],
+    AlertConfig => "alert.config": [Owner],
+    AlertSnooze => "alert.snooze": [Owner, Admin],
+    AlertTest => "alert.test": [Owner, Admin],
+    FeatureSet => "feature.set": [Owner, Admin],
+    AppverWrite => "appver.write": [Owner],
+    SecretNote => "secret.note": [Owner],
+    AdminList => "admin.list": [Owner],
+    ViewRevenue => "view.revenue": [Owner, Admin],
+    ViewRevenueDetail => "view.revenue.detail": [Owner],
+    RevenueWrite => "revenue.write": [Owner],
+}
+
+/// Mot trong 27 thao tac cua ma tran quyen (ADR muc 6 va 24.3).
+#[derive(Debug, Clone, Copy)]
+pub struct Operation {
+    pub no: u8,
+    pub name: &'static str,
+    pub perm: Perm,
+    /// Thao tac ghi (can CSRF, Origin va dong nhat ky).
+    pub write: bool,
+}
+
+pub const OPERATIONS: [Operation; 27] = [
+    Operation { no: 1, name: "view_core", perm: Perm::ViewCore, write: false },
+    Operation { no: 2, name: "view_config", perm: Perm::ViewConfig, write: false },
+    Operation { no: 3, name: "view_audit", perm: Perm::ViewAudit, write: false },
+    Operation { no: 4, name: "acct_lock", perm: Perm::AcctLock, write: true },
+    Operation { no: 5, name: "session_revoke_account", perm: Perm::SessionRevokeAccount, write: true },
+    Operation { no: 6, name: "session_revoke_all", perm: Perm::SessionRevokeAll, write: true },
+    Operation { no: 7, name: "lease_terminate", perm: Perm::LeaseTerminate, write: true },
+    Operation { no: 8, name: "service_pause_soft", perm: Perm::ServicePauseSoft, write: true },
+    Operation { no: 9, name: "service_pause_hard", perm: Perm::ServicePauseHard, write: true },
+    Operation { no: 10, name: "service_resume", perm: Perm::ServiceResume, write: true },
+    Operation { no: 11, name: "budget_write", perm: Perm::BudgetWrite, write: true },
+    Operation { no: 12, name: "quota_override", perm: Perm::QuotaOverride, write: true },
+    Operation { no: 13, name: "quota_default", perm: Perm::QuotaDefault, write: true },
+    Operation { no: 14, name: "allowlist_write", perm: Perm::AllowlistWrite, write: true },
+    Operation { no: 15, name: "blocked_enable", perm: Perm::BlockedEnable, write: true },
+    Operation { no: 16, name: "blocked_disable", perm: Perm::BlockedDisable, write: true },
+    Operation { no: 17, name: "alert_config", perm: Perm::AlertConfig, write: true },
+    Operation { no: 18, name: "alert_snooze", perm: Perm::AlertSnooze, write: true },
+    Operation { no: 19, name: "alert_test", perm: Perm::AlertTest, write: true },
+    Operation { no: 20, name: "feature_set", perm: Perm::FeatureSet, write: true },
+    Operation { no: 21, name: "appver_write", perm: Perm::AppverWrite, write: true },
+    Operation { no: 22, name: "secret_note", perm: Perm::SecretNote, write: true },
+    Operation { no: 23, name: "admin_list", perm: Perm::AdminList, write: false },
+    Operation { no: 24, name: "view_metrics", perm: Perm::ViewCore, write: false },
+    Operation { no: 25, name: "view_revenue", perm: Perm::ViewRevenue, write: false },
+    Operation { no: 26, name: "view_revenue_detail", perm: Perm::ViewRevenueDetail, write: false },
+    Operation { no: 27, name: "revenue_write", perm: Perm::RevenueWrite, write: true },
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PermSpec {
+    /// Chua khai bao: server KHONG khoi dong (AC-AD02.5).
+    Undeclared,
+    /// Khong can phien (R01, R01b).
+    Public,
+    /// Moi phien da dang nhap, moi vai (R02, R03).
+    AnySession,
+    Perm(Perm),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kind {
+    Read,
+    Write,
+}
+
+pub type Handler = fn(&super::AdminService, &super::server::AdminRequest) -> Result<super::server::AdminResponse, crate::service::ApiError>;
+
+#[derive(Clone, Copy)]
+pub struct RouteDef {
+    pub code: &'static str,
+    pub method: &'static str,
+    /// Duong dan sau `/admin/api/v1`; doan bat dau bang `:` la tham so.
+    pub pattern: &'static str,
+    pub perm: PermSpec,
+    pub kind: Kind,
+    /// Ma audit cua thao tac ghi (bat buoc voi route ghi).
+    pub audit: Option<AuditAction>,
+    pub handler: Handler,
+}
+
+/// Bang route that cua dashboard. M1: R01, R01b, R02, R03.
+pub fn admin_routes() -> Vec<RouteDef> {
+    use super::handlers as h;
+    vec![
+        RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
+        RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
+        RouteDef { code: "R02", method: "POST", pattern: "/auth/logout", perm: PermSpec::AnySession, kind: Kind::Write, audit: Some(AuditAction::AdminLogout), handler: h::logout },
+        RouteDef { code: "R03", method: "GET", pattern: "/me", perm: PermSpec::AnySession, kind: Kind::Read, audit: None, handler: h::me },
+    ]
+}
+
+/// Moi thao tac trong `OPERATIONS` thanh mot route thu (`/_op/<so>`), xu ly tra `{"ok":true}`. CHI de kiem thu ma tran
+/// 27 x 3 tren cung ma xu ly voi route that; `AdminService::new` khong bao gio nap cac route nay.
+pub fn operation_probe_routes() -> Vec<RouteDef> {
+    use super::handlers as h;
+    // Moi thao tac mot chuoi `&'static str` rieng (chi cho kiem thu, ro ri co chu y).
+    OPERATIONS
+        .iter()
+        .map(|op| {
+            let pattern: &'static str = Box::leak(format!("/_op/{}", op.no).into_boxed_str());
+            RouteDef {
+                code: op.name,
+                method: if op.write { "POST" } else { "GET" },
+                pattern,
+                perm: PermSpec::Perm(op.perm),
+                kind: if op.write { Kind::Write } else { Kind::Read },
+                audit: if op.write { Some(AuditAction::FeatureSet) } else { None },
+                handler: h::probe,
+            }
+        })
+        .collect()
+}
+
+/// Kiem tra bang route; sai la server khong khoi dong.
+pub fn validate_routes(routes: &[RouteDef]) -> Result<(), String> {
+    let mut seen: HashSet<(&str, &str)> = HashSet::new();
+    for r in routes {
+        if !r.pattern.starts_with('/') {
+            return Err(format!("route {}: duong dan phai bat dau bang /", r.code));
+        }
+        if r.perm == PermSpec::Undeclared {
+            return Err(format!("route {} {} {}: chua khai bao quyen", r.code, r.method, r.pattern));
+        }
+        if !seen.insert((r.method, r.pattern)) {
+            return Err(format!("route {} {} {}: trung lap", r.code, r.method, r.pattern));
+        }
+        if r.kind == Kind::Write && r.audit.is_none() {
+            return Err(format!("route ghi {} {} {}: thieu ma audit", r.code, r.method, r.pattern));
+        }
+        if r.kind == Kind::Write && !matches!(r.method, "POST" | "PUT" | "DELETE" | "PATCH") && !matches!(r.perm, PermSpec::Public) {
+            return Err(format!("route ghi {} {}: phuong thuc {} khong doi trang thai an toan", r.code, r.pattern, r.method));
+        }
+        if let (Kind::Write, PermSpec::Perm(p)) = (r.kind, r.perm) {
+            if Role::Viewer.allows(p) {
+                return Err(format!("route ghi {} {}: vai viewer khong duoc phep ghi", r.code, r.pattern));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Khop `pattern` voi `path`; tra danh sach tham so (`:ten`) neu khop.
+pub fn match_pattern(pattern: &str, path: &str) -> Option<Vec<(String, String)>> {
+    let (mut ps, mut xs) = (pattern.split('/'), path.split('/'));
+    let mut params = Vec::new();
+    loop {
+        match (ps.next(), xs.next()) {
+            (None, None) => return Some(params),
+            (Some(p), Some(x)) if p.starts_with(':') && !x.is_empty() => params.push((p[1..].to_string(), x.to_string())),
+            (Some(p), Some(x)) if p == x => {}
+            _ => return None,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dummy(_: &super::super::AdminService, _: &super::super::server::AdminRequest) -> Result<super::super::server::AdminResponse, crate::service::ApiError> {
+        unreachable!()
+    }
+
+    fn route(perm: PermSpec, kind: Kind, audit: Option<AuditAction>) -> RouteDef {
+        RouteDef { code: "T", method: if kind == Kind::Write { "POST" } else { "GET" }, pattern: "/t", perm, kind, audit, handler: dummy }
+    }
+
+    #[test]
+    fn co_26_quyen_va_27_thao_tac() {
+        assert_eq!(Perm::ALL.len(), 26);
+        assert_eq!(OPERATIONS.len(), 27);
+        let distinct: HashSet<&str> = Perm::ALL.iter().map(|p| p.code()).collect();
+        assert_eq!(distinct.len(), 26);
+        for (i, op) in OPERATIONS.iter().enumerate() {
+            assert_eq!(op.no as usize, i + 1);
+        }
+        // moi quyen xuat hien it nhat mot lan trong thao tac
+        let used: HashSet<Perm> = OPERATIONS.iter().map(|o| o.perm).collect();
+        assert_eq!(used.len(), 26);
+    }
+
+    #[test]
+    fn viewer_chi_co_view_core_va_view_config() {
+        let v: Vec<&str> = Perm::ALL.iter().filter(|p| Role::Viewer.allows(**p)).map(|p| p.code()).collect();
+        assert_eq!(v, vec!["view.core", "view.config"]);
+    }
+
+    #[test]
+    fn admin_thieu_dung_11_quyen_cua_owner() {
+        let lacks: Vec<&str> = Perm::ALL.iter().filter(|p| Role::Owner.allows(**p) && !Role::Admin.allows(**p)).map(|p| p.code()).collect();
+        assert_eq!(
+            lacks,
+            vec!["session.revoke_all", "budget.write", "quota.default", "allowlist.write", "blocked.disable", "alert.config", "appver.write", "secret.note", "admin.list", "view.revenue.detail", "revenue.write"]
+        );
+        assert!(Perm::ALL.iter().all(|p| Role::Owner.allows(*p)));
+    }
+
+    #[test]
+    fn route_that_hop_le() {
+        validate_routes(&admin_routes()).unwrap();
+        validate_routes(&operation_probe_routes()).unwrap();
+    }
+
+    #[test]
+    fn route_chua_khai_bao_quyen_bi_tu_choi() {
+        let e = validate_routes(&[route(PermSpec::Undeclared, Kind::Read, None)]).unwrap_err();
+        assert!(e.contains("chua khai bao quyen"), "{e}");
+    }
+
+    #[test]
+    fn route_trung_ghi_thieu_audit_va_viewer_ghi_bi_tu_choi() {
+        let a = route(PermSpec::Perm(Perm::ViewCore), Kind::Read, None);
+        assert!(validate_routes(&[a, a]).unwrap_err().contains("trung lap"));
+        let w = route(PermSpec::Perm(Perm::AcctLock), Kind::Write, None);
+        assert!(validate_routes(&[w]).unwrap_err().contains("thieu ma audit"));
+        let w = route(PermSpec::Perm(Perm::ViewCore), Kind::Write, Some(AuditAction::FeatureSet));
+        assert!(validate_routes(&[w]).unwrap_err().contains("viewer"));
+    }
+
+    #[test]
+    fn khop_duong_dan() {
+        assert_eq!(match_pattern("/me", "/me"), Some(vec![]));
+        assert_eq!(match_pattern("/accounts/:id", "/accounts/abc"), Some(vec![("id".into(), "abc".into())]));
+        assert_eq!(match_pattern("/accounts/:id", "/accounts/"), None);
+        assert_eq!(match_pattern("/me", "/me/x"), None);
+        assert_eq!(match_pattern("/me/x", "/me"), None);
+    }
+}

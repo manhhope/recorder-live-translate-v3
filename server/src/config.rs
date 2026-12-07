@@ -257,7 +257,7 @@ fn read_drive_secret() -> Result<Option<Secret>, String> {
 }
 
 /// Bien truoc, file sau. Thong bao loi chi mang TEN bien.
-fn read_secret_env(var: &str, file_var: &str) -> Result<Option<Secret>, String> {
+pub(crate) fn read_secret_env(var: &str, file_var: &str) -> Result<Option<Secret>, String> {
     if let Some(s) = env::var(var).ok().and_then(Secret::new) {
         return Ok(Some(s));
     }

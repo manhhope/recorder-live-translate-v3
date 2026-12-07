@@ -5,6 +5,7 @@
 //! - `blocked_v1` bat mac dinh va chan moi duong cap lease that, TRU che do test noi bo: tai khoan `email_verified` nam trong
 //!   danh sach email ngoai repo (`RLT_INTERNAL_ALLOWLIST_FILE`) moi nhan khoa Soniox tam that cua chu (xem `internal.rs`, `soniox.rs`).
 
+pub mod admin;
 pub mod caps;
 pub mod config;
 pub mod db;
