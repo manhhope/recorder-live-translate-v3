@@ -2,7 +2,7 @@
 // Khong sua src/. Ban build rieng vao .e2e-dist de khong dung vao dist/ cua san pham va tranh loi tai lai cua `vite dev`.
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4173;
+const PORT = Number(process.env.RLT_E2E_PORT ?? 4173);
 
 export default defineConfig({
   testDir: "./test/e2e",

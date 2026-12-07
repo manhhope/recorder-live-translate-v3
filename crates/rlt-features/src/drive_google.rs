@@ -11,7 +11,8 @@
 //!   2. Client RIENG cua nguoi dung (`SecretKind::DriveClientId` / `RLT_DRIVE_CLIENT_ID`, kem secret tuy chon
 //!      `SecretKind::DriveClientSecret` / `RLT_DRIVE_CLIENT_SECRET` do CHINH nguoi dung dan): goi THANG Google, KHONG qua
 //!      may chu, secret cua nguoi dung khong bao gio roi may ho.
-//!   KHONG co gia tri bi mat nao nhung trong ma hoac bien build.
+//!
+//!   Khong co gia tri bi mat nao nhung trong ma hoac bien build.
 //! - Upload resumable mot khoi; sau loi truyen giua chung co hoi trang thai phien de nhan tiep thay vi gui lai.
 //! - Dich vu duoc doi dia chi qua `Endpoints` de test chay voi may chu gia, khong goi Google that.
 //! - Lich thu lai (1 lan gui dau + 5 lan thu lai) nam o `drive::run_job`; o day chi phan loai loi.
