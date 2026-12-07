@@ -210,7 +210,7 @@ POST /v1/lease/heartbeat 403
 ### 5.7 Tự chạy lại sau khi bị kill, và dừng/khởi động
 
 ```
-pid cu: 82087
+pid cu: 82087   (ghi lai luc kiem thu, truoc cac lan stop/start sau do)
 $ kill -9 82087
 pid moi: 82446
 $ curl -s $B/healthz
@@ -256,7 +256,7 @@ Sao lưu: `/Users/Shared/rlt-server/data/account.sqlite3` (dùng `sqlite3 ... ".
 ## 7. Tự chạy lại khi máy khởi động lại: **chưa kiểm được, cần chủ**
 
 - `KeepAlive` đã kiểm (mục 5.7): server chết thì launchd chạy lại sau tối đa 10 giây.
-- Sau khi **khởi động lại máy** thì chưa chắc tự chạy: tài khoản `nguyenmanh` có thư mục home ở `/Volumes/Node/nguyenmanh`, và launchd từ chối nạp mọi plist nằm trên ổ đó (`launchctl bootstrap` báo `5: Input/output error`, chỉ nạp được plist nằm trên ổ khởi động). Vì vậy LaunchAgent trong `~/Library/LaunchAgents` (thư mục launchd quét khi đăng nhập) không dùng được; plist đang nạp nằm ở `/Users/nguyenmanh/Library/LaunchAgents`, thư mục launchd KHÔNG quét tự động khi đăng nhập. (Cùng lý do: `com.javis.os.plist` của Javis nằm ở `~/Library/LaunchAgents` nhưng không hề được nạp trong launchd.) Em không reboot máy để thử.
+- Sau khi **khởi động lại máy** thì chưa chắc tự chạy: tài khoản `nguyenmanh` có thư mục home ở `/Volumes/Node/nguyenmanh`, và launchd từ chối nạp mọi plist nằm trên ổ đó (`launchctl bootstrap` báo `5: Input/output error`, chỉ nạp được plist nằm trên ổ khởi động). Vì vậy LaunchAgent trong `~/Library/LaunchAgents` (thư mục launchd quét khi đăng nhập) không dùng được; plist đang nạp nằm ở `/Users/nguyenmanh/Library/LaunchAgents`, thư mục launchd KHÔNG quét tự động khi đăng nhập. Em không reboot máy để thử.
 - Cách chắc chắn, cần `sudo` (em không có): cài LaunchDaemon chạy từ lúc khởi động, không cần ai đăng nhập:
 
 ```sh
@@ -284,7 +284,7 @@ Bản daemon giống hệt plist ở mục 4, chỉ thêm `<key>UserName</key><s
 
 - **IP thật chưa được xử lý (F20 trong `ke-hoach-dung-server.md`)**: server dùng IP của socket. Sau `tailscale serve`, mọi yêu cầu đến từ `127.0.0.1`, nên giới hạn "theo IP" thành MỘT xô chung cho tất cả người dùng (đã thấy ở mục 5.4: 30 yêu cầu nonce mỗi phút cho cả hệ thống). Một người gửi dồn có thể làm người khác bị 429. Chấp nhận được cho thử nội bộ vài người; cần làm F20 trước khi mở rộng.
 - Vẫn là mô phỏng: lease trả khóa giả. Chưa có `reported_seconds`, trần ngày/tháng, `request_id`, v.v. (F9 đến F17).
-- `tailscale serve` chỉ phục vụ máy trong tailnet. Máy `smallpc` (Windows) đã nằm trong tailnet nên dùng được ngay.
+- `tailscale serve` chỉ phục vụ máy trong tailnet; máy khác muốn dùng phải vào tailnet (mục 10).
 - Plist bị launchd từ chối nếu nằm trên `/Volumes/Node` (mục 7), nên mọi tệp chạy nằm ở `/Users/Shared/rlt-server`.
 
 ## 10. Truy cập từ ngoài tailnet cho nhân viên: hai phương án và rủi ro
@@ -293,7 +293,7 @@ Bản daemon giống hệt plist ở mục 4, chỉ thêm `<key>UserName</key><s
 |---|---|---|
 | Cách làm | Mời từng người vào tailnet (hoặc chia sẻ riêng máy này qua "Share node") và cài ứng dụng Tailscale | `tailscale funnel --bg --https=8443 http://127.0.0.1:8787` (lệnh cho chủ tự chạy; 8443 là một trong các cổng Funnel cho phép) |
 | Ai truy cập được | Chỉ thiết bị đã được duyệt | Bất kỳ ai trên Internet biết địa chỉ |
-| Rủi ro chính | Nhân viên phải cài và đăng nhập Tailscale; thêm người vào tailnet là cấp thêm quyền thấy các máy khác nếu ACL lỏng (nên dùng Share node hoặc ACL giới hạn cổng 8443) | Server mô phỏng với `/v1/drive/*` không cần đăng nhập và `/v1/auth/nonce` công khai bị mở ra Internet; giới hạn IP đang gộp thành một xô chung (mục 9) nên **bị gửi dồn là khóa luôn người dùng thật**; đăng nhập vẫn bị allowlist chặn nhưng quét/dò đường dẫn thì không; máy nhà mất mạng hay điện là mất dịch vụ; vi phạm tinh thần ADR-26/V-1 nếu người ngoài danh sách thử chạm vào dịch vụ |
+| Rủi ro chính | Nhân viên phải cài và đăng nhập Tailscale; thêm người vào tailnet là cấp thêm quyền thấy các máy khác nếu ACL lỏng (nên dùng Share node hoặc ACL giới hạn cổng 8443) | Các endpoint công khai như `/healthz` và `/v1/auth/nonce` bị mở ra Internet; giới hạn IP đang gộp thành một xô chung (mục 9) nên **bị gửi dồn là khóa luôn người dùng thật**; đăng nhập vẫn bị allowlist chặn nhưng quét/dò đường dẫn thì không; máy nhà mất mạng hay điện là mất dịch vụ |
 | Đảo ngược | Gỡ thiết bị khỏi tailnet | `tailscale funnel --https=8443 off` |
 
 Khuyến nghị: dùng phương án A cho giai đoạn G0/G1 (kế hoạch `ke-hoach-dung-server.md`). Chưa bật Funnel cho tới khi có F20 (IP thật) và có người cần truy cập mà không cài được Tailscale.
