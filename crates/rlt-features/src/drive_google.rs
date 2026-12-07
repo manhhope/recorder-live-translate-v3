@@ -869,8 +869,8 @@ fn handle_callback(mut stream: TcpStream, state: &str) -> Option<Result<String, 
     }
 }
 
-const PAGE_OK: &str = "<!doctype html><meta charset=utf-8><title>Recorder Live Translate</title><body style=\"font-family:sans-serif\"><p>Google Drive connected. You can close this tab and return to the app.</p><p>Google Drive ligado. Pode fechar este separador e voltar \u{e0} aplica\u{e7}\u{e3}o.</p></body>";
-const PAGE_FAIL: &str = "<!doctype html><meta charset=utf-8><title>Recorder Live Translate</title><body style=\"font-family:sans-serif\"><p>Google Drive was not connected. Return to the app and try again.</p><p>O Google Drive n\u{e3}o foi ligado. Volte \u{e0} aplica\u{e7}\u{e3}o e tente novamente.</p></body>";
+const PAGE_OK: &str = "<!doctype html><meta charset=utf-8><title>Sayboth</title><body style=\"font-family:sans-serif\"><p>Google Drive connected. You can close this tab and return to the app.</p><p>Google Drive ligado. Pode fechar este separador e voltar \u{e0} aplica\u{e7}\u{e3}o.</p></body>";
+const PAGE_FAIL: &str = "<!doctype html><meta charset=utf-8><title>Sayboth</title><body style=\"font-family:sans-serif\"><p>Google Drive was not connected. Return to the app and try again.</p><p>O Google Drive n\u{e3}o foi ligado. Volte \u{e0} aplica\u{e7}\u{e3}o e tente novamente.</p></body>";
 
 #[cfg(test)]
 mod tests {

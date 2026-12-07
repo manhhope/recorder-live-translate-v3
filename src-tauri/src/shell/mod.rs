@@ -205,7 +205,7 @@ fn sync_power(app: &AppHandle) {
         st.keep_awake.load(Ordering::SeqCst),
     );
     let res = if hold {
-        st.power.acquire("Recorder Live Translate: dang ghi am")
+        st.power.acquire("Sayboth: dang ghi am")
     } else {
         st.power.release()
     };

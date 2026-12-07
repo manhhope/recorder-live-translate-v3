@@ -582,7 +582,7 @@ export function installTauriMock(seed: MockSeed): void {
     data_delete_backups: () => { const n = state.dataInfo.backups.length; state.dataInfo.backups = []; return n; },
     data_open_folder: () => undefined,
     diag_export_logs: () => ({ path: "/Users/a/Downloads/rlt-logs-20261206.zip", name: "rlt-logs-20261206.zip" }),
-    diag_text: () => "Recorder Live Translate 0.1.0\nmacOS 15 arm64",
+    diag_text: () => "Sayboth 0.1.0\nmacOS 15 arm64",
     notice_text: () => "RUST\nanyhow 1.0.104 | Apache-2.0 OR MIT | https://github.com/dtolnay/anyhow\ntokio 1.40.0 | MIT | https://tokio.rs\nNPM\nsvelte@5.0.0 | MIT | https://svelte.dev\nFULL LICENCE TEXTS - RUST\n",
     open_external: () => undefined,
     quick_ax_status: () => state.perms.ax,
