@@ -2064,6 +2064,7 @@
   "guard.off.confirm.cancel": "Cancelar",
   "guard.off.chip": "Paragem automática: desligada",
   "guard.pause.hint": "Em pausa. Não está a ser enviado áudio.",
+  "guard.pause.nobill": "A pausa não é cobrada pela Soniox",
   "guard.pause.released": "Sessão em pausa fechada após {minutes} min. Prima Gravar para recomeçar.",
   "guard.renew.title": "Continuar a gravar mais uma hora?",
   "guard.renew.body": "Esta sessão está prestes a terminar e não se ouve nada há {minutes} min.",

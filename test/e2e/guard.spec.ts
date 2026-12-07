@@ -66,6 +66,17 @@ for (const loc of ["en", "pt-PT"] as const) {
       expect((await rlt.calls("session_start")).length).toBe(2);
     });
 
+    test(`AC-QT05.2: nut Tam dung co ghi chu khong tinh tien Soniox, hien ro khi dang tam dung ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc });
+      await rlt.startRecording();
+      await expect(page.getByTestId("pause-btn")).toHaveAttribute("title", rlt.t("guard.pause.nobill"));
+      await expect(page.getByTestId("pause-nobill")).toHaveCount(0);
+      await rlt.btn("tool.pause").click();
+      await expect(page.getByTestId("pause-nobill")).toHaveText(rlt.t("guard.pause.nobill"));
+      await rlt.btn("tool.resume").click();
+      await expect(page.getByTestId("pause-nobill")).toHaveCount(0);
+    });
+
     test(`AC-QT04.1: tab Chung co muc tu dung, mac dinh 10 phut, BYOK co Tat ${loc}`, async ({ page, rlt }) => {
       await rlt.open({ locale: loc });
       await openSettings(page, rlt);

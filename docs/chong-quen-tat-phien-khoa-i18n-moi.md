@@ -33,6 +33,7 @@ Cot `Trang thai`: `dung` = da dung trong giao dien; `dung (Rust)` = chuoi do Rus
 | `guard.off.confirm.ok` | Turn off | Desligar | dung |
 | `guard.off.confirm.cancel` | Cancel | Cancelar | dung |
 | `guard.off.chip` | Auto-stop: off | Paragem automática: desligada | dung |
+| `guard.pause.nobill` | Pausing is not billed by Soniox | A pausa não é cobrada pela Soniox | dung (AC-QT05.2, nut Tam dung, qt-v2) |
 | `guard.pause.hint` | Paused. No audio is being sent. | Em pausa. Não está a ser enviado áudio. | CHƯA dung (AC-QT05 chua lam) |
 | `guard.pause.released` | Paused session closed after {minutes} min. Press Record to start again. | Sessão em pausa fechada após {minutes} min. Prima Gravar para recomeçar. | CHƯA dung (AC-QT05.4 chua lam) |
 | `guard.renew.title` | Keep recording for another hour? | Continuar a gravar mais uma hora? | dung |
@@ -44,4 +45,4 @@ Cot `Trang thai`: `dung` = da dung trong giao dien; `dung (Rust)` = chuoi do Rus
 ## Khong them
 
 - Nhom `guard.cap.*` va `guard.end.cap` (spec muc 10.4, lop 3 han muc): thuoc phia may chu, chua lam, nen chua them khoa.
-- Tong cong 34 khoa moi moi ngon ngu.
+- Tong cong 35 khoa moi moi ngon ngu (34 cua qt-v1 + `guard.pause.nobill` cua qt-v2).

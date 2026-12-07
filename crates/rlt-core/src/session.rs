@@ -4,12 +4,14 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use rlt_segment::CompletedSegment;
-use rlt_soniox::{run_session, Auth, Event, SessionSettings, SonioxError};
+use rlt_soniox::{run_session_from, Auth, Event, SessionSettings, SonioxError, StreamStart};
 use rlt_store::{NewCaptionLine, NewSession, NewSessionSpeaker, Store, StoreError};
 use tokio::sync::{mpsc, watch};
 use tokio::task::JoinHandle;
@@ -137,6 +139,9 @@ pub enum CoreEvent {
     TranslationLost {
         local_audio_path: String,
     },
+    /// Bấm Tiếp tục nhưng không mở được luồng Soniox mới (vd không xin được khoá tạm, mất mạng): phiên GIỮ trạng thái
+    /// Tạm dừng, không có luồng nào mở, người dùng bấm Tiếp tục lại được. Không bao giờ im lặng.
+    ResumeFailed(SonioxError),
     /// Một đoạn không ghi được vào store; phiên vẫn chạy.
     StoreError(String),
     /// Phiên đóng. `drained` = false khi hết hạn chờ drain mà Soniox chưa báo finished.
@@ -146,6 +151,13 @@ pub enum CoreEvent {
         drained: bool,
     },
 }
+
+/// Kết quả của việc xin khoá cho một luồng Soniox mới.
+pub type AuthFuture = Pin<Box<dyn Future<Output = Result<Auth, SonioxError>> + Send>>;
+
+/// Nguồn khoá cho luồng Soniox MỚI mở khi Tiếp tục sau Tạm dừng. Chế độ tài khoản: mỗi lần gọi xin một khoá tạm mới
+/// (khoá tạm của luồng cũ có thể đã hết hạn). BYOK: không cần (`None` = dùng lại `SessionConfig::auth`).
+pub type AuthProvider = Arc<dyn Fn() -> AuthFuture + Send + Sync>;
 
 #[derive(Clone)]
 pub struct SessionConfig {
@@ -169,6 +181,8 @@ pub struct SessionConfig {
     /// Ảnh chụp cài đặt "nhãn người nói" lúc mở phiên (ADR-20). Mặc định tắt. Bật thì phiên ghi `speaker_key`;
     /// bên gọi phải bật thêm `soniox.speaker_diarization` thì Soniox mới gửi nhãn.
     pub speaker_labels: bool,
+    /// Xin khoá cho luồng mới khi Tiếp tục. `None` = BYOK, dùng lại `auth`.
+    pub resume_auth: Option<AuthProvider>,
 }
 
 impl SessionConfig {
@@ -192,6 +206,7 @@ impl SessionConfig {
             drain_timeout: Duration::from_secs(3),
             local_audio_dir: None,
             speaker_labels: false,
+            resume_auth: None,
         }
     }
 }
@@ -353,11 +368,12 @@ pub async fn start_session(
 
     let (soniox_audio_tx, soniox_audio_rx) = mpsc::channel(32);
     let (soniox_ev_tx, soniox_ev_rx) = mpsc::channel(64);
-    let soniox_task = tokio::spawn(run_session(
+    let soniox_task = tokio::spawn(run_session_from(
         cfg.soniox.clone(),
         cfg.auth.clone(),
         soniox_audio_rx,
         soniox_ev_tx,
+        StreamStart::default(),
     ));
 
     let (cmd_tx, cmd_rx) = mpsc::channel(8);
@@ -384,6 +400,9 @@ pub async fn start_session(
         speakers: HashMap::new(),
         local: None,
         translation_lost: false,
+        soniox_open: true,
+        closed_clean: true,
+        cur_epoch: 0,
     };
     let task = tokio::spawn(actor.run());
     Ok(SessionHandle {
@@ -419,6 +438,13 @@ struct Actor {
     /// Ghi âm cục bộ sau khi hết quota; `translation_lost` = Soniox đã đóng, không còn dịch.
     local: Option<crate::wav::WavWriter>,
     translation_lost: bool,
+    /// Có luồng Soniox đang mở. `false` từ lúc Tạm dừng đóng luồng tới lúc Tiếp tục mở luồng mới: lúc đó không gửi
+    /// gì lên Soniox (kể cả keepalive) nên không bị tính tiền.
+    soniox_open: bool,
+    /// Lần đóng luồng gần nhất (Tạm dừng) có nhận đủ `finished` trong hạn chờ không.
+    closed_clean: bool,
+    /// `stream_epoch` lớn nhất đã dùng hoặc đã thấy; luồng mới mở lúc Tiếp tục lấy `cur_epoch + 1`.
+    cur_epoch: u32,
 }
 
 enum Ending {
@@ -454,14 +480,23 @@ impl Actor {
             tokio::select! {
                 cmd = self.cmd_rx.recv() => match cmd {
                     Some(Command::Pause) if self.state == SessionState::Recording => {
+                        // Khung đã xếp hàng trước lệnh vẫn thuộc về trước lúc tạm dừng: đẩy nốt rồi mới đóng luồng.
+                        self.flush_queued_audio().await;
                         self.set_activity_paused(true);
                         self.pause_started = Some((Instant::now(), self.audio_ms));
                         self.set_state(Transition::Pause).await;
+                        self.close_soniox_stream().await;
                     }
                     Some(Command::Resume) if self.state == SessionState::Paused => {
-                        self.close_pause();
-                        self.set_activity_paused(false);
-                        self.set_state(Transition::Resume).await;
+                        match self.open_soniox_stream().await {
+                            Ok(()) => {
+                                self.close_pause();
+                                self.set_activity_paused(false);
+                                self.set_state(Transition::Resume).await;
+                            }
+                            // Giữ nguyên Tạm dừng (chưa có luồng, chưa tính tiền); báo rõ cho người dùng bấm lại.
+                            Err(e) => self.emit(CoreEvent::ResumeFailed(e)).await,
+                        }
                     }
                     Some(Command::Stop) => {
                         self.close_pause();
@@ -481,7 +516,7 @@ impl Actor {
                     Some(AudioMessage::Event(e)) => self.emit(CoreEvent::Device(e)).await,
                     None => {} // nguồn tự đóng: chờ lệnh Dừng
                 },
-                ev = self.soniox_ev_rx.recv(), if !self.translation_lost => match ev {
+                ev = self.soniox_ev_rx.recv(), if !self.translation_lost && self.soniox_open => match ev {
                     Some(Event::Failed(SonioxError::QuotaExhausted { error_type })) => {
                         if !self.keep_recording_locally().await {
                             return Ending::Failed(CoreError::Soniox(SonioxError::QuotaExhausted { error_type }));
@@ -539,7 +574,7 @@ impl Actor {
 
     async fn forward(&mut self, bytes: Vec<u8>, ms: i64) {
         if self.state != SessionState::Recording && self.state != SessionState::Stopping {
-            return; // tạm dừng: bỏ khung, keepalive của Soniox giữ luồng sống
+            return; // tạm dừng: bỏ khung (luồng Soniox đã đóng, không gửi gì)
         }
         if self.translation_lost {
             if let Some(w) = &mut self.local {
@@ -554,6 +589,71 @@ impl Actor {
                 self.audio_ms += ms;
             }
         }
+    }
+
+    /// Đẩy nốt khung còn trong hàng đợi nguồn âm sang Soniox (hoặc file cục bộ) trước khi đổi trạng thái.
+    async fn flush_queued_audio(&mut self) {
+        while let Ok(msg) = self.audio_rx.try_recv() {
+            match msg {
+                AudioMessage::Frame(f) => self.forward(f.to_le_bytes(), f.duration_ms()).await,
+                AudioMessage::Event(e) => self.emit(CoreEvent::Device(e)).await,
+            }
+        }
+    }
+
+    /// Tạm dừng: đóng luồng Soniox CHỦ Ý. Đóng kênh audio làm `run_session` gửi khung TEXT rỗng (kết thúc luồng đúng giao
+    /// thức), rồi ta rút nốt kết quả đang chờ cho tới `finished` hoặc hết hạn: đoạn đang nói dở được chốt và ghi, không
+    /// mất câu cuối. Sau đó không còn luồng nào: không byte audio, không keepalive. Lỗi lúc đóng không làm chết phiên
+    /// (luồng đằng nào cũng đóng; lỗi thật sẽ lộ ra khi Tiếp tục mở luồng mới).
+    async fn close_soniox_stream(&mut self) {
+        if self.translation_lost || !self.soniox_open {
+            return;
+        }
+        self.soniox_audio_tx = None;
+        let deadline = Instant::now() + self.cfg.drain_timeout;
+        self.closed_clean = loop {
+            match timeout_at(deadline, self.soniox_ev_rx.recv()).await {
+                Err(_) => {
+                    self.soniox_task.abort();
+                    break false;
+                }
+                Ok(Some(Event::Finished)) | Ok(None) => break true,
+                Ok(Some(Event::Failed(_))) => break false,
+                Ok(Some(ev)) => self.on_soniox_event(ev).await,
+            }
+        };
+        self.soniox_open = false;
+        self.emit(CoreEvent::Partial(None)).await;
+    }
+
+    /// Tiếp tục: mở luồng Soniox MỚI (khoá tạm mới ở chế độ tài khoản, khoá BYOK dùng lại) với `stream_epoch` tăng
+    /// một và mốc audio nối tiếp luồng cũ. Lỗi lấy khoá được trả về, không nuốt.
+    async fn open_soniox_stream(&mut self) -> Result<(), SonioxError> {
+        if self.translation_lost || self.soniox_open {
+            return Ok(());
+        }
+        let auth = match &self.cfg.resume_auth {
+            Some(provider) => provider().await?,
+            None => self.cfg.auth.clone(),
+        };
+        let epoch = self.cur_epoch.saturating_add(1);
+        let (audio_tx, audio_rx) = mpsc::channel(32);
+        let (ev_tx, ev_rx) = mpsc::channel(64);
+        self.soniox_task = tokio::spawn(run_session_from(
+            self.cfg.soniox.clone(),
+            auth,
+            audio_rx,
+            ev_tx,
+            StreamStart {
+                epoch,
+                offset_ms: self.audio_ms,
+            },
+        ));
+        self.soniox_audio_tx = Some(audio_tx);
+        self.soniox_ev_rx = ev_rx;
+        self.cur_epoch = epoch;
+        self.soniox_open = true;
+        Ok(())
     }
 
     /// Hết quota: mở file WAV, đóng luồng Soniox và ghi tiếp cục bộ. `false` = không mở được file (cắt phiên).
@@ -592,6 +692,12 @@ impl Actor {
             }
             return Ending::Stopped { drained: true };
         }
+        if !self.soniox_open {
+            // Đang tạm dừng: luồng đã đóng và rút hết lúc Pause, không còn gì để chờ và không gửi thêm gì.
+            return Ending::Stopped {
+                drained: self.closed_clean,
+            };
+        }
         self.soniox_audio_tx = None;
         let deadline = Instant::now() + self.cfg.drain_timeout;
         loop {
@@ -613,7 +719,10 @@ impl Actor {
                 segment,
                 offset_ms,
                 stream_epoch,
-            } => self.persist(segment, offset_ms, stream_epoch).await,
+            } => {
+                self.cur_epoch = self.cur_epoch.max(stream_epoch);
+                self.persist(segment, offset_ms, stream_epoch).await
+            }
             Event::Partial { live, offset_ms } => self.partial(live, offset_ms).await,
             Event::Reconnecting {
                 error,

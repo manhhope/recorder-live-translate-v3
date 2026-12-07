@@ -222,9 +222,10 @@
     <button type="button" class="btn" disabled={busy} onclick={newSession}><Icon name="plus" />{$_("tool.new")}<kbd>{platformize("⌘N")}</kbd></button>
     {#if active}
       <button type="button" class="btn stop" disabled={state === "stopping"} onclick={toggle}><Icon name="stop" />{$_("tool.stop")}<kbd>{platformize("⌘.")}</kbd></button>
-      <button type="button" class="btn" disabled={state === "stopping"} onclick={togglePause}>
+      <button type="button" class="btn" disabled={state === "stopping"} title={$_("guard.pause.nobill")} data-testid="pause-btn" onclick={togglePause}>
         <Icon name={state === "paused" ? "play" : "pause"} />{$_(state === "paused" ? "tool.resume" : "tool.pause")}
       </button>
+      {#if state === "paused"}<span class="hint" data-testid="pause-nobill">{$_("guard.pause.nobill")}</span>{/if}
       <span class="tm">{fmtClock(app.seconds)}</span>
     {:else}
       <button type="button" class="btn primary" disabled={busy || !mode || !loaded} onclick={toggle}><Icon name="play" />{$_("tool.start")}<kbd>{platformize("⌘.")}</kbd></button>

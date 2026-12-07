@@ -53,7 +53,7 @@ Test đặt tên theo AC.
 
 ## 4. AC chưa làm hoặc làm một phần
 
-- **AC-QT05.1 đến 05.4 (Tạm dừng đóng luồng, đóng lease sau 15 phút):** chưa làm. Phần đồng hồ không chạy khi tạm dừng (AC-QT01.9, QT05.2) có; việc đóng luồng Soniox lúc tạm dừng và `pause_timeout` cần lease thật nên không làm. Khoá `guard.pause.hint`, `guard.pause.released` đã thêm nhưng **chưa dùng**.
+- **AC-QT05.1 đến 05.3 (Tạm dừng đóng luồng Soniox, Tiếp tục mở luồng mới, ghi chú không tính tiền):** đã làm ở bước qt-v2, xem mục 8. **AC-QT05.4 (đóng lease sau 15 phút `pause_timeout`) vẫn chưa làm** vì lease chưa nối vào app. Khoá `guard.pause.hint`, `guard.pause.released` vẫn **chưa dùng**.
 - **AC-QT07 đến QT10 (lớp 3, hạn mức ngày/tháng ở máy chủ):** QT07 và QT10 hoàn toàn ở máy chủ; QT08 (cảnh báo sắp chạm hạn mức) và QT09 (dừng gọn khi chạm hạn mức) cần trường mới ở phản hồi heartbeat mà máy chủ chưa có. Ngoài phạm vi client lần này, chưa làm. Không thêm nhóm `guard.cap.*`, `guard.end.cap`.
 - **AC-QT01.7 (đối soát tiền thật với usage-logs):** cần khoá và tiền thật, hoãn cho chủ.
 - **Lớp 2 và lease chưa nối vào app:** chưa có client `/v1/lease` thật, nên `LeaseDriver` chỉ chạy trong test với mock. Lệnh `RenewNow` trong `apply()` là no-op. Việc nối lease thật là của chủ.
@@ -66,11 +66,11 @@ Test đặt tên theo AC.
 - `is_offline()` của `LeaseDriver` đúng khi còn `resume_of` (cả lúc đang hỏi hoặc đang gia hạn nối lại), để cổng AC-QT06.7 chạy một lần mỗi đợt mất liên lạc.
 - Lệnh `guard_set_after` từ chối "Tắt" nếu thiếu `confirm_off` (kiểm ở backend, không chỉ ở giao diện).
 
-## 6. Khoá i18n mới (34 khoá mỗi ngôn ngữ, en và pt-PT)
+## 6. Khoá i18n mới (34 khoá ở qt-v1, thêm 1 ở qt-v2; en và pt-PT)
 
 Danh sách đầy đủ kèm bản en/pt-PT ở `docs/chong-quen-tat-phien-khoa-i18n-moi.md`. **Chưa có bản `vi`: chủ bổ sung.** Bản pt-PT lấy từ bản nháp trong spec, cần người bản ngữ rà.
 
-Nhóm khoá: `guard.prompt.{title,body.silent,body.noise,countdown,keep,stop,autoclosed}`, `guard.notif.{title,body}`, `guard.tray.attention`, `guard.s01.banner`, `guard.end.{idle,notif,resume,renewDeclined}`, `guard.settings.{title,desc,after,minutes,off,clamped,channel.on,channel.off}`, `guard.off.confirm.{title,body,ok,cancel}`, `guard.off.chip`, `guard.pause.{hint,released}` (chưa dùng), `guard.renew.{title,body,keep,stop}`.
+Nhóm khoá: `guard.prompt.{title,body.silent,body.noise,countdown,keep,stop,autoclosed}`, `guard.notif.{title,body}`, `guard.tray.attention`, `guard.s01.banner`, `guard.end.{idle,notif,resume,renewDeclined}`, `guard.settings.{title,desc,after,minutes,off,clamped,channel.on,channel.off}`, `guard.off.confirm.{title,body,ok,cancel}`, `guard.off.chip`, `guard.pause.{hint,released}` (chưa dùng), `guard.pause.nobill` (thêm ở qt-v2, đã dùng), `guard.renew.{title,body,keep,stop}`.
 
 Khoá do Rust gọi (tệp `shell/i18n.rs`): `guard.notif.title`, `guard.notif.body`, `guard.tray.attention`, `guard.end.notif`, `guard.prompt.title`.
 
@@ -81,3 +81,82 @@ Khoá do Rust gọi (tệp `shell/i18n.rs`): `guard.notif.title`, `guard.notif.b
 3. Nối client `/v1/lease` thật vào `LeaseDriver` (thay `RenewNow` no-op), rồi làm AC-QT05.
 4. Quyết định có cho cửa sổ phụ đề gọi `guard_get` không (cần sửa test an ninh).
 5. Kiểm thủ công: ghi thật, đếm ngược 60 giây, thông báo/khay/Dock trên Windows và macOS; đối soát usage-logs.
+
+## 8. qt-v2: Tạm dừng và tự dừng thật sự cắt luồng Soniox
+
+Việc t_80d3da9f40b8, làm trên nền commit `c3bf398`. Chưa tag, chưa push, không gọi Soniox thật (chỉ fake Soniox cục bộ).
+
+### 8.1 Hành vi mới (`crates/rlt-core/src/session.rs`)
+
+- **Tạm dừng:** đẩy nốt các khung đã xếp hàng, đặt trạng thái Paused rồi **đóng luồng Soniox chủ ý**: bỏ đầu gửi âm thanh nên `run_session` gửi một khung TEXT rỗng, chờ `finished`, rút hết kết quả (câu đang dở được chốt thành dòng, không mất). Sau đó **không còn byte nào, kể cả keepalive**. Thời lượng tạm dừng vẫn cộng vào `PauseLedger`.
+- **Tiếp tục:** mở **luồng Soniox mới** (`run_session_from`), với `StreamStart { epoch: epoch_cũ + 1, offset_ms: audio_ms }`, nên khoá người nói `{tag}:{epoch}:{nhãn}` không đụng nhau và mốc thời gian vẫn liền. Chế độ tài khoản: hàm `SessionConfig.resume_auth` xin khoá tạm mới mỗi lần; BYOK (không có hàm) dùng lại khoá của phiên. Mở luồng lỗi (không lấy được khoá): phát `CoreEvent::ResumeFailed(lỗi)`, phiên **ở lại Tạm dừng** để bấm lại được; `src-tauri/src/session/service.rs` ghi log rõ. Lỗi mạng sau khi đã mở thì đi đường cũ (Reconnecting, rồi Failed), không im lặng.
+- **Tạm dừng khi mất mạng:** đóng luồng cũng cắt vòng nối lại đang chờ (kênh âm thanh đóng thì vòng kết thúc), nên không còn Reconnecting ngầm sau khi bấm Tạm dừng.
+- **Dừng sau Tạm dừng:** luồng đã đóng sạch lúc Tạm dừng nên `drain()` trả ngay `drained = true`, không gửi khung đóng thứ hai, không chờ.
+- **Tự dừng khi im lặng (lớp 1): chọn DỪNG, không phải tạm dừng**, đúng spec AC-QT01.6 và C-10. Khi đếm ngược 60 giây hết không ai trả lời, `rlt-guard` gọi `svc.stop()` với lý do `idle_auto_stop`; đường Dừng đóng luồng Soniox như ở trên. Test `idle_auto_stop_closes_the_stream_with_zero_bytes_after` kiểm: một khung đóng, 0 byte sau đó.
+- **Giao diện (AC-QT05.2):** nút Tạm dừng có `title` và, khi đang tạm dừng, một dòng chữ "Tạm dừng không tính tiền Soniox" qua khoá `guard.pause.nobill` (en: "Pausing is not billed by Soniox", pt-PT: "A pausa não é cobrada pela Soniox").
+
+### 8.2 Tệp đã sửa
+
+- `crates/rlt-soniox/src/session.rs`, `lib.rs`: thêm `StreamStart`, `run_session_from` (`run_session` giữ nguyên hành vi, gọi với `StreamStart::default()`).
+- `crates/rlt-core/src/session.rs`, `lib.rs`: `AuthProvider`/`AuthFuture`, `SessionConfig.resume_auth`, `CoreEvent::ResumeFailed`, các hàm `flush_queued_audio`, `close_soniox_stream`, `open_soniox_stream`, sửa nhánh Pause/Resume/drain.
+- `src-tauri/src/session/service.rs`: xử lý `ResumeFailed` trong `pump`.
+- `src/screens/Record.svelte`, `src/locales/en.json`, `src/locales/pt-PT.json`: ghi chú không tính tiền.
+- Test: `crates/rlt-core/tests/session.rs` (fake Soniox mở rộng: đếm khung và keepalive từng kết nối, khung sau `finished`, tiêu đề Authorization), `test/e2e/guard.spec.ts` (AC-QT05.2, en và pt-PT).
+- Tài liệu: tệp này và `docs/chong-quen-tat-phien-khoa-i18n-moi.md`.
+
+### 8.3 Test mới với fake Soniox (`cargo test -p rlt-core --test session`, nguyên văn)
+
+```
+test pause_closes_the_stream_resume_opens_a_new_one_and_shifts_offsets ... ok
+test pause_sends_nothing_not_even_keepalive_and_closes_the_stream ... ok
+test pause_keeps_the_last_sentence_and_the_pause_goes_into_the_ledger ... ok
+test resume_bumps_the_epoch_so_speakers_never_collide ... ok
+test account_mode_resume_asks_for_a_fresh_key_and_byok_reuses_its_key ... ok
+test repeated_pause_resume_cycles_open_and_close_one_stream_each ... ok
+test pause_then_stop_ends_cleanly_without_a_second_close_or_any_extra_byte ... ok
+test pause_with_a_hanging_server_gives_up_after_the_drain_timeout ... ok
+test pause_while_the_network_is_down_stops_the_reconnect_loop ... ok
+test resume_fails_loudly_when_no_key_can_be_obtained_and_stays_paused ... ok
+test idle_auto_stop_closes_the_stream_with_zero_bytes_after ... ok
+(10 test cũ vẫn qua)
+test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 6.38s
+```
+
+Ánh xạ yêu cầu sang test:
+
+| Yêu cầu | Test |
+|---|---|
+| Không byte, không keepalive sau Tạm dừng (đếm khung 6 x 100 ms, keepalive 40 ms) | `pause_sends_nothing_not_even_keepalive_and_closes_the_stream` |
+| Luồng đóng (1 khung TEXT rỗng, kết nối đóng, 0 gì sau `finished`) | cùng test |
+| Tiếp tục mở luồng mới (2 kết nối, mỗi kết nối 1 khung), mốc offset cộng thời gian tạm dừng | `pause_closes_the_stream_resume_opens_a_new_one_and_shifts_offsets` |
+| Epoch tăng (`mic:0:1`, `mic:0:2`, `mic:1:1`, `mic:1:2`) | `resume_bumps_the_epoch_so_speakers_never_collide` |
+| Khoá tạm mới ở chế độ tài khoản, BYOK dùng lại khoá | `account_mode_resume_asks_for_a_fresh_key_and_byok_reuses_its_key` |
+| Câu cuối được giữ, thời lượng tạm dừng vào PauseLedger | `pause_keeps_the_last_sentence_and_the_pause_goes_into_the_ledger` |
+| Tạm dừng nhiều lần (5 vòng, mỗi vòng đúng 1 luồng mở và 1 đóng) | `repeated_pause_resume_cycles_open_and_close_one_stream_each` |
+| Tạm dừng rồi Dừng | `pause_then_stop_ends_cleanly_without_a_second_close_or_any_extra_byte` |
+| Tạm dừng khi server treo | `pause_with_a_hanging_server_gives_up_after_the_drain_timeout` |
+| Tạm dừng khi mất mạng, Tiếp tục khi vẫn mất mạng báo rõ | `pause_while_the_network_is_down_stops_the_reconnect_loop` |
+| Tiếp tục lỗi thì báo rõ, ở lại Tạm dừng, bấm lại được | `resume_fails_loudly_when_no_key_can_be_obtained_and_stays_paused` |
+| Tự dừng khi im lặng đóng luồng | `idle_auto_stop_closes_the_stream_with_zero_bytes_after` |
+
+### 8.4 Kết quả chạy toàn bộ (trong worktree, sau thay đổi)
+
+| Lệnh | Kết quả |
+|---|---|
+| `cargo test --workspace` | exit 0: **1853 passed, 0 failed, 6 ignored** (83 nhóm test). `rlt-core` session: 21; `rlt-app`: 360 passed (gồm các test tích hợp dùng `fake_soniox`) |
+| `cargo clippy --workspace --all-targets -- -D warnings` | không cảnh báo |
+| `npm run test:unit` | 296/296 |
+| `npm run test:i18n` | 14/14 |
+| `npm run scan:i18n` | 0 chuỗi cứng (168 tệp) |
+| `npm run check:caps` | OK |
+| `npm run build` | thành công |
+| `npx playwright test` (cả `chromium` và `chromium-win`) | 829 passed, 204 skipped, 0 failed; `guard.spec.ts` + `i18n.spec.ts`: 41 passed, gồm AC-QT05.2 ở en và pt-PT |
+
+Ảnh chụp `test/e2e/screenshots/*.png` Playwright ghi đè đã hoàn nguyên trước khi commit. Nhật ký thô: `/tmp/rlt-cargo-test.log`, `/tmp/rlt-e2e-full.log` (không commit).
+
+### 8.5 Giới hạn và đề xuất
+
+- **Lease chưa nối vào app** (mock-only), nên "dừng heartbeat và ghi trạng thái lease khi tạm dừng" chưa có chỗ để làm; **AC-QT05.4 (`pause_timeout` 15 phút) vẫn hoãn**. Hiện app chỉ có chế độ BYOK (`read_key` đọc khoá từ keychain), nên khi Tiếp tục dùng lại khoá đó; `resume_auth` đã sẵn trong lõi và có test, nhưng **chưa được nối ở lớp app** vì chưa có chế độ tài khoản trong `service.rs`. Khi nối lease/tài khoản, chỉ cần gán `cfg.resume_auth`.
+- **Chưa kiểm thủ công với Soniox thật:** Tạm dừng rồi Tiếp tục trên Soniox thật (kiểm hoá đơn không chạy lúc tạm dừng, S-B7 ước tính khoảng 0,06 USD mỗi giờ nếu giữ luồng) là việc của chủ. Test ở đây chỉ dùng fake Soniox cục bộ.
+- **Đề xuất ngoài phạm vi:** `Stopped.duration_ms` vẫn tính theo đồng hồ thật nên còn gồm thời gian tạm dừng; nếu số này dùng để tính phút dùng thì nên trừ tổng thời gian tạm dừng. Không đổi ở lần này.
+- **Việc của chủ:** (1) kiểm tay Tạm dừng/Tiếp tục với Soniox thật, (2) duyệt nhánh trước khi gộp.

@@ -2064,6 +2064,7 @@
   "guard.off.confirm.cancel": "Cancel",
   "guard.off.chip": "Auto-stop: off",
   "guard.pause.hint": "Paused. No audio is being sent.",
+  "guard.pause.nobill": "Pausing is not billed by Soniox",
   "guard.pause.released": "Paused session closed after {minutes} min. Press Record to start again.",
   "guard.renew.title": "Keep recording for another hour?",
   "guard.renew.body": "This session is about to end and nothing has been heard for {minutes} min.",
