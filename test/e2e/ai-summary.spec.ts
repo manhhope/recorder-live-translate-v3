@@ -108,6 +108,49 @@ for (const loc of ["en", "pt-PT"] as const) {
       await expect(card.getByRole("tab")).toHaveCount(2);
     });
 
+    // Unslop #8: tablist chuyen ngon ngu theo mau WAI-ARIA: mui ten, Home/End, roving tabindex, aria-controls tro toi tabpanel.
+    test("thanh tab ngon ngu cua bien ban: mui ten chuyen tab, aria-controls va tabpanel, chi tab dang chon nam trong thu tu Tab", async ({ page, rlt }) => {
+      await openDetail(rlt, loc);
+      const card = page.getByTestId("min-card");
+      await agree(rlt);
+      await rlt.btn("min.draft.create", card).click();
+      await expect(page.getByTestId("min-draft-label")).toBeVisible();
+      await expect(card.getByRole("tab")).toHaveCount(0);
+      await page.getByTestId("min-translate").click();
+      await expect(card.getByRole("tab")).toHaveCount(2);
+      const tabs = card.getByRole("tab");
+      const panel = page.getByTestId("min-panel");
+      await expect(panel).toHaveAttribute("role", "tabpanel");
+      // Sau khi dich, tab ngon ngu dich dang chon.
+      const sel = card.getByRole("tab", { selected: true });
+      await expect(sel).toHaveCount(1);
+      const selId = await sel.getAttribute("id");
+      await expect(panel).toHaveAttribute("aria-labelledby", selId!);
+      for (const i of [0, 1]) {
+        await expect(tabs.nth(i)).toHaveAttribute("aria-controls", "min-panel");
+        await expect(tabs.nth(i)).toHaveAttribute("tabindex", (await tabs.nth(i).getAttribute("aria-selected")) === "true" ? "0" : "-1");
+      }
+      const first = tabs.nth(0), second = tabs.nth(1);
+      const secondSelected = (await second.getAttribute("aria-selected")) === "true";
+      const [from, to] = secondSelected ? [second, first] : [first, second];
+      await from.focus();
+      await page.keyboard.press(secondSelected ? "ArrowLeft" : "ArrowRight");
+      await expect(to).toHaveAttribute("aria-selected", "true");
+      await expect(to).toBeFocused();
+      await expect(from).toHaveAttribute("aria-selected", "false");
+      await expect(from).toHaveAttribute("tabindex", "-1");
+      await expect(panel).toHaveAttribute("aria-labelledby", (await to.getAttribute("id"))!);
+      // Vong lai: mui ten tiep theo o tab cuoi quay ve tab dau; Home/End nhay dau/cuoi.
+      await page.keyboard.press("Home");
+      await expect(first).toBeFocused();
+      await expect(first).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("End");
+      await expect(second).toBeFocused();
+      await expect(second).toHaveAttribute("aria-selected", "true");
+      await page.keyboard.press("ArrowRight");
+      await expect(first).toBeFocused();
+    });
+
     test("sua tay doi nguon goc sang 'Da sua', tu luu sau 2 giay va khong goi nha cung cap", async ({ page, rlt }) => {
       await openDetail(rlt, loc, undefined, [{ sessionId: "s-weekly", lang: loc }]);
       const card = page.getByTestId("min-card");

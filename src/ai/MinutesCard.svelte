@@ -128,6 +128,15 @@
     catch (e) { const c = mn.errCode(e); if (c === "provider_cancelled") cancelled = true; else errCode = c; }
     finally { busy = ""; }
   }
+  // Mau tab cua WAI-ARIA: mui ten trai/phai (vong lai), Home/End; chi tab dang chon nam trong thu tu Tab; chon ngay khi chuyen.
+  function tabKey(e: KeyboardEvent) {
+    const n = langs.length, i = Math.max(0, langs.indexOf(docLang));
+    const to = e.key === "ArrowRight" ? (i + 1) % n : e.key === "ArrowLeft" ? (i - 1 + n) % n : e.key === "Home" ? 0 : e.key === "End" ? n - 1 : -1;
+    if (to < 0) return;
+    e.preventDefault();
+    const l = langs[to];
+    void switchLang(l).then(() => { if (docLang === l) document.getElementById(`min-tab-${l}`)?.focus(); });
+  }
   async function switchLang(l: string) {
     if (l === docLang || !(await flush())) return;
     await load(l);
@@ -226,9 +235,10 @@
   {#if doc && mo}
     {#if langs.length > 1}
       <div class="tabs" role="tablist" aria-label={$_("min.export.lang")}>
-        {#each langs as l (l)}<button type="button" role="tab" class="btn sm" class:primary={l === docLang} aria-selected={l === docLang} onclick={() => switchLang(l)}>{langName(l)}</button>{/each}
+        {#each langs as l (l)}<button type="button" role="tab" id={`min-tab-${l}`} class="btn sm" class:primary={l === docLang} aria-selected={l === docLang} aria-controls="min-panel" tabindex={l === docLang ? 0 : -1} onkeydown={tabKey} onclick={() => switchLang(l)}>{langName(l)}</button>{/each}
       </div>
     {/if}
+    <div class="panel" id="min-panel" role={langs.length > 1 ? "tabpanel" : undefined} aria-labelledby={langs.length > 1 ? `min-tab-${docLang}` : undefined} data-testid="min-panel">
     {#if mo.hasAi}<p class="hint draft" data-testid="min-draft-label">{$_("min.draft.label")}</p>{/if}
     {#if doc.translated}<p class="hint" data-testid="min-translated">{$_("min.translate.label")}</p>{/if}
     <p class="hint"><b>{$_("min.section.info")}</b> {langName(docLang)}{mo.provider ? ` · ${mo.provider}` : ""}</p>
@@ -366,11 +376,13 @@
         {#if expErr}<div class="err" role="alert" data-testid="min-export-err">{$_(expErr === "min_export_failed" || expErr === "export_failed" ? "min.err.export" : (mn.minErrKey(expErr) ?? "min.err.export"))}</div>{/if}
       </div>
     {/if}
+    </div>
   {/if}
 </section>
 
 <style>
   .min{display:flex;flex-direction:column;gap:8px;flex:1;overflow:auto;min-height:0}
+  .panel{display:flex;flex-direction:column;gap:8px}
   .hd{display:flex;justify-content:space-between;align-items:center;gap:8px}
   .ind{flex:1;text-align:right;font-size:12px;color:var(--rlt-text2)}
   .acts,.tools,.tabs,.row,.refs{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
