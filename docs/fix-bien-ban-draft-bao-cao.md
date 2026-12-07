@@ -1,7 +1,7 @@
 # Sửa lỗi Biên bản: luôn báo "No connection", nút "Draft with AI" bị tắt
 
 Nhánh: `fix/bien-ban-draft-no-connection` (tách từ origin/main = `cdb5f80`, chưa merge vào `main`).
-Commit: `264b08a` (một commit; `main` vẫn ở `cdb5f80`).
+Commit: `533f176` (một commit; `main` vẫn ở `cdb5f80`).
 
 ## 1. Triệu chứng
 
@@ -134,4 +134,4 @@ Log đầy đủ: `/tmp/rlt-fix/sau-sua-1.txt`, `/tmp/rlt-fix/sau-sua-2.txt`.
 
 ## 9. Nhánh và commit
 
-Nhánh `fix/bien-ban-draft-no-connection`, commit `264b08a`, worktree `projects/rlt-fix-bien-ban`. `git rev-parse main` = `cdb5f80`, không bị đụng.
+Nhánh `fix/bien-ban-draft-no-connection`, commit `533f176`, worktree `projects/rlt-fix-bien-ban`. `git rev-parse main` = `cdb5f80`, không bị đụng.
