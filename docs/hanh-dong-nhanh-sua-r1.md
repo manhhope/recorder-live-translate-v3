@@ -77,7 +77,29 @@ Ghi chú: Playwright ghi đè các ảnh `test/e2e/screenshots/*.png` đã theo 
 
 ## 8. Merge sang `feat/chon-ngon-ngu-co`
 
-Xem mục 9 (cập nhật sau khi merge, kèm kết quả kiểm trên nhánh đã merge).
+Merge bằng merge commit (`--no-ff`), không rebase, trong worktree `/Volumes/Node/rlt-chon-ngon-ngu-co`. `feat/chon-ngon-ngu-co` (trước đó ở `c8b2b3a`, đã chứa chip `95d7c74` nhờ dựng trên `main` cục bộ) nhận:
+
+- `f6cbd0a` Merge feat/hanh-dong-nhanh (lấy `34665ec`, `d0a3bbe`), không xung đột.
+- `048b9aa` commit riêng thêm 10 khóa mới vào `src/locales/vi.json` (nhánh này có thêm ngôn ngữ vi nên `test:i18n` báo thiếu 10 khóa sau merge; đã dịch sang tiếng Việt và bỏ khóa `restore_blocked` không còn dùng). Commit này chỉ nằm ở `feat/chon-ngon-ngu-co`, vì `feat/hanh-dong-nhanh` không có `vi.json`.
+- `1467792` Merge lần 2 (lấy `0aad190` tabindex và báo cáo này). Báo cáo này được hoàn tất sau lần merge 2, nên bản trên `feat/chon-ngon-ngu-co` có thể kém một commit docs so với bản trên `feat/hanh-dong-nhanh` (không ảnh hưởng mã).
+
+`git log --merges` trên `feat/chon-ngon-ngu-co` cho `1467792`, `f6cbd0a`, rồi `2cc5955` (merge cũ có sẵn).
+
+Kiểm trên nhánh đã merge (HEAD `1467792`):
+
+| Lệnh | Kết quả |
+|---|---|
+| `npm run test:i18n` | tests 20, pass 20, fail 0 (có `vi`) |
+| `npm run scan:i18n` | chuỗi cứng: 0 |
+| `npm run test:unit` | pass 285, fail 0 |
+| `npm run check:caps` | exit 0 |
+| `cargo clippy --workspace --all-targets -- -D warnings` | Finished, không cảnh báo |
+| Playwright chromium (cổng 4195) | **791 passed**, 205 skipped, 0 failed |
+| Playwright chromium-win (cổng 4196) | **73 passed**, 0 failed |
+
+(`cargo test --workspace`, `test:api`, `test:release` không chạy lại trên nhánh merged vì lần merge không đụng Rust hay `src/lib`; đã chạy đầy đủ trên `feat/hanh-dong-nhanh` ở mục 7.)
+
+Trạng thái ref: không có tag mới (chỉ còn `v3.0.3`, `v3.0.4`, `v3.0.5` có từ trước), `main` vẫn `2cc5955`, `origin/main` vẫn `ba0ad90`, không push.
 
 ## 9. Việc của chủ và reviewer (không làm trong job này)
 
