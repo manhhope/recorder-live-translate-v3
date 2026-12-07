@@ -15,4 +15,5 @@ pub use error::{classify, SonioxError};
 pub use parser::{parse_response, SonioxResponse};
 pub use session::{
     run_session, run_session_from, Auth, Event, ReconnectPolicy, SessionSettings, StreamStart,
+    CATCHUP_CAP_BYTES,
 };

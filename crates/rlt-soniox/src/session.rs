@@ -78,7 +78,13 @@ pub struct SessionSettings {
     /// Soniox cắt 408 sau 20 giây không có gì; gửi keepalive mỗi 10 giây.
     pub keepalive_interval: Duration,
     pub connect_timeout: Duration,
+    /// Q-M2 (ADR-26 muc 19): so byte PCM toi da giu lai khi mat luong, de gui bu sau khi noi lai. 0 = tat (BYOK: khung
+    /// bi bo va bu moc thoi gian nhu truoc).
+    pub catchup_cap_bytes: usize,
 }
+
+/// Q-M2: 10 phut PCM 16 kHz mono s16 = 19,2 MB.
+pub const CATCHUP_CAP_BYTES: usize = 10 * 60 * 32_000;
 
 impl SessionSettings {
     pub fn new(config: SonioxConfig) -> Self {
@@ -87,6 +93,7 @@ impl SessionSettings {
             reconnect: ReconnectPolicy::default(),
             keepalive_interval: Duration::from_secs(10),
             connect_timeout: Duration::from_secs(10),
+            catchup_cap_bytes: 0,
         }
     }
 }
@@ -121,6 +128,9 @@ pub enum Event {
     /// Soniox từ chối `context` vì quá dài (AC-N7.9.4): luồng mới mở lại với `percent_kept`% số mục đầu
     /// (`terms_kept` mục còn lại). Phiên vẫn chạy; giao diện báo "đã gửi ít thuật ngữ hơn dự định".
     ContextReduced { percent_kept: u8, terms_kept: usize },
+    /// Q-M2: luồng mới đã nối lại và sắp gửi bù `replay_ms` âm thanh đã giữ lại lúc mất luồng. `lost_ms` > 0 khi bộ đệm
+    /// đầy nên phần cũ nhất bị mất (khoảng trống phụ đề).
+    CatchupStarted { replay_ms: i64, lost_ms: i64 },
     /// Soniox xác nhận `finished` sau khi hết audio.
     Finished,
 }
@@ -184,12 +194,15 @@ pub async fn run_session_from(
     // Lùi `context` khi Soniox từ chối vì quá dài: 50%, 25%, 0% rồi thôi (AC-N7.9.4).
     let full_context = settings.config.context.clone();
     let mut backoff_step = 0usize;
+    // Q-M2: khung audio giu lai trong luc cho noi lai (chi khi `catchup_cap_bytes` > 0).
+    let mut backlog = Backlog::new(settings.catchup_cap_bytes);
 
     loop {
         let outcome = stream_once(
             &settings,
             &auth,
             &mut audio,
+            &mut backlog,
             &mut audio_closed,
             &events,
             &mut tracker,
@@ -267,22 +280,95 @@ pub async fn run_session_from(
             return Ok(());
         }
         // Chờ nối lại: bỏ khung audio, ghi khoảng bỏ để bù mốc.
+        let mut audio_ended = false;
         let wake = sleep(delay);
         tokio::pin!(wake);
         loop {
             tokio::select! {
                 () = &mut wake => break,
                 frame = audio.recv() => match frame {
-                    Some(f) => comp.on_dropped((f.len() / 2) as u64),
-                    None => { audio_closed = true; break; }
+                    Some(f) => {
+                        for lost in backlog.push(f) {
+                            comp.on_dropped((lost.len() / 2) as u64);
+                            backlog.lost_samples += (lost.len() / 2) as u64;
+                        }
+                    }
+                    None => { audio_ended = true; break; }
                 },
             }
         }
-        if audio_closed {
+        if audio_ended && backlog.is_empty() {
             let _ = events.send(Event::Finished).await;
             return Ok(());
         }
     }
+}
+
+/// Q-M2: hang doi khung PCM giu lai khi mat luong. `cap` = 0 thi khong giu gi (moi khung bi bo ngay).
+struct Backlog {
+    cap: usize,
+    frames: std::collections::VecDeque<Vec<u8>>,
+    bytes: usize,
+    /// So mau bi mat vi day (cho su kien `CatchupStarted`).
+    lost_samples: u64,
+}
+
+impl Backlog {
+    fn new(cap: usize) -> Self {
+        Self {
+            cap,
+            frames: Default::default(),
+            bytes: 0,
+            lost_samples: 0,
+        }
+    }
+
+    fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+
+    /// Them khung; tra cac khung bi bo (cu nhat truoc) vi vuot tran. Voi `cap` = 0, tra chinh khung vua nhan.
+    fn push(&mut self, f: Vec<u8>) -> Vec<Vec<u8>> {
+        if self.cap == 0 || f.len() > self.cap {
+            return vec![f];
+        }
+        self.bytes += f.len();
+        self.frames.push_back(f);
+        let mut out = Vec::new();
+        while self.bytes > self.cap {
+            match self.frames.pop_front() {
+                Some(old) => {
+                    self.bytes -= old.len();
+                    out.push(old);
+                }
+                None => break,
+            }
+        }
+        out
+    }
+
+    fn pop(&mut self) -> Option<Vec<u8>> {
+        let f = self.frames.pop_front()?;
+        self.bytes -= f.len();
+        Some(f)
+    }
+
+    fn push_front(&mut self, f: Vec<u8>) {
+        self.bytes += f.len();
+        self.frames.push_front(f);
+    }
+
+    fn replay_samples(&self) -> u64 {
+        (self.bytes / 2) as u64
+    }
+}
+
+/// Khung ke tiep de gui: phan giu lai truoc, roi moi toi audio song.
+async fn next_audio(b: &mut Backlog, a: &mut mpsc::Receiver<Vec<u8>>) -> Option<Vec<u8>> {
+    if let Some(f) = b.pop() {
+        return Some(f);
+    }
+    a.recv().await
 }
 
 async fn emit_flushed(
@@ -408,6 +494,7 @@ async fn stream_once(
     settings: &SessionSettings,
     auth: &Auth,
     audio: &mut mpsc::Receiver<Vec<u8>>,
+    backlog: &mut Backlog,
     audio_closed: &mut bool,
     events: &mpsc::Sender<Event>,
     tracker: &mut SegmentTracker,
@@ -465,18 +552,35 @@ async fn stream_once(
         return Outcome::Cancelled;
     }
 
+    if !backlog.is_empty() {
+        let replay_ms = (backlog.replay_samples() * 1000 / u64::from(SAMPLE_RATE)) as i64;
+        let lost_ms = (backlog.lost_samples * 1000 / u64::from(SAMPLE_RATE)) as i64;
+        backlog.lost_samples = 0;
+        if events
+            .send(Event::CatchupStarted { replay_ms, lost_ms })
+            .await
+            .is_err()
+        {
+            return Outcome::Cancelled;
+        }
+    }
     let mut last_send = Instant::now();
     // Tin TEXT cuoi ma parser khong hieu (cat 80 ky tu): neu Soniox dong ngay sau do thi day la manh moi nguyen nhan.
     let mut last_unparsed = String::new();
     loop {
         let keepalive_at = last_send + settings.keepalive_interval;
         tokio::select! {
-            frame = audio.recv(), if !*audio_closed => match frame {
+            frame = next_audio(backlog, audio), if !*audio_closed => match frame {
                 Some(f) => {
                     let samples = (f.len() / 2) as u64;
-                    if ws.send(Message::Binary(f.into())).await.is_err() {
-                        // Khung này chưa tới Soniox: tính là bỏ.
-                        comp.on_dropped(samples);
+                    if ws.send(Message::Binary(f.clone().into())).await.is_err() {
+                        if backlog.cap > 0 {
+                            // Q-M2: khung chua toi Soniox thi giu lai de gui bu o luong sau.
+                            backlog.push_front(f);
+                        } else {
+                            // Khung này chưa tới Soniox: tính là bỏ.
+                            comp.on_dropped(samples);
+                        }
                         return net("send/io: khong gui duoc audio");
                     }
                     comp.on_sent(samples);

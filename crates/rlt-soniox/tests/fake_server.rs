@@ -770,3 +770,127 @@ async fn scenario_handshake_400_with_context_also_backs_off() {
     );
     assert!(matches!(next(&mut run).await, Event::Connected { .. }));
 }
+
+/// Q-M2: nhu `start` nhung bat bo dem gui bu (`cap` byte) va cho nối lai `wait_ms` de kip dua khung vao luc mat luong.
+fn start_catchup(url: &str, cap: usize, wait_ms: u64) -> Run {
+    let (audio, arx) = mpsc::channel(64);
+    let (etx, events) = mpsc::channel(64);
+    let mut s = settings_diar(url, false);
+    s.catchup_cap_bytes = cap;
+    s.reconnect.initial = Duration::from_millis(wait_ms);
+    s.reconnect.max = Duration::from_millis(wait_ms);
+    let task = tokio::spawn(run_session(s, Auth::new(FAKE_KEY), arx, etx));
+    Run {
+        audio,
+        events,
+        task,
+    }
+}
+
+/// Q-M2: mat luong, nguoi dung van noi 5 khung (500 ms); noi lai thi gui bu du 5 khung TRUOC khung song, moc thoi gian khong lech.
+#[tokio::test]
+async fn catchup_replays_audio_buffered_while_disconnected() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, rlt_soniox::CATCHUP_CAP_BYTES, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    // 100 ms da di qua luong cu; khong khung nao bi bo nen luong moi bat dau o 100 ms.
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 100
+        }
+    );
+    assert_eq!(
+        next(&mut run).await,
+        Event::CatchupStarted {
+            replay_ms: 500,
+            lost_ms: 0
+        }
+    );
+    // Phan hoi cua Soniox gia cho khung dau tien o luong moi (la khung bu), gom thanh Segment.
+    let Event::Segment { offset_ms, .. } = next(&mut run).await else {
+        panic!("can Segment cho phan gui bu")
+    };
+    assert_eq!(offset_ms, Some(100));
+    end_audio(&mut run);
+    assert_eq!(next(&mut run).await, Event::Finished);
+    let seen = server.seen.lock().unwrap();
+    assert_eq!(
+        seen.binary_frames,
+        vec![FRAME; 6],
+        "1 khung truoc khi cat + 5 khung gui bu"
+    );
+}
+
+/// Q-M2: bo dem day thi bo phan CU NHAT va bao khoang trong phu de (`lost_ms`); moc thoi gian bu dung khoang mat.
+#[tokio::test]
+async fn catchup_overflow_drops_oldest_and_reports_gap() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, 3 * FRAME, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    // 100 ms luong cu + 200 ms bi mat = 300 ms.
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 300
+        }
+    );
+    assert_eq!(
+        next(&mut run).await,
+        Event::CatchupStarted {
+            replay_ms: 300,
+            lost_ms: 200
+        }
+    );
+    end_audio(&mut run);
+    loop {
+        if next(&mut run).await == Event::Finished {
+            break;
+        }
+    }
+    assert_eq!(server.seen.lock().unwrap().binary_frames, vec![FRAME; 4]);
+}
+
+/// Q-M2 / A-QT11: khong bat bo dem (BYOK) thi hanh vi cu: khung trong luc mat luong bi bo, khong co `CatchupStarted`.
+#[tokio::test]
+async fn catchup_off_keeps_old_drop_behaviour() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, 0, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 600
+        }
+    );
+    end_audio(&mut run);
+    assert_eq!(next(&mut run).await, Event::Finished);
+    assert_eq!(server.seen.lock().unwrap().binary_frames, vec![FRAME]);
+}
