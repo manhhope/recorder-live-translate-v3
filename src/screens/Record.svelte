@@ -266,10 +266,10 @@
 </div>
 
 {#if !active}
-  <div class="cfg" role="group" aria-label={$_("n7.project.pick")} data-testid="n7-config">
-    <div class="cg">
+  <div class="n7cfg" role="group" aria-label={$_("n7.project.pick")} data-testid="n7-config">
+    <div class="n7g">
       <label class="hint" style="margin:0">{$_("n7.project.pick")}
-        <select class="sel" aria-label={$_("n7.project.pick")} value={projectId ?? ""} onchange={e => { const v = e.currentTarget.value; projectId = v ? Number(v) : null; }}>
+        <select class="n7sel" aria-label={$_("n7.project.pick")} value={projectId ?? ""} onchange={e => { const v = e.currentTarget.value; projectId = v ? Number(v) : null; }}>
           <option value="">{$_("n7.project.none")}</option>
           {#each projects as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
         </select>
@@ -278,7 +278,7 @@
       <button type="button" class="btn sm" aria-expanded={mtOpen} onclick={() => (mtOpen = !mtOpen)}><Icon name="book" />{$_("n7.meeting.terms")}{mtCount ? ` (${mtCount})` : ""}</button>
     </div>
     {#if mtOpen}
-      <div class="cg" role="group" aria-label={$_("n7.meeting.terms")}>
+      <div class="n7g" role="group" aria-label={$_("n7.meeting.terms")}>
         <span class="hint" style="margin:0">{$_("n7.meeting.hint")}</span>
         <label class="fld"><input aria-label={$_("set.gl.source")} maxlength="200" bind:value={mtSrc} /></label>
         <label class="fld"><input aria-label={$_("set.gl.target")} maxlength="200" bind:value={mtDst} /></label>
