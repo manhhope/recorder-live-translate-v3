@@ -227,6 +227,7 @@ fn unset_variable_and_directory_path_block_everyone() {
 fn flag_off_real_backend_stays_not_implemented_even_for_listed_accounts() {
     let f = ListFile::new(Some(&format!("{BOSS}\n")));
     let (s, _, fake) = build(Config { blocked_v1: false, ..real_cfg(&f) });
+    unblock_v1_in_db(&s);
     let e = s.start_lease(&acct(&s, "sub-boss", BOSS)).unwrap_err();
     assert_eq!((e.status, e.code), (501, "real_backend_not_implemented"));
     assert_eq!(fake.n(), 0);

@@ -20,6 +20,7 @@ pub mod lease;
 pub mod limits;
 pub mod service;
 pub mod soniox;
+pub mod switches;
 pub mod util;
 
 pub use config::{Config, LeaseBackend};

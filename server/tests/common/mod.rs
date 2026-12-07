@@ -106,3 +106,12 @@ pub fn http(addr: std::net::SocketAddr, method: &str, path: &str, bearer: Option
     let loc = head.lines().find_map(|l| l.strip_prefix("Location: ")).map(String::from);
     (status, body.to_string(), loc)
 }
+
+/// Tat `blocked_v1` trong CSDL (da co nguoi tat va ma tham chieu) de test duong "co tat" cua backend that.
+/// `blocked_v1` hieu luc = bien moi truong HOAC CSDL HOAC tep co, nen cau hinh `blocked_v1: false` chua du.
+pub fn unblock_v1_in_db(s: &Service) {
+    s.with_db(|c| {
+        c.execute("INSERT OR IGNORE INTO admin_user (id, email, role, active, created_at, synced_at) VALUES ('au-test', 'owner@test.invalid', 'owner', 1, 1, 1)", []).unwrap();
+        c.execute("UPDATE service_state SET blocked_v1 = 0, blocked_set_at = 1, blocked_set_by = 'au-test', soniox_consent_ref = 'TEST-CONSENT' WHERE id = 1", []).unwrap();
+    });
+}

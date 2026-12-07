@@ -95,6 +95,8 @@ pub struct Config {
     /// Chi co tac dung khi backend `real` va `blocked_v1` bat: tai khoan `email_verified` nam trong file moi duoc cap lease
     /// va khoa Soniox tam that. Thieu/rong/khong doc duoc = chan tat ca. Doc lai o MOI lan hoi (xem `internal.rs`).
     pub internal_allowlist_file: Option<std::path::PathBuf>,
+    /// Thu muc tep co khan cap (`pause.m1`, `pause.m2`, `blocked_v1.force`), bien `RLT_FLAG_DIR`. `None` = khong dung tep co.
+    pub flag_dir: Option<std::path::PathBuf>,
     /// Han muc RIENG cho tai khoan noi bo (giay/ngay, giay/thang). `None` = dung han muc thuong. Van la han muc lop 3:
     /// thu tu uu tien cho tai khoan noi bo la ghi de theo tai khoan, roi hai bien nay, roi cau hinh nong, roi mac dinh.
     pub internal_cap_day_seconds: Option<i64>,
@@ -168,6 +170,7 @@ impl std::fmt::Debug for Config {
             .field("lease_api_per_min", &self.lease_api_per_min)
             .field("lease_api_global_per_min", &self.lease_api_global_per_min)
             .field("internal_allowlist", &self.internal_allowlist_file.is_some())
+            .field("flag_dir", &self.flag_dir.is_some())
             .field("internal_cap_day_seconds", &self.internal_cap_day_seconds)
             .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
             .field("soniox_api_key", &self.soniox_api_key)
@@ -227,6 +230,7 @@ impl Default for Config {
             lease_api_per_min: 30,
             lease_api_global_per_min: 600,
             internal_allowlist_file: None,
+            flag_dir: None,
             internal_cap_day_seconds: None,
             internal_cap_month_seconds: None,
             soniox_api_key: None,
@@ -385,6 +389,7 @@ impl Config {
         if let Some(v) = env::var("RLT_CAP_WARN_RATIO").ok().and_then(|v| parse_cap_ratio(&v)) {
             c.cap_warn_ratio = v;
         }
+        c.flag_dir = env::var("RLT_FLAG_DIR").ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).map(Into::into);
         c.internal_allowlist_file = env::var("RLT_INTERNAL_ALLOWLIST_FILE").ok().map(|p| p.trim().to_string()).filter(|p| !p.is_empty()).map(Into::into);
         c.internal_cap_day_seconds = env::var("RLT_INTERNAL_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
         c.internal_cap_month_seconds = env::var("RLT_INTERNAL_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));

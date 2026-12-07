@@ -197,9 +197,25 @@ impl Service {
     fn gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
         match self.cfg.lease_backend {
             LeaseBackend::Simulated => Ok(Mode::Simulated),
-            LeaseBackend::Real if !self.cfg.blocked_v1 => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
+            LeaseBackend::Real if !self.blocked_v1_effective() => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
             LeaseBackend::Real => self.internal_gate(ctx, log),
         }
+    }
+
+    /// `blocked_v1` hieu luc = bien moi truong HOAC cong tac CSDL HOAC tep co (khong doc duoc thi coi la bat).
+    pub(crate) fn blocked_v1_effective(&self) -> bool {
+        let db = self.db.lock().unwrap();
+        crate::switches::blocked_v1(&db, &self.cfg).effective()
+    }
+
+    /// Chan khi cong tac dung toan bo da dat tu muc `min_level` tro len (M1 chan lease moi, M2 chan them gia han).
+    /// Doc TRONG giao dich/khoa CSDL cua nguoi goi de khong lot qua giua luc admin bam dung (ADR-27 muc 12.6).
+    fn check_paused(conn: &Connection, cfg: &Config, min_level: i64) -> ApiResult<()> {
+        if crate::switches::pause_level(conn, cfg) >= min_level {
+            return Err(ApiError::new(503, "service_paused", "dich vu tam dung nhan phien moi, thu lai sau")
+                .with(json!({"retry_after_seconds": 60, "retry_after": 60})));
+        }
+        Ok(())
     }
 
     fn internal_gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
@@ -358,6 +374,7 @@ impl Service {
     /// (de ghi duoc `cap_hit`).
     fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>, mode: Mode) -> ApiResult<Value> {
         let tx = conn.transaction()?;
+        Self::check_paused(&tx, &self.cfg, 1)?;
         if let Some(rid) = rid {
             let prev: Option<String> = tx
                 .query_row("SELECT lease_id FROM lease_request WHERE account_id = ?1 AND request_id = ?2", params![ctx.account_id, rid], |r| r.get(0))
@@ -531,6 +548,7 @@ impl Service {
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
+        Self::check_paused(&g, &self.cfg, 2)?;
 
         // gui lai cung request_id: tra cung khoa, khong giu cho them (ADR muc 19.1)
         if let Some(rid) = rid {

@@ -254,6 +254,19 @@ impl Service {
         }
         let mut guard = self.db.lock().unwrap();
         let tx = guard.transaction()?;
+        // Danh sach cho phep trong CSDL (dashboard sua duoc): CO dong thi chi email trong do moi vao; RONG thi chi con
+        // danh sach cau hinh (hanh vi cu). Dong cuoi khong xoa duoc nen danh sach khong tu tro thanh "ai cung vao".
+        let listed: Option<bool> = tx
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM app_allowlist WHERE email = ?1) FROM (SELECT 1) WHERE EXISTS(SELECT 1 FROM app_allowlist)",
+                params![normalize_email(&claims.email)],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()?
+            .map(|v| v != 0);
+        if listed == Some(false) {
+            return Err(ApiError::new(403, "email_not_allowed", "email nay chua duoc phep dung dich vu"));
+        }
         let (used_at, nonce_acc, nonce_sess) = Self::load_nonce(&tx, &req.nonce, now)?;
 
         let existing: Option<(String, String)> = tx
@@ -484,7 +497,7 @@ impl Service {
             "quota": {"total_seconds": total, "used_seconds": used, "reserved_seconds": reserved,
                       "remaining_seconds": (total - used - reserved).max(0)},
             "devices": devices, "active_lease": active_lease > 0,
-            "blocked_v1": self.cfg.blocked_v1,
+            "blocked_v1": crate::switches::blocked_v1(&db, &self.cfg).effective(),
             "internal_access": crate::internal::account_is_internal(&db, &self.cfg, &ctx.account_id),
             "backend": match self.cfg.lease_backend { LeaseBackend::Simulated => "simulated", LeaseBackend::Real => "real" },
         }))
