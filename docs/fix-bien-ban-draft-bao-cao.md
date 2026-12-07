@@ -2,7 +2,7 @@
 
 Dự án: recorder-live-translate-v3 (Sayboth). Nhánh: `fix/bien-ban-draft-no-connection` (tách từ origin/main `cdb5f80`, worktree riêng `projects/rlt-fix-bien-ban`). Main cục bộ không bị động tới (vẫn `cdb5f80`).
 
-Commit sửa lỗi lần này: `1bef556` (trên hai commit của lần trước `533f176`, `0dc9c0d`). Commit tiếp theo, nếu có, chỉ ghi lại hash này vào báo cáo.
+Commit sửa lỗi: `1bef556`; commit `e59eeaf` (HEAD nhánh) chỉ ghi hash vào báo cáo. Hai commit cũ của lần trước: `533f176`, `0dc9c0d`. Bản này cùng nội dung với bản trong worktree `projects/rlt-fix-bien-ban/docs/` (nhánh).
 
 Báo cáo này thay bản trước. Bản trước kết luận "Javis không phải nguồn soạn biên bản" và chỉ sửa ca "chọn Javis nhưng nhà cung cấp thường đã sẵn sàng". Chủ nhận không đạt vì ca thật là **chỉ kết nối Javis** (không có khoá Gemini/OpenAI/Ollama nào), nút Draft vẫn tắt. Lần này làm hết phần Rust còn thiếu.
 
