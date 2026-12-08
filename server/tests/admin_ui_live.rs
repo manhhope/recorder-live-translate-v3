@@ -113,7 +113,7 @@ fn may_chu_dashboard_that_cho_playwright() {
         };
         acc("a3", "sub-a3", "chi@example.test", "trial", "locked");
         c.execute("INSERT INTO alert_recipient (id, display_name, channel, address, min_level, active, created_at, updated_at) VALUES ('rc1', 'Chu', 'email', 'chu@example.test', 'T', 1, 1, 1)", []).unwrap();
-        c.execute("INSERT INTO app_version_policy (platform, latest_version, recommended_min_version, required_min_version, latest_key, recommended_min_key, required_min_key, updated_at) VALUES ('windows', '3.1.0', '3.0.0', '2.9.0', 30100, 30000, 20900, 1)", []).unwrap();
+        c.execute("INSERT INTO app_version_policy (platform, latest_version, recommended_min_version, required_min_version, latest_key, recommended_min_key, required_min_key, updated_at) VALUES ('windows', '3.1.0', '3.0.0', '2.9.0', 3001000, 3000000, 2009000, 1)", []).unwrap();
         c.execute("INSERT INTO feature_flag (feature_key, enabled, reason, updated_at) VALUES ('drive_sync', 0, 'tam tat', 5)", []).unwrap();
     });
 
