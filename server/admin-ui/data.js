@@ -24,7 +24,7 @@ window.RLT_SEED = (function () {
     'revenue.view': ['owner', 'admin'],
     'revenue.detail': ['owner'],
     'revenue.write': ['owner'],
-    'alert.test': ['owner'],
+    'alert.test': ['owner', 'admin'],
   };
 
   /* ---------- Chuỗi 35 ngày cho xu hướng (03/11 đến 07/12/2026, UTC). 14 giá trị cuối khớp core.js ---------- */

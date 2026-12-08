@@ -2,8 +2,8 @@
   live.js - noi bo thiet ke v3a (mock) voi API quan tri o cong 8788 (M2 doc, M3 ghi).
   Nap SAU data.js, core.js, render.js, screens-a.js, screens-b.js, screens-c.js; thay boot.js.
   Cach lam: giu nguyen HTML/CSS/JS cua thiet ke, chi DO DAY lai cac kho du lieu mock (D, X, TODAY, SERIES, ...) bang du lieu that
-  tu /admin/api/v1/*, roi ve lai. Thao tac GHI cua M3 goi API that kem X-CSRF-Token; cac thao tac thuoc M4/M5 van chi hien thong bao.
-  Du lieu thieu nguon do (chua co o may chu) la null, khong bao gio 0; man doanh thu va gia kich ban doi sang M5.
+  tu /admin/api/v1/*, roi ve lai. Moi thao tac GHI (M3 va M8) goi API that kem X-CSRF-Token; vai viewer khong thay nut ghi.
+  Du lieu thieu nguon do (chua co o may chu) la null, khong bao gio 0.
 */
 (function () {
   'use strict';
@@ -53,12 +53,26 @@
     cannot_remove_self: 'Không tự gỡ chính mình khỏi allowlist.',
     would_empty_allowlist: 'Không thể gỡ email cuối cùng: danh sách sẽ trống.',
     rate_limited: 'Thao tác quá nhanh, chờ một lát rồi thử lại.',
+    invalid_field: 'Giá trị nhập chưa hợp lệ.',
+    invalid_origin: 'Yêu cầu bị chặn vì nguồn gửi không khớp địa chỉ dashboard. Mở lại dashboard từ địa chỉ chính thức.',
+    account_deleted: 'Tài khoản đã bị xóa, không thao tác được.',
+    no_quota_cycle: 'Tài khoản chưa có chu kỳ hạn mức để điều chỉnh.',
+    rule_always_on: 'Luật R-19 là luật an toàn cố định: luôn bật, luôn mức Khẩn.',
+    snooze_too_long: 'Chỉ được tạm im lặng tối đa 24 giờ.',
+    too_many_recipients: 'Đã đủ số người nhận tối đa. Gỡ bớt trước khi thêm.',
+    recipient_inactive: 'Người nhận này đang tắt.',
+    test_pending: 'Đang có một tin thử chưa xong cho người nhận này.',
+    test_rate_limited: 'Gửi thử quá nhiều lần trong một giờ, chờ rồi thử lại.',
+    entry_is_void: 'Dòng này đã là bút toán đảo, không hủy được nữa.',
+    entry_already_voided: 'Khoản này đã được hủy từ trước.',
+    app_update_required: 'Bản app quá cũ: cần cập nhật trước khi dùng.',
+    unauthorized: 'Phiên đăng nhập đã hết, hãy tải lại trang để đăng nhập lại.',
   };
   function explain(e) {
     const b = e && e.body; const code = b && b.error;
     if (code === 'quota_above_admin_limit' && b.limit != null) return ERR[code] + ' (' + b.field + ': tối đa ' + R.n(b.limit) + ').';
     if (code === 'forbidden_role' && b.detail === 'budget_pause_owner_only') return 'Dừng do chạm trần chi: chỉ owner mở lại được.';
-    if (code && ERR[code]) return ERR[code];
+    if (code && ERR[code]) return ERR[code] + (code === 'invalid_field' && b.field ? ' (trường ' + b.field + (b.message ? ': ' + b.message : '') + ')' : '');
     if (b && b.message) return b.message + (code ? ' (' + code + ')' : '');
     return e && e.status ? 'Máy chủ trả lỗi ' + e.status + '.' : 'Không gọi được máy chủ.';
   }
@@ -121,15 +135,19 @@
       note: x.snoozed_until ? 'Im lặng tới ' + fDMHM(x.snoozed_until) : '', snoozed: x.snoozed_until ? 1 : 0,
     }));
     D.rules.splice(0, D.rules.length, ...items);
+    live.rulesRaw = {}; (r ? r.items : []).forEach((x) => { live.rulesRaw[x.rule_code] = x; });
   }
 
   function fillRecipients(rc, st) {
-    const items = (rc ? rc.items : []).map((x) => ({
-      recipient_name: x.display_name, channel: x.channel === 'zalo_via_javis' ? 'Zalo qua Javis' : x.channel === 'email' ? 'Email' : x.channel, address: x.address, min_level: x.min_level,
+    const act = (rc ? rc.items : []).filter((x) => x.active !== false);
+    live.rcpRaw = act;
+    const items = act.map((x) => ({
+      recipient_name: x.display_name, channel: x.channel === 'zalo' || x.channel === 'zalo_via_javis' ? 'Zalo qua Javis' : x.channel === 'email' ? 'Email' : x.channel, address: x.address, min_level: x.min_level,
     }));
     R.RECIPIENTS.splice(0, R.RECIPIENTS.length, ...items);
     X.recipients = items.map((r) => Object.assign({}, r));
-    X.tests = {};
+    X.tests = live.tests || (live.tests = {});
+    live.settings = st || null;
     if (st) {
       const q = st.quiet || {};
       X.antispam = { warn: Math.round(st.cooldown_warn_seconds / 60), urgent: Math.round(st.cooldown_urgent_seconds / 60), per_incident: st.urgent_max_per_incident, per_hour: st.channel_cap_per_hour, digest: p2(st.digest_hour_local) + ':00', quiet: !!q.enabled, quiet_range: q.enabled ? p2(q.start_hour) + ':00 đến ' + p2(q.end_hour) + ':00' : '' };
@@ -193,6 +211,18 @@
     return { used, cost };
   }
 
+  function fillRevenue(cfg, ent, mon) {
+    const r = X.rev;
+    r.price_usd = cfg && cfg.plan_price_micro_usd_per_month != null ? cfg.plan_price_micro_usd_per_month / 1e6 : null;
+    r.version = cfg ? cfg.version : 0; r.updated_at = cfg && cfg.updated_at ? fDMHM(cfg.updated_at) : ''; r.updated_by = (cfg && cfg.updated_by) || ''; r.conflict = false;
+    const items = ent ? ent.items.slice().sort((a, b) => (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : 0)) : [];
+    r.entries = items.map((e) => ({ id: e.entry_id, kind: e.kind, usd: e.amount_micro_usd / 1e6, day: String(e.recorded_for).split('-').reverse().join('/'),
+      account_ref: e.account_ref || '', note: e.note || '', reason: e.reason || '', by: e.actor_email || '', at: fDMHM(e.created_at), voids: e.voids_entry_id || null }));
+    r.net = ent && ent.totals ? ent.totals.net_micro_usd / 1e6 : null;
+    r.redacted = !!(ent && ent.redacted);
+    live.revMonth = mon;
+  }
+
   async function loadAll() {
     const role = (live.me && live.me.role) || S.role;
     const [ov, bud, svc, qd, acc, accDel, ls, rules, rcp, rst, al, vers, feats, blk, health, usage35, audit, fails, failsH] = await Promise.all([
@@ -216,6 +246,7 @@
       D.budget.budget_day_usd = bud.day_usd; D.budget.budget_month_usd = bud.month_usd;
       D.budget.price_low_usd_per_hour = bud.pricing.low_usd_per_hour; D.budget.price_high_usd_per_hour = bud.pricing.high_usd_per_hour;
     } else if (ov.budget) { D.budget.budget_day_usd = ov.budget.day_usd; D.budget.budget_month_usd = ov.budget.month_usd; }
+    if (qd) live.quotaVersion = qd.version;
     if (qd) X.quota_default = { cap_day_seconds: qd.cap_day_seconds, cap_month_seconds: qd.cap_month_seconds, cap_warn_ratio: qd.cap_warn_ratio, H_trial: qd.trial_seconds, admin_quota_multiplier: qd.admin_quota_multiplier };
     fillAccounts(acc, accDel);
     live.accountsTotal = acc.total;
@@ -247,8 +278,12 @@
     fillFailures(fails, failsH);
     const price = X.backend ? D.budget.price_high_usd_per_hour : 0.24;
     fillTrend(usage35, price);
-    // Doanh thu: chua co o M2 (route doanh thu den o M5). Khong de so mau lot vao.
-    X.rev.price_usd = null; X.rev.entries = []; X.rev.conflict = false;
+    // Doanh thu (M5): chi owner va admin doc duoc; viewer khong goi, khong co so mau lot vao.
+    if (role === 'viewer') fillRevenue(null, null, null);
+    else {
+      const [rcfg, rent, rmon] = await Promise.all([soft('/config/revenue').catch(() => null), soft('/revenue-entries?page_size=100').catch(() => null), soft('/analytics/revenue').catch(() => null)]);
+      fillRevenue(rcfg, rent, rmon);
+    }
     live.counts = { customers: ov.customers };
     void blk;
   }
@@ -269,17 +304,39 @@
     R.rerender();
   }
 
-  /* ---------- Man hinh doi sang "chua co o M2" ---------- */
-  function notYet(title, code, why) {
-    return { code, title, body: '<div class="st st-empty"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-info"/></svg><div><p class="st-t">Chưa có ở mốc này</p><p class="st-h">' + esc(why) + '</p></div></div>' };
-  }
   const SC = R.H.SCREENS;
-  ['doanh-thu', 'gia-kich-ban'].forEach((k) => {
-    const orig = SC[k]; const code = orig ? orig().code : 'AD';
-    SC[k] = function () {
-      return notYet(R.H.TITLE[k] || k, code, 'Doanh thu và giá kịch bản thuộc mốc M5 (cần bảng ghi doanh thu và quyền owner). Mốc M2 chỉ đọc, nên giao diện không hiện số doanh thu nào, kể cả số mẫu.');
-    };
-  });
+  // Doanh thu va bien loi nhuan (R102): so that tu may chu, moi so danh nhan ƯỚC TÍNH hoac THỦ CÔNG. Viewer khong goi API nay.
+  const PRE = {
+    scenario_price_not_set: 'Chưa đặt giá kịch bản: owner đặt ở màn Giá kịch bản và thu tiền, doanh thu ước tính để trống đến lúc đó.',
+    no_plan_snapshot_for_month: 'Chưa có số khách trả phí của tháng này nên chưa tính được doanh thu ước tính.',
+    no_manual_entries: 'Chưa có khoản thu thủ công nào trong tháng.',
+    cost_days_missing: 'Một số ngày trong tháng chưa có số chi, chi hiện là phần đã đo được.',
+    simulated_data: 'Máy chủ đang dùng dữ liệu giả lập, không phải dữ liệu thật.',
+  };
+  SC['doanh-thu'] = function () {
+    const H = R.H;
+    if (!R.can('revenue.view')) return { code: 'AD-S16', body: H.gateBox({ why: 'role', title: 'Chỉ chủ và quản trị xem', hint: 'Vai viewer không thấy doanh thu và biên lợi nhuận. Nhờ owner hoặc admin.' }) };
+    const m = live.revMonth;
+    if (!m) return { code: 'AD-S16', body: '<div class="st st-error" role="alert"><div><p class="st-t">Không tải được doanh thu</p><p class="st-h">Máy chủ chưa trả số doanh thu. Tải lại trang sau ít phút.</p></div></div>' };
+    const t = m.tiers, sc = t.scenario, man = t.manual, mg = m.margin, mu = (v) => R.usd(v / 1e6);
+    const rng = (x) => (x ? mu(x.low_micro_usd) + ' đến ' + mu(x.high_micro_usd) : 'n/a');
+    const pct = (b) => (b && b.state === 'ok' && b.pct_low != null ? ' (biên ' + R.n(b.pct_low, 0) + '% đến ' + R.n(b.pct_high, 0) + '%)' : '');
+    const mgText = (b) => (b && b.state === 'ok' ? mu(b.low_micro_usd) + ' đến ' + mu(b.high_micro_usd) + pct(b) : 'n/a');
+    const part = m.partial && m.partial.is_partial ? '<p class="mut sm">Tháng chưa trọn: ' + m.partial.days_elapsed + '/' + m.partial.days_in_month + ' ngày (giờ UTC).</p>' : '';
+    const pre = (m.preconditions || []).map((c) => '<li>' + esc(PRE[c] || c) + '</li>').join('');
+    const ok = '<div class="note est"><b>ƯỚC TÍNH, không phải doanh thu thật.</b> Doanh thu ước tính = khách trả phí × giá kịch bản mỗi tháng. Chi lấy khoảng đơn giá thấp đến cao. Chưa trừ phí thanh toán, thuế, hạ tầng, hỗ trợ.</div>' + part +
+      '<section class="grid g3">' +
+      '<article class="card"><h3>Doanh thu ước tính tháng ' + esc(m.month) + ' <span class="tag est">ƯỚC TÍNH</span></h3>' + (sc.available ? '<p class="big">' + mu(sc.revenue_micro_usd) + '</p><p class="mut sm">' + R.n(sc.plan_accounts) + ' khách trả phí × giá ' + mu(sc.plan_price_micro_usd_per_month) + ' mỗi tháng (cấu hình v' + sc.config_version + ').</p>' : '<p class="big mut">chưa tính được</p><p class="mut sm">Thẻ để trống, không tự điền.</p>') + '</article>' +
+      '<article class="card"><h3>Thu thủ công đã nhập <span class="tag est">THỦ CÔNG, chưa đối soát</span></h3><p class="big">' + mu(man.net_micro_usd) + '</p><p class="mut sm">Thu ' + mu(man.receipts_micro_usd) + ', hoàn ' + mu(man.refunds_micro_usd) + ', ' + R.n(man.entries) + ' bút toán. Tách riêng, không cộng vào doanh thu ước tính. <a class="lk" href="#/gia-kich-ban">Xem sổ thu tiền</a></p></article>' +
+      '<article class="card"><h3>Doanh thu thật</h3><p class="big mut">chưa có</p><p class="mut sm">Cần giai đoạn 3: cổng thanh toán, đối soát, hóa đơn, hoàn tiền, thuế.</p></article></section>' +
+      '<section class="grid g3">' +
+      '<article class="card"><h3>Chi ước tính tháng này <span class="tag est">ƯỚC TÍNH</span></h3><p class="big">' + rng(m.cost.total) + '</p><p class="mut sm">Đơn giá thấp đến cao, ước tính nội bộ, chưa đo thật.</p></article>' +
+      '<article class="card"><h3>Chi của người dùng thử <span class="tag est">ƯỚC TÍNH</span></h3><p class="big">' + rng(m.cost.trial) + '</p><p class="mut sm">Chi cho tài khoản chưa trả phí, đã tính trong chi chung. Khách trả phí: ' + rng(m.cost.paying) + '.</p></article>' +
+      '<article class="card"><h3>Biên lợi nhuận ước tính <span class="tag est">ƯỚC TÍNH</span></h3><p class="big">' + mgText(mg.scenario) + '</p><p class="mut sm">Theo giá kịch bản. Theo thu thủ công: ' + mgText(mg.manual) + '. Chưa tính phí thanh toán, thuế, hạ tầng, hỗ trợ.</p></article></section>' +
+      (pre ? '<section class="card"><h2>Còn thiếu gì</h2><ul class="bul">' + pre + '</ul></section>' : '') +
+      '<p class="mut sm">Số này tính ở máy chủ. Bảng theo từng người (owner) chưa có trên giao diện, API đã có.</p>';
+    return { code: 'AD-S16', body: ok };
+  };
 
   // Chi tiet tai khoan: thay bang thiet bi va lich su lease THAT sau khi ve.
   const origDetail = SC['tai-khoan'];
@@ -405,11 +462,142 @@
       return { rows: 0 };
     }, 'Đã tạo audit.csv. Dòng audit.export đã vào nhật ký.'));
 
-  // Phan con lai (canh bao, hat nhan hang muc, phien ban, tinh nang, doanh thu, don gia, dieu chinh gio) thuoc M4/M5: chi bao.
+  /* ---------- M8: phan ghi con lai (dieu chinh gio, mac dinh han muc, phien ban, co, doanh thu, canh bao) ---------- */
+  const reasonOf = (v) => String(v['f-r'] || '').trim();
+  const intOf = (t) => parseInt(String(t).replace(/[^\d-]/g, ''), 10);
+  // Gui yeu cau ghi; neu may chu doi cum tu xac nhan thi hien hop thoai voi DUNG cum tu cua may chu roi gui lai.
+  function sendPhrase(method, path, body, phrase, title, html, okLabel) {
+    return send(method, path, body).catch((e) => {
+      if (!(e.body && e.body.error === 'confirm_phrase_mismatch') || body.confirm_phrase) throw e;
+      return new Promise((resolve, reject) => {
+        R.openDialog({
+          title, tone: 'danger', icon: 'alert', body: html,
+          fields: [{ id: 'f-p', type: 'phrase', label: 'Gõ cụm từ xác nhận', req: 'Gõ đúng ' + phrase, phrase }],
+          confirm: okLabel,
+          onConfirm(w) { body.confirm_phrase = w['f-p'].trim(); send(method, path, body).then(resolve, reject); },
+        }, null);
+      });
+    });
+  }
+
+  realAction('usage.adjust', null, (v, ds) => act(() => send('POST', '/accounts/' + ref(ds.id) + '/usage-adjustments', { delta_seconds: intOf(v['f-d']), reason: reasonOf(v) }),
+    (r) => 'Đã ghi điều chỉnh ' + (intOf(v['f-d']) > 0 ? '+' : '') + R.n(intOf(v['f-d'])) + ' giây cho ' + ds.id + '.' + (r && r.result === 'noop' ? ' (không đổi)' : '')));
+
+  realAction('quota.default', null, (v) => act(() => send('PUT', '/config/quota-defaults', {
+    cap_day_seconds: intOf(v['f-d']), cap_month_seconds: intOf(v['f-m']), cap_warn_ratio: parseFloat(String(v['f-w']).replace(',', '.')), trial_seconds: intOf(v['f-t']), expected_version: live.quotaVersion, reason: reasonOf(v),
+  }), 'Đã lưu hạn mức mặc định.'));
+
+  realAction('version.edit', null, (v, ds) => {
+    const body = { latest_version: v['f-l'].trim(), recommended_min_version: v['f-c'].trim(), required_min_version: v['f-q'].trim(), note: (v['f-n'] || '').trim(), expected_version: (X.versions[ds.p] && X.versions[ds.p].version) || 0, reason: reasonOf(v) };
+    const url = (v['f-u'] || '').trim(); if (url) body.download_url = url;
+    return act(() => sendPhrase('PUT', '/app-versions/' + ds.p, body, 'NÂNG BẢN TỐI THIỂU', 'Nâng bản bắt buộc: chặn app cũ',
+      '<p>Máy dưới <b>' + esc(body.required_min_version) + '</b> sẽ không nhận lease mới (mã <code>app_update_required</code>). Phiên đang chạy không bị cắt. Ghi âm cục bộ, khóa tự mang, xem lại và xuất vẫn dùng được.</p>', 'Chặn bản cũ'),
+    (r) => 'Đã lưu phiên bản ' + ds.p + (r && r.devices_blocked_estimate != null ? ' (ước tính ' + R.n(r.devices_blocked_estimate) + ' thiết bị bị chặn).' : '.'));
+  });
+
+  realAction('feature.toggle', null, (v, ds) => {
+    const f = X.features.find((x) => x.feature_key === ds.k); if (!f) return Promise.resolve();
+    const to = !f.current_value; const body = { enabled: to, reason: reasonOf(v) };
+    return act(() => sendPhrase('PUT', '/features/' + ref(ds.k), body, 'TẮT CẤP LEASE', 'Tắt cấp lease mới',
+      '<p>Tắt cờ <code>lease_issue</code> là ngừng cấp lease mới cho mọi người.</p>', 'Tắt cấp lease'), 'Đã ' + (to ? 'bật ' : 'tắt ') + ds.k + '.');
+  });
+
+  // Doanh thu (M5): gia kich ban va so thu tien thu cong. Tien luu micro-USD, chi gui so nguyen.
+  const toMicro = (t) => Math.round(parseFloat(money(t)) * 1e6);
+  const todayDmy = () => { const d = new Date(); return p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1) + '/' + d.getUTCFullYear(); };
+  const rid = () => 'ui-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+  realAction('rev.price', null, (v) => act(() => send('PUT', '/config/revenue', { plan_price_micro_usd_per_month: toMicro(v['f-p']), expected_version: X.rev.version, reason: reasonOf(v) }),
+    'Đã lưu giá kịch bản. Doanh thu ước tính tính lại ở máy chủ.'));
+  realAction('rev.add', (cfg) => {
+    cfg.fields.forEach((f) => { if (f.id === 'f-d') f.value = todayDmy(); if (f.id === 'f-c') f.validate = (t) => (!t.trim() || /^[A-Za-z0-9_-]{3,40}$/.test(t.trim()) ? '' : 'Mã tài khoản gồm chữ, số, gạch, hoặc để trống'); });
+    cfg.fields.splice(0, 0, { id: 'f-k', type: 'select', label: 'Loại', field: 'kind', req: 'Chọn loại', options: [['receipt', 'Thu tiền'], ['refund', 'Hoàn tiền (số âm)']] });
+  }, (v) => {
+    const body = { client_request_id: rid(), kind: v['f-k'], amount_micro_usd: toMicro(v['f-a']), recorded_for: String(v['f-d']).trim().split('/').reverse().join('-'), reason: reasonOf(v) };
+    if ((v['f-c'] || '').trim()) body.account_ref = v['f-c'].trim();
+    if ((v['f-n'] || '').trim()) body.note = v['f-n'].trim();
+    return act(() => send('POST', '/revenue-entries', body), (r) => (r && r.result === 'noop' ? 'Khoản này đã ghi từ trước.' : 'Đã ghi khoản thu ' + ((r && r.entry && r.entry.entry_id) || '') + '.'));
+  });
+  realAction('rev.void', null, (v, ds) => act(() => send('POST', '/revenue-entries/' + ref(ds.id) + '/void', { reason: reasonOf(v) }), 'Đã hủy ' + ds.id + ' bằng bút toán đảo.'));
+
+  // Canh bao (M4): luat, nguoi nhan, chong spam, gui thu.
+  const lvText = { T: 'T Thông tin', C: 'C Cảnh báo', K: 'K Khẩn' };
+  realAction('rule.edit', (cfg, ds) => {
+    const raw = live.rulesRaw[ds.id]; if (!raw) return;
+    const fields = [];
+    Object.keys(raw.params || {}).forEach((k) => {
+      const val = raw.params[k], id = 'p-' + k;
+      if (typeof val === 'boolean') fields.push({ id, type: 'check', label: k, field: k, checked: val });
+      else if (typeof val === 'number') fields.push({ id, type: 'text', mode: 'decimal', label: k, field: k, value: String(val), req: k + ': số không âm', validate: (t) => (/^\d+([.,]\d+)?$/.test(t.trim()) ? '' : 'Nhập số không âm') });
+      else fields.push({ id, type: 'text', label: k, field: k, value: String(val), req: k + ': không để trống', minlen: 1 });
+    });
+    fields.push({ id: 'f-l', type: 'select', label: 'Mức (chọn lại mức hiện tại nếu giữ nguyên)', field: 'level', req: 'Chọn mức', options: [['T', lvText.T], ['C', lvText.C], ['K', lvText.K]] });
+    fields.push({ id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 });
+    cfg.fields = fields;
+    cfg.body = '<p>' + esc(raw.title) + '. Ngưỡng và mức đổi qua cấu hình, hiệu lực trong 60 giây. Mức hiện tại: <b>' + esc(raw.level) + '</b>.</p>';
+  }, (v, ds) => {
+    const raw = live.rulesRaw[ds.id]; if (!raw) return Promise.resolve();
+    const params = {};
+    Object.keys(raw.params || {}).forEach((k) => { const val = raw.params[k], x = v['p-' + k]; params[k] = typeof val === 'boolean' ? !!x : typeof val === 'number' ? parseFloat(String(x).replace(',', '.')) : String(x).trim(); });
+    return act(() => send('PUT', '/alerts/rules/' + ref(ds.id), { expected_version: raw.version, reason: reasonOf(v), level: v['f-l'], params }), 'Đã lưu luật ' + ds.id + '.');
+  });
+
+  R.A['rule.toggle'] = function (ds, el) {
+    const raw = live.rulesRaw && live.rulesRaw[ds.id]; if (!raw) return;
+    if (ds.id === 'R-19') { R.toast(ERR.rule_always_on); return; }
+    const to = !raw.enabled;
+    R.openDialog({
+      title: (to ? 'Bật luật ' : 'Tắt luật ') + ds.id, icon: 'bell', body: '<p>' + esc(raw.title) + '. Đổi thành <b>' + (to ? 'BẬT' : 'TẮT') + '</b>, hiệu lực trong 60 giây.</p>',
+      fields: [{ id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 }], confirm: to ? 'Bật luật' : 'Tắt luật',
+      onConfirm(v) { act(() => send('PUT', '/alerts/rules/' + ref(ds.id), { expected_version: raw.version, reason: reasonOf(v), enabled: to }), 'Luật ' + ds.id + (to ? ' đã bật.' : ' đã tắt.')); },
+    }, el);
+  };
+  REAL['rule.toggle'] = true;
+
+  realAction('alert.snooze', null, (v, ds) => act(() => send('POST', '/alerts/rules/' + ref(ds.id) + '/snooze', { duration_minutes: parseInt(v['f-h'], 10) * 60, reason: reasonOf(v) }), 'Luật ' + ds.id + ' im lặng ' + v['f-h'] + ' giờ.'));
+
+  realAction('recipient.add', null, (v) => {
+    const ch = v['f-c']; const body = { display_name: v['f-n'].trim(), channel: ch, address: v['f-a'].trim(), min_level: v['f-l'], active: true, reason: 'Thêm người nhận ' + v['f-n'].trim() };
+    if (ch === 'zalo') body.zalo_thread_type = parseInt(v['f-t'], 10);
+    return act(() => send('PUT', '/alerts/recipients', body), 'Đã thêm ' + body.display_name + '.');
+  });
+  realAction('recipient.remove', null, (v, ds) => {
+    const raw = live.rcpRaw && live.rcpRaw[+ds.id]; if (!raw) return Promise.resolve();
+    const body = { id: raw.id, expected_version: raw.version, display_name: raw.display_name, channel: raw.channel, address: raw.address, min_level: raw.min_level, active: false, reason: reasonOf(v) };
+    if (raw.channel === 'zalo' && raw.zalo_thread_type != null) body.zalo_thread_type = raw.zalo_thread_type;
+    if (raw.fallback_channel && raw.fallback_address) { body.fallback_channel = raw.fallback_channel; body.fallback_address = raw.fallback_address; }
+    return act(() => send('PUT', '/alerts/recipients', body), 'Đã gỡ ' + raw.display_name + '.');
+  });
+  realAction('alert.test', null, async (v, ds) => {
+    const raw = live.rcpRaw && live.rcpRaw[+ds.id]; if (!raw) return;
+    const name = raw.display_name; const stamp = () => fDMHM(new Date().toISOString());
+    live.tests[name] = { r: 'pending', at: stamp() }; R.rerender(null, '[data-act="alert.test"][data-id="' + ds.id + '"]');
+    try {
+      const first = await send('POST', '/alerts/test', { recipient_id: raw.id });
+      let res = null;
+      for (let i = 0; i < 40 && !res; i++) {
+        await new Promise((ok) => setTimeout(ok, 1500));
+        const st = await get('/alerts/test/' + ref(first.outbox_id));
+        if (st.state === 'delivered') res = { r: 'ok', msg: st.email_fallback_sent ? 'Đã gửi qua email dự phòng' : 'Đã gửi' };
+        else if (st.state === 'failed') res = { r: 'error', msg: st.message || 'Gửi thất bại' };
+      }
+      live.tests[name] = Object.assign({ at: stamp() }, res || { r: 'error', msg: 'Chưa có kết quả sau 60 giây' });
+    } catch (e) { live.tests[name] = { r: 'error', msg: explain(e), at: stamp() }; }
+    R.rerender(null, '[data-act="alert.test"][data-id="' + ds.id + '"]');
+    R.toast('Tin thử tới ' + name + ': ' + (live.tests[name].r === 'ok' ? 'ok.' : 'lỗi, ' + live.tests[name].msg));
+  });
+
+  realAction('antispam.edit', null, (v) => {
+    const q = !!v['f-q']; const qr = /^(\d\d):\d\d-(\d\d):\d\d$/.exec(String(v['f-qr'] || '').trim());
+    const body = { cooldown_warn_seconds: parseInt(v['f-w'], 10) * 60, cooldown_urgent_seconds: parseInt(v['f-u'], 10) * 60, urgent_max_per_incident: parseInt(v['f-i'], 10), channel_cap_per_hour: parseInt(v['f-h'], 10),
+      digest_hour_local: parseInt(String(v['f-d']).trim().slice(0, 2), 10), quiet: { enabled: q, start_hour: q && qr ? parseInt(qr[1], 10) : 22, end_hour: q && qr ? parseInt(qr[2], 10) : 6 }, expected_version: live.settings ? live.settings.version : 0, reason: reasonOf(v) };
+    return act(() => send('PUT', '/alerts/settings', body), 'Đã lưu chống spam.');
+  });
+
+  // Moi thao tac ghi con lai chua noi API that se bao ro, khong gia vo thanh cong.
   const READ_OK = ['nk.tz', 'retry'];
   Object.keys(R.A).forEach((k) => {
     if (READ_OK.indexOf(k) >= 0 || REAL[k]) return;
-    R.A[k] = function () { R.toast('Thao tác này chưa mở (thuộc mốc M4 hoặc M5). M3 chỉ mở: ngắt lease, khóa tài khoản, thu hồi phiên, dừng và mở lại, trần chi, allowlist, blocked_v1, hạn mức riêng, xuất nhật ký.'); };
+    R.A[k] = function () { R.toast('Thao tác này chưa nối với máy chủ.'); };
   });
   R.A['login.go'] = function () { location.href = API + '/auth/google/start'; };
 
@@ -421,6 +609,11 @@
     app.querySelectorAll('.strip li').forEach((li) => { const sl = li.querySelector('.sl'); if (sl && sl.textContent === 'Cập nhật') { const v = li.querySelector('.sv'); if (v) v.textContent = fDMHM(new Date().toISOString()) + ' (UTC+2)'; } });
     const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT); let tn;
     while ((tn = walker.nextNode())) { if (/mô phỏng/i.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/, mô phỏng\)/g, ')').replace(/ \(mô phỏng\)/g, ''); }
+    // Viewer chi doc: go moi nut ghi va moi phan tu khoa, khong de nut mo hop thoai roi moi bi tu choi.
+    if (live.me && live.me.role === 'viewer') {
+      app.querySelectorAll('button[data-act]').forEach((b) => { if (REAL[b.dataset.act]) b.remove(); });
+      app.querySelectorAll('button.btn.is-locked').forEach((b) => b.remove());
+    }
     document.title = document.title.replace(' (mockup, MÔ PHỎNG)', '').replace('Sayboth Ops v3a', 'Sayboth Ops');
     app.querySelectorAll('.env').forEach((e) => { e.textContent = 'OPS'; });
     if (live.notMeasured.length && !document.getElementById('nm-note') && R.route() === 'tong-quan') {
