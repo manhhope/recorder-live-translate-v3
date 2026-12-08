@@ -429,6 +429,10 @@ impl Service {
         // tran dong thoi toan he thong: cap khi dang < tran - 1 (ADR muc 5, tran 10, cap o 9)
         let live: i64 = tx.query_row("SELECT COUNT(*) FROM lease WHERE state = 'active'", [], |r| r.get(0))?;
         if live >= self.cfg.stream_cap - 1 {
+            // AC-AD09.2: ghi MOT dong thoi diem (khong tai khoan) de dashboard dem 24 gio; giu 30 ngay.
+            tx.execute("DELETE FROM capacity_event WHERE at < ?1", params![now - 30 * 86_400])?;
+            tx.execute("INSERT INTO capacity_event (at) VALUES (?1)", params![now])?;
+            tx.commit()?;
             return Err(ApiError::new(503, "capacity_full", "he thong dang day, thu lai sau").with(json!({"retry_after": 30})));
         }
         let by_cap = remaining + 60;

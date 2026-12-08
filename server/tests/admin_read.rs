@@ -312,7 +312,7 @@ fn hop_dong_json_tong_quan_r10() {
     assert!(v["customers"]["pending"].is_i64(), "pending la so (M5), khong con null");
     assert_eq!(v["customers"]["dau"], 4);
     assert_eq!(v["customers"]["deleted"]["source"], "tombstone");
-    assert_eq!(v["capacity_full_24h"], Value::Null);
+    assert_eq!(v["capacity_full_24h"], 0, "AD09.2: so that tu bang capacity_event");
     // Canh bao dang mo: Khan truoc Thong tin.
     let alerts = v["active_alerts"].as_array().unwrap();
     assert_eq!(alerts.len(), 2);

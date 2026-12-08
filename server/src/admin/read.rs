@@ -189,6 +189,18 @@ pub(super) fn usage_between(c: &Connection, from: i64, to: i64) -> ApiResult<i64
     Ok(c.query_row("SELECT COALESCE(SUM(eff_s), 0) FROM v_lease_eff WHERE started_at >= ?1 AND started_at < ?2", params![from, to], |r| r.get(0))?)
 }
 
+/// AC-AD11.6: so du Soniox DO OWNER NHAP TAY, kem "uoc tinh con lai" = so nhap - chi uoc tinh (don gia cao) tu ngay nhap.
+/// Chua nhap so du thi `null` (khong bao gio bia con so). Luon dan nhan: day la uoc tinh, khong doc duoc tu Soniox.
+fn balance_note_json(c: &Connection, sp: &Spend, now: i64) -> ApiResult<Value> {
+    let Some((bal, at)) = sp.balance else { return Ok(Value::Null) };
+    let spent = cost_micro(usage_between(c, at, now + 1)?, sp.high);
+    Ok(json!({
+        "usd": usd(bal), "noted_at": iso_utc(at),
+        "est_remaining_usd": usd(bal - spent), "est_spent_since_usd": usd(spent),
+        "estimate": true, "label": "uoc tinh tu so nhap tay",
+    }))
+}
+
 pub(super) struct Spend {
     pub budget_day: i64,
     pub budget_month: i64,
@@ -239,6 +251,7 @@ pub fn overview(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse
         let locked = count("SELECT COUNT(*) FROM account WHERE status = 'locked'", &[])?;
         let deleted = count("SELECT COUNT(*) FROM account_tombstone", &[])?;
         let leases_active = count("SELECT COUNT(*) FROM lease WHERE state = 'active'", &[])?;
+        let capacity_full_24h = count("SELECT COUNT(*) FROM capacity_event WHERE at > ?1", &[&(w.now - 86_400)])?;
         let usage_today = usage_between(c, w.day0, w.day1)?;
         let usage_month = usage_between(c, w.month0, w.month1)?;
         let sp = spend_row(c)?;
@@ -303,7 +316,7 @@ pub fn overview(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse
                 "deleted": {"value": deleted, "source": "tombstone"},
                 "leases_active": leases_active,
             },
-            "capacity_full_24h": Value::Null,
+            "capacity_full_24h": capacity_full_24h,
             "computed_at": iso_utc(w.now),
             "labels": {"source": "Giay hieu luc cua lease (provider, client bao, quan sat); chi la uoc tinh"},
         }))
@@ -336,6 +349,14 @@ pub fn accounts_list(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
     let sort = one_of(req, "sort", &["usage_today", "usage_month", "last_seen_at", "created_at"])?;
     let dir = one_of(req, "dir", &["asc", "desc"])?.unwrap_or_else(|| "desc".into());
     let over = bool_param(req, "over")?.unwrap_or(false);
+    // AC-AD14.7: loc "da dung >= N% han muc" (ngay HOAC thang), N tu 1 den 100. Han muc 0 (khong gioi han) khong bao gio khop.
+    let used_ge = match req.query_param("used_ge_pct") {
+        None | Some("") => None,
+        Some(s) => match s.parse::<i64>() {
+            Ok(n) if (1..=100).contains(&n) => Some(n),
+            _ => return Err(invalid("used_ge_pct", "phai la so nguyen tu 1 den 100")),
+        },
+    };
     let w = windows(a);
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
         if status.as_deref() == Some("deleted") {
@@ -373,6 +394,9 @@ pub fn accounts_list(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
         }
         if over {
             conds.push("((cd > 0 AND ud >= cd) OR (cm > 0 AND um >= cm))".into());
+        }
+        if let Some(n) = used_ge {
+            conds.push(format!("((cd > 0 AND ud * 100 >= cd * {n}) OR (cm > 0 AND um * 100 >= cm * {n}))"));
         }
         let wh = if conds.is_empty() { String::new() } else { format!(" WHERE {}", conds.join(" AND ")) };
         let total: i64 = c.query_row(&format!("{ACCOUNT_CTE} SELECT COUNT(*) FROM x{wh}"), params_from_iter(p.iter()), |r| r.get(0))?;
@@ -513,6 +537,11 @@ pub fn sessions_summary(a: &AdminService, req: &AdminRequest) -> ApiResult<Admin
 
 // ---------- R20 lease ----------
 
+/// AC-AD09.2: so lan /v1/lease bi tu choi vi he thong day trong 24 gio qua (bang capacity_event, 0006).
+fn count_capacity_full_24h(c: &Connection, now: i64) -> ApiResult<i64> {
+    Ok(c.query_row("SELECT COUNT(*) FROM capacity_event WHERE at > ?1", params![now - 86_400], |r| r.get(0))?)
+}
+
 pub fn leases(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let (page, size) = page_params(req)?;
     let state = one_of(req, "state", &["active", "ended", "expired"])?.unwrap_or_else(|| "active".into());
@@ -544,7 +573,7 @@ pub fn leases(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
             .collect::<Result<_, _>>()?;
         let mut out = paged(items, page, size, total);
         out["capacity"] = json!({"used": used, "max": max});
-        out["capacity_full_24h"] = Value::Null;
+        out["capacity_full_24h"] = json!(count_capacity_full_24h(c, now)?);
         Ok(out)
     })?;
     reply(req, v)
@@ -611,6 +640,7 @@ pub fn usage(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
 
 pub fn spend(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let w = windows(a);
+    let w_now = w.now;
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
         let sp = spend_row(c)?;
         let (day_s, month_s) = (usage_between(c, w.day0, w.day1)?, usage_between(c, w.month0, w.month1)?);
@@ -631,7 +661,7 @@ pub fn spend(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
             "today": {"seconds": day_s, "usd_low": usd(cost_micro(day_s, sp.low)), "usd_high": usd(hi_day), "estimate": true},
             "month": {"seconds": month_s, "usd_low": usd(cost_micro(month_s, sp.low)), "usd_high": usd(hi_month), "estimate": true},
             "budget": {"day_usd": usd(sp.budget_day), "month_usd": usd(sp.budget_month), "day_ratio": ratio(hi_day, sp.budget_day), "month_ratio": ratio(hi_month, sp.budget_month)},
-            "balance_note": sp.balance.map(|(m, at)| json!({"usd": usd(m), "noted_at": iso_utc(at)})).unwrap_or(Value::Null),
+            "balance_note": balance_note_json(c, &sp, w_now)?,
             "days": days, "computed_at": iso_utc(w.now),
         }))
     })?;
@@ -723,12 +753,13 @@ pub fn service(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse>
 }
 
 pub fn budget(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
+    let w_now = a.svc.clock.now();
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
         let sp = spend_row(c)?;
         Ok(json!({
             "day_usd": usd(sp.budget_day), "month_usd": usd(sp.budget_month),
             "pricing": {"low_usd_per_hour": usd(sp.low), "high_usd_per_hour": usd(sp.high)},
-            "balance_note": sp.balance.map(|(m, at)| json!({"usd": usd(m), "noted_at": iso_utc(at)})).unwrap_or(Value::Null),
+            "balance_note": balance_note_json(c, &sp, w_now)?,
             "defaults": {"day_usd": 3, "month_usd": 10}, "version": sp.version,
         }))
     })?;

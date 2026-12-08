@@ -555,6 +555,11 @@ fn eval_rule(a: &AdminService, c: &Connection, now: i64, r: &Rule, tel: &dyn Tel
             if cfg.fake_idp_active() && (!blocked || real) {
                 out.push(hit("system", "K", json!({"fake_idp": true, "blocked_v1": blocked, "backend_real": real})));
             }
+            // AC-AD05.5: kho danh sach quan tri doc loi o lan dang nhap/goi API gan nhat: dang nhap bi tu choi (fail closed)
+            // va canh bao Khan nay mo ra (GD1: banner). Het loi o lan doc sau thi tu dong dong su co.
+            if a.admin_store_failed() {
+                out.push(hit("admin_store", "K", json!({"admin_store_error": true})));
+            }
         }
         "R-20" => {
             let (n, w) = (pi(p, "count_ge", 10), pi(p, "window_seconds", 600));

@@ -397,6 +397,16 @@ impl AdminService {
         self.list.lock().unwrap_or_else(|e| e.into_inner()).list.as_ref().err().cloned()
     }
 
+    /// AC-AD05.5: lan doc gan nhat kho danh sach quan tri that bai (da cau hinh tep nhung doc/kiem loi). Chi doc trang thai nho
+    /// (KHONG doc lai tep, KHONG cham CSDL) nen goi duoc khi dang giu khoa CSDL trong vong canh bao.
+    pub(crate) fn admin_store_failed(&self) -> bool {
+        if self.cfg.admins_file.is_none() {
+            return false;
+        }
+        let st = self.list.lock().unwrap_or_else(|e| e.into_inner());
+        st.loaded && st.list.is_err()
+    }
+
     /// Danh sach quan tri hien hanh. Doc lai khi tep doi (thoi gian sua, do dai) o MOI yeu cau; sai thi 503.
     pub fn admin_list(&self) -> ApiResult<Arc<AdminList>> {
         let unavailable = || err(503, "admin_unavailable", "danh sach quan tri khong dung duoc");
