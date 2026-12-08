@@ -154,7 +154,13 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
         ("POST", "/v1/lease") => {
             let ctx = auth(svc, r)?;
             let b = parse_json_or_empty(&r.body);
-            ok(svc.start_lease_with(&ctx, b.get("request_id").and_then(Value::as_str))?)
+            ok(svc.start_lease_client(&ctx, b.get("request_id").and_then(Value::as_str), b.get("platform").and_then(Value::as_str), b.get("app_version").and_then(Value::as_str))?)
+        }
+        ("GET", "/v1/app/config") => {
+            let ctx = auth(svc, r)?;
+            let q = |k: &str| r.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+            let now = svc.clock.now();
+            ok(svc.with_db(|c| crate::appconfig::view(c, &svc.cfg, &ctx.device_row_id, q("platform"), q("app_version"), now)))
         }
         ("POST", "/v1/lease/heartbeat") => {
             let ctx = auth(svc, r)?;
@@ -250,6 +256,7 @@ fn write_response(mut stream: TcpStream, r: &Response) {
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        426 => "Upgrade Required",
         410 => "Gone",
         422 => "Unprocessable Entity",
         429 => "Too Many Requests",

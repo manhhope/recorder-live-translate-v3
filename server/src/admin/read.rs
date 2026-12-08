@@ -1016,14 +1016,18 @@ pub fn app_versions(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
         let distribution: Vec<Value> = st
             .query_map(params![now - 30 * DAY], |r| Ok(json!({"platform": r.get::<_, String>(0)?, "app_version": r.get::<_, String>(1)?, "devices_30d": r.get::<_, i64>(2)?})))?
             .collect::<Result<_, _>>()?;
-        Ok(json!({"policies": policies, "distribution": distribution}))
+        // ADR 24.10 muc 12: app chua gui `app_version` thi `devices_by_version` la null (khong dua so 0 gay hieu lam).
+        let reporting: i64 = c.query_row("SELECT COUNT(*) FROM device_app_version WHERE last_seen_at >= ?1", params![now - 30 * DAY], |r| r.get(0))?;
+        let total: i64 = c.query_row("SELECT COUNT(*) FROM device", [], |r| r.get(0))?;
+        let by_version = if reporting == 0 { Value::Null } else { Value::Array(distribution.clone()) };
+        Ok(json!({"policies": policies, "distribution": distribution, "devices_reporting": reporting, "devices_total": total, "devices_by_version": by_version}))
     })?;
     reply(req, v)
 }
 
 /// Danh muc tinh nang khai bao trong ma (ADR-27 AC-AD19): khoa, mo ta, mac dinh, xu ly khi loi, pham vi.
 /// Bon tinh nang cot loi (`local_recording`, `byok`, `history_view`, `data_export`) khong bao gio tat tu xa.
-pub(super) const FEATURES: [(&str, &str, bool, &str, &str); 5] = [
+pub const FEATURES: [(&str, &str, bool, &str, &str); 5] = [
     ("ask_ai_javis", "Hoi AI qua Javis trong app", true, "off", "app"),
     ("drive_sync", "Dong bo ban ghi sang Google Drive", true, "keep_last", "app"),
     ("meeting_detect", "Tu nhan biet cuoc hop", true, "keep_last", "app"),

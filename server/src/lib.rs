@@ -6,6 +6,7 @@
 //!   danh sach email ngoai repo (`RLT_INTERNAL_ALLOWLIST_FILE`) moi nhan khoa Soniox tam that cua chu (xem `internal.rs`, `soniox.rs`).
 
 pub mod admin;
+pub mod appconfig;
 pub mod caps;
 pub mod config;
 pub mod db;

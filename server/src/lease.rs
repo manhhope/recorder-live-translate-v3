@@ -361,7 +361,16 @@ impl Service {
 
     /// Xin lease moi. `request_id` (neu co) lam viec xin lai cung khoa khi phan hoi bi mat (idempotent).
     pub fn start_lease_with(&self, ctx: &AuthCtx, request_id: Option<&str>) -> ApiResult<Value> {
+        self.start_lease_client(ctx, request_id, None, None)
+    }
+
+    /// Nhu `start_lease_with`, them nen tang va phien ban app (neu app gui) de ghi nhan thiet bi va chan duoi `required_min` (M6).
+    pub fn start_lease_client(&self, ctx: &AuthCtx, request_id: Option<&str>, platform: Option<&str>, app_version: Option<&str>) -> ApiResult<Value> {
         let mode = self.gate(ctx, true)?;
+        {
+            let db = self.db.lock().unwrap();
+            crate::appconfig::check_new_lease(&db, &ctx.device_row_id, platform, app_version, self.clock.now())?;
+        }
         let rid = check_request_id(request_id)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
@@ -375,6 +384,9 @@ impl Service {
     fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>, mode: Mode) -> ApiResult<Value> {
         let tx = conn.transaction()?;
         Self::check_paused(&tx, &self.cfg, 1)?;
+        if !crate::appconfig::feature_enabled(&tx, "lease_issue") {
+            return Err(ApiError::new(503, "feature_disabled", "cap lease moi dang tat tam thoi").with(json!({"retry_after_seconds": 60, "retry_after": 60, "feature": "lease_issue"})));
+        }
         if let Some(rid) = rid {
             let prev: Option<String> = tx
                 .query_row("SELECT lease_id FROM lease_request WHERE account_id = ?1 AND request_id = ?2", params![ctx.account_id, rid], |r| r.get(0))
