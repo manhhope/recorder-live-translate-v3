@@ -435,7 +435,7 @@ impl Service {
                 params![h, k, now],
             )?;
         }
-        let trial = if seen { 0 } else { self.cfg.trial_seconds };
+        let trial = if seen { 0 } else { crate::caps::trial_seconds_default(tx, &self.cfg) };
         let id = random_hex::<12>();
         tx.execute(
             "INSERT INTO account (id, google_sub, email, opaque_ref, plan, status, terms_version, terms_accepted_at, created_at, email_verified)

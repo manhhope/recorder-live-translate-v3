@@ -655,7 +655,18 @@ pub fn health(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
             "drive_client_secret": set(cfg.drive_client_secret.is_some()),
             "soniox_key": set(cfg.soniox_api_key.is_some()),
         });
+        // AC-AD13.3: chay duong that ma con cau hinh dev/thieu bi mat thi bao loi ro rang. Pepper ngan khong can o day (dashboard tu choi khoi dong). Chua kiem quyen tep bi mat (con thieu).
+        let mut warnings: Vec<Value> = Vec::new();
+        if cfg.lease_backend == LeaseBackend::Real {
+            if cfg.fake_idp_active() {
+                warnings.push(json!({"code": "fake_idp_on", "level": "error", "text": "Backend that nhung dang bat dang nhap gia lap"}));
+            }
+            if !crate::switches::blocked_v1(c, cfg).effective() {
+                warnings.push(json!({"code": "blocked_v1_off", "level": "error", "text": "Backend that nhung blocked_v1 dang tat"}));
+            }
+        }
         Ok(json!({
+            "config_warnings": warnings,
             "server_up": true, "db_writable": writable, "sweeper_last_run": Value::Null,
             "lease_streams": {"used": used, "max": cfg.stream_cap},
             "disk_free": Value::Null, "db_size": pages * psize, "log_size": Value::Null, "errors_5xx_15m": Value::Null,

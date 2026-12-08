@@ -758,11 +758,12 @@ pub fn allowlist_remove(a: &AdminService, req: &AdminRequest) -> ApiResult<Admin
     let end = flag(&m, "end_leases", true)?;
     let why = text(&m, "reason", REASON_MAX)?;
     let now = a.svc.clock.now();
-    if normalize_email(&p.email) == email {
-        // Chu khong tu go email cua chinh minh khoi allowlist (de khong tu khoa minh khoi app).
-        return Err(ApiError::new(409, "cannot_remove_self", "khong the go email cua chinh minh khoi allowlist"));
-    }
     let out = with_audit(&a.svc, &p.actor(), &req.request_id, AuditAction::AllowlistRemove, |tx| {
+        // Chu khong tu go email cua chinh minh khoi allowlist (de khong tu khoa minh khoi app). Kiem TRONG `with_audit`
+        // de lan thu bi tu choi van de lai mot dong nhat ky (result = error, detail.error = cannot_remove_self).
+        if normalize_email(&p.email) == email {
+            return Err(ApiError::new(409, "cannot_remove_self", "khong the go email cua chinh minh khoi allowlist"));
+        }
         let mut base = AuditDraft::ok().target("allowlist", &email);
         if let Some(w) = &why {
             base = base.reason(w);

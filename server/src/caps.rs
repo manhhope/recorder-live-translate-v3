@@ -60,6 +60,13 @@ pub fn next_month_start(ts: i64) -> i64 {
     month_bounds_days(ts).1 * DAY
 }
 
+/// Gio dung thu cap cho tai khoan MOI: gia tri dashboard dat o R42 (`cap_config.h_trial_seconds`, ghi cung giao dich voi
+/// `quota_default`), roi ve `Config::trial_seconds`. Gia tri khong hop le (khong phai so nguyen >= 0) bi bo qua.
+/// Chi ap cho tai khoan tao sau thoi diem doi (AC-B04.5); tai khoan co san khong bi doi hoi to.
+pub(crate) fn trial_seconds_default(conn: &Connection, cfg: &Config) -> i64 {
+    config_value(conn, "h_trial_seconds").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v >= 0).unwrap_or(cfg.trial_seconds)
+}
+
 /// Han muc hieu luc cua mot tai khoan.
 #[derive(Debug, Clone, Copy)]
 pub struct Caps {

@@ -90,9 +90,14 @@ fn app_cfg() -> Config {
 
 fn rig_with(cfg: Config, flag_dir: Option<PathBuf>) -> Rig {
     let clock = Clock::frozen(NOON);
-    let g = start();
     let cfg = Config { flag_dir, ..cfg };
     let svc = Arc::new(Service::in_memory(cfg, clock.clone()).with_jwks(mock_google::jwks()));
+    rig_on(svc, clock)
+}
+
+/// Dung rig tren mot `Service` co san (vd CSDL dang tep de mo phong khoi dong lai).
+fn rig_on(svc: Arc<Service>, clock: Clock) -> Rig {
+    let g = start();
     let dir = std::env::temp_dir().join(format!("rlt-admin-write-{}-{}", std::process::id(), rlt_account_server::util::random_hex::<4>()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("admins.json");
@@ -971,4 +976,301 @@ fn route_m6_khong_lo_ra_cong_app_va_route_app_cua_m6_khong_lo_ra_cong_admin() {
     assert_eq!(raw(dash.addr, "POST", "/v1/lease"), 404);
     // App cu (khong tham so, khong dau van tay) goi duoc cau hinh qua cong app va cong dashboard khong can toi.
     assert_eq!(app_call(&rig, "GET", "/v1/app/config", &[], Some(&u.token), Value::Null).status, 200);
+}
+
+// ======================= Vong 2 (M7): sua theo review R-01, Y-01..Y-06 =======================
+
+fn trial_of(rig: &Rig, aref: &str) -> i64 {
+    cycle_total(rig, aref)
+}
+
+/// R-01 (a): doi trial mac dinh o dashboard thi tai khoan TAO SAU nhan dung so moi; tai khoan cu giu nguyen (AC-B04.5, AC-AD14.1).
+#[test]
+fn r01_doi_trial_mac_dinh_thi_tai_khoan_moi_nhan_so_moi_con_tai_khoan_cu_khong_doi() {
+    let rig = rig();
+    let u1 = app_user(&rig, 1);
+    assert_eq!(trial_of(&rig, &u1.aref), 3600, "mac dinh ban dau");
+    let v = q1(&rig, "SELECT version FROM quota_default WHERE id = 1");
+    let r = put_defaults(&rig, &rig.o, defaults_body(10_800, 72_000, json!(0.8), 7200, v));
+    assert_eq!(r.status, 200, "{}", r.body);
+    let u2 = app_user(&rig, 2);
+    assert_eq!(trial_of(&rig, &u2.aref), 7200, "tai khoan tao sau khi doi mac dinh phai nhan trial moi");
+    assert_eq!(trial_of(&rig, &u1.aref), 3600, "tai khoan cu khong bi doi");
+    // Doi lan nua, xuong 0: tai khoan moi khong co trial.
+    let v = q1(&rig, "SELECT version FROM quota_default WHERE id = 1");
+    assert_eq!(put_defaults(&rig, &rig.o, defaults_body(10_800, 72_000, json!(0.8), 0, v)).status, 200);
+    let u3 = app_user(&rig, 3);
+    assert_eq!(trial_of(&rig, &u3.aref), 0);
+    assert_eq!(trial_of(&rig, &u2.aref), 7200);
+}
+
+/// R-01 (b): dieu chinh tay theo nguoi (R19) khong ro sang tai khoan khac; tai khoan moi van nhan dung trial mac dinh.
+/// Ghi de trial theo nguoi KHONG ton tai truoc khi co tai khoan (khoa ngoai `quota_override.account_id`), nen phan nay
+/// chi kiem duong mac dinh va viec dieu chinh tay cua mot nguoi khong lam doi trial cua nguoi tao sau.
+#[test]
+fn r01_dieu_chinh_tay_theo_nguoi_khong_ro_sang_tai_khoan_moi_va_trial_khong_the_am() {
+    let rig = rig();
+    let u1 = app_user(&rig, 1);
+    assert_eq!(adjust(&rig, &rig.a, &u1.aref, 5400, "boi thuong loi dich lon").status, 200);
+    assert_eq!(trial_of(&rig, &u1.aref), 3600 + 5400);
+    let v = q1(&rig, "SELECT version FROM quota_default WHERE id = 1");
+    assert_eq!(put_defaults(&rig, &rig.o, defaults_body(10_800, 72_000, json!(0.8), 1800, v)).status, 200);
+    let u2 = app_user(&rig, 2);
+    assert_eq!(trial_of(&rig, &u2.aref), 1800);
+    // Trial am bi R42 tu choi nen khong the xuong tai khoan.
+    let v = q1(&rig, "SELECT version FROM quota_default WHERE id = 1");
+    let r = put_defaults(&rig, &rig.o, defaults_body(10_800, 72_000, json!(0.8), -1, v));
+    assert_eq!(r.status, 400, "{}", r.body);
+    let u3 = app_user(&rig, 3);
+    assert_eq!(trial_of(&rig, &u3.aref), 1800);
+    assert_eq!(trial_of(&rig, &u1.aref), 3600 + 5400);
+}
+
+/// Chuoi mi ghep tu mot dong CSDL thanh mot chuoi de quet.
+fn dump_audit(rig: &Rig) -> Vec<String> {
+    rig.svc.with_db(|c| {
+        let mut st = c.prepare("SELECT * FROM admin_audit_log").unwrap();
+        let n = st.column_count();
+        let rows = st
+            .query_map([], |r| {
+                let mut s = String::new();
+                for i in 0..n {
+                    match r.get_ref(i).unwrap() {
+                        rusqlite::types::ValueRef::Null => {}
+                        rusqlite::types::ValueRef::Integer(v) => s.push_str(&v.to_string()),
+                        rusqlite::types::ValueRef::Real(v) => s.push_str(&v.to_string()),
+                        rusqlite::types::ValueRef::Text(t) | rusqlite::types::ValueRef::Blob(t) => s.push_str(&String::from_utf8_lossy(t)),
+                    }
+                    s.push('\u{1f}');
+                }
+                Ok(s)
+            })
+            .unwrap();
+        rows.map(|r| r.unwrap()).collect()
+    })
+}
+
+/// Y-02, AC-AD03.3: chay nhieu thao tac ghi (thanh cong, bi tu choi, loi) roi quet MOI cot cua `admin_audit_log` tim chuoi moi
+/// (khoa, pepper, secret Google/Drive/Soniox, secret OAuth cua dashboard, cookie phien, CSRF). Phai khong co dong nao.
+#[test]
+fn y02_khong_bi_mat_nao_lot_vao_bang_nhat_ky_quan_tri_quet_toan_bang() {
+    const PEPPER: &str = "BAIT-pepper-7f3a91c2d4e85b60";
+    const GSEC: &str = "BAIT-google-secret-91d2e7";
+    const DSEC: &str = "BAIT-drive-secret-4c0b8a";
+    const SONIOX: &str = "BAIT-soniox-key-a1b2c3d4";
+    let cfg = Config {
+        pepper: PEPPER.as_bytes().to_vec(),
+        google_client_secret: Secret::new(GSEC),
+        drive_client_secret: Secret::new(DSEC),
+        soniox_api_key: Secret::new(SONIOX),
+        ..app_cfg()
+    };
+    let rig = rig_with(cfg, None);
+    let u = app_user(&rig, 1);
+    let v = q1(&rig, "SELECT version FROM quota_default WHERE id = 1");
+    let csrfs = [csrf_of(&rig, &rig.o), csrf_of(&rig, &rig.a), csrf_of(&rig, &rig.v)];
+    // Thanh cong.
+    let pol = json!({"latest_version": "2.0.0", "recommended_min_version": "1.5.0", "required_min_version": "1.0.0", "expected_version": 0, "reason": "chinh sach thu nghiem", "confirm_phrase": RAISE});
+    assert_eq!(send(&rig, &rig.o, "PUT", "/app-versions/windows", pol).status, 200);
+    assert_eq!(put_defaults(&rig, &rig.o, defaults_body(7200, 36_000, json!(0.8), 1800, v)).status, 200);
+    assert_eq!(send(&rig, &rig.a, "PUT", "/features/drive_sync", json!({"enabled": false, "reason": "tam tat dong bo"})).status, 200);
+    assert_eq!(adjust(&rig, &rig.a, &u.aref, 600, "boi thuong su co").status, 200);
+    assert_eq!(send(&rig, &rig.o, "POST", "/secrets/pepper/rotation-noted", json!({"rotated_on": "2026-12-01"})).status, 200);
+    assert_eq!(send(&rig, &rig.a, "POST", "/service/pause", json!({"level": 1, "reason": "bao tri nhe"})).status, 200);
+    assert_eq!(send(&rig, &rig.a, "POST", "/service/resume", json!({"reason": "xong bao tri"})).status, 200);
+    assert_eq!(send(&rig, &rig.o, "POST", "/allowlist", json!({"email": "nguoi.a@example.test", "reason": "them nguoi dung"})).status, 200);
+    // Bi tu choi / loi.
+    assert_eq!(send(&rig, &rig.v, "PUT", "/features/drive_sync", json!({"enabled": true, "reason": "viewer thu"})).status, 403);
+    assert_eq!(send(&rig, &rig.a, "PUT", "/config/quota-defaults", json!({})).status, 403);
+    assert_eq!(send(&rig, &rig.o, "POST", "/allowlist/remove", json!({"email": OWNER})).status, 409);
+    assert_eq!(send(&rig, &rig.o, "POST", "/secrets/khong-co/rotation-noted", json!({"rotated_on": "2026-12-01"})).status, 404);
+    let rows = dump_audit(&rig);
+    assert!(rows.len() >= 10, "phai co du dong de quet co y nghia: {}", rows.len());
+    let mut baits: Vec<String> = vec![PEPPER.into(), GSEC.into(), DSEC.into(), SONIOX.into(), ADMIN_SECRET.into(), rig.o.clone(), rig.a.clone(), rig.v.clone(), String::from_utf8_lossy(&rig.svc.cfg.fake_secret).into_owned()];
+    baits.extend(csrfs);
+    for b in baits.iter().filter(|b| !b.is_empty()) {
+        let hit: Vec<&String> = rows.iter().filter(|r| r.contains(b.as_str())).collect();
+        assert!(hit.is_empty(), "chuoi moi {b:?} lot vao nhat ky: {hit:?}");
+    }
+}
+
+/// Y-04, AC-AD12.6: dung dich vu o muc 1, tat han (huy moi doi tuong), mo lai CSDL tu tep: lease moi van bi tu choi.
+#[test]
+fn y04_trang_thai_dung_dich_vu_luu_ben_qua_khoi_dong_lai() {
+    let dir = std::env::temp_dir().join(format!("rlt-m7-restart-{}-{}", std::process::id(), rlt_account_server::util::random_hex::<4>()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let path = dir.join("svc.sqlite3");
+    let clock = Clock::frozen(NOON);
+    let open = || Arc::new(Service::new(app_cfg(), clock.clone(), rlt_account_server::db::open(Some(path.to_str().unwrap())).unwrap()).with_jwks(mock_google::jwks()));
+    let rig1 = rig_on(open(), clock.clone());
+    let u = app_user(&rig1, 1);
+    assert!(rig1.svc.start_lease(&u.ctx).is_ok(), "truoc khi dung, lease mo duoc");
+    let r = send(&rig1, &rig1.a, "POST", "/service/pause", json!({"level": 1, "reason": "kiem tra khoi dong lai"}));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(rig1.svc.start_lease(&u.ctx).unwrap_err().code, "service_paused");
+    drop(u);
+    drop(rig1);
+    // Khoi dong lai: mo ket noi moi tren cung tep.
+    let rig2 = rig_on(open(), clock.clone());
+    assert_eq!(service_level(&rig2).0, 1, "muc dung doc lai tu CSDL");
+    let u = app_user(&rig2, 2);
+    assert_eq!(rig2.svc.start_lease(&u.ctx).unwrap_err().code, "service_paused", "sau khoi dong lai lease moi van bi tu choi");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Y-04, AC-AD12.8: dung do admin dat thu cong thi chinh admin mo lai duoc (chi chua cham tran) va lease moi chay lai.
+#[test]
+fn y04_admin_mo_lai_cong_tac_dung_thu_cong() {
+    let rig = rig();
+    let u = app_user(&rig, 1);
+    assert_eq!(send(&rig, &rig.a, "POST", "/service/pause", json!({"level": 1, "reason": "bao tri nhe"})).status, 200);
+    assert_eq!(service_level(&rig).0, 1);
+    assert_eq!(rig.svc.start_lease(&u.ctx).unwrap_err().code, "service_paused");
+    let r = send(&rig, &rig.a, "POST", "/service/resume", json!({"reason": "xong bao tri"}));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(service_level(&rig).0, 0);
+    assert!(rig.svc.start_lease(&u.ctx).is_ok(), "mo lai thi lease moi chay lai");
+    assert_eq!(audit_n(&rig, "service.pause", "ok"), 1);
+    assert_eq!(audit_n(&rig, "service.resume", "ok"), 1);
+}
+
+fn warning_codes(v: &Value) -> Vec<String> {
+    v["config_warnings"].as_array().unwrap().iter().map(|w| w["code"].as_str().unwrap().to_string()).collect()
+}
+
+/// Y-04, AC-AD13.3: backend that + (dang nhap gia / blocked_v1 tat) thi /health bao `error`; backend gia lap thi khong.
+/// Con thieu: kiem quyen tep bi mat (chua co o may chu). Pepper ngan khong can canh bao vi dashboard tu choi khoi dong (`pepper qua ngan`).
+#[test]
+fn y04_suc_khoe_canh_bao_cau_hinh_nguy_hiem_khi_chay_duong_that() {
+    // Gia lap: khong canh bao du cau hinh "xau".
+    let sim = rig_with(Config { fake_provider: true, blocked_v1: false, ..app_cfg() }, None);
+    assert!(warning_codes(&read(&sim, &sim.o, "/health")).is_empty());
+    // That, blocked_v1 con bat: chi con canh bao dang nhap gia (dang nhap dashboard trong test can IdP gia nen khong dat duoc ca hai tat).
+    let one = rig_with(Config { lease_backend: rlt_account_server::config::LeaseBackend::Real, fake_provider: true, blocked_v1: true, ..app_cfg() }, None);
+    assert_eq!(warning_codes(&read(&one, &one.o, "/health")), ["fake_idp_on"]);
+    // That, ca hai dieu xau.
+    let bad = rig_with(Config { lease_backend: rlt_account_server::config::LeaseBackend::Real, fake_provider: true, blocked_v1: false, ..app_cfg() }, None);
+    bad.svc.with_db(|c| c.execute("UPDATE service_state SET blocked_v1 = 0, blocked_set_by = (SELECT id FROM admin_user LIMIT 1), soniox_consent_ref = 'TEST-REF' WHERE id = 1", []).unwrap());
+    let h = read(&bad, &bad.v, "/health");
+    let mut codes = warning_codes(&h);
+    codes.sort();
+    assert_eq!(codes, ["blocked_v1_off", "fake_idp_on"], "{h}");
+    assert!(h["config_warnings"].as_array().unwrap().iter().all(|w| w["level"] == "error"), "{h}");
+}
+
+/// GET khong tham so duong dan ma vai viewer doc duoc.
+fn viewer_paths() -> Vec<String> {
+    admin_routes()
+        .into_iter()
+        .filter(|r| r.kind == Kind::Read && r.method == "GET" && !r.pattern.contains(':'))
+        .filter(|r| match r.perm {
+            PermSpec::AnySession => true,
+            PermSpec::Perm(p) => p.roles().contains(&rlt_account_server::admin::perms::Role::Viewer),
+            _ => false,
+        })
+        .map(|r| if r.pattern == "/analytics/timeseries" { format!("{}?keys=seconds_eff&range=7", r.pattern) } else { r.pattern.to_string() })
+        .collect()
+}
+
+fn walk_keys(v: &Value, out: &mut Vec<String>) {
+    match v {
+        Value::Object(m) => {
+            for (k, x) in m {
+                out.push(k.clone());
+                walk_keys(x, out);
+            }
+        }
+        Value::Array(a) => a.iter().for_each(|x| walk_keys(x, out)),
+        _ => {}
+    }
+}
+
+/// Y-04, AC-AD13.9: viewer xem duoc /health nhung khong thay duong dan tep bi mat hay tep cau hinh o bat ky route doc nao.
+#[test]
+fn y04_viewer_khong_thay_duong_dan_tep_bi_mat_o_bat_ky_route_doc() {
+    let flags = std::env::temp_dir().join(format!("rlt-m7-flags-{}-{}", std::process::id(), rlt_account_server::util::random_hex::<4>()));
+    std::fs::create_dir_all(&flags).unwrap();
+    let rig = rig_with(Config { soniox_api_key: Secret::new("BAIT-soniox"), ..app_cfg() }, Some(flags.clone()));
+    let _u = app_user(&rig, 1);
+    let h = read(&rig, &rig.v, "/health");
+    for k in ["pepper", "google_client_secret", "drive_client_secret", "soniox_key"] {
+        let s = h["secrets_status"][k].as_str().unwrap_or("");
+        assert!(s == "set" || s == "missing", "{k}: {s}");
+    }
+    let paths = viewer_paths();
+    assert!(paths.len() >= 10, "phai quet nhieu route: {paths:?}");
+    let needles = [rig.dir.to_string_lossy().into_owned(), flags.to_string_lossy().into_owned(), "admins.json".into(), std::env::temp_dir().to_string_lossy().into_owned()];
+    for p in &paths {
+        let body = serde_json::to_string(&read(&rig, &rig.v, p)).unwrap();
+        for n in needles.iter().filter(|n| n.len() > 3) {
+            assert!(!body.contains(n.as_str()), "{p} lo duong dan {n}");
+        }
+    }
+}
+
+/// Y-01: hop dong theo ten khoa. Moi khoa "so tien" trong phan hoi viewer phai nam trong danh sach cho phep (chi phi cua chinh chung ta,
+/// khong phai doanh thu); khoa doanh thu khong bao gio xuat hien. Them khoa tien moi ma khong cap nhat danh sach nay thi test do.
+#[test]
+fn y01_khoa_so_tien_trong_phan_hoi_viewer_chi_nam_trong_danh_sach_cho_phep() {
+    const MONEY_HINTS: [&str; 14] = ["usd", "cost", "price", "amount", "money", "balance", "budget", "income", "gross", "earn", "spend", "sales", "profit", "vnd"];
+    const REVENUE_HINTS: [&str; 7] = ["revenue", "doanh_thu", "mrr", "arpu", "paying", "paid_customers", "income"];
+    const ALLOW: [&str; 19] = [
+        "balance_note", "budget", "cost", "day_usd", "delta_1d_micro_usd", "delta_7d_micro_usd", "est_cost_month_usd", "est_cost_today_usd", "high_micro_usd", "high_usd_per_hour", "low_micro_usd", "low_usd_per_hour",
+        "month_usd", "spend_month", "spend_today", "urgent_below_micro_usd", "usd_high", "usd_low", "warn_below_micro_usd",
+    ];
+    let rig = rig();
+    let u = app_user(&rig, 1);
+    add_usage(&rig, "m7-l1", 900, NOON - 600);
+    let _ = u;
+    let mut seen = std::collections::BTreeSet::new();
+    let mut outside: Vec<String> = vec![];
+    for p in viewer_paths() {
+        let mut keys = vec![];
+        walk_keys(&read(&rig, &rig.v, &p), &mut keys);
+        for k in keys {
+            let lk = k.to_ascii_lowercase();
+            assert!(!REVENUE_HINTS.iter().any(|h| lk.contains(h)), "{p}: khoa doanh thu {k} lot vao viewer");
+            if MONEY_HINTS.iter().any(|h| lk.contains(h)) {
+                seen.insert(k.clone());
+                if !ALLOW.contains(&k.as_str()) {
+                    outside.push(format!("{p}: {k}"));
+                }
+            }
+        }
+    }
+    assert!(outside.is_empty(), "khoa so tien ngoai danh sach cho phep: {outside:?}");
+    assert!(!seen.is_empty(), "test phai thay it nhat mot khoa chi phi, neu khong thi no khong kiem gi");
+}
+
+/// Y-03: viewer bi 403 lap lai KHONG duoc tinh vao han muc ghi 60/phut (khong thanh 429); admin hop le van bi 429 o thao tac thu 61.
+#[test]
+fn y03_tu_choi_quyen_khong_an_han_muc_ghi_con_ghi_hop_le_van_bi_gioi_han() {
+    let rig = rig();
+    let body = json!({"enabled": false, "reason": "tam tat dong bo"});
+    for i in 0..70 {
+        let r = send(&rig, &rig.v, "PUT", "/features/drive_sync", body.clone());
+        assert_eq!((r.status, err_code(&r).as_str()), (403, "forbidden_role"), "lan {i}: {}", r.body);
+    }
+    // Phien admin rieng: 60 ghi hop le, lan 61 la 429 (han muc van con tac dung).
+    for i in 0..60 {
+        let r = send(&rig, &rig.a, "PUT", "/features/drive_sync", json!({"enabled": i % 2 == 0, "reason": "doi trang thai"}));
+        assert_eq!(r.status, 200, "lan {i}: {}", r.body);
+    }
+    let r = send(&rig, &rig.a, "PUT", "/features/drive_sync", json!({"enabled": true, "reason": "qua han muc"}));
+    assert_eq!((r.status, err_code(&r).as_str()), (429, "rate_limited"), "{}", r.body);
+}
+
+/// Y-06: tu go email cua chinh minh bi tu choi (409) nhung van de lai dong nhat ky `error` / `cannot_remove_self`.
+#[test]
+fn y06_tu_go_minh_khoi_allowlist_bi_tu_choi_van_de_lai_dong_nhat_ky() {
+    let rig = rig();
+    assert_eq!(send(&rig, &rig.o, "POST", "/allowlist", json!({"email": OWNER})).status, 200);
+    assert_eq!(send(&rig, &rig.o, "POST", "/allowlist", json!({"email": "nguoi.a@example.test"})).status, 200);
+    let n = audit_n(&rig, "allowlist.remove", "error");
+    let r = send(&rig, &rig.o, "POST", "/allowlist/remove", json!({"email": OWNER}));
+    assert_eq!((r.status, err_code(&r).as_str()), (409, "cannot_remove_self"));
+    assert_eq!(audit_n(&rig, "allowlist.remove", "error"), n + 1);
+    let detail: String = rig.svc.with_db(|c| c.query_row("SELECT COALESCE(detail_json, '') FROM admin_audit_log WHERE action = 'allowlist.remove' AND result = 'error' ORDER BY id DESC LIMIT 1", [], |r| r.get(0)).unwrap());
+    assert!(detail.contains("cannot_remove_self"), "{detail}");
+    assert_eq!(q1(&rig, "SELECT COUNT(*) FROM app_allowlist WHERE email = 'chu@example.test'"), 1, "khong xoa that");
 }

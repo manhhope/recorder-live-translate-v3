@@ -324,7 +324,6 @@ impl AdminService {
             let p = self.authenticate(req, &list)?;
             if route.kind == Kind::Write {
                 self.check_csrf(req, &p)?;
-                self.check_write_rate(&p)?;
             }
             if let Some(need) = perm {
                 if !p.role.allows(need) {
@@ -341,6 +340,10 @@ impl AdminService {
                     };
                     return Err(err(403, "forbidden_role", "vai hien tai khong du quyen").with(serde_json::json!({"detail": detail})));
                 }
+            }
+            // Han muc ghi chi tru SAU khi qua kiem quyen: yeu cau bi 403 khong tieu hao han muc va khong bi doi thanh 429.
+            if route.kind == Kind::Write {
+                self.check_write_rate(&p)?;
             }
             req.principal = Some(p);
         }
