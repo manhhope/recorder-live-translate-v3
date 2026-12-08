@@ -2166,5 +2166,6 @@
   "err.leaseblockedv1": "O serviço ainda não está aberto a esta conta.",
   "err.leasesessionrevoked": "A sessão foi terminada noutro dispositivo. Inicie sessão de novo em Definições, Conta.",
   "err.leaseaccountlocked": "Esta conta está bloqueada. Contacte o suporte.",
-  "err.leaseinternal": "Algo correu mal ao iniciar a sessão. Tente de novo."
+  "err.leaseinternal": "Algo correu mal ao iniciar a sessão. Tente de novo.",
+  "err.leaseactive": "Já existe outra sessão de gravação a decorrer nesta conta. Termine-a no outro dispositivo e tente de novo."
 }

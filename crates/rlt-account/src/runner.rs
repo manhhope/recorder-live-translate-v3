@@ -138,7 +138,8 @@ impl LeaseSession {
     /// Ket thuc lease khi nguoi dung dung. Tra `Err` neu khong toi duoc may chu: noi goi dua vao hang doi gui lai.
     pub fn end(&mut self) -> Result<crate::lease::EndReply, LeaseError> {
         self.ended = true;
-        self.api.end(&self.current.lease_id, self.reported)
+        // `reported` cua phien la tich luy; may chu chi can so giay cua rieng lease hien tai (RV-L1).
+        self.api.end(&self.current.lease_id, self.reported.saturating_sub(self.driver.reported_base()))
     }
 
     pub fn reported(&self) -> u64 {

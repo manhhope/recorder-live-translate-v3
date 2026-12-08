@@ -198,7 +198,11 @@ pub struct LeaseDriver {
     request_id: String,
     resume_of: Option<String>,
     attempts: u32,
+    /// So giay luong tich luy cua CA PHIEN (tang theo dong ho app, khong reset khi sang lease moi).
     reported: u64,
+    /// Moc `reported` luc lease hien tai bat dau (0 voi lease dau; gan `reported` sau khi noi lai bang
+    /// `resume_of`). May chu coi `reported_seconds` la so giay cua RIENG lease do, nen chi gui `reported - base`.
+    reported_base: u64,
     next_hb: u64,
     hb_inflight: Option<u64>,
     hb_fails: u32,
@@ -225,6 +229,7 @@ impl LeaseDriver {
             resume_of: None,
             attempts: 0,
             reported: 0,
+            reported_base: 0,
             next_hb: now + HEARTBEAT_MS,
             hb_inflight: None,
             hb_fails: 0,
@@ -257,6 +262,14 @@ impl LeaseDriver {
     }
     pub fn heartbeat_fails(&self) -> u32 {
         self.hb_fails
+    }
+    /// Moc `reported` luc lease hien tai bat dau.
+    pub fn reported_base(&self) -> u64 {
+        self.reported_base
+    }
+    /// So giay luong cua RIENG lease hien tai (cumulative `reported` tru moc luc lease nay bat dau).
+    pub fn lease_reported(&self) -> u64 {
+        self.reported.saturating_sub(self.reported_base)
     }
 
     pub fn on(&mut self, now: u64, ev: Ev) -> Vec<Cmd> {
@@ -336,7 +349,7 @@ impl LeaseDriver {
             self.hb_inflight = Some(now);
             out.push(Cmd::Heartbeat {
                 lease_id: self.cur.id.clone(),
-                reported_seconds: self.reported,
+                reported_seconds: self.lease_reported(),
             });
         }
         // Bien lease.
@@ -434,7 +447,7 @@ impl LeaseDriver {
             lease_id: self.cur.id.clone(),
             request_id: self.request_id.clone(),
             resume_of: self.resume_of.clone(),
-            reported_seconds: self.reported,
+            reported_seconds: self.lease_reported(),
             // Khoa gia han som song du lau de dung: M_renew + 60 = 660 s; lease dau/noi lai thi 60 s.
             expires_in_seconds: if early {
                 (m / 1000) as u32 + EARLY_KEY_EXTRA_S
@@ -449,7 +462,8 @@ impl LeaseDriver {
         self.hb_fails = 0;
         self.request_id = new_request_id(&mut *self.rng);
         if self.resume_of.take().is_some() {
-            // Noi lai sau khi het lease: mo luong moi ngay.
+            // Noi lai sau khi het lease: mo luong moi ngay. Lease moi bat dau tu 0 giay o may chu (RV-L1).
+            self.reported_base = self.reported;
             self.cur = Lease {
                 id: g.lease_id.clone(),
                 end_ms: now + g.max_session_ms,

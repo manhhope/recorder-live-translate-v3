@@ -113,6 +113,8 @@ pub fn start_error_code(e: &LeaseError) -> String {
             let _ = c;
             "lease_network".into()
         }
+        // Ma da mang tien to `lease_` (vd. `lease_active`, 409) thi giu nguyen, khong thanh `lease_lease_active`.
+        c if c.starts_with("lease_") => c.to_string(),
         c => format!("lease_{c}"),
     }
 }
@@ -320,5 +322,23 @@ pub fn on_event(app: &AppHandle, e: &UiEvent) {
         UiEvent::State { state: "recording" } => r.clock.pause(false),
         UiEvent::Stopped { .. } => r.stop.store(true, Ordering::SeqCst),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn err(status: u16, code: &str) -> LeaseError {
+        LeaseError { status, code: code.into(), retry_after_ms: None, resets_at: None, cap_type: None }
+    }
+
+    #[test]
+    fn start_error_codes_map_to_stable_ui_codes() {
+        assert_eq!(start_error_code(&err(0, "offline")), "lease_network");
+        assert_eq!(start_error_code(&err(401, "reauth_required")), "lease_reauth");
+        assert_eq!(start_error_code(&err(402, "cap_day")), "lease_cap_day");
+        // RV-L3: 409 co thong diep rieng (`err.leaseactive`), khong con `lease_lease_active` roi ve `err.generic`.
+        assert_eq!(start_error_code(&err(409, "lease_active")), "lease_active");
     }
 }

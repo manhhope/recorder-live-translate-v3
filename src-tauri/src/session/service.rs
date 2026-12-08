@@ -542,12 +542,21 @@ pub struct LeaseStart {
 }
 
 /// `wss://` toi mien `soniox.com`. Khoa tam chi duoc gui toi day.
+/// Phan tich bang parser URL chuan (cung quy tac voi duong ket noi that) roi so host CHINH XAC; tu choi userinfo,
+/// fragment va cong la (RV-L2: `wss://evil.example#.soniox.com/x` truoc day lot qua vi tach host bang `split`).
 pub fn is_soniox_ws_url(u: &str) -> bool {
-    let Some(rest) = u.strip_prefix("wss://") else {
+    let Ok(url) = url::Url::parse(u) else {
         return false;
     };
-    let host = rest.split(['/', ':', '?']).next().unwrap_or("");
-    host == "soniox.com" || host.ends_with(".soniox.com")
+    if url.scheme() != "wss"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.port().is_some()
+    {
+        return false;
+    }
+    matches!(url.host(), Some(url::Host::Domain(h)) if h == "soniox.com" || h.ends_with(".soniox.com"))
 }
 
 pub struct SessionService {
@@ -1395,11 +1404,25 @@ mod tests {
     fn only_real_soniox_hosts_receive_the_temp_key() {
         assert!(is_soniox_ws_url("wss://stt-rt.soniox.com/transcribe-websocket"));
         assert!(is_soniox_ws_url("wss://soniox.com/x"));
+        assert!(is_soniox_ws_url("wss://STT-RT.Soniox.com/transcribe-websocket?x=1"));
         for bad in [
             "ws://stt-rt.soniox.com/x",
             "wss://evil.example/stt-rt.soniox.com",
             "wss://soniox.com.evil.example/x",
             "wss://notsoniox.com/x",
+            // RV-L2: host that la evil.example, phan sau `#` chi la fragment
+            "wss://evil.example#.soniox.com/x",
+            "wss://evil.example?.soniox.com/x",
+            "wss://evil.example\\@stt-rt.soniox.com/x",
+            "wss://stt-rt.soniox.com@evil.example/x",
+            "wss://evil.example@stt-rt.soniox.com/x",
+            "wss://user:pw@stt-rt.soniox.com/x",
+            "wss://stt-rt.soniox.com:8443/x",
+            "wss://stt-rt.soniox.com/x#frag",
+            "wss://stt-rt.soniox.com./x",
+            "wss://evil.example/#@stt-rt.soniox.com/x",
+            "wss://[::1]/x",
+            "wss://127.0.0.1/x",
             "wss://x.invalid/v1/stream",
             "https://stt-rt.soniox.com/",
             "",

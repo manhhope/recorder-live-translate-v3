@@ -2166,5 +2166,6 @@
   "err.leasesessionrevoked": "You were signed out on another device. Sign in again in Settings, Account.",
   "err.leaseaccountlocked": "This account is locked. Contact support.",
   "err.leaseinternal": "Something went wrong starting the session. Try again.",
+  "err.leaseactive": "Another recording session is already running on this account. Stop it on the other device, then try again.",
   "lease.fatal.serverended": "The service ended this session."
 }

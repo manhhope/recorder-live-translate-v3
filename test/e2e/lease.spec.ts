@@ -87,6 +87,14 @@ for (const loc of ["en", "pt-PT"] as const) {
       await expect(rlt.btn("tool.stop")).toHaveCount(0);
     });
 
+    test(`lease_active (409): thong diep rieng, khong roi ve loi chung ${loc}`, async ({ page, rlt }) => {
+      await rlt.open({ locale: loc, hasKey: false, account: { state: "signed_in" }, guard: { mode: "account" }, lease: { startError: "lease_active" } });
+      await rlt.btn("tool.start").click();
+      await expect(page.getByRole("alert").filter({ hasText: rlt.t("err.leaseactive") })).toBeVisible();
+      await expect(page.getByRole("alert").filter({ hasText: rlt.t("err.generic") })).toHaveCount(0);
+      await expect(rlt.btn("tool.stop")).toHaveCount(0);
+    });
+
     test(`mang loi khi xin lease: thong bao mang, co the thu lai ${loc}`, async ({ page, rlt }) => {
       await rlt.open({ locale: loc, hasKey: false, account: { state: "signed_in" }, guard: { mode: "account" }, lease: { startError: "lease_network" } });
       await rlt.btn("tool.start").click();

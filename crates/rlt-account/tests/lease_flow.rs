@@ -208,3 +208,94 @@ fn lease_session_runs_a_full_session_against_the_server_with_early_renew() {
     let e = s.end().unwrap();
     assert!(e.charged_seconds >= 3290, "da tinh {} giay", e.charged_seconds);
 }
+
+/// Nha cung cap lease co cong tat "mat ket noi": dung de mo phong mang chet / may chu khoi dong lai nhieu phut.
+struct Flaky {
+    inner: Arc<dyn LeaseApi>,
+    down: std::sync::atomic::AtomicBool,
+}
+impl Flaky {
+    fn check(&self) -> Result<(), rlt_account::LeaseError> {
+        if self.down.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(rlt_account::LeaseError { status: 0, code: "offline".into(), retry_after_ms: None, resets_at: None, cap_type: None });
+        }
+        Ok(())
+    }
+}
+impl LeaseApi for Flaky {
+    fn start(&self, r: &str) -> Result<rlt_account::LeaseGrant, rlt_account::LeaseError> {
+        self.check()?;
+        self.inner.start(r)
+    }
+    fn heartbeat(&self, id: &str, rep: u64) -> Result<rlt_account::HeartbeatReply, rlt_account::LeaseError> {
+        self.check()?;
+        self.inner.heartbeat(id, rep)
+    }
+    fn renew(&self, id: &str, rid: &str, resume: Option<&str>) -> Result<rlt_account::LeaseGrant, rlt_account::LeaseError> {
+        self.check()?;
+        self.inner.renew(id, rid, resume)
+    }
+    fn end(&self, id: &str, rep: u64) -> Result<rlt_account::EndReply, rlt_account::LeaseError> {
+        self.check()?;
+        self.inner.end(id, rep)
+    }
+}
+
+/// RV-L1 (hoi quy): ghi 600 s, mat ket noi 400 s (app van ghi am), noi lai bang `resume_of`. Lease moi o may chu bat dau
+/// tu 0 giay nen app chi duoc bao so giay cua RIENG lease moi. Truoc khi sua: tong charged = 1840 cho 1060 s am thanh that.
+#[test]
+fn rv_l1_resume_after_ttl_close_does_not_double_charge() {
+    let rig = Rig::new(Config::default());
+    let (c, _) = signed_in(&rig, "sub-1", "a@example.test", "dev-a");
+    let flaky = Arc::new(Flaky { inner: Arc::new(c), down: std::sync::atomic::AtomicBool::new(false) });
+    let api: Arc<dyn LeaseApi> = flaky.clone();
+    let g = api.start("r-resume").unwrap();
+    let first = g.lease_id.clone();
+    let mut s = LeaseSession::new(api.clone(), g, 0);
+    let mut h = H::default();
+    let now_c = std::cell::Cell::new(0u64);
+    let step = |s: &mut LeaseSession, h: &mut H, secs: u64| {
+        for _ in 0..secs {
+            rig.clock.advance(1);
+            now_c.set(now_c.get() + 1000);
+            let now = now_c.get();
+            s.set_reported(now, now / 1000, h);
+            s.tick(now, h);
+        }
+    };
+    step(&mut s, &mut h, 600); // ghi am binh thuong, nhip tim moi 60 s
+    flaky.down.store(true, std::sync::atomic::Ordering::SeqCst);
+    step(&mut s, &mut h, 400); // mat ket noi: may chu dong lease theo TTL 180 s, app van ghi
+    flaky.down.store(false, std::sync::atomic::Ordering::SeqCst);
+    // song lai: nhip tim ke tiep nhan 410 `lease_ended`, app noi lai bang resume_of va chay tiep
+    let mut guard = 0;
+    while !h.ev.iter().any(|e| matches!(e, RunnerEvent::ResumeStream(_))) {
+        step(&mut s, &mut h, 1);
+        guard += 1;
+        assert!(guard < 300, "khong noi lai duoc: {:?}", h.ev);
+    }
+    assert_ne!(s.lease_id(), first, "lease moi sau khi noi lai");
+    // ghi tiep tren lease moi cho toi khi tong audio that = 1060 s (vi du cua bao cao review)
+    let target = 1060u64.max(now_c.get() / 1000 + 60);
+    while now_c.get() / 1000 < target {
+        step(&mut s, &mut h, 1);
+    }
+    let real_audio = now_c.get() / 1000;
+    let e = s.end().unwrap();
+    let rows: Vec<(String, String, i64, i64)> = rig.svc.with_db(|db| {
+        let mut st = db.prepare("SELECT id, state, charged_seconds, reported_seconds FROM lease ORDER BY started_at, rowid").unwrap();
+        st.query_map((), |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))).unwrap().map(|x| x.unwrap()).collect()
+    });
+    let total: i64 = rows.iter().map(|r| r.2).sum();
+    eprintln!("audio that = {real_audio} s; charged tung lease = {rows:?}; tong = {total}; lease moi charged = {}", e.charged_seconds);
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    assert_eq!(rows[0].1, "expired", "lease cu bi dong theo TTL");
+    assert!(
+        e.charged_seconds < 200,
+        "lease moi chi chay vai chuc giay, khong duoc tinh lai ca phien: {}",
+        e.charged_seconds
+    );
+    assert!(rows[1].3 < 200, "reported tren lease moi la so giay RIENG: {rows:?}");
+    assert!(total <= real_audio as i64 + 180, "tong {total} phai gan audio that {real_audio} + phan bao thu cua TTL (<= 180)");
+    assert_ne!(total, 1840, "bug cu: 780 + 1060");
+}

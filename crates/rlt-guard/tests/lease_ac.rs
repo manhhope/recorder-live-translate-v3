@@ -514,3 +514,59 @@ fn nhip_tim_gui_so_giay_tich_luy_don_dieu_tang() {
         }
     )));
 }
+
+/// RV-L1: sau khi noi lai bang `resume_of` (lease moi o may chu bat dau tu 0 giay), nhip tim va `end` chi duoc gui
+/// so giay cua RIENG lease moi, khong phai so tich luy ca phien.
+#[test]
+fn rv_l1_sau_noi_lai_nhip_tim_gui_so_giay_rieng_cua_lease_moi() {
+    use rlt_guard::idle::RenewDecision;
+    use rlt_guard::lease::Grant;
+    let l = Lease {
+        id: "l1".into(),
+        end_ms: 3_600_000,
+        len_ms: 3_600_000,
+    };
+    let mut d = LeaseDriver::new(0, l, Box::new(FixedRng(0.0)));
+    d.on(60 * S, Ev::Reported(600));
+    let hb = d.tick(60 * S);
+    assert!(hb.iter().any(|c| matches!(c, Cmd::Heartbeat { reported_seconds: 600, .. })));
+    // May chu da dong lease theo TTL: 410 lease_ended, vao che do noi lai.
+    let mut now = 1000 * S;
+    d.on(now, Ev::Reported(1000));
+    d.on(now, Ev::HeartbeatLeaseEnded);
+    let mut resumed = false;
+    for _ in 0..600 {
+        now += S;
+        d.on(now, Ev::Reported(now / S));
+        let mut cmds = d.tick(now);
+        if cmds.iter().any(|c| matches!(c, Cmd::CheckGate { .. })) {
+            cmds.extend(d.on(now, Ev::Gate(RenewDecision::Go)));
+        }
+        for c in cmds {
+            if let Cmd::Renew { resume_of: Some(_), .. } = c {
+                resumed = true;
+            }
+        }
+        if resumed {
+            break;
+        }
+    }
+    assert!(resumed, "phai thu noi lai kem resume_of");
+    let at_resume = now / S;
+    d.on(
+        now,
+        Ev::RenewOk(Grant {
+            lease_id: "l2".into(),
+            max_session_ms: 3_600_000,
+        }),
+    );
+    assert_eq!(d.reported_base(), at_resume, "moc la so giay tich luy luc lease moi bat dau");
+    // 61 s sau, app da ghi them 61 s: lease moi chi bao 61, khong phai at_resume + 61.
+    d.on(now + 61 * S, Ev::Reported(at_resume + 61));
+    assert_eq!(d.lease_reported(), 61);
+    let hb = d.tick(now + 61 * S);
+    assert!(
+        hb.iter().any(|c| matches!(c, Cmd::Heartbeat { lease_id, reported_seconds: 61 } if lease_id == "l2")),
+        "{hb:?}"
+    );
+}

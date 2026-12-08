@@ -57,7 +57,7 @@ test("moi khoa lease.* va err.lease* ma banner/Rust co the sinh ra deu co mat o 
 });
 
 test("ma loi xin lease cua Rust (start_error_code) ra khoa err.* co that", () => {
-  const rust = ["lease_reauth", "lease_network", "lease_unavailable", "lease_internal", "lease_quota_exhausted", "lease_cap_day", "lease_cap_month", "lease_blocked_v1", "lease_session_revoked", "lease_account_locked"];
+  const rust = ["lease_reauth", "lease_network", "lease_unavailable", "lease_internal", "lease_quota_exhausted", "lease_cap_day", "lease_cap_month", "lease_blocked_v1", "lease_session_revoked", "lease_account_locked", "lease_active"];
   for (const c of rust) {
     const k = "err." + c.replace(/_/g, "");
     assert.ok((en as Record<string, string>)[k], k);

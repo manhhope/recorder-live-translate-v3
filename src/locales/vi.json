@@ -2166,5 +2166,6 @@
   "err.leaseblockedv1": "Dịch vụ chưa mở cho tài khoản này.",
   "err.leasesessionrevoked": "Bạn đã bị đăng xuất trên thiết bị khác. Hãy đăng nhập lại ở Cài đặt, Tài khoản.",
   "err.leaseaccountlocked": "Tài khoản này đang bị khoá. Hãy liên hệ hỗ trợ.",
-  "err.leaseinternal": "Có lỗi khi bắt đầu phiên. Hãy thử lại."
+  "err.leaseinternal": "Có lỗi khi bắt đầu phiên. Hãy thử lại.",
+  "err.leaseactive": "Tài khoản này đang có một phiên ghi khác chạy. Hãy dừng phiên đó trên thiết bị kia rồi thử lại."
 }
