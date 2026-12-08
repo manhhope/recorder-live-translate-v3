@@ -687,7 +687,8 @@ pub fn health(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
         // AC-AD13.3: chay duong that ma con cau hinh dev/thieu bi mat/tep bi mat de quyen rong thi bao `Loi` ro rang.
         let real = cfg.lease_backend == LeaseBackend::Real;
         let blocked_effective = crate::switches::blocked_v1(c, cfg).effective();
-        let warnings = config_warnings(real, cfg.fake_idp_active(), blocked_effective, cfg.pepper.len(), &a.cfg.secret_files);
+        let mut warnings = config_warnings(real, cfg.fake_idp_active(), blocked_effective, cfg.pepper.len(), &a.cfg.secret_files);
+        warnings.extend(a.cfg.public_warnings());
         Ok(json!({
             "config_warnings": warnings,
             "server_up": true, "db_writable": writable, "sweeper_last_run": Value::Null,

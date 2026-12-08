@@ -6,7 +6,7 @@ use super::{AdminService, Principal};
 use crate::service::ApiError;
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
@@ -31,6 +31,13 @@ pub struct AdminRequest {
     pub tailscale_user: Option<String>,
     /// Gia tri `Authorization: Bearer ...` (chi R87/R88 dung, voi token dich vu cua Javis; moi route khac bo qua).
     pub bearer: Option<String>,
+    /// `Cf-Access-Jwt-Assertion` (C6): chi doc de kiem khi cau hinh Access bat.
+    pub cf_access_jwt: Option<String>,
+    /// Email trong `Cf-Access-Jwt-Assertion` DA XAC MINH (C6). Chi co khi lop Access bat va token hop le.
+    pub access_email: Option<String>,
+    /// IP nguon DA XAC MINH (C1): dia chi ket noi that, hoac `CF-Connecting-IP` khi co bat VA ket noi den tu loopback.
+    /// `None` khi khong co socket (request kiem thu/noi bo).
+    pub client_ip: Option<IpAddr>,
     pub body: Vec<u8>,
     pub request_id: String,
     pub params: Vec<(String, String)>,
@@ -54,6 +61,9 @@ impl AdminRequest {
             csrf: None,
             tailscale_user: None,
             bearer: None,
+            cf_access_jwt: None,
+            access_email: None,
+            client_ip: None,
             body: vec![],
             request_id: String::new(),
             params: vec![],
@@ -123,7 +133,10 @@ fn read_line(rd: &mut BufReader<TcpStream>) -> Option<String> {
     Some(s)
 }
 
-pub fn read_request(stream: &TcpStream) -> Option<AdminRequest> {
+/// `trust_cf`: chi tin `CF-Connecting-IP` khi ket noi den tu loopback (cloudflared cung may) va co nay bat (C1).
+pub fn read_request(stream: &TcpStream, trust_cf: bool) -> Option<AdminRequest> {
+    let real_peer = stream.peer_addr().ok().map(|a| a.ip());
+    let (mut cf_header, mut cf_count) = (None::<String>, 0usize);
     let mut rd = BufReader::new(stream.try_clone().ok()?);
     let line = read_line(&mut rd)?;
     let mut it = line.split_whitespace();
@@ -140,6 +153,9 @@ pub fn read_request(stream: &TcpStream) -> Option<AdminRequest> {
             let mut body = vec![0u8; len];
             rd.read_exact(&mut body).ok()?;
             req.body = body;
+            // Nhieu tieu de `CF-Connecting-IP` la dau hieu bi chen: bo het, dung dia chi ket noi that.
+            let cf = if cf_count == 1 { cf_header.as_deref() } else { None };
+            req.client_ip = crate::http::client_ip(real_peer, cf, trust_cf);
             return Some(req);
         }
         let Some((k, v)) = h.split_once(':') else { continue };
@@ -161,6 +177,11 @@ pub fn read_request(stream: &TcpStream) -> Option<AdminRequest> {
             "origin" => req.origin = Some(v.to_string()),
             "sec-fetch-site" => req.sec_fetch_site = Some(v.to_ascii_lowercase()),
             "x-csrf-token" => req.csrf = Some(v.to_string()),
+            "cf-connecting-ip" => {
+                cf_count += 1;
+                cf_header = Some(v.to_string());
+            }
+            "cf-access-jwt-assertion" => req.cf_access_jwt = Some(v.chars().take(8192).collect()),
             "tailscale-user-login" => req.tailscale_user = Some(v.chars().take(254).collect()),
             // Bearer chi duoc doc de R87/R88 (token dich vu cua Javis) kiem tra; token cua app KHONG hop le o day vi dashboard
             // chi so khop ban bam voi bang `admin_service_token`.
@@ -242,7 +263,7 @@ pub fn spawn(admin: Arc<AdminService>, listener: TcpListener, log: Option<crate:
             let (admin, log, active) = (admin.clone(), log.clone(), active.clone());
             std::thread::spawn(move || {
                 let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
-                if let Some(req) = read_request(&stream) {
+                if let Some(req) = read_request(&stream, admin.cfg.trust_cf_connecting_ip) {
                     let (method, path) = (req.method.clone(), req.path.clone());
                     let resp = admin.handle(req);
                     let line = format!("{method} {path} {}", resp.status);

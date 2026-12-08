@@ -268,8 +268,9 @@ const noLeak = (c, name) => check(c.role, name + ': khong co loi JS trong trang'
   let total = 0, leaked = [];
   for (const r of ROUTES) {
     await go(c, r);
-    if (r === 'canh-bao') for (const t of ['nhan', 'spam', 'kenh']) { await c.page.click(`button[data-tab="cb:${t}"]`); const n = await c.page.locator('button[data-act]').count(); total += n; if (n) leaked.push(r + ':' + t); }
-    const acts = await c.page.$$eval('button[data-act]', (els) => els.map((e) => e.dataset.act));
+    if (r === 'canh-bao') for (const t of ['nhan', 'spam', 'kenh']) { await c.page.click(`button[data-tab="cb:${t}"]`); const n = await c.page.locator('main button[data-act], #main button[data-act]').count(); total += n; if (n) leaked.push(r + ':' + t); }
+    // M10 (C4): nut Dang xuat moi thiet bi o thanh dau trang la ngoai le co chu dich (viewer cung phai tu dang xuat duoc); chi dem nut ghi trong noi dung.
+    const acts = await c.page.$$eval('button[data-act]', (els) => els.filter((e) => e.dataset.act !== 'dash.logout_all').map((e) => e.dataset.act));
     const lockedBtn = await c.page.locator('button.btn.is-locked').count();
     total += acts.length + lockedBtn;
     if (acts.length || lockedBtn) leaked.push(r + ':' + acts.concat(Array(lockedBtn).fill('locked')).join(','));

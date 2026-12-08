@@ -178,6 +178,8 @@ pub fn admin_routes() -> Vec<RouteDef> {
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
         RouteDef { code: "R02", method: "POST", pattern: "/auth/logout", perm: PermSpec::AnySession, kind: Kind::Write, audit: Some(AuditAction::AdminLogout), handler: h::logout },
+        RouteDef { code: "R02b", method: "POST", pattern: "/auth/logout-all", perm: PermSpec::AnySession, kind: Kind::Write, audit: Some(AuditAction::AdminLogout), handler: h::logout_all },
+        RouteDef { code: "R02c", method: "POST", pattern: "/auth/dashboard-sessions/revoke-all", perm: PermSpec::Perm(Perm::SessionRevokeAll), kind: Kind::Write, audit: Some(AuditAction::AdminLogout), handler: h::dashboard_sessions_revoke_all },
         RouteDef { code: "R03", method: "GET", pattern: "/me", perm: PermSpec::AnySession, kind: Kind::Read, audit: None, handler: h::me },
         RouteDef { code: "R10", method: "GET", pattern: "/overview", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::overview },
         RouteDef { code: "R11", method: "GET", pattern: "/accounts", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: r::accounts_list },

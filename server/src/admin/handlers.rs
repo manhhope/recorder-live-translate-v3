@@ -19,7 +19,8 @@ fn err(status: u16, code: &'static str, msg: &str) -> ApiError {
 }
 
 /// R01: bat dau dang nhap. Tao state, nonce, code_verifier (PKCE S256), roi chuyen huong sang Google.
-pub fn google_start(a: &AdminService, _req: &AdminRequest) -> ApiResult<AdminResponse> {
+pub fn google_start(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
+    a.login_ip_gate(req)?;
     if !a.cfg.login_ready() {
         return Err(err(503, "admin_unavailable", "dang nhap Google cua dashboard chua duoc cau hinh"));
     }
@@ -54,8 +55,11 @@ pub fn google_start(a: &AdminService, _req: &AdminRequest) -> ApiResult<AdminRes
 pub fn google_callback(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let now = a.svc.clock.now();
     let clear_state = a.state_cookie("", 0);
+    a.login_ip_gate(req)?;
+    let source = a.failure_source(req);
     let fail = |e: ApiError, code: &str, email: Option<&str>| -> ApiError {
-        a.svc.with_db(|c| a.log_failure(c, code, email, req.tailscale_user.as_deref(), now));
+        a.svc.with_db(|c| a.log_failure(c, code, email, source.as_deref(), now));
+        a.login_ip_fail(req);
         e
     };
     if !a.cfg.login_ready() {
@@ -133,8 +137,18 @@ pub fn google_callback(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminR
         )?;
         a.throttle_clear(tx, &email);
         let mut d = AuditDraft::ok().target("admin_session", &session_id);
+        let mut detail = serde_json::Map::new();
         if let Some(t) = &req.tailscale_user {
-            d = d.detail(json!({"tailscale_user": t}));
+            detail.insert("tailscale_user".into(), json!(t));
+        }
+        if let Some(e) = &req.access_email {
+            detail.insert("access_email".into(), json!(e));
+        }
+        if let Some(ip) = req.client_ip {
+            detail.insert("ip".into(), json!(ip.to_string()));
+        }
+        if !detail.is_empty() {
+            d = d.detail(Value::Object(detail));
         }
         Ok(((), d))
     })?;
@@ -151,8 +165,38 @@ pub fn logout(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
         tx.execute("UPDATE admin_session SET revoked_at = ?1, revoke_reason = 'logout' WHERE id = ?2 AND revoked_at IS NULL", params![now, p.session_id])?;
         Ok(((), AuditDraft::ok().target("admin_session", &p.session_id)))
     })?;
-    let expired = format!("{SESSION_COOKIE}=; {}", a.cookie_attrs_pub(0, "Strict", "/admin"));
+    let expired = format!("{SESSION_COOKIE}=; {}", a.cookie_attrs_pub(0, "Lax", "/admin"));
     Ok(AdminResponse::json(200, json!({"ok": true})).header("Set-Cookie", &expired))
+}
+
+/// R02b (C4 i): dang xuat MOI thiet bi cua chinh nguoi dang nhap. Phien cua nguoi khac khong bi dong den.
+pub fn logout_all(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
+    let p = req.principal.as_ref().ok_or_else(|| err(401, "session_expired", "phien het han hoac bi thu hoi"))?;
+    let now = a.svc.clock.now();
+    let n = with_audit(&a.svc, &p.actor(), &req.request_id, AuditAction::AdminLogout, |tx| {
+        let n = tx.execute("UPDATE admin_session SET revoked_at = ?1, revoke_reason = 'logout' WHERE admin_id = ?2 AND revoked_at IS NULL", params![now, p.admin_id])? as i64;
+        Ok((n, AuditDraft::ok().target("admin_user", &p.admin_id).detail(json!({"scope": "self_all", "sessions_revoked": n}))))
+    })?;
+    let expired = format!("{SESSION_COOKIE}=; {}", a.cookie_attrs_pub(0, "Lax", "/admin"));
+    Ok(AdminResponse::json(200, json!({"ok": true, "sessions_revoked": n})).header("Set-Cookie", &expired))
+}
+
+pub const PHRASE_REVOKE_DASHBOARD: &str = "THU HỒI PHIÊN QUẢN TRỊ";
+
+/// R02c (C4 ii): OWNER thu hoi MOI phien dashboard cua moi quan tri (ke ca cua chinh minh). Can ly do va cum xac nhan.
+/// Khong dong vao phien cua app (viec cua R17).
+pub fn dashboard_sessions_revoke_all(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
+    let p = req.principal.as_ref().ok_or_else(|| err(401, "session_expired", "phien het han hoac bi thu hoi"))?;
+    let m = super::write::body(req)?;
+    let why = super::write::reason(&m, super::write::REASON_MIN)?;
+    super::write::require_phrase(&m, PHRASE_REVOKE_DASHBOARD)?;
+    let now = a.svc.clock.now();
+    let n = with_audit(&a.svc, &p.actor(), &req.request_id, AuditAction::AdminLogout, |tx| {
+        let n = tx.execute("UPDATE admin_session SET revoked_at = ?1, revoke_reason = 'revoke_all' WHERE revoked_at IS NULL", params![now])? as i64;
+        Ok((n, AuditDraft::ok().target("admin_session", "all").reason(&why).detail(json!({"scope": "dashboard_all", "sessions_revoked": n}))))
+    })?;
+    let expired = format!("{SESSION_COOKIE}=; {}", a.cookie_attrs_pub(0, "Lax", "/admin"));
+    Ok(AdminResponse::json(200, json!({"ok": true, "sessions_revoked": n})).header("Set-Cookie", &expired))
 }
 
 /// R03: thong tin phien hien tai.

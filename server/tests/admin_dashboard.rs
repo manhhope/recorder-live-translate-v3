@@ -182,7 +182,8 @@ fn dang_nhap_google_code_pkce_ok_va_me_dung() {
     assert_eq!(header_all(&r, "Location"), vec!["/admin/"]);
     let cookies = header_all(&r, "Set-Cookie");
     let sess = cookies.iter().find(|c| c.starts_with("rlt_admin=")).expect("cookie phien");
-    for flag in ["HttpOnly", "Secure", "SameSite=Strict", "Path=/admin", "Max-Age=28800"] {
+    // C5 (ADR 26.9): cookie phien doi tu Strict sang Lax de dang nhap Google quay lai roi vao thang trang co phien.
+    for flag in ["HttpOnly", "Secure", "SameSite=Lax", "Path=/admin", "Max-Age=28800"] {
         assert!(sess.contains(flag), "thieu {flag} trong {sess}");
     }
     // May chu da gui dung form len Google gia, kem code_verifier khop code_challenge (PKCE).
@@ -566,7 +567,7 @@ fn dang_nhap_day_du_qua_socket_va_cookie_dung_co() {
     let (st, head, _) = raw(dash.addr, "GET", &format!("/admin/api/v1/auth/google/callback?code={ADMIN_CODE}&state={state}"), &format!("Cookie: rlt_admin_st={state}\r\n"));
     assert_eq!(st, 302, "{head}");
     let sess = head.lines().find(|l| l.starts_with("Set-Cookie: rlt_admin=")).expect("cookie phien");
-    for f in ["HttpOnly", "Secure", "SameSite=Strict", "Path=/admin"] {
+    for f in ["HttpOnly", "Secure", "SameSite=Lax", "Path=/admin"] {
         assert!(sess.contains(f), "{sess}");
     }
     let token = sess["Set-Cookie: rlt_admin=".len()..].split(';').next().unwrap().to_string();

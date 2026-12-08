@@ -7,6 +7,7 @@ pub mod alerts;
 pub mod analytics;
 pub mod alerts_api;
 pub mod audit;
+pub mod cfaccess;
 pub mod cli;
 pub mod config_api;
 pub mod delta;
@@ -20,15 +21,18 @@ pub mod ui;
 pub mod write;
 
 use crate::config::Secret;
+use crate::limits;
 use crate::service::{ApiError, ApiResult, Service};
 use crate::util::{ct_eq, hex, hmac_sha256};
 use adminlist::AdminList;
 use audit::{record, Actor, AuditAction, AuditDraft, AuditResult};
 use perms::{match_pattern, validate_routes, Kind, Perm, PermSpec, Role, RouteDef};
 use rusqlite::{params, Connection, OptionalExtension};
+use serde_json::Value;
 use server::{AdminRequest, AdminResponse};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::net::IpAddr;
 use std::sync::atomic::AtomicUsize;
 use std::sync::{Arc, Mutex};
 use std::time::SystemTime;
@@ -66,6 +70,63 @@ pub struct AdminConfig {
     pub writes_per_minute: u32,
     /// Tep bi mat cua tien trinh (ten bien moi truong, duong dan) de `/health` canh bao khi quyen khac 600 (AC-AD13.3). Duong dan KHONG ra JSON.
     pub secret_files: Vec<(String, PathBuf)>,
+    /// C1: tin `CF-Connecting-IP` tren cong dashboard (chi khi ket noi den tu loopback). Mac dinh TAT.
+    /// Rieng voi co cua cong app 8787 de bat 8788 khong keo theo 8787.
+    pub trust_cf_connecting_ip: bool,
+    /// C2: so yeu cau toi da moi phut moi IP cho `auth/google/start` va `auth/google/callback` (chung mot xo).
+    pub login_req_per_min: usize,
+    /// C2: so lan dang nhap SAI toi da trong `login_fail_window_secs` moi IP (thap hon han muc yeu cau).
+    pub login_fail_max: usize,
+    pub login_fail_window_secs: i64,
+    /// C6: kiem `Cf-Access-Jwt-Assertion`. `None` = tat (mac dinh). Bat chi khi dat du team domain va AUD.
+    pub cf_access: Option<CfAccess>,
+}
+
+/// Cau hinh lop Cloudflare Access thu hai (C6).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CfAccess {
+    /// Vi du `myteam.cloudflareaccess.com` (khong scheme, khong dau `/`).
+    pub team_domain: String,
+    /// AUD tag cua ung dung Access.
+    pub aud: String,
+}
+
+impl CfAccess {
+    pub fn issuer(&self) -> String {
+        format!("https://{}", self.team_domain)
+    }
+
+    pub fn certs_url(&self) -> String {
+        format!("https://{}/cdn-cgi/access/certs", self.team_domain)
+    }
+}
+
+/// Gioi han cau hinh phien (C3): chan 0 va chan gia tri qua dai.
+pub const IDLE_RANGE: (i64, i64) = (60, 28_800);
+pub const ABSOLUTE_RANGE: (i64, i64) = (300, 86_400);
+/// Mac dinh cho origin cong khai (C3).
+pub const PUBLIC_IDLE_SECS: i64 = 900;
+pub const PUBLIC_ABSOLUTE_SECS: i64 = 14_400;
+/// C5: HSTS 180 ngay, khong `preload`, khong `includeSubDomains`.
+pub const HSTS_VALUE: &str = "max-age=15552000";
+
+/// Origin la dia chi CONG KHAI that (https, ten mien that), khong phai tailnet, localhost, dia chi rieng hay ten mien
+/// danh rieng cho kiem thu. Chi dung de quyet dinh che do an toan cao hon (C3, C7, C10).
+pub fn is_public_origin(origin: &str) -> bool {
+    let Ok(u) = url::Url::parse(origin) else { return false };
+    if u.scheme() != "https" {
+        return false;
+    }
+    match u.host() {
+        Some(url::Host::Domain(d)) => {
+            let d = d.to_ascii_lowercase();
+            const PRIVATE: [&str; 8] = [".ts.net", ".test", ".local", ".localhost", ".invalid", ".example", ".internal", ".lan"];
+            d != "localhost" && d.contains('.') && !PRIVATE.iter().any(|s| d.ends_with(s))
+        }
+        Some(url::Host::Ipv4(ip)) => !(ip.is_loopback() || ip.is_private() || ip.is_link_local() || ip.is_unspecified()),
+        Some(url::Host::Ipv6(ip)) => !(ip.is_loopback() || ip.is_unspecified() || (ip.segments()[0] & 0xfe00) == 0xfc00 || (ip.segments()[0] & 0xffc0) == 0xfe80),
+        None => false,
+    }
 }
 
 impl Default for AdminConfig {
@@ -86,6 +147,11 @@ impl Default for AdminConfig {
             throttle_lock_secs: 600,
             writes_per_minute: 60,
             secret_files: Vec::new(),
+            trust_cf_connecting_ip: false,
+            login_req_per_min: 10,
+            login_fail_max: 5,
+            login_fail_window_secs: 600,
+            cf_access: None,
         }
     }
 }
@@ -111,6 +177,22 @@ impl AdminConfig {
         if let Some(i) = env("RLT_ADMIN_GOOGLE_CLIENT_ID") {
             c.client_id = i;
         }
+        c.trust_cf_connecting_ip = env("RLT_ADMIN_TRUST_CF_CONNECTING_IP").is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
+        let secs = |k: &str| -> Result<Option<i64>, String> { env(k).map(|v| v.parse::<i64>().map_err(|_| format!("{k} phai la so giay nguyen"))).transpose() };
+        let public = is_public_origin(&c.origin);
+        c.idle_secs = secs("RLT_ADMIN_IDLE_SECS")?.unwrap_or(if public { PUBLIC_IDLE_SECS } else { c.idle_secs });
+        c.absolute_secs = secs("RLT_ADMIN_ABSOLUTE_SECS")?.unwrap_or(if public { PUBLIC_ABSOLUTE_SECS } else { c.absolute_secs });
+        match (env("RLT_ADMIN_CF_ACCESS_TEAM_DOMAIN"), env("RLT_ADMIN_CF_ACCESS_AUD")) {
+            (Some(t), Some(aud)) => {
+                let team_domain = t.trim_start_matches("https://").trim_end_matches('/').to_ascii_lowercase();
+                if !team_domain.ends_with(".cloudflareaccess.com") || team_domain.contains(['/', ' ', '@', ':']) {
+                    return Err("RLT_ADMIN_CF_ACCESS_TEAM_DOMAIN phai co dang <nhom>.cloudflareaccess.com".into());
+                }
+                c.cf_access = Some(CfAccess { team_domain, aud });
+            }
+            (None, None) => {}
+            _ => return Err("RLT_ADMIN_CF_ACCESS_TEAM_DOMAIN va RLT_ADMIN_CF_ACCESS_AUD phai dat cung nhau".into()),
+        }
         c.client_secret = crate::config::read_secret_env("RLT_ADMIN_GOOGLE_CLIENT_SECRET", "RLT_ADMIN_GOOGLE_CLIENT_SECRET_FILE")?;
         for var in ["RLT_ACCOUNT_PEPPER_FILE", "RLT_GOOGLE_CLIENT_SECRET_FILE", "RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", "RLT_SONIOX_API_KEY_FILE", "RLT_ADMIN_GOOGLE_CLIENT_SECRET_FILE"] {
             if let Some(p) = env(var) {
@@ -127,6 +209,63 @@ impl AdminConfig {
     /// Co the dang nhap Google khong (du client, bi mat va origin).
     pub fn login_ready(&self) -> bool {
         !self.client_id.is_empty() && self.client_secret.is_some() && !self.origin.is_empty()
+    }
+
+    pub fn is_public(&self) -> bool {
+        is_public_origin(&self.origin)
+    }
+
+    /// Origin dung `https` (C5: chi khi do moi gui HSTS).
+    pub fn is_https(&self) -> bool {
+        self.origin.starts_with("https://")
+    }
+
+    /// C7: tren duong cong khai hoac sau Cloudflare, `Tailscale-User-Login` la gia tri khach tu dat duoc: bo qua.
+    pub fn ignore_tailscale_header(&self) -> bool {
+        self.is_public() || self.trust_cf_connecting_ip || self.cf_access.is_some()
+    }
+
+    /// Kiem tra luc khoi dong (C3, C10). Sai thi server KHONG khoi dong. Khong in gia tri bi mat.
+    pub fn validate(&self) -> Result<(), String> {
+        if !(IDLE_RANGE.0..=IDLE_RANGE.1).contains(&self.idle_secs) {
+            return Err(format!("thoi gian nhan roi cua phien phai tu {} den {} giay", IDLE_RANGE.0, IDLE_RANGE.1));
+        }
+        if !(ABSOLUTE_RANGE.0..=ABSOLUTE_RANGE.1).contains(&self.absolute_secs) {
+            return Err(format!("thoi gian toi da cua phien phai tu {} den {} giay", ABSOLUTE_RANGE.0, ABSOLUTE_RANGE.1));
+        }
+        if self.idle_secs > self.absolute_secs {
+            return Err("thoi gian nhan roi khong duoc lon hon thoi gian toi da cua phien".into());
+        }
+        if self.login_req_per_min == 0 || self.login_fail_max == 0 || self.login_fail_window_secs <= 0 {
+            return Err("gioi han dang nhap theo IP khong hop le".into());
+        }
+        if self.is_public() {
+            use std::os::unix::fs::PermissionsExt;
+            if !self.secure_cookie {
+                return Err("che do cong khai bat buoc cookie Secure".into());
+            }
+            let Some(f) = self.admins_file.as_deref() else { return Err("che do cong khai can RLT_ADMIN_USERS_FILE".into()) };
+            match std::fs::metadata(f) {
+                Ok(m) if m.permissions().mode() & 0o077 == 0 => {}
+                Ok(_) => return Err("tep danh sach quan tri phai co quyen 600 trong che do cong khai".into()),
+                Err(_) => return Err("khong doc duoc tep danh sach quan tri trong che do cong khai".into()),
+            }
+        }
+        Ok(())
+    }
+
+    /// Canh bao cho `/health` (C10, AC-AD13.3). Chi co noi dung o che do cong khai.
+    pub fn public_warnings(&self) -> Vec<Value> {
+        let mut w = Vec::new();
+        if self.is_public() {
+            if self.cf_access.is_none() {
+                w.push(serde_json::json!({"code": "cf_access_off", "level": "error", "text": "Che do cong khai nhung chua bat kiem Cf-Access-Jwt-Assertion (C6): chi con mot lop xac thuc"}));
+            }
+            if !self.trust_cf_connecting_ip {
+                w.push(serde_json::json!({"code": "cf_ip_not_trusted", "level": "error", "text": "Che do cong khai nhung chua tin CF-Connecting-IP (C1): moi khach nhin nhu mot IP loopback, gioi han theo IP thanh gioi han chung"}));
+            }
+        }
+        w
     }
 }
 
@@ -173,6 +312,25 @@ pub struct AdminService {
     pub(crate) telemetry: Mutex<Arc<dyn alerts::Telemetry>>,
     /// So yeu cau R87 dang giu (long-poll); toi da 1.
     pub(crate) held_pulls: AtomicUsize,
+    /// C2: bo dem theo IP (bo nho, khong doi schema).
+    login_req: Mutex<limits::IpWindow>,
+    login_fail: Mutex<limits::IpWindow>,
+    /// C6: bo khoa cong khai cua nhom Zero Trust. `None` khi lop Access tat.
+    pub(crate) cf_jwks: Mutex<Option<Arc<crate::jwks::JwksCache>>>,
+}
+
+/// Phuong thuc dashboard chap nhan (C9). Giao dien that dung them PUT va DELETE (xem bao cao M10).
+pub const ALLOWED_METHODS: [&str; 5] = ["GET", "HEAD", "POST", "PUT", "DELETE"];
+
+/// Khoa theo IP cho bo dem: IPv6 gop theo /64 (mot khach thuong giu ca /64), IPv4 nhung trong IPv6 quy ve IPv4.
+pub fn ip_key(ip: IpAddr) -> String {
+    match ip.to_canonical() {
+        IpAddr::V4(v) => v.to_string(),
+        IpAddr::V6(v) => {
+            let s = v.segments();
+            format!("{:x}:{:x}:{:x}:{:x}::/64", s[0], s[1], s[2], s[3])
+        }
+    }
 }
 
 fn err(status: u16, code: &'static str, msg: &str) -> ApiError {
@@ -205,12 +363,14 @@ impl AdminService {
 
     pub fn with_routes(svc: Arc<Service>, cfg: AdminConfig, routes: Vec<RouteDef>) -> Result<Arc<AdminService>, String> {
         validate_routes(&routes)?;
+        cfg.validate()?;
         if svc.cfg.pepper.len() < 16 {
             return Err("pepper qua ngan cho dashboard".into());
         }
         if !cfg.token_url.starts_with("https://") && !(cfg!(debug_assertions) && cfg.token_url.starts_with("http://127.0.0.1:")) {
             return Err("diem doi token cua dashboard khong hop le".into());
         }
+        let (fail_window, cf_jwks) = (cfg.login_fail_window_secs, cfg.cf_access.as_ref().map(|c| Arc::new(crate::jwks::JwksCache::new(Box::new(crate::jwks::HttpJwks::with_url(&c.certs_url()))))));
         let a = AdminService {
             svc,
             cfg,
@@ -221,6 +381,9 @@ impl AdminService {
             email: Mutex::new(Arc::new(alerts::NoEmail)),
             telemetry: Mutex::new(Arc::new(alerts::NoTelemetry)),
             held_pulls: AtomicUsize::new(0),
+            login_req: Mutex::new(limits::IpWindow::new(60)),
+            login_fail: Mutex::new(limits::IpWindow::new(fail_window)),
+            cf_jwks: Mutex::new(cf_jwks),
         };
         let _ = a.admin_list();
         let now0 = a.svc.clock.now();
@@ -271,7 +434,7 @@ impl AdminService {
     }
 
     pub fn session_cookie(&self, token: &str, max_age: i64) -> String {
-        format!("{SESSION_COOKIE}={token}; {}", self.cookie_attrs(max_age, "Strict", "/admin"))
+        format!("{SESSION_COOKIE}={token}; {}", self.cookie_attrs(max_age, "Lax", "/admin"))
     }
 
     pub fn state_cookie(&self, state: &str, max_age: i64) -> String {
@@ -282,13 +445,78 @@ impl AdminService {
     pub fn handle(&self, mut req: AdminRequest) -> AdminResponse {
         req.request_id = format!("req_{}", crate::util::random_hex::<6>());
         let rid = req.request_id.clone();
-        match self.dispatch(&mut req) {
+        // C7: tieu de nay khach tu dat duoc tren duong cong khai: khong ghi, khong dung.
+        if self.cfg.ignore_tailscale_header() {
+            req.tailscale_user = None;
+        }
+        let mut resp = match self.dispatch(&mut req) {
             Ok(r) => r,
             Err(e) => AdminResponse::error(&e, &rid),
+        };
+        // C5: HSTS chi khi origin la https (dat tren http se bi trinh duyet bo qua va gay hieu nham).
+        if self.cfg.is_https() {
+            resp = resp.header("Strict-Transport-Security", HSTS_VALUE);
+        }
+        if resp.status == 405 {
+            resp = resp.header("Allow", &ALLOWED_METHODS.join(", "));
+        }
+        resp
+    }
+
+    /// C6: kiem `Cf-Access-Jwt-Assertion` truoc MOI duong dan (ke ca giao dien tinh), tru route token dich vu R87/R88
+    /// (Javis goi, khong co trinh duyet; co token dich vu rieng). Tat khi chua cau hinh Access.
+    fn cf_access_gate(&self, req: &mut AdminRequest) -> ApiResult<()> {
+        let Some(cf) = &self.cfg.cf_access else { return Ok(()) };
+        if self.is_service_route(req) {
+            return Ok(());
+        }
+        let jwks = self.cf_jwks.lock().unwrap_or_else(|e| e.into_inner()).clone().ok_or_else(|| err(503, "admin_unavailable", "lop Cloudflare Access chua san sang"))?;
+        let email = cfaccess::verify(req.cf_access_jwt.as_deref(), cf, self.svc.clock.now(), &jwks)?;
+        let list = self.admin_list()?;
+        if list.role_of(&email).is_none() {
+            return Err(err(403, "access_denied", "tai khoan Access khong co trong danh sach quan tri"));
+        }
+        req.access_email = Some(email);
+        Ok(())
+    }
+
+    fn is_service_route(&self, req: &AdminRequest) -> bool {
+        let Some(rel) = req.path.strip_prefix(API_PREFIX).filter(|r| r.starts_with('/')) else { return false };
+        self.routes.iter().any(|r| r.perm == PermSpec::ServiceToken && r.method == req.method && match_pattern(r.pattern, rel).is_some())
+    }
+
+    /// C2: kiem han muc theo IP truoc `start` va `callback`. Khong co IP (request noi bo) thi bo qua.
+    pub(crate) fn login_ip_gate(&self, req: &AdminRequest) -> ApiResult<()> {
+        let Some(ip) = req.client_ip else { return Ok(()) };
+        let (key, now) = (ip_key(ip), self.svc.clock.now());
+        let wait = self.login_fail.lock().unwrap_or_else(|e| e.into_inner()).blocked(&key, now, self.cfg.login_fail_max).or_else(|| self.login_req.lock().unwrap_or_else(|e| e.into_inner()).hit(&key, now, self.cfg.login_req_per_min));
+        match wait {
+            None => Ok(()),
+            Some(w) => {
+                self.svc.with_db(|c| self.log_failure(c, "rate_limited", None, Some(&key), now));
+                Err(err(429, "rate_limited", "qua nhieu yeu cau dang nhap tu dia chi nay, thu lai sau").with(serde_json::json!({"retry_after": w})))
+            }
         }
     }
 
+    /// C2: ghi mot lan dang nhap sai cua IP nay.
+    pub(crate) fn login_ip_fail(&self, req: &AdminRequest) {
+        if let Some(ip) = req.client_ip {
+            self.login_fail.lock().unwrap_or_else(|e| e.into_inner()).record(&ip_key(ip), self.svc.clock.now());
+        }
+    }
+
+    /// C7/C8: nguon ghi vao nhat ky that bai. IP da xac minh la nguon chinh; khong co IP (kiem thu/noi bo) moi dung ten tailnet.
+    pub(crate) fn failure_source(&self, req: &AdminRequest) -> Option<String> {
+        req.client_ip.map(|ip| ip.to_string()).or_else(|| req.tailscale_user.clone())
+    }
+
     fn dispatch(&self, req: &mut AdminRequest) -> ApiResult<AdminResponse> {
+        self.cf_access_gate(req)?;
+        // C9: moi phuong thuc ngoai bang cho phep (TRACE, CONNECT, PATCH, OPTIONS...) la 405, khong CORS.
+        if !ALLOWED_METHODS.contains(&req.method.as_str()) {
+            return Err(err(405, "method_not_allowed", "phuong thuc khong ho tro"));
+        }
         // Giao dien tinh (khong can phien: HTML/JS/CSS khong chua du lieu; du lieu di qua API co xac thuc).
         if let Some(r) = ui::serve(req) {
             return Ok(r);
@@ -370,6 +598,25 @@ impl AdminService {
             c.execute("UPDATE admin_service_token SET last_used_at = ?1 WHERE id = ?2", params![now, id])?;
             Ok(())
         })
+    }
+
+    /// Thay bo khoa Cloudflare Access (kiem thu dat nguon gia, khong cham mang).
+    pub fn set_cf_jwks(&self, j: crate::jwks::JwksCache) {
+        *self.cf_jwks.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::new(j));
+    }
+
+    /// Dong tom tat che do chay de in luc khoi dong (C10/C11): mot origin moi lan chay, cac co dang bat. Khong co bi mat.
+    pub fn startup_summary(&self) -> String {
+        let c = &self.cfg;
+        format!(
+            "dashboard: origin={} che_do={} cf_ip={} cf_access={} idle={}s tuyet_doi={}s",
+            if c.origin.is_empty() { "(chua dat)" } else { &c.origin },
+            if c.is_public() { "cong_khai" } else { "tailnet_hoac_noi_bo" },
+            if c.trust_cf_connecting_ip { "tin" } else { "khong_tin" },
+            if c.cf_access.is_some() { "bat" } else { "tat" },
+            c.idle_secs,
+            c.absolute_secs
+        )
     }
 
     pub fn set_email_adapter(&self, a: Arc<dyn alerts::EmailAdapter>) {

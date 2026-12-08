@@ -76,6 +76,10 @@ fn main() {
     eprintln!("lang nghe tai {}", h.url());
     // Cong dashboard rieng; loi bind khong lam sap API app.
     let _admin_handle = admin_svc.and_then(|a| {
+        eprintln!("{}", a.startup_summary());
+        for w in a.cfg.public_warnings() {
+            eprintln!("dashboard CANH BAO: {}", w["text"].as_str().unwrap_or(""));
+        }
         if let Some(p) = a.list_problem() {
             eprintln!("dashboard: danh sach quan tri chua dung duoc ({p}); moi route admin tra 503");
         }

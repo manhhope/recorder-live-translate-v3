@@ -105,6 +105,69 @@ impl ExchangeTracker {
     }
 }
 
+
+/// Cua so truot theo khoa (IP), do rong tuy chon, bo nho co gioi han (dashboard C2). Khi day thi loai muc het han,
+/// roi muc cu nhat (LRU); khong bao gio xoa het.
+pub struct IpWindow {
+    window: i64,
+    hits: HashMap<String, VecDeque<i64>>,
+}
+
+impl IpWindow {
+    pub fn new(window_secs: i64) -> IpWindow {
+        IpWindow { window: window_secs, hits: HashMap::new() }
+    }
+
+    fn live(&mut self, key: &str, now: i64) -> usize {
+        let w = self.window;
+        match self.hits.get_mut(key) {
+            Some(q) => {
+                while q.front().is_some_and(|&t| t <= now - w) {
+                    q.pop_front();
+                }
+                q.len()
+            }
+            None => 0,
+        }
+    }
+
+    /// Da du `max` lan trong cua so thi tra so giay phai doi (>= 1). KHONG ghi them.
+    pub fn blocked(&mut self, key: &str, now: i64, max: usize) -> Option<i64> {
+        if self.live(key, now) < max {
+            return None;
+        }
+        let first = self.hits.get(key).and_then(|q| q.front().copied()).unwrap_or(now);
+        Some((first + self.window - now).max(1))
+    }
+
+    /// Ghi mot lan neu con luot (tra None) hoac tu choi (tra so giay phai doi). Lan bi tu choi khong keo dai cua so.
+    pub fn hit(&mut self, key: &str, now: i64, max: usize) -> Option<i64> {
+        if let Some(wait) = self.blocked(key, now, max) {
+            return Some(wait);
+        }
+        self.record(key, now);
+        None
+    }
+
+    /// Ghi khong kiem tra (dung cho lan sai da xay ra).
+    pub fn record(&mut self, key: &str, now: i64) {
+        if !self.hits.contains_key(key) && self.hits.len() >= MAX_TRACKED_IPS {
+            let w = self.window;
+            self.hits.retain(|_, q| q.back().is_some_and(|&t| t > now - w));
+            if self.hits.len() >= MAX_TRACKED_IPS {
+                if let Some(oldest) = self.hits.iter().min_by_key(|(_, q)| q.back().copied().unwrap_or(0)).map(|(k, _)| k.clone()) {
+                    self.hits.remove(&oldest);
+                }
+            }
+        }
+        self.hits.entry(key.to_string()).or_default().push_back(now);
+    }
+
+    pub fn tracked(&self) -> usize {
+        self.hits.len()
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -151,5 +214,22 @@ mod tests {
         // qua han: duoc loai, nonce moi vao duoc
         t.attempt("moi", 3000, 1001, 3).unwrap();
         assert_eq!(t.tracked(), 1);
+    }
+
+    #[test]
+    fn ip_window_blocks_at_max_reopens_after_window_and_is_bounded() {
+        let mut w = IpWindow::new(60);
+        for _ in 0..10 {
+            assert_eq!(w.hit("a", 100, 10), None);
+        }
+        assert_eq!(w.hit("a", 100, 10), Some(60));
+        assert_eq!(w.hit("b", 100, 10), None, "IP khac khong bi anh huong");
+        assert_eq!(w.blocked("a", 159, 10), Some(1));
+        assert_eq!(w.hit("a", 160, 10), None, "het cua so thi mo lai");
+        let mut w = IpWindow::new(60);
+        for i in 0..(MAX_TRACKED_IPS + 300) {
+            w.record(&format!("ip{i}"), 10);
+        }
+        assert!(w.tracked() <= MAX_TRACKED_IPS && w.tracked() > MAX_TRACKED_IPS / 2, "{}", w.tracked());
     }
 }

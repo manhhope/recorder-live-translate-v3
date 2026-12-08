@@ -327,7 +327,8 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
 }
 
 /// Cong rieng cua dashboard quan tri (mac dinh 127.0.0.1:8788): router rieng, cookie rieng, khong chung xac thuc voi `serve`.
-/// CHI nhan dia chi loopback; khong co duong tunnel nao tro toi cong nay (ADR-27 muc 3).
+/// CHI nhan dia chi loopback. Duong cong khai (ADR-27 muc 26) di qua cloudflared cung may toi cong nay: ket noi den
+/// tu loopback, IP that cua khach nam trong `CF-Connecting-IP` (chi tin khi `RLT_ADMIN_TRUST_CF_CONNECTING_IP` bat).
 pub fn serve_admin(admin: Arc<crate::admin::AdminService>, bind: &str, log: Option<LogSink>) -> std::io::Result<ServerHandle> {
     let addr: SocketAddr = bind.parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "dia chi nghe cua dashboard khong hop le"))?;
     if !addr.ip().is_loopback() {

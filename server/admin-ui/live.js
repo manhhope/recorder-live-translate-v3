@@ -427,6 +427,34 @@
     cfg.fields.push({ id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 });
   }, (v) => act(() => send('POST', '/sessions/revoke-all', { reason: v['f-r'].trim(), confirm_phrase: v['f-p'].trim() }), (r) => 'Đã thu hồi ' + R.n(r.sessions_revoked) + ' phiên. Mọi người phải đăng nhập lại.'));
 
+  // C4 (M10): dang xuat moi thiet bi (moi vai) va thu hoi moi phien QUAN TRI (chi owner). Hai nut nam o thanh dau trang (polish()).
+  // Khong phai realAction vi khong co ban mo phong de nen; xong thi ve man dang nhap.
+  const backToLogin = () => { live.me = null; live.ready = false; S.state = 'ok'; S.login = 'default'; location.hash = '#/dang-nhap'; R.rerender(); };
+  R.A['dash.logout_all'] = function (ds, el) {
+    R.openDialog({
+      title: 'Đăng xuất mọi thiết bị', icon: 'back',
+      body: '<p>Mọi phiên dashboard của riêng bạn (kể cả trên máy khác) bị thu hồi. Người khác không bị ảnh hưởng.</p>',
+      fields: [], confirm: 'Đăng xuất mọi thiết bị',
+      onConfirm() {
+        send('POST', '/auth/logout-all', {}).then((r) => { backToLogin(); R.toast('Đã thu hồi ' + R.n(r.sessions_revoked) + ' phiên của bạn.'); }, (e) => R.toast(explain(e)));
+      },
+    }, el);
+  };
+  R.A['dash.revoke_all'] = function (ds, el) {
+    R.openDialog({
+      title: 'Thu hồi mọi phiên quản trị', tone: 'danger', icon: 'stop',
+      body: '<p>Mọi quản trị viên (cả bạn) phải đăng nhập lại. Không đụng tới phiên của app người dùng. Dùng khi nghi lộ cookie phiên.</p>',
+      fields: [
+        { id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 },
+        { id: 'f-p', type: 'phrase', label: 'Gõ cụm từ xác nhận', req: 'Gõ đúng THU HỒI PHIÊN QUẢN TRỊ', phrase: 'THU HỒI PHIÊN QUẢN TRỊ' }],
+      confirm: 'Thu hồi mọi phiên quản trị',
+      onConfirm(v) {
+        send('POST', '/auth/dashboard-sessions/revoke-all', { reason: v['f-r'].trim(), confirm_phrase: v['f-p'].trim() })
+          .then((r) => { backToLogin(); R.toast('Đã thu hồi ' + R.n(r.sessions_revoked) + ' phiên quản trị.'); }, (e) => R.toast(explain(e)));
+      },
+    }, el);
+  };
+
   realAction('pause.12', null, (v) => act(() => send('POST', '/service/pause', { level: +v['f-l'], reason: v['f-r'].trim() }), (r) => (r && r.result === 'noop' ? 'Không đổi: đã ở mức này.' : 'Đã bật dừng mức ' + v['f-l'] + '. Lease đang chạy không bị cắt.')));
   realAction('pause.3', null, (v) => act(() => send('POST', '/service/pause', { level: 3, reason: v['f-r'].trim(), confirm_phrase: v['f-p'].trim() }), (r) => 'Đã dừng mức 3: ngắt ' + R.n(r.leases_ended) + ' lease ở máy chủ. Luồng Soniox đã cấp tự hết hạn tối đa khoảng 61 phút.'));
   realAction('resume', null, (v) => act(() => send('POST', '/service/resume', { reason: v['f-r'].trim() }), (r) => (r && r.result === 'noop' ? 'Dịch vụ không đang dừng.' : 'Đã mở lại dịch vụ.')));
@@ -615,7 +643,7 @@
   });
 
   // Moi thao tac ghi con lai chua noi API that se bao ro, khong gia vo thanh cong.
-  const READ_OK = ['nk.tz', 'retry'];
+  const READ_OK = ['nk.tz', 'retry', 'dash.logout_all', 'dash.revoke_all']; // C4: hai nut dau trang, khong dat REAL de viewer van thay nut dang xuat
   Object.keys(R.A).forEach((k) => {
     if (READ_OK.indexOf(k) >= 0 || REAL[k]) return;
     R.A[k] = function () { R.toast('Thao tác này chưa nối với máy chủ.'); };
@@ -634,6 +662,12 @@
     if (live.me && live.me.role === 'viewer') {
       app.querySelectorAll('button[data-act]').forEach((b) => { if (REAL[b.dataset.act]) b.remove(); });
       app.querySelectorAll('button.btn.is-locked').forEach((b) => b.remove());
+    }
+    const who = app.querySelector('.who');
+    if (who && live.me && !who.querySelector('[data-act="dash.logout_all"]')) {
+      const back = who.querySelector('a.btn'); if (back) back.remove();
+      who.insertAdjacentHTML('beforeend', '<button type="button" class="btn sm" data-act="dash.logout_all">Đăng xuất mọi thiết bị</button>' +
+        (live.me.role === 'owner' ? '<button type="button" class="btn sm danger" data-act="dash.revoke_all">Thu hồi mọi phiên quản trị</button>' : ''));
     }
     document.title = document.title.replace(' (mockup, MÔ PHỎNG)', '').replace('Sayboth Ops v3a', 'Sayboth Ops');
     app.querySelectorAll('.env').forEach((e) => { e.textContent = 'OPS'; });
