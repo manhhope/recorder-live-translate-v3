@@ -35,8 +35,9 @@ Chú thích: "máy chủ" là test Rust `server/tests/admin_m11b.rs` (máy chủ
 | AD22.8 | Đủ | UI: cả 5 biểu đồ trục tung có nhãn thấp nhất là 0, không có nhãn âm | `server/ui-test/m11b.mjs:176` |
 | AD23.4 | Đủ, đã sửa mã | UI: chi phí tăng ra mũi tên ▲, chữ "tăng", dấu +, màu bất lợi (`t-bad`); giảm ra ▼, dấu -, `t-good`; giây dùng (polarity caution) trung tính. Giả lập `/analytics/summary` | `server/ui-test/m11b.mjs:196` |
 | AD23.5 | Đủ, đã sửa mã | UI: ngày so sánh `data_status` khác `complete` thì mờ (`muted`, độ mờ nhỏ hơn 1), không tô màu tốt hay xấu, có nhãn "so với ngày chưa trọn hoặc số tái dựng" | `server/ui-test/m11b.mjs:208` |
+| AD24.4 | Đủ (hành vi sẵn có) | máy chủ: `ad24_4_doanh_thu_thu_cong_va_kich_ban_la_hai_dong_rieng_khong_co_tong_cong_gop` (R1 thủ công 5.000.000 và R2 kịch bản 9.990.000 cùng tháng là hai dòng riêng, khác nhãn, không con số nào bằng tổng 14.990.000 ở bất kỳ đâu trong phản hồi, biên lợi nhuận tách hai dòng) | `server/tests/admin_m11b.rs:495` |
 
-Tổng: 21 đạt, 2 chưa làm được (AD07.7, AD09.4).
+Tổng: 23 dòng (AD24.4 đã có dòng ở lượt sửa này): 21 đạt, 2 chưa làm được (AD07.7, AD09.4).
 
 ## 2. Mã nguồn đã sửa vì test lộ ra thiếu (nêu rõ)
 
@@ -70,7 +71,22 @@ Giao diện (`server/admin-ui`):
 | AD22.2: tooltip giờ cố định 16:27 | ĐỎ 3 |
 | AD12.2: ngưỡng banner 80 thành 95 | ĐỎ 3 |
 
-KHÔNG đột biến (nói thẳng): AD03.6, AD20.1, AD21.2, AD21.4, AD24.4 (test đo hành vi đã có sẵn ở máy chủ, xanh ngay từ lần đầu vì không có mã mới; chưa chứng minh được là sẽ đỏ nếu gỡ tính năng). AD10.5, AD22.7, AD22.8 (UI đo hành vi đã có sẵn, cũng không có mã mới nên chưa đột biến).
+Đột biến bổ sung (lượt sửa nghiệm thu), cũng khôi phục tệp gốc sau mỗi lần (`git status` sạch):
+
+| Đột biến | Kết quả |
+|---|---|
+| AD03.6: ngưỡng trigger xoá `366*86400` thành `1*86400` (migration 0004) | `ad03_6...` ĐỎ (`admin_m11b.rs:298`, xoá dòng 300 ngày không còn bị chặn) |
+| AD20.1: `w.dau = people.len()` thành `w.dau = w.qual` (đếm lease thay vì tài khoản) | `ad20_1...` ĐỎ (`admin_m11b.rs:477`, 15 khác 9) |
+| AD21.2: view `v_lease_eff` gán nhãn `reported` cho nhánh provider | `ad21_2...` ĐỎ (`admin_m11b.rs:414`) |
+| AD21.4a: `cost_micro` chia 7200 thay vì 3600 | `ad21_4...` ĐỎ (`admin_m11b.rs:445`, khoảng 0,18 đến 0,36 sai) |
+| AD21.4b: `delta_basis` "high" thành "low" | `ad21_4...` ĐỎ (`admin_m11b.rs:448`) |
+| AD24.4a: doanh thu kịch bản cộng thêm số thu thủ công | `ad24_4...` ĐỎ (`admin_m11b.rs:513`) |
+| AD24.4b: nhãn R1 thủ công đổi thành nhãn ước tính | `ad24_4...` ĐỎ (`admin_m11b.rs:515`) |
+| AD10.5: ô tỉ lệ hiện `?` thay vì `n%` (tai-khoan, han-muc) | `m11b.mjs:160` ĐỎ ở 3 vai (4 kiểm tra mỗi vai tách theo màn) |
+| AD22.7: bỏ phần quy đổi "giờ của bạn (Maputo, UTC+2)" khỏi `UTCNOTE` | `m11b.mjs:170` ĐỎ cả 3 vai |
+| AD22.8: nhãn trục tung trừ 7 (không bắt đầu từ 0) ở 3 tệp vẽ biểu đồ | `m11b.mjs:176` ĐỎ cả 3 vai (nhãn -7, -6...) |
+
+Hết mục nào chưa đột biến: không còn (cả 21 AC đã đo có bằng chứng đỏ).
 
 ## 4. Bằng chứng chạy
 
