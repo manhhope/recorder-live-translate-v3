@@ -294,7 +294,7 @@ pub fn overview(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse
             "active_alerts": active_alerts,
             "customers": {
                 "registered": accounts_total,
-                "pending": Value::Null,
+                "pending": super::analytics::pending_count(c, &cfg.allowed_emails)?,
                 "new_today": new_today,
                 "dau": dau, "wau": wau, "mau": mau,
                 "median_session_seconds": median,

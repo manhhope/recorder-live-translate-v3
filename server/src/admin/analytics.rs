@@ -188,6 +188,14 @@ pub(super) fn effective_allowlist(c: &Connection, cfg_allow: &[String]) -> rusql
     Ok(if rows.is_empty() { cfg_allow.to_vec() } else { rows })
 }
 
+/// So email trong allowlist hieu luc ma chua co tai khoan (cho dang ky).
+pub(super) fn pending_count(c: &Connection, cfg_allow: &[String]) -> rusqlite::Result<i64> {
+    let allow = effective_allowlist(c, cfg_allow)?;
+    let mut st = c.prepare("SELECT DISTINCT lower(email) FROM account")?;
+    let emails: HashSet<String> = st.query_map([], |r| r.get(0))?.collect::<Result<_, _>>()?;
+    Ok(allow.iter().collect::<HashSet<_>>().iter().filter(|e| !emails.contains(e.as_str())).count() as i64)
+}
+
 pub(super) fn instant(c: &Connection, e: &Env) -> rusqlite::Result<Inst> {
     let count = |sql: &str| -> rusqlite::Result<i64> { c.query_row(sql, [], |r| r.get(0)) };
     let allow = effective_allowlist(c, &e.cfg_allow)?;
@@ -358,7 +366,7 @@ fn close_day(c: &Connection, e: &Env, day0: i64, snapshot: bool) -> rusqlite::Re
         if !complete && !evidence {
             p.push(Sql::Text("missing".into()));
             p.push(Sql::Text("none".into()));
-            p.extend(std::iter::repeat_n(nul.clone(), 31));
+            p.extend(std::iter::repeat_n(nul.clone(), 29));
         } else {
             p.push(Sql::Text(if complete { "complete" } else { "partial" }.into()));
             p.push(Sql::Text(if complete { "snapshot" } else { "rebuilt" }.into()));

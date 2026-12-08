@@ -306,7 +306,7 @@ fn hop_dong_json_tong_quan_r10() {
     assert_eq!(v["usage_today_seconds"], 1690);
     // Thang 12: them L4 1000 (hom qua) va L6 3000 (5/12).
     assert_eq!(v["usage_month_seconds"], 5690);
-    assert_eq!(v["customers"]["pending"], Value::Null);
+    assert!(v["customers"]["pending"].is_i64(), "pending la so (M5), khong con null");
     assert_eq!(v["customers"]["dau"], 4);
     assert_eq!(v["customers"]["deleted"]["source"], "tombstone");
     assert_eq!(v["capacity_full_24h"], Value::Null);
