@@ -1,7 +1,7 @@
 # Báo cáo M6: Phiên bản app, cờ tính năng, hạn mức theo người
 
 Nhánh `feat/admin-dashboard`, gốc `5f6ebfd` (sau M5). Chưa merge main, chưa tag, chưa push. Không sửa crate client nào.
-Commit M6: 02156a0 (R93, R91, R42, R19, R96), 9798b1d (app đọc cấu hình, 426, `lease_issue`, R90), 45da0d1 (nhật ký đăng nhập thất bại scope app), 76bcf7e (21 test), d7f700d (chỉnh clippy trong test).
+Commit M6: 02156a0 (R93, R91, R42, R19, R96), 9798b1d (app đọc cấu hình, 426, `lease_issue`, R90), 45da0d1 (nhật ký đăng nhập thất bại scope app), 76bcf7e (21 test), d7f700d (chỉnh clippy trong test), a4c7fac (sửa nghiệm thu: test trigger `expires_at`, Playwright 3 vai).
 
 ## 1. Điều quan trọng nhất
 
