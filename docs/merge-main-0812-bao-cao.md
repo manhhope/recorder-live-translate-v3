@@ -77,4 +77,23 @@ Playwright chay voi `RLT_E2E_PORT=4391`. Ket thuc, `git status` sach (khong anh 
 
 ## 6. Day len origin/main va CI
 
-Xem muc 7 (ghi sau khi day).
+- `git push origin HEAD:main`: `cdb5f80..c2c13d7`, fast-forward, khong force. `git rev-parse origin/main` ngay sau do = **c2c13d7b5d8839fc7d2397a914e342b5d8c42b60** (commit c2c13d7 la commit bao cao; noi dung code da kiem la af1563b). Commit sau do chi cap nhat muc nay cua file bao cao.
+- Khong co tag hay release nao do toi tao. Workflow `auto-tag` tu chay khi push len main (run 47969924062) va ket thuc "success"; `git tag --contains c2c13d7` rong, tag moi nhat van la v3.0.5 (cu hon).
+
+### Trang thai CI cua c2c13d7: DO (failure)
+
+Run `ci` 47969924090, da chay lai job loi (attempt 2), van do.
+
+| Job | Ket qua | Ghi chu |
+|---|---|---|
+| web | success | |
+| windows | failure | Loi o buoc checkout: `invalid path 'docs/n2-kiem-chung/check:caps.txt'` (ten file co dau `:` khong hop le tren Windows). File nay (va `docs/n5-kiem-chung/check:caps.txt`) da co san trong `cdb5f80`, khong thuoc dot gop nay. Job nay co `continue-on-error: true` va ghi chu "CHUA TUNG CHAY". |
+| rust | failure | `cargo test --workspace`: 368 passed, **1 failed**, o ca 2 lan chay (khac test moi lan) |
+
+Test hong cua job rust (cung nhom `session::source_toggle_tests`, panic o `src-tauri/src/session/source_toggle_tests.rs:322`):
+- Lan 1: `session::source_toggle_tests::system_on_at_start_then_off_mid_session_stops_capture_and_sending`, thay `[3000, 1000, 1000, 1000, 1000, 1000, 1000]`.
+- Lan 2: `session::source_toggle_tests::mic_on_at_start_then_off_mid_session_stops_capture_and_sending`, thay `[3000, 2000, 2000, 2000, 2000, 2000]`.
+
+Phan tich ban dau (chua sua): `3000` la khung tron Micro (1000) + He thong (2000) (`BOTH`). Nghia la mot khung da tron truoc luc tat nguon van len Soniox sau khi `set_source(off, false)` tra ve, dung vao cho test khang dinh khong con khung tron nao. Test duoc dua vao tu nhanh `fix/cong-tac-nguon-am-thanh` (commit dbff81d), chua tung chay tren CI. Tren may toi, `cargo test --workspace` day du xanh va chay rieng `source_toggle_tests` 25 lan lien tiep deu xanh, nen day la loi tuy thoi diem (race) hien ra tren runner cham; chua phan biet duoc test qua chat hay mot khung dang bay that su o ma san pham. Toi khong sua trong dot nay vi ngoai pham vi da giao.
+
+De xuat (chua lam): dev xem lai `on_at_start_then_off_stops_capture_and_frames` (lay `from` sau khi cho het khung dang bay, hoac chap nhan toi da mot khung tron cuoi), hoac xem co can khoa/xa hang doi cua mixer trong `set_source` khi tat nguon.
