@@ -576,3 +576,51 @@ fn account_flow_never_touches_byok_or_other_secrets() {
     c.complete_delete(flow, &no_cancel()).unwrap();
     assert_eq!(st.get(SecretKind::Soniox).unwrap().unwrap().expose(), "byok-key-123");
 }
+
+// ---------------------------------------------------------------- M8: app gui app_version, R93 co hieu luc
+
+/// App that (client that) -> may chu that: `start_lease` gui `platform` + `app_version`; thap hon `required_min_version`
+/// thi bi chan 426 `app_update_required` (khong tao lease), du phien ban thi cap lease binh thuong.
+#[test]
+fn start_lease_sends_app_version_and_required_min_blocks_old_app() {
+    let rig = Rig::new();
+    rig.svc.with_db(|c| {
+        c.execute(
+            "INSERT INTO app_version_policy (platform, latest_version, recommended_min_version, required_min_version, latest_key, recommended_min_key, required_min_key, updated_at)
+             VALUES ('windows', '3.1.0', '3.0.0', '2.9.0', 3001000, 3000000, 2009000, 1)",
+            [],
+        )
+        .unwrap();
+    });
+    let with_version = |device: &str, version: &str| {
+        let st = Arc::new(InMemorySecretStore::new());
+        let mut cfg = ClientConfig::new(&rig.base(), device, &format!("May {device}"));
+        cfg.platform = "windows".into();
+        cfg.app_version = version.into();
+        cfg.login_timeout = Duration::from_secs(10);
+        cfg.retry_delays = vec![Duration::from_millis(10); 3];
+        AccountClient::new(cfg, st, browser())
+    };
+    // Mac dinh app gui phien ban cua chinh no (khop phien ban cua workspace).
+    assert_eq!(ClientConfig::new("http://x", "d", "n").app_version, env!("CARGO_PKG_VERSION"));
+
+    let old = with_version("dev-old", "2.0.0");
+    login(&old);
+    let err = old.start_lease("req-old-0001").unwrap_err();
+    assert_eq!(err, AccountError::Server { status: 426, code: "app_update_required".into() }, "{err:?}");
+    assert_eq!(rig.count("lease"), 0, "app cu bi chan thi khong duoc tao lease");
+
+    // Phien ban du dieu kien thi cap lease.
+    let new = with_version("dev-new", "3.0.5");
+    login(&new);
+    let g = new.start_lease("req-new-0001").expect("app moi duoc cap lease");
+    assert!(g["lease_id"].as_str().is_some_and(|l| !l.is_empty()), "{g}");
+    assert_eq!(rig.count("lease"), 1);
+    // May chu ghi nhan phien ban app that cua tung thiet bi (ca ban cu bi chan).
+    let mut seen: Vec<String> = rig.svc.with_db(|c| {
+        let mut st = c.prepare("SELECT app_version FROM device_app_version").unwrap();
+        st.query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect()
+    });
+    seen.sort();
+    assert_eq!(seen, vec!["2.0.0".to_string(), "3.0.5".to_string()]);
+}
