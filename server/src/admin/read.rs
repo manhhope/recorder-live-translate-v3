@@ -832,7 +832,8 @@ pub fn alert_events(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
         };
         let total: i64 = c.query_row(&format!("SELECT COUNT(*) FROM alert_event e{wh}"), [], |r| r.get(0))?;
         let mut st = c.prepare(&format!(
-            "SELECT e.id, e.rule_code, r.title, e.level, e.state, e.subject_key, e.opened_at, e.resolved_at, e.sent_count, e.suppressed_count, e.context_json
+            "SELECT e.id, e.rule_code, r.title, e.level, e.state, e.subject_key, e.opened_at, e.resolved_at, e.sent_count, e.suppressed_count, e.context_json,
+                    EXISTS(SELECT 1 FROM alert_outbox o WHERE o.event_id = e.id AND o.kind = 'alert' AND o.is_test = 0 AND o.state = 'failed')
              FROM alert_event e JOIN alert_rule r ON r.rule_code = e.rule_code{wh} ORDER BY e.opened_at DESC, e.id LIMIT ?1 OFFSET ?2"
         ))?;
         let items: Vec<Value> = st
@@ -841,6 +842,8 @@ pub fn alert_events(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
                     "event_id": r.get::<_, String>(0)?, "rule_code": r.get::<_, String>(1)?, "title": r.get::<_, String>(2)?, "level": r.get::<_, String>(3)?,
                     "state": r.get::<_, String>(4)?, "subject_key": r.get::<_, String>(5)?, "opened_at": iso_utc(r.get(6)?), "resolved_at": opt_iso(r.get(7)?),
                     "sent_count": r.get::<_, i64>(8)?, "suppressed_count": r.get::<_, i64>(9)?, "context": parse_json(r.get(10)?),
+                    // AC-AD15.6: tin cua su co nay that bai het luot (ca kenh chinh lan du phong) -> giao dien hien banner "khong gui duoc canh bao".
+                    "delivery_failed": r.get::<_, i64>(11)? != 0,
                 }))
             })?
             .collect::<Result<_, _>>()?;
@@ -1123,16 +1126,21 @@ pub fn secrets_status(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRe
     let now = a.svc.clock.now();
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
         let present = [
-            ("pepper", cfg.pepper.len() >= 16),
-            ("google_client_secret", cfg.google_client_secret.is_some()),
-            ("drive_client_secret", cfg.drive_client_secret.is_some()),
-            ("soniox_key", cfg.soniox_api_key.is_some()),
+            ("pepper", cfg.pepper.len() >= 16, "RLT_ACCOUNT_PEPPER_FILE"),
+            ("google_client_secret", cfg.google_client_secret.is_some(), "RLT_GOOGLE_CLIENT_SECRET_FILE"),
+            ("drive_client_secret", cfg.drive_client_secret.is_some(), "RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE"),
+            ("soniox_key", cfg.soniox_api_key.is_some(), "RLT_SONIOX_API_KEY_FILE"),
         ];
         let mut items = vec![];
-        for (name, set) in present {
+        for (name, set, var) in present {
             let rot: Option<i64> = c.query_row("SELECT MAX(rotated_on) FROM secret_rotation_note WHERE secret_name = ?1", params![name], |r| r.get(0))?;
+            // AC-AD13.5: chi quyen tep dung/sai va ngay sua tep; khong bao gio gia tri, do dai hay bam. Bi mat khong tu tep thi la null.
+            let meta = a.cfg.secret_files.iter().find(|(v, _)| v == var).and_then(|(_, p)| std::fs::metadata(p).ok());
+            let mode_ok = meta.as_ref().map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o077 == 0);
+            let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
             items.push(json!({
                 "secret_name": name, "status": if set { "set" } else { "missing" },
+                "file_mode_ok": mode_ok, "file_modified_on": modified.map(|t| iso_utc(t)[..10].to_string()),
                 "last_rotated_on": opt_iso(rot), "rotated_days_ago": rot.map(|t| ((now - t) / DAY).max(0)),
             }));
         }

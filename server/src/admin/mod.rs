@@ -727,6 +727,8 @@ impl AdminService {
         self.login_states.lock().unwrap_or_else(|e| e.into_inner()).retain(|_, s| s.expires > now);
         self.svc.with_db(|c| {
             let _ = c.execute("DELETE FROM admin_session WHERE absolute_expires_at < ?1 OR (revoked_at IS NOT NULL AND revoked_at < ?1)", params![now - 86400]);
+            // AD17.3: nhat ky dang nhap that bai chi giu 30 ngay (tran 10.000 dong do trigger login_failure_cap lo).
+            let _ = c.execute("DELETE FROM admin_login_failure WHERE last_at < ?1", params![now - 30 * 86400]);
             let _ = c.execute("DELETE FROM admin_login_throttle WHERE window_start < ?1 AND (locked_until IS NULL OR locked_until < ?2)", params![now - 86400, now]);
         });
         // M3: cham tran chi 100% thi dat M1 (chan lease moi, khong cat phien dang chay).
