@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   EMPTY_VIEW, GUARD_EVENT, countdownSeconds, isExpired, shouldAnnounce, promptText, endLabel,
-  showOffChip, showEndCard, afterOptions, toSelectValue, fromSelectValue, needsOffConfirm, channelKey, AUTOCLOSED_MS,
+  showOffChip, showEndCard, canStartRecording, afterOptions, toSelectValue, fromSelectValue, needsOffConfirm, channelKey, AUTOCLOSED_MS,
 } from "./guard.ts";
 import type { GuardPrompt, GuardView } from "./api.ts";
 
@@ -91,4 +91,11 @@ test("AC-QT04.7: dong kenh canh bao theo trang thai", () => {
 test("AC-QT02.3: dong da tu dong dong hien 3 giay, su kien toan cuc dung ten hop dong", () => {
   assert.equal(AUTOCLOSED_MS, 3000);
   assert.equal(GUARD_EVENT, "guard://changed");
+});
+
+test("canStart: co khoa HOAC che do tai khoan thi duoc bat dau; thieu ca hai thi khong", () => {
+  assert.equal(canStartRecording(true, view({ mode: "byok" })), true);
+  assert.equal(canStartRecording(false, view({ mode: "account" })), true);
+  assert.equal(canStartRecording(true, view({ mode: "account" })), true);
+  assert.equal(canStartRecording(false, view({ mode: "byok" })), false);
 });

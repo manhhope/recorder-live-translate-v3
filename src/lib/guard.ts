@@ -11,6 +11,9 @@ export const EMPTY_VIEW: GuardView = {
   prompt: null, lastEnd: null, notice: null,
 };
 
+/** Du dieu kien khoa de bat dau ghi: co khoa Soniox rieng HOAC dang o che do tai khoan (dung lease cua dich vu, khong can khoa). */
+export const canStartRecording = (hasKey: boolean, v: GuardView): boolean => hasKey || v.mode === "account";
+
 /** Dem nguoc cho phep nguoi doc man hinh doc: 60, 30, 10 giay (AC-QT02.7). */
 export const ANNOUNCE_AT = [60, 30, 10] as const;
 /** Dong bao "da tu dong dong vi co nguoi noi" hien 3 giay (AC-QT02.3). */

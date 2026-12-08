@@ -34,7 +34,6 @@
 
   let errCode = $state<string | null>(null);
   let errTech = $state<string | null>(null);
-  let hasKey = $state(true);
   let consent = $state(true);
   let askConsent = $state(false);
   let askKey = $state(false);
@@ -103,9 +102,6 @@
   );
   const permPane = $derived(errCode ? paneForStartError(errCode, isWindows()) : null);
   const permsOk = $derived(permWelcome.loaded && missingRequired(permWelcome.states).length === 0);
-  // Che do tai khoan (da dang nhap, khong co khoa rieng): khong can khoa Soniox, phien dung lease cua dich vu.
-  const accountMode = $derived(guard.view.mode === "account");
-  const ready = $derived((hasKey || accountMode) && permsOk && !!mode);
   const errKey = (c: string) => api.errKeyOf(c, k => $_(k) !== k);
 
   // Dia day: doc dung luong dinh ky; banner "day" khi backend da tu tam dung, "thap" khi con duoi 500 MB.
@@ -115,9 +111,10 @@
   $effect(() => { if (state === "idle" || state === "recording") clearDiskPause(); });
   $effect(() => { void pollDisk(); const id = setInterval(() => void pollDisk(), 10000); return () => clearInterval(id); });
   // Han muc Soniox: doc khi vao man hinh va sau moi phien ghi (muc dung vua tang).
-  $effect(() => { if (hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
+  $effect(() => { if (guard.hasKey && state === "idle") untrack(() => { void loadQuota(false); }); }); // untrack: loadQuota doc quota.loading, khong thi effect tu kich lai vo han
 
   onMount(() => {
+    guard.hasKey = true; // giu mac dinh cu cua man Ghi moi lan mo (truoc khi doc khoa that)
     void refreshGuard();
     (async () => {
       try {
@@ -127,7 +124,7 @@
         app.sysOn = p.mode !== "mic";
         app.micOn = p.mode !== "system";
         spkOn = p.speakerLabels === true;
-        hasKey = k; consent = c;
+        guard.hasKey = k; consent = c;
         await loadProjects();
         if (!permWelcome.loaded) void refreshPerms();
         await sync(); // phien dang chay (chuyen man roi ve): nap lai trang thai that + dong chot tu backend
@@ -146,7 +143,7 @@
       mtCount = 0;
     } catch (e) {
       const c = api.errCode(e);
-      if (c === "key_missing") { hasKey = false; askKey = true; }
+      if (c === "key_missing") { guard.hasKey = false; askKey = true; }
       else if (c === "consent_required") { consent = false; askConsent = true; }
       else { errCode = c; errTech = api.errDetail(e); void remindMissingOnStart(c); } // thieu quyen: nhac dung quyen thieu (toi da mot lan moi lan mo app), thong bao loi van o lai
     } finally { busy = false; }
@@ -154,7 +151,7 @@
 
   async function start() {
     await refreshGuard(); // vua dang nhap o Cai dat thi che do da doi: lay lai truoc khi hoi khoa
-    if (!hasKey && !accountMode) { askKey = true; return; }
+    if (!guard.canStart) { askKey = true; return; }
     if (!consent) { askConsent = true; return; }
     await begin();
   }
@@ -180,7 +177,7 @@
   async function saveKey() {
     const v = keyInput.trim();
     if (!v) return;
-    try { await api.saveApiKey(v); keyInput = ""; hasKey = true; askKey = false; await start(); }
+    try { await api.saveApiKey(v); keyInput = ""; guard.hasKey = true; askKey = false; await start(); }
     catch (e) { errCode = api.errCode(e); }
   }
 
@@ -239,7 +236,7 @@
   <div class="tr2">
     <button type="button" class="btn" onclick={openSubtitle}><Icon name="caption" />{$_("rec.subtitle.open")}</button>
     <button type="button" class="btn" disabled={!active || !sessionId} title={active ? $_("rec.capture") : $_("rec.capture.needsession")} onclick={capture}><Icon name="crop" />{$_("rec.capture")}</button>
-    {#if hasKey}<QuotaPill />{/if}
+    {#if guard.hasKey}<QuotaPill />{/if}
     {#if offChip}<span class="bd warn" data-testid="guard-off-chip"><Icon name="warn" />{$_("guard.off.chip")}</span>{/if}
     <span class="bd {state === 'recording' ? 'rec' : ''}"><Icon name="dot" />{$_(state === "recording" ? "tool.badge.rec" : statusKey)}</span>
   </div>
@@ -418,14 +415,14 @@
   <div class="empty" data-testid="rec-empty"><Icon name="mic" /><b>{$_("rec.empty.title")}</b><span>{$_(!mode ? "rec.empty.nosrc" : "rec.empty.hint")}</span>
     {#if loaded}
       <ol class="cl" data-testid="checklist" aria-label={$_("cl.title")}>
-        <li class={hasKey ? "done" : ""} data-testid="cl-key"><Icon name={hasKey ? "check" : "dot"} /><span>{hasKey ? $_("cl.key") + ": " + $_("cl.key.ok") : $_("rec.key.missing")}</span>
-          {#if !hasKey}<button type="button" class="btn sm" onclick={() => (askKey = true)}>{$_("cl.key.add")}</button>{/if}</li>
+        <li class={guard.hasKey ? "done" : ""} data-testid="cl-key"><Icon name={guard.hasKey ? "check" : "dot"} /><span>{guard.hasKey ? $_("cl.key") + ": " + $_("cl.key.ok") : $_("rec.key.missing")}</span>
+          {#if !guard.hasKey}<button type="button" class="btn sm" onclick={() => (askKey = true)}>{$_("cl.key.add")}</button>{/if}</li>
         <li class={permsOk ? "done" : ""} data-testid="cl-perm"><Icon name={permsOk ? "check" : "dot"} /><span>{$_("cl.perm")}: {permsOk ? $_("cl.perm.ok") : ""}</span>
           {#if !permsOk && permWelcome.loaded}<button type="button" class="btn sm" onclick={() => openPermWelcome()}>{$_("pw.review")}</button>{/if}</li>
         <li class={mode ? "done" : ""} data-testid="cl-src"><Icon name={mode ? "check" : "dot"} /><span>{$_("cl.src")}: {mode ? $_("cl.src.ok") : $_("cl.src.off")}</span></li>
       </ol>
-      <button type="button" class="btn primary" data-testid="cl-go" disabled={!ready || busy} onclick={toggle}>{$_("cl.go")}</button>
-      {#if !ready}<span class="hint">{$_("cl.wait")}</span>{/if}
+      <button type="button" class="btn primary" data-testid="cl-go" disabled={!(guard.canStart && permsOk && mode) || busy} onclick={toggle}>{$_("cl.go")}</button>
+      {#if !(guard.canStart && permsOk && mode)}<span class="hint">{$_("cl.wait")}</span>{/if}
     {/if}
   </div>
 {/if}
