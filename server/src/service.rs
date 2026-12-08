@@ -180,9 +180,13 @@ impl Service {
         match r {
             Ok(()) => self.new_nonce(),
             Err(crate::limits::LimitErr::PerIp) => {
+                self.log_app_failure("rate_limited", None, ip);
                 Err(ApiError::new(429, "rate_limited", "qua nhieu yeu cau nonce tu dia chi nay").with(json!({"retry_after": 60})))
             }
-            Err(crate::limits::LimitErr::Global) => Err(ApiError::new(429, "rate_limited", "he thong dang qua tai").with(json!({"retry_after": 30}))),
+            Err(crate::limits::LimitErr::Global) => {
+                self.log_app_failure("rate_limited", None, ip);
+                Err(ApiError::new(429, "rate_limited", "he thong dang qua tai").with(json!({"retry_after": 30})))
+            }
         }
     }
 
@@ -244,11 +248,56 @@ impl Service {
     }
 
     pub fn login(&self, req: &LoginReq) -> ApiResult<LoginOutcome> {
+        let mut verified_email: Option<String> = None;
+        let out = self.login_inner(req, &mut verified_email);
+        // Nhat ky dang nhap that bai (US-AD17): ghi SAU khi giao dich da dong, tot nhat co the, khong bao gio doi ket qua dang nhap.
+        let code = match &out {
+            Err(e) => Self::failure_code(e.code),
+            Ok(LoginOutcome::DeviceLimit { .. }) => Some("device_limit"),
+            Ok(_) => None,
+        };
+        if let Some(code) = code {
+            self.log_app_failure(code, verified_email.as_deref(), "unknown");
+        }
+        out
+    }
+
+    /// Ma loi dang nhap cua app -> ma trong `admin_login_failure`; ma khong thuoc danh sach thi khong ghi.
+    fn failure_code(code: &str) -> Option<&'static str> {
+        Some(match code {
+            "email_not_allowed" => "email_not_allowed",
+            "account_locked" => "account_locked",
+            "invalid_token" => "invalid_token",
+            "nonce_unknown" => "nonce_invalid",
+            "nonce_expired" => "nonce_expired",
+            "nonce_used" => "nonce_reused",
+            "rate_limited" => "rate_limited",
+            _ => return None,
+        })
+    }
+
+    /// Ghi mot dong that bai dang nhap cua app (`scope='app'`), gop theo phut. `email` CHI duoc truyen khi chu ky id_token da
+    /// duoc xac minh; khong bao gio ghi id_token, code hay nonce. Loi ghi bi nuot (khong anh huong ket qua dang nhap).
+    pub(crate) fn log_app_failure(&self, code: &str, email: Option<&str>, source: &str) {
+        let now = self.clock.now();
+        let email = email.map(normalize_email);
+        let key = email.clone().unwrap_or_default();
+        let db = self.db.lock().unwrap();
+        let _ = db.execute(
+            "INSERT INTO admin_login_failure (scope, code, email, email_key, source, minute_bucket, count, first_at, last_at)
+             VALUES ('app', ?1, ?2, ?3, ?4, ?5, 1, ?6, ?6)
+             ON CONFLICT(scope, code, email_key, minute_bucket) DO UPDATE SET count = count + 1, last_at = excluded.last_at",
+            params![code, email, key, source, now - now % 60, now],
+        );
+    }
+
+    fn login_inner(&self, req: &LoginReq, verified_email: &mut Option<String>) -> ApiResult<LoginOutcome> {
         if req.device_id.trim().is_empty() || req.device_id.len() > 64 || req.device_name.len() > 80 {
             return Err(ApiError::new(400, "bad_device", "ma hoac ten thiet bi khong hop le"));
         }
         let now = self.clock.now();
         let claims = idtoken::verify(&req.id_token, &self.cfg, now, &req.nonce, &self.jwks)?;
+        *verified_email = Some(claims.email.clone());
         if !self.cfg.email_allowed(&claims.email) {
             return Err(ApiError::new(403, "email_not_allowed", "email nay chua duoc phep dung dich vu"));
         }
