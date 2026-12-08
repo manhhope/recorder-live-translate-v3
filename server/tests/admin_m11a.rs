@@ -337,3 +337,36 @@ fn ad14_7_loc_tai_khoan_da_dung_tu_80_phan_tram_han_muc() {
         assert_eq!(r.status, 400, "used_ge_pct={bad}");
     }
 }
+
+// ---------- AC-AD11.6: chu nhap so du Soniox, he thong uoc tinh con lai, co audit ----------
+
+#[test]
+fn ad11_6_nhap_so_du_soniox_uoc_tinh_con_lai_tru_di_chi_tieu_sau_moc_va_ghi_audit() {
+    let rig = rig();
+    let now = rig.clock.now();
+    // Chua nhap: null (UI hien "chua nhap"), khong phai so bia.
+    assert_eq!(read(&rig, &rig.o, "/budget")["balance_note"], Value::Null);
+    // Chi owner duoc nhap (budget.write); admin/viewer bi tu choi va khong de lai dau vet ghi.
+    for t in [&rig.a, &rig.v] {
+        let r = send(&rig, t, "PUT", "/balance-note", json!({"balance_usd": "10", "as_of": iso(now - 7200)}));
+        assert_eq!(r.status, 403, "{}", r.body);
+    }
+    assert_eq!(audit_n(&rig, "balance.note", "ok"), 0);
+    let high = read(&rig, &rig.o, "/budget")["pricing"]["high_usd_per_hour"].as_f64().unwrap();
+    // So du 10 USD luc now-2h; 1800 giay dung SAU moc va 900 giay dung TRUOC moc.
+    add_usage(&rig, "after", 1800, now - 3600);
+    add_usage(&rig, "before", 900, now - 4 * 3600);
+    let r = send(&rig, &rig.o, "PUT", "/balance-note", json!({"balance_usd": "10", "as_of": iso(now - 7200), "note": "nap Soniox"}));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert_eq!(audit_n(&rig, "balance.note", "ok"), 1, "moi lan nhap deu co audit");
+    let b = read(&rig, &rig.o, "/budget")["balance_note"].clone();
+    let spent = high * 1800.0 / 3600.0;
+    assert!((b["est_spent_since_usd"].as_f64().unwrap() - spent).abs() < 1e-6, "chi tinh phan dung sau moc: {b}");
+    assert!((b["est_remaining_usd"].as_f64().unwrap() - (10.0 - spent)).abs() < 1e-6, "{b}");
+    assert_eq!(b["estimate"], true, "luon gan nhan uoc tinh");
+    assert_eq!(read(&rig, &rig.o, "/spend")["balance_note"]["est_remaining_usd"], b["est_remaining_usd"]);
+}
+
+fn iso(t: i64) -> String {
+    rlt_account_server::admin::iso_utc(t)
+}
