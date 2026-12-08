@@ -929,6 +929,26 @@ fn khong_co_duong_ma_nao_ngoai_hai_route_owner_admin_tu_doi_blocked_v1() {
 
 // ---------- xuat audit ----------
 
+/// AC-AD16.3 (M9): man nhat ky co o tim `q`; "Xuat CSV theo bo loc" phai loc dung nhu danh sach, khong xuat het.
+#[test]
+fn m9_xuat_audit_theo_bo_loc_q_giong_danh_sach() {
+    let rig = rig();
+    let _ = app_user(&rig, 1);
+    assert_eq!(send(&rig, &rig.o, "POST", "/service/pause", json!({"level": 1, "reason": "ly do rieng biet zq9x"})).status, 200);
+    assert_eq!(send(&rig, &rig.o, "POST", "/allowlist", json!({"email": "khac@example.test"})).status, 200);
+    let n_list = |q: &str| read(&rig, &rig.a, &format!("/audit?q={q}"))["total"].as_i64().unwrap();
+    let n_csv = |q: &str| {
+        let r = send(&rig, &rig.a, "POST", "/audit/export", json!({"format": "csv", "filters": {"q": q}}));
+        assert_eq!(r.status, 200, "{}", r.body);
+        r.body.split("\r\n").filter(|l| !l.is_empty()).count() as i64 - 1
+    };
+    assert_eq!(n_list("zq9x"), 1);
+    assert_eq!(n_csv("zq9x"), 1, "xuat phai khop danh sach khi loc q");
+    assert_eq!(n_csv("khong-co-dong-nao-khop"), 0);
+    let r = send(&rig, &rig.a, "POST", "/audit/export", json!({"filters": {"q": "x".repeat(101)}}));
+    assert_eq!(r.status, 400);
+}
+
 #[test]
 fn xuat_audit_csv_tu_ghi_mot_dong_va_chong_cong_thuc() {
     let rig = rig();

@@ -150,7 +150,7 @@ pub(super) fn bool_param(req: &AdminRequest, key: &str) -> ApiResult<Option<bool
 }
 
 /// `%q%` an toan cho LIKE ... ESCAPE '\'.
-fn like(q: &str) -> String {
+pub(super) fn like(q: &str) -> String {
     let mut out = String::from("%");
     for ch in q.to_lowercase().chars() {
         if matches!(ch, '%' | '_' | '\\') {

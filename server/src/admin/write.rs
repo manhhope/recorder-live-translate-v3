@@ -873,6 +873,7 @@ pub fn audit_export(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
     let actor = text(filters, "actor", 254)?;
     let action = text(filters, "action", 40)?;
     let subject = text(filters, "subject", 254)?;
+    let q = text(filters, "q", 100)?;
     let result = text(filters, "result", 10)?;
     if result.as_deref().is_some_and(|r| !["ok", "denied", "error", "noop"].contains(&r)) {
         return Err(invalid("result", "ok, denied, error hoac noop"));
@@ -885,7 +886,7 @@ pub fn audit_export(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
         Some(s) => Some(parse_day(&s).ok_or_else(|| invalid("to", "dinh dang YYYY-MM-DD"))? + DAY),
         None => None,
     };
-    let applied = json!({"actor": actor, "action": action, "subject": subject, "result": result, "from": filters.get("from"), "to": filters.get("to")});
+    let applied = json!({"actor": actor, "action": action, "subject": subject, "q": q, "result": result, "from": filters.get("from"), "to": filters.get("to")});
     let csv = with_audit(&a.svc, &p.actor(), &req.request_id, AuditAction::AuditExport, |tx| {
         let mut conds: Vec<String> = vec![];
         let mut ps: Vec<rusqlite::types::Value> = vec![];
@@ -910,6 +911,11 @@ pub fn audit_export(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
         }
         if let Some(x) = to {
             add("ts < ?", x.into());
+        }
+        if let Some(x) = &q {
+            ps.push(super::read::like(x).into());
+            let n = ps.len();
+            conds.push(format!("(lower(actor_email) LIKE ?{n} ESCAPE '\\' OR lower(action) LIKE ?{n} ESCAPE '\\' OR lower(COALESCE(target_id,'')) LIKE ?{n} ESCAPE '\\' OR lower(COALESCE(reason,'')) LIKE ?{n} ESCAPE '\\')"));
         }
         let wh = if conds.is_empty() { String::new() } else { format!(" WHERE {}", conds.join(" AND ")) };
         let sql = format!(
