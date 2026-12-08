@@ -1,0 +1,32 @@
+
+> recorder-live-translate-v3@3.0.5 test:i18n
+> node --test src/i18n/i18n.test.ts
+
+✔ tap khoa en va pt-PT khop nhau (0 thieu, 0 thua) (1.100209ms)
+✔ diffKeys bao loi khi thieu khoa va khi co khoa thua (0.6895ms)
+✔ moi khoa deu hop le theo quy uoc dat khoa (0.7965ms)
+✔ khong co chuoi gia, trong, placeholder trong en va pt-PT (1.289042ms)
+✔ findFakeStrings bat duoc chuoi gia (0.081084ms)
+✔ 0 ky tu hay chuoi tieng Viet trong en va pt-PT (vi la ngon ngu rieng) (1.315167ms)
+✔ bo chon co dung 3 ngon ngu theo thu tu en, vi, pt-PT (0.052709ms)
+✔ lan dau chay theo ngon ngu he dieu hanh: en, vi, pt-PT; khong khop thi tieng Anh (0.175709ms)
+✔ nguoi dung da chon ngon ngu thi giu nguyen, bat ke ngon ngu he dieu hanh (0.05825ms)
+✔ setupI18n doc lua chon da luu truoc ngon ngu he dieu hanh (nguoi dung cu khong bi doi) (10.365541ms)
+✔ giao dien chay du 3 ngon ngu, doi qua lai ngay, khong con chuoi en o pt-PT va vi (1.761042ms)
+✔ tieng Viet: cung tap khoa va cung bien voi en, khong chuoi gia, khong TODO, khong em dash (3.532916ms)
+✔ tieng Viet that su da dich: it chuoi giong het en (chi ten rieng/thuat ngu), co dau tieng Viet (0.926667ms)
+✔ thieu khoa o pt-PT roi ve chu tieng Anh va ghi canh bao (AC-49.3) (1.752375ms)
+✔ thieu khoa o vi cung roi ve tieng Anh va ghi canh bao rieng cho vi (1.602416ms)
+✔ dinh dang ngay khac nhau dung theo locale (4.129208ms)
+✔ dinh dang so va tien khac nhau dung theo locale (0.520833ms)
+✔ script quet chuoi cung bat duoc chuoi cung va cho qua ma dung i18n (166.627584ms)
+✔ applyDocLocale: lang theo ngon ngu dang dung, tieu de theo khoa data-title-key; ngon ngu la hoac khong co khoa thi giu nguyen (0.085959ms)
+✔ moi tieu de trang html co khoa doc.title.* trong ca ba ngon ngu (0.199209ms)
+ℹ tests 20
+ℹ suites 0
+ℹ pass 20
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 343.608583
