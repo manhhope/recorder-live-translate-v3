@@ -555,7 +555,9 @@
 
   realAction('alert.snooze', null, (v, ds) => act(() => send('POST', '/alerts/rules/' + ref(ds.id) + '/snooze', { duration_minutes: parseInt(v['f-h'], 10) * 60, reason: reasonOf(v) }), 'Luật ' + ds.id + ' im lặng ' + v['f-h'] + ' giờ.'));
 
-  realAction('recipient.add', null, (v) => {
+  realAction('recipient.add', (cfg) => {
+    cfg.fields.forEach((f) => { if (f.id === 'f-a') { const base = f.validate; f.validate = (t, get) => (get('f-c') === 'zalo' ? (/^[A-Za-z0-9_-]{3,64}$/.test(t.trim()) ? '' : 'Mã cuộc trò chuyện Zalo gồm chữ, số, gạch, 3 đến 64 ký tự') : base(t, get)); } });
+  }, (v) => {
     const ch = v['f-c']; const body = { display_name: v['f-n'].trim(), channel: ch, address: v['f-a'].trim(), min_level: v['f-l'], active: true, reason: 'Thêm người nhận ' + v['f-n'].trim() };
     if (ch === 'zalo') body.zalo_thread_type = parseInt(v['f-t'], 10);
     return act(() => send('PUT', '/alerts/recipients', body), 'Đã thêm ' + body.display_name + '.');
