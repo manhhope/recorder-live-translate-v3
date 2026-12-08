@@ -73,6 +73,8 @@ pub(super) struct Vals {
     pub cost_low: Option<i64>,
     pub median_n: Option<i64>,
     pub src: Option<&'static str>,
+    /// Giay theo nguon (reconciled, reported, observed) de tinh ty le khi nguon tron (AC-AD21.3).
+    pub mix: Option<(i64, i64, i64)>,
 }
 
 impl Vals {
@@ -149,6 +151,7 @@ pub(super) fn closed(c: &Connection, day0: i64, backend: &str) -> rusqlite::Resu
     }
     derive(&mut v);
     v.src = source_label(srcs.0.unwrap_or(0), srcs.1.unwrap_or(0), srcs.2.unwrap_or(0));
+    v.mix = Some((srcs.0.unwrap_or(0), srcs.1.unwrap_or(0), srcs.2.unwrap_or(0)));
     Ok(v)
 }
 
@@ -322,6 +325,7 @@ pub(super) fn live(c: &Connection, e: &Env, day0: i64, to: i64, with_instant: bo
     v.cost_low = Some(cost_micro(w.s_eff, e.low));
     v.median_n = Some(w.median_n);
     v.src = source_label(w.s_rec, w.s_rep, w.s_obs);
+    v.mix = Some((w.s_rec, w.s_rep, w.s_obs));
     if with_instant {
         let i = instant(c, e)?;
         v.put("accounts_total", Some(i.total));
@@ -568,6 +572,16 @@ fn metric_json(def: &KeyDef, cur: &Vals, is_today: bool, r1: &RefV, r7: &RefV, p
     o.insert("partial".into(), if is_today && !def.instant { partial.unwrap_or(Value::Null) } else { Value::Null });
     let seconds_based = matches!(def.key, "seconds_eff" | "session_median_seconds" | "cost_micro_usd");
     o.insert("source_label".into(), if seconds_based { cur.src.map(|s| json!(s)).unwrap_or(Value::Null) } else { Value::Null });
+    // AC-AD21.3: nguon tron thi kem ty le tung nguon (tong 100), de the hien "gom nhieu nguon: x% reconciled, ..." thay vi tron ngam.
+    let mix = match (seconds_based, cur.src, cur.mix) {
+        (true, Some("mixed"), Some((r, p, b))) if r + p + b > 0 => {
+            let tot = r + p + b;
+            let (pr, pp) = (r * 100 / tot, p * 100 / tot);
+            json!({"reconciled_pct": pr, "reported_pct": pp, "observed_pct": 100 - pr - pp})
+        }
+        _ => Value::Null,
+    };
+    o.insert("source_mix".into(), mix);
     o.insert("data_status".into(), json!(cur.status));
     o.insert("estimate".into(), json!(def.unit == Unit::MicroUsd));
     Value::Object(o)

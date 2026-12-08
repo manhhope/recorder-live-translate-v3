@@ -370,3 +370,51 @@ fn ad11_6_nhap_so_du_soniox_uoc_tinh_con_lai_tru_di_chi_tieu_sau_moc_va_ghi_audi
 fn iso(t: i64) -> String {
     rlt_account_server::admin::iso_utc(t)
 }
+
+// ---------- AC-AD21.3 va AC-AD23.7: nhan nguon tron + computed_at ----------
+
+fn add_src_lease(rig: &Rig, id: &str, started: i64, provider: i64, reported: i64, observed: i64) {
+    rig.svc.with_db(|c| {
+        c.execute(
+            "INSERT INTO lease (id, account_id, device_id, reserved_seconds, charged_seconds, provider_seconds, provisional_seconds, reported_seconds, reconnect_count, state, backend, key_prefix, started_at, ended_at)
+             VALUES (?1, NULL, NULL, 3600, 0, ?2, 0, ?3, 0, 'ended', 'simulated', 'k', ?4, ?5)",
+            rusqlite::params![id, provider, reported, started, started + if observed > 0 { observed } else { 1 }],
+        )
+        .unwrap();
+    });
+}
+
+fn metric_of<'a>(v: &'a Value, key: &str) -> &'a Value {
+    v["metrics"].as_array().unwrap().iter().find(|m| m["key"] == key).unwrap_or_else(|| panic!("khong co khoa {key}"))
+}
+
+#[test]
+fn ad21_3_ky_tron_nguon_tra_ty_le_tung_nguon_khong_tron_ngam() {
+    let rig = rig();
+    let day0 = rig.clock.now() - rig.clock.now() % 86_400;
+    // Mot nguon duy nhat: nhan don, khong co ty le.
+    add_src_lease(&rig, "r1", day0 + 10, 600, 0, 0);
+    let v = read(&rig, &rig.o, "/analytics/summary?keys=seconds_eff");
+    assert_eq!(metric_of(&v, "seconds_eff")["source_label"], "reconciled");
+    assert_eq!(metric_of(&v, "seconds_eff")["source_mix"], Value::Null);
+    // Them 200 giay reported va 200 giay observed => 600/1000, 200/1000, 200/1000.
+    add_src_lease(&rig, "r2", day0 + 20, 0, 200, 0);
+    add_src_lease(&rig, "r3", day0 + 30, 0, 0, 200);
+    let v = read(&rig, &rig.o, "/analytics/summary?keys=seconds_eff");
+    let m = metric_of(&v, "seconds_eff");
+    assert_eq!(m["source_label"], "mixed");
+    assert_eq!(m["source_mix"], json!({"reconciled_pct": 60, "reported_pct": 20, "observed_pct": 20}), "{m}");
+    assert_eq!(m["value"], 1000);
+}
+
+#[test]
+fn ad23_7_so_lieu_co_computed_at_theo_dong_ho_may_chu_de_giao_dien_tinh_du_lieu_cu() {
+    let rig = rig();
+    let t0 = rig.clock.now();
+    let v = read(&rig, &rig.o, "/analytics/summary?keys=seconds_eff");
+    assert_eq!(v["computed_at"], iso(t0));
+    rig.clock.advance(121);
+    let v = read(&rig, &rig.o, "/analytics/summary?keys=seconds_eff");
+    assert_eq!(v["computed_at"], iso(t0 + 121), "moi lan doc tinh lai: computed_at di theo dong ho");
+    assert_eq!(read(&rig, &rig.o, "/overview")["computed_at"], iso(t0 + 121));
+}
