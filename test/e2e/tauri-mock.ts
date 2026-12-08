@@ -48,6 +48,7 @@ export interface MockSeed {
   meeting?: Partial<{ enabled: boolean; legalAck: boolean; invite: "none" | "pending" | "done"; silent: boolean; pendingApp: "zoom" | "teams" | null; permission: "unknown" | "denied" | "granted" | "elevated" }>;
   // Chong quen tat phien (spec qt-v1): ban chup GuardView ban dau (gop de len mac dinh). Doi trong luc chay bang __rlt.setGuard(patch).
   guard?: Record<string, unknown>;
+  lease?: Record<string, unknown>;
   // N-2: bien ban co san theo phien va ngon ngu (mac dinh khong co bien ban nao). `doc` bo trong = ban nhap mau cua AI.
   minutes?: { sessionId: string; lang: "en" | "pt-PT"; doc?: any; hasAi?: boolean; hasPrev?: boolean }[];
   // Trang thai CLI gia ban dau (ai_cli_status), gop de len mac dinh; va cac cong tac cua cai CLI gia (KHONG cai that):
@@ -213,6 +214,8 @@ export function installTauriMock(seed: MockSeed): void {
       configured: true, state: "signed_out", email: null, plan: null, remainingSeconds: null, blockedV1: true, simulated: true,
       devices: [] as any[], activeLease: false, signingIn: false, ...(seed.account ?? {}),
     } as any,
+    // Lease dich vu (`lease_run`): chi co su kien `lease://changed`, khong co lenh. `startError` = ma loi khi xin lease dau.
+    lease: { startError: null as string | null, ...(seed.lease ?? {}) } as any,
     // Gia lap lenh javis_*: token KHONG bao gio duoc luu hay tra ve, chi bat co `hasToken` (giong Rust).
     javis: {
       enabled: false, baseUrl: null, hookId: null, brainLabel: null, intervalSec: 15, blockMinutes: 30, sendTitle: true,
@@ -230,6 +233,12 @@ export function installTauriMock(seed: MockSeed): void {
   rlt.setPerm = (p: any) => { Object.assign(state.perms, p); };
   // Chong quen tat phien: doi ban chup va phat su kien toan cuc `guard://changed` nhu Rust.
   rlt.setGuard = (patch: any) => { Object.assign(state.guard, patch); rlt.emitEvent("guard://changed", JSON.parse(JSON.stringify(state.guard))); };
+  // Lease dich vu: phat `lease://changed` nhu Rust (ban chup LeaseView, camelCase, khong co khoa).
+  rlt.setLease = (patch: any) => {
+    const base = { active: true, warn: null, offline: false, autoRetryExhausted: false, fatal: null, resetsAt: null, capType: null, capWarn: false, capWarn5: false, capReached: false, remainingSeconds: null };
+    state.lease.view = { ...(state.lease.view ?? base), ...patch };
+    rlt.emitEvent("lease://changed", JSON.parse(JSON.stringify(state.lease.view)));
+  };
   rlt.setQuota = (q: any) => { Object.assign(state.quota, q); };
   rlt.setDisk = (d: any) => { Object.assign(state.disk, d); };
   rlt.subtitleLines = clone(seed.subtitleLines ?? []);
@@ -551,9 +560,12 @@ export function installTauriMock(seed: MockSeed): void {
     session_state: () => [state.run, state.run === "idle" ? null : "sess-live"],
     session_lines: () => (state.run === "idle" ? [] : clone(state.lines ?? [])),
     session_start: (a) => {
-      if (!state.hasKey) throw "key_missing";
+      // Che do tai khoan (guard.mode === "account"): khong can khoa Soniox, phien dung lease (state.lease.startError gia lap loi xin lease).
+      const acctMode = state.guard.mode === "account";
+      if (!state.hasKey && !acctMode) throw "key_missing";
       if (!state.consent) throw "consent_required";
       if (state.run !== "idle") throw "already_recording";
+      if (acctMode && state.lease.startError) throw state.lease.startError;
       state.channelId = Number(String(a.onEvent.id ?? a.onEvent));
       state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = []; state.liveSpeakers = {};
       // Rust phat su kien sau khi lenh tra ve; hoan lai de giong thu tu that.
@@ -791,7 +803,7 @@ export function installTauriMock(seed: MockSeed): void {
         const kind = seed.account?.signInResult ?? "signed_in";
         if (kind === "needs_terms") { resolve({ result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
         if (kind === "device_limit") { resolve({ result: "device_limit", termsVersion: null, devices: [{ deviceId: "d1", name: "Office PC", current: false }, { deviceId: "d2", name: "Laptop", current: false }], created: false, trialGrantedSeconds: 0, status: clone(state.account) }); return; }
-        state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+        state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] }; if (!state.hasKey) state.guard.mode = "account"; // giong Rust detect_mode: da dang nhap + khong co khoa Soniox rieng = che do tai khoan
         resolve({ result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) });
       };
     }),
@@ -800,10 +812,10 @@ export function installTauriMock(seed: MockSeed): void {
     account_open_google_permissions: () => true,
     account_resume_login: (a: any) => {
       if (!a.acceptTerms && !a.replaceDeviceId) return { result: "needs_terms", termsVersion: "2026-12", devices: [], created: false, trialGrantedSeconds: 0, status: clone(state.account) };
-      state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] };
+      state.account = { ...state.account, state: "signed_in", email: "chu@example.com", plan: "trial", remainingSeconds: 3600, devices: [{ deviceId: "me", name: "This PC", current: true }] }; if (!state.hasKey) state.guard.mode = "account"; // giong Rust detect_mode: da dang nhap + khong co khoa Soniox rieng = che do tai khoan
       return { result: "signed_in", termsVersion: null, devices: [], created: true, trialGrantedSeconds: 3600, status: clone(state.account) };
     },
-    account_sign_out: () => { state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false }; return clone(state.account); },
+    account_sign_out: () => { state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false }; state.guard.mode = "byok"; return clone(state.account); },
     account_delete: () => {
       if (seed.account?.deleteError) throw seed.account.deleteError;
       state.account = { ...state.account, state: "signed_out", email: null, plan: null, remainingSeconds: null, devices: [], activeLease: false };

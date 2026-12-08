@@ -1,9 +1,13 @@
 // Chong quen tat phien: trang thai giao dien. Nguon su that o Rust (`guard_get`); day chi giu ban chup moi nhat,
 // cap nhat tu su kien `guard://changed`. Khong bao gio tu dung hay tu ghi: moi quyet dinh nam o backend.
 import * as api from "./api.ts";
-import { EMPTY_VIEW } from "./guard.ts";
+import { EMPTY_VIEW, canStartRecording } from "./guard.ts";
 
-export const guard = $state({ view: { ...EMPTY_VIEW } as api.GuardView, busy: false, err: "" });
+// `hasKey`: da co khoa Soniox rieng (man Ghi nap luc mo va cap nhat khi luu/mat khoa). `canStart` gop dieu kien khoa: co khoa hoac che do tai khoan.
+export const guard = $state({
+  view: { ...EMPTY_VIEW } as api.GuardView, busy: false, err: "", hasKey: true,
+  get canStart(): boolean { return canStartRecording(this.hasKey, this.view); },
+});
 
 const take = (v: api.GuardView) => { guard.view = v; };
 

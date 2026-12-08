@@ -4,7 +4,7 @@
 //!   la moc tuyet doi: giao dien tu tinh so giay con lai.
 //! - Hoat dong (token) lay tu `UiEvent::Line` / `Partial`; muc am thanh tu `UiEvent::Level`. Khong dung mang, khong ten tien trinh.
 //! - Thong bao he thong / khay / taskbar la KENH RIENG, khong tinh vao bo dem N-5 cua `meeting` va khong cuop tieu diem, khong am thanh.
-//! - Bo may lease (`rlt_guard::lease`) CHUA noi vao app: chua co client `/v1/lease`; viec do thuoc chu (xem bao cao).
+//! - Bo may lease (`rlt_guard::lease`) chay trong `crate::lease_run` (che do tai khoan); o day chi con cong lop 2 (`gate`).
 //! - Du lieu luu cuc bo la `guard.json` (thiet lap theo che do). Hong hoac thieu thi mac dinh 10 phut, khong bao gio "tat" (NF-QT9).
 
 use std::path::PathBuf;
@@ -140,6 +140,22 @@ fn detect_mode(app: &AppHandle) -> Mode {
     } else {
         Mode::Byok
     }
+}
+
+/// Cong lop 2 cho bo chay lease: co hoat dong trong 300 s qua thi `Go`, khong thi hoi nguoi dung (`Ask`).
+pub fn gate(app: &AppHandle, now: u64, lease_end_ms: Option<u64>) -> rlt_guard::idle::RenewDecision {
+    let (d, acts) = {
+        let state = st(app);
+        let mut i = state.lock();
+        i.guard.renew_due(now, lease_end_ms)
+    };
+    apply(app, acts);
+    d
+}
+
+/// Che do tai khoan (da dang nhap, khong co khoa Soniox rieng): phien phai co lease.
+pub fn is_account_mode(app: &AppHandle) -> bool {
+    detect_mode(app) == Mode::Account
 }
 
 fn kind_name(k: PromptKind) -> &'static str {
@@ -303,8 +319,8 @@ fn apply(app: &AppHandle, actions: Vec<Action>) {
                 crate::diag::log("guard", reason.wire());
                 stop_session = true;
             }
-            // Lease CHUA noi vao app (chi co ban gia trong rlt-guard): khong co gi de goi.
-            Action::RenewNow => {}
+            // Nguoi dung (hoac co hoat dong) xac nhan: bo chay lease di gia han.
+            Action::RenewNow => crate::lease_run::answer(app, true),
         }
     }
     announce_now(app);

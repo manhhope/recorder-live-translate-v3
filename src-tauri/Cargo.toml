@@ -15,6 +15,7 @@ default = ["codex-cli"]
 codex-cli = ["rlt-ai/codex-cli"]
 
 [dependencies]
+url = "2"
 tauri = { version = "2", features = ["tray-icon", "macos-private-api"] }
 tauri-plugin-single-instance = "2"
 tauri-plugin-global-shortcut = "2"
