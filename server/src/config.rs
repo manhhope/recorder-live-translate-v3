@@ -102,6 +102,13 @@ pub struct Config {
     /// Khoa Soniox GOC cua chu (`RLT_SONIOX_API_KEY` hoac `RLT_SONIOX_API_KEY_FILE`). Chi nam trong bo nho may chu, khong
     /// bao gio gui cho app (app chi nhan khoa tam). Thieu thi che do noi bo tra 503 `internal_key_not_configured`.
     pub soniox_api_key: Option<Secret>,
+    /// Cong tac cap khoa Soniox that (`RLT_SONIOX_ISSUE_ENABLED`). MAC DINH TAT: tat thi moi route lease (xin, nhip tim, gia han)
+    /// cua che do noi bo tra 403 `soniox_issue_disabled`, khong goi Soniox. Chi cac gia tri 1/true/yes/on moi bat; gia tri la = tat.
+    pub soniox_issue_enabled: bool,
+    /// Tran cung so giay mot lease Soniox that (`RLT_SONIOX_MAX_SESSION_SECONDS`, mac dinh 600, toi da 3600). Khong gia han som them.
+    pub soniox_max_session_seconds: i64,
+    /// Tran so lease Soniox that dong thoi (`RLT_SONIOX_MAX_CONCURRENT_LEASES`, mac dinh 2).
+    pub soniox_max_concurrent: i64,
     pub bind: String,
     /// Tin header `CF-Connecting-IP` de lay IP khach that (Cloudflare Tunnel). Dat bang `RLT_TRUST_CF_CONNECTING_IP=1`,
     /// MAC DINH TAT. Chi co hieu luc khi ket noi toi tu loopback (cloudflared cung may); `X-Forwarded-For` KHONG bao gio duoc tin.
@@ -171,6 +178,9 @@ impl std::fmt::Debug for Config {
             .field("internal_cap_day_seconds", &self.internal_cap_day_seconds)
             .field("internal_cap_month_seconds", &self.internal_cap_month_seconds)
             .field("soniox_api_key", &self.soniox_api_key)
+            .field("soniox_issue_enabled", &self.soniox_issue_enabled)
+            .field("soniox_max_session_seconds", &self.soniox_max_session_seconds)
+            .field("soniox_max_concurrent", &self.soniox_max_concurrent)
             .field("bind", &self.bind)
             .field("allowed_emails", &format_args!("({} email)", self.allowed_emails.len()))
             .finish()
@@ -229,12 +239,19 @@ impl Default for Config {
             internal_cap_day_seconds: None,
             internal_cap_month_seconds: None,
             soniox_api_key: None,
+            soniox_issue_enabled: false,
+            soniox_max_session_seconds: DEFAULT_SONIOX_MAX_SESSION_SECONDS,
+            soniox_max_concurrent: DEFAULT_SONIOX_MAX_CONCURRENT,
             bind: "127.0.0.1:8787".into(),
             trust_cf_connecting_ip: false,
             allowed_emails: Vec::new(),
         }
     }
 }
+
+/// Tran mac dinh mot lease Soniox that (giay) va so lease Soniox that dong thoi.
+pub const DEFAULT_SONIOX_MAX_SESSION_SECONDS: i64 = 600;
+pub const DEFAULT_SONIOX_MAX_CONCURRENT: i64 = 2;
 
 fn flag(name: &str, default: bool) -> bool {
     match env::var(name) {
@@ -388,6 +405,13 @@ impl Config {
         c.internal_cap_day_seconds = env::var("RLT_INTERNAL_CAP_DAY_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
         c.internal_cap_month_seconds = env::var("RLT_INTERNAL_CAP_MONTH_SECONDS").ok().and_then(|v| parse_cap_seconds(&v));
         c.soniox_api_key = read_secret_env("RLT_SONIOX_API_KEY", "RLT_SONIOX_API_KEY_FILE")?;
+        c.soniox_issue_enabled = env::var("RLT_SONIOX_ISSUE_ENABLED").is_ok_and(|v| matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
+        if let Some(v) = env::var("RLT_SONIOX_MAX_SESSION_SECONDS").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0) {
+            c.soniox_max_session_seconds = v.min(3600);
+        }
+        if let Some(v) = env::var("RLT_SONIOX_MAX_CONCURRENT_LEASES").ok().and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v > 0) {
+            c.soniox_max_concurrent = v.min(10);
+        }
         if let Some(path) = env::var("RLT_ACCOUNT_ALLOWED_EMAILS_FILE").ok().filter(|p| !p.trim().is_empty()) {
             c.allowed_emails = read_allowed_emails(std::path::Path::new(path.trim()))?;
         }

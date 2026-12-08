@@ -228,6 +228,10 @@ impl Service {
         if !internal::is_allowed(self.cfg.internal_allowlist_file.as_deref(), &email) {
             return Err(deny("not_listed", blocked()));
         }
+        // cong tac khan cap: tat thi KHONG cap/gia han khoa Soniox that cho bat ky ai (ke ca tai khoan trong danh sach)
+        if !self.cfg.soniox_issue_enabled {
+            return Err(deny("issue_disabled", ApiError::new(403, "soniox_issue_disabled", "cap khoa Soniox that dang tat (RLT_SONIOX_ISSUE_ENABLED)")));
+        }
         if self.key_issuer.is_none() && self.cfg.soniox_api_key.is_none() {
             return Err(deny(
                 "key_missing",
@@ -255,6 +259,8 @@ impl Service {
         if mode == Mode::Simulated {
             return Ok(sim_grant(lease_id, expires_in, now, max_session));
         }
+        // tran cung moi khoa Soniox that: khong bao gio xin Soniox qua soniox_max_session_seconds
+        let max_session = max_session.min(self.cfg.soniox_max_session_seconds);
         let req = TempKeyRequest { client_reference_id: lease_id.to_string(), expires_in_seconds: expires_in, max_session_duration_seconds: max_session.max(1) };
         let res = match (&self.key_issuer, &self.cfg.soniox_api_key) {
             (Some(i), _) => i.issue(&req),
@@ -402,9 +408,16 @@ impl Service {
         if live >= self.cfg.stream_cap - 1 {
             return Err(ApiError::new(503, "capacity_full", "he thong dang day, thu lai sau").with(json!({"retry_after": 30})));
         }
+        if mode == Mode::Internal {
+            let internal_live: i64 = tx.query_row("SELECT COUNT(*) FROM lease WHERE state = 'active' AND backend = 'internal'", [], |r| r.get(0))?;
+            if internal_live >= self.cfg.soniox_max_concurrent {
+                return Err(ApiError::new(503, "soniox_capacity", "da dat tran lease Soniox dong thoi, thu lai sau").with(json!({"retry_after": 30})));
+            }
+        }
         let by_cap = remaining + 60;
-        let reservation = by_cap.min(self.cfg.lease_max_seconds);
-        let limit_kind = if by_cap < self.cfg.lease_max_seconds { lim.binding().kind } else { "lmax" };
+        let lease_max = if mode == Mode::Internal { self.cfg.lease_max_seconds.min(self.cfg.soniox_max_session_seconds) } else { self.cfg.lease_max_seconds };
+        let reservation = by_cap.min(lease_max);
+        let limit_kind = if by_cap < lease_max { lim.binding().kind } else { "lmax" };
         let opaque: String = tx.query_row("SELECT opaque_ref FROM account WHERE id = ?1", params![ctx.account_id], |r| r.get(0))?;
         // lease id cung la client_reference_id gui Soniox: lease noi bo mang tien to `internal:` de tach chi phi
         let lease_id = match mode {
@@ -600,7 +613,8 @@ impl Service {
         }
         let left = (l.reserved - elapsed).max(0);
         let after = rem - (l.reserved - acc);
-        let early = left <= EARLY_WINDOW && after > 0;
+        // lease Soniox that khong gia han som: tong so giay giu cho khong vuot tran cung
+        let early = left <= EARLY_WINDOW && after > 0 && mode != Mode::Internal;
         let (grant, kind, added) = if early {
             // giu cho cho luong ke tiep: min(con lai - phan lease hien tai con dung duoc + 60, L_max)
             let by_cap = after + 60;

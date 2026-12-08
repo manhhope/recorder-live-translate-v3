@@ -63,7 +63,7 @@ impl TempKeyIssuer for FakeIssuer {
 }
 
 fn real_cfg(file: &ListFile) -> Config {
-    Config { lease_backend: LeaseBackend::Real, internal_allowlist_file: Some(file.0.clone()), ..cfg() }
+    Config { lease_backend: LeaseBackend::Real, internal_allowlist_file: Some(file.0.clone()), soniox_issue_enabled: true, ..cfg() }
 }
 
 fn build(c: Config) -> (Arc<Service>, Clock, Arc<FakeIssuer>) {
@@ -289,8 +289,8 @@ fn internal_accounts_use_the_normal_caps_by_default_and_still_hit_them() {
     let (s, clock, _) = build(real_cfg(&f));
     let c = acct(&s, "sub-boss", BOSS);
     s.admin_grant_seconds(&c.account_id, 100_000).unwrap();
-    // mac dinh: tran ngay 3 gio (10800), phan giu cho = min(3600, 10800 + 60)
-    assert_eq!(s.start_lease(&c).unwrap()["max_session_seconds"], 3600);
+    // mac dinh: tran ngay 3 gio (10800), phan giu cho = min(3600, 10800 + 60), nhung bi tran cung Soniox 600 giay chan lai
+    assert_eq!(s.start_lease(&c).unwrap()["max_session_seconds"], 600);
     let lease = s.with_db(|d| d.query_row("SELECT id FROM lease WHERE account_id = ?1", [&c.account_id], |r| r.get::<_, String>(0)).unwrap());
     s.end_lease(&c, &lease, Some(0)).unwrap();
     // het han muc ngay thuong -> 402 cap_day, du la tai khoan noi bo
@@ -459,4 +459,80 @@ fn http_issuer_maps_errors_without_leaking_the_body() {
         h.join().unwrap();
         assert_eq!(r, Err(want), "{line}");
     }
+}
+
+// ===== chan chi tieu Soniox: cong tac, tran giay, tran dong thoi (mock, khong goi Soniox that) =====
+
+#[test]
+fn issue_switch_off_by_default_blocks_even_listed_account_on_every_route_and_never_calls_issuer() {
+    let f = ListFile::new(Some(&format!("{BOSS}\n")));
+    // mac dinh Config: cong tac TAT
+    assert!(!Config::default().soniox_issue_enabled);
+    let (s, _, fake) = build(Config { soniox_issue_enabled: false, ..real_cfg(&f) });
+    let c = acct(&s, "sub-boss", BOSS);
+    let e = s.start_lease(&c).unwrap_err();
+    assert_eq!((e.status, e.code), (403, "soniox_issue_disabled"), "{e:?}");
+    for e in [s.heartbeat(&c, "x", None).unwrap_err(), s.renew(&c, "x").unwrap_err()] {
+        assert_eq!((e.status, e.code), (403, "soniox_issue_disabled"));
+    }
+    assert_eq!(count(&s, "lease"), 0);
+    assert_eq!(fake.n(), 0, "khong duoc goi bo cap khoa khi cong tac tat");
+}
+
+#[test]
+fn unlisted_account_is_still_blocked_when_switch_on() {
+    let f = ListFile::new(Some(&format!("{BOSS}\n")));
+    let (s, _, fake) = build(real_cfg(&f));
+    let c = acct(&s, "sub-other", OTHER);
+    assert!(is_blocked(&s.start_lease(&c).unwrap_err()));
+    assert_eq!(fake.n(), 0);
+}
+
+#[test]
+fn hard_cap_on_seconds_per_soniox_lease_default_600_and_no_early_extension() {
+    assert_eq!(Config::default().soniox_max_session_seconds, 600);
+    let f = ListFile::new(Some(&format!("{BOSS}\n")));
+    let (s, _, fake) = build(real_cfg(&f));
+    let c = acct(&s, "sub-boss", BOSS);
+    let v = s.start_lease(&c).unwrap();
+    assert!(v["max_session_seconds"].as_i64().unwrap() <= 600, "{v}");
+    let lease = v["lease_id"].as_str().unwrap().to_string();
+    let reserved: i64 = s.with_db(|d| d.query_row("SELECT reserved_seconds FROM lease WHERE id = ?1", [&lease], |r| r.get(0)).unwrap());
+    assert!(reserved <= 600, "reserved={reserved}");
+    // gia han khong duoc cong them giay (khong gia han som)
+    let r = s.renew(&c, &lease).unwrap();
+    assert_eq!(r["early"], false);
+    assert_eq!(r["reserved_added"], 0);
+    let reserved2: i64 = s.with_db(|d| d.query_row("SELECT reserved_seconds FROM lease WHERE id = ?1", [&lease], |r| r.get(0)).unwrap());
+    assert_eq!(reserved2, reserved);
+    // moi yeu cau gui Soniox deu <= 600
+    assert!(fake.calls.lock().unwrap().iter().all(|q| q.max_session_duration_seconds <= 600));
+}
+
+#[test]
+fn hard_cap_follows_configured_value_and_ignores_larger_trial_or_lmax() {
+    let f = ListFile::new(Some(&format!("{BOSS}\n")));
+    let (s, _, fake) = build(Config { soniox_max_session_seconds: 120, ..real_cfg(&f) });
+    let c = acct(&s, "sub-boss", BOSS);
+    let v = s.start_lease(&c).unwrap();
+    assert_eq!(v["max_session_seconds"], 120);
+    assert_eq!(fake.calls.lock().unwrap()[0].max_session_duration_seconds, 120);
+}
+
+#[test]
+fn concurrent_soniox_lease_cap_rejects_over_limit() {
+    let f = ListFile::new(Some(&format!("{BOSS}\n{OTHER}\nthird@example.test\n")));
+    let (s, _, fake) = build(Config { soniox_max_concurrent: 2, ..real_cfg(&f) });
+    let a = acct(&s, "sub-a", BOSS);
+    let b = acct(&s, "sub-b", OTHER);
+    let c = acct(&s, "sub-c", "third@example.test");
+    s.start_lease(&a).unwrap();
+    s.start_lease(&b).unwrap();
+    let e = s.start_lease(&c).unwrap_err();
+    assert_eq!((e.status, e.code), (503, "soniox_capacity"), "{e:?}");
+    assert_eq!(fake.n(), 2, "lease thu 3 khong duoc xin khoa");
+    // dong mot lease thi nguoi thu 3 vao duoc
+    let la = s.with_db(|d| d.query_row("SELECT id FROM lease WHERE account_id = ?1", [&a.account_id], |r| r.get::<_, String>(0)).unwrap());
+    s.end_lease(&a, &la, Some(1)).unwrap();
+    assert_eq!(s.start_lease(&c).unwrap()["internal"], true);
 }
