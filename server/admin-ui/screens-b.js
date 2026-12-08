@@ -200,8 +200,11 @@
     ensure();
     if (!R.can('audit.view')) return { code: 'AD-S11', body: H.gateBox({ why: 'role', title: 'Chỉ chủ và quản trị xem nhật ký kiểm toán', hint: 'Vai viewer bị từ chối (AC-AD16.5, ma trận quyền dòng 3). Nhờ owner hoặc admin.' }) };
     const tz = S.ui.tz || 'local', F = S.ui.nk = S.ui.nk || {};
-    const all = X.audit_extra.concat(SEED.AUDIT).sort((a, b) => (a.occurred_at < b.occurred_at ? 1 : -1));
-    const actors = Array.from(new Set(all.map((r) => r.actor_email)));
+    const LV = window.RLT_LIVE, A = LV && LV.audit ? LV.audit : { total: 0, page: 1, size: 50, actors: {}, error: null };
+    // Thu tu do may chu quyet (moi nhat truoc, theo id); trinh duyet khong sap xep lai, khong loc lai.
+    const all = X.audit_extra.concat(SEED.AUDIT);
+    const actors = Array.from(new Set(Object.keys(A.actors).concat(F.actor ? [F.actor] : [], all.map((r) => r.actor_email)))).sort();
+    const pages = Math.max(1, Math.ceil(A.total / A.size));
     const codes = SEED.AUDIT_CODES.slice().sort();
     const rows = all.map((r) => {
       const ms = parseIso(r.occurred_at), utc = ms - 2 * 3600 * 1000, shown = tz === 'utc' ? utc : ms;
@@ -218,19 +221,23 @@
       '<label class="fl"><span>Tìm mã yêu cầu, đối tượng, lý do</span><input id="nk-q" type="search" class="fld" autocomplete="off" value="' + esc(F.q || '') + '" placeholder="vd req_b41e07 hoặc acc_m0z2"></label></div>' +
       '<div class="toolbar"><span class="cnt" id="nk-cnt" aria-live="polite"></span><span class="sp"></span><div class="seg" role="group" aria-label="Múi giờ hiển thị">' + seg('local', 'Giờ Maputo (UTC+2)') + seg('utc', 'UTC') + '</div>' + R.actBtn('audit.export', 'Xuất CSV theo bộ lọc', 'data-act="audit.export"', 'sm primary', 'download') + '</div>' +
       '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng nhật ký kiểm toán, cuộn ngang được"><table class="t" id="nk"><caption class="sr">Nhật ký kiểm toán, mới nhất trước. Chỉ thêm, không có sửa hay xóa.</caption><thead><tr>' + [['occurred_at', 'Thời điểm (' + (tz === 'utc' ? 'UTC' : 'Maputo') + ')'], ['actor_email', 'Người làm'], ['action_code', 'Mã hành động'], ['target', 'Đối tượng'], ['before_value', 'Giá trị trước và sau'], ['reason', 'Lý do'], ['result', 'Kết quả'], ['request_id', 'Mã yêu cầu']].map((c) => '<th scope="col">' + L(c[1], c[0]) + '</th>').join('') + '</tr></thead><tbody>' + rows + '<tr id="nk-empty" hidden><td colspan="8" class="mut">Không có dòng nào khớp bộ lọc. Bỏ bớt điều kiện lọc.</td></tr></tbody></table></div>' +
-      '<div class="ph2"><p class="mut sm" id="nk-page">Trang 1 trên 1, 50 dòng mỗi trang.</p><span class="sp"></span><button type="button" class="btn sm" disabled>Trang trước</button><button type="button" class="btn sm" disabled>Trang sau</button></div>' +
-      '<p class="mut sm">Nhật ký chỉ thêm, <b>không có nút sửa hay xóa</b>. Secret không bao giờ được lưu nên không có gì cần che (AC-AD16.2). Rê chuột lên giờ để xem cả UTC và giờ Maputo. <span class="tag mo">MÔ PHỎNG</span> Chỉ ' + all.length + ' dòng mẫu, bản thật phân trang 50 dòng.</p>';
+      (A.error ? '<p class="err sm" role="alert">' + esc(A.error) + '</p>' : '') + '<div class="ph2"><p class="mut sm" id="nk-page">Trang ' + A.page + ' trên ' + pages + ', ' + A.size + ' dòng mỗi trang.</p><span class="sp"></span><button type="button" class="btn sm" id="nk-prev"' + (A.page <= 1 ? ' disabled' : '') + '>Trang trước</button><button type="button" class="btn sm" id="nk-next"' + (A.page >= pages ? ' disabled' : '') + '>Trang sau</button></div>' +
+      '<p class="mut sm">Nhật ký chỉ thêm, <b>không có nút sửa hay xóa</b>. Secret không bao giờ được lưu nên không có gì cần che (AC-AD16.2). Rê chuột lên giờ để xem cả UTC và giờ Maputo. Bộ lọc và phân trang chạy ở máy chủ, nên "Xuất CSV theo bộ lọc" lấy đúng những dòng đang lọc.</p>';
     return {
       code: 'AD-S11', body: R.stateWrap({ ok, skeleton: sk(52) + sk(300), emptyTitle: 'Nhật ký còn trống', emptyHint: 'Chưa có thao tác nào được ghi. Mỗi lần đăng nhập, khóa tài khoản hay đổi cấu hình sẽ thêm một dòng.' }),
       after(app) {
         const g = (id) => app.querySelector('#' + id); if (!g('nk')) return;
-        const apply = () => {
+        const apply = (id) => {
           F.actor = g('nk-actor').value; F.code = g('nk-code').value; F.res = g('nk-res').value; F.from = g('nk-from').value; F.to = g('nk-to').value; F.q = g('nk-q').value;
-          const q = F.q.trim().toLowerCase(); let c = 0;
-          app.querySelectorAll('#nk tbody tr[data-code]').forEach((tr) => { const d = tr.dataset.day; const s = (!F.actor || tr.dataset.actor === F.actor) && (!F.code || tr.dataset.code === F.code) && (!F.res || tr.dataset.res === F.res) && (!F.from || d >= F.from) && (!F.to || d <= F.to) && (!q || tr.dataset.text.indexOf(q) >= 0); tr.hidden = !s; if (s) c++; });
-          g('nk-empty').hidden = c > 0; g('nk-cnt').textContent = c + ' trên ' + all.length + ' dòng';
+          LV.queryAudit(F, 1).then(() => { const e = document.getElementById(id); if (e) { e.focus(); if (e.setSelectionRange && e.type === 'search') { const l = e.value.length; e.setSelectionRange(l, l); } } });
         };
-        ['nk-actor', 'nk-code', 'nk-res', 'nk-from', 'nk-to'].forEach((id) => g(id).addEventListener('change', apply)); g('nk-q').addEventListener('input', apply); apply();
+        let timer = null;
+        ['nk-actor', 'nk-code', 'nk-res', 'nk-from', 'nk-to'].forEach((id) => g(id).addEventListener('change', () => apply(id)));
+        g('nk-q').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => apply('nk-q'), 350); });
+        g('nk-empty').hidden = all.length > 0;
+        g('nk-cnt').textContent = A.total + ' dòng khớp bộ lọc' + (all.length < A.total ? ' (đang xem ' + all.length + ')' : '');
+        g('nk-prev').addEventListener('click', () => { LV.queryAudit(F, A.page - 1); });
+        g('nk-next').addEventListener('click', () => { LV.queryAudit(F, A.page + 1); });
       },
     };
   };

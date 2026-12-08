@@ -9,7 +9,7 @@
   'use strict';
   const R = RLT, X = R.X, D = R.D, S = R.S, TODAY = R.TODAY, SEED = R.SEED, SERIES = R.SERIES, esc = R.esc;
   const API = '/admin/api/v1';
-  const live = { me: null, detail: {}, notMeasured: [], error: null, ready: false };
+  const live = { me: null, detail: {}, notMeasured: [], error: null, ready: false, audit: { total: 0, page: 1, size: 50, actors: {}, error: null } };
   window.RLT_LIVE = live;
 
   /* ---------- Goi API ---------- */
@@ -171,8 +171,23 @@
     SEED.AUDIT.splice(0, SEED.AUDIT.length, ...rows);
     rows.forEach((r) => { if (SEED.AUDIT_CODES.indexOf(r.action_code) < 0) SEED.AUDIT_CODES.push(r.action_code); });
     X.audit_extra = [];
+    live.audit.total = a ? a.total : 0; live.audit.page = a ? a.page : 1; live.audit.size = a ? a.page_size : 50;
+    rows.forEach((r) => { if (r.actor_email) live.audit.actors[r.actor_email] = true; });
     void codes;
   }
+
+  // Bo loc cua man nhat ky (M9, AC-AD16.1): loc va phan trang o MAY CHU, khong cat bot du lieu o trinh duyet.
+  function auditQs(F) {
+    const q = []; const add = (k, v) => { if (v) q.push(k + '=' + encodeURIComponent(v)); };
+    add('actor', F.actor); add('action', F.code); add('result', F.res); add('from', F.from); add('to', F.to); add('q', (F.q || '').trim());
+    return q;
+  }
+  live.auditFilters = (F) => { const f = {}; const set = (k, v) => { if (v) f[k] = v; }; set('actor', F.actor); set('action', F.code); set('result', F.res); set('from', F.from); set('to', F.to); set('q', (F.q || '').trim()); return f; };
+  live.queryAudit = async function (F, page) {
+    const qs = auditQs(F).concat(['page=' + (page || 1), 'page_size=50']);
+    try { fillAudit(await get('/audit?' + qs.join('&'))); live.audit.error = null; } catch (e) { live.audit.error = e.status === 400 ? 'Bộ lọc chưa hợp lệ (ví dụ ngày sai định dạng).' : 'Không tải được nhật ký, thử lại.'; }
+    R.rerender();
+  };
 
   function fillFailures(f, h) {
     const rows = (f ? f.items : []).map((x) => ({ occurred_at: fISOLocal(x.last_at), source: x.place, error_code: x.code, email: x.email, client_origin: x.source || 'không rõ, sau proxy', count: x.count }));
@@ -228,7 +243,7 @@
     const [ov, bud, svc, qd, acc, accDel, ls, rules, rcp, rst, al, vers, feats, blk, health, usage35, audit, fails, failsH] = await Promise.all([
       get('/overview'), soft('/budget'), soft('/service'), soft('/config/quota-defaults'), get('/accounts?page_size=100&sort=created_at&dir=desc'), soft('/accounts?status=deleted&page_size=100'),
       get('/leases?state=active&page_size=100'), soft('/alerts/rules'), soft('/alerts/recipients'), soft('/alerts/settings'), soft('/allowlist'), soft('/app-versions'), soft('/features'), soft('/blocked-v1'), soft('/health'),
-      get('/usage?by=day&from=' + ymdUtc(-34) + '&to=' + ymdUtc(0)), ...(role === 'viewer' ? [null, null, null] : [soft('/audit?page_size=100'), soft('/auth-failures?page_size=100'), soft('/auth-failures/hourly')]),
+      get('/usage?by=day&from=' + ymdUtc(-34) + '&to=' + ymdUtc(0)), ...(role === 'viewer' ? [null, null, null] : [soft('/audit?' + auditQs((S.ui && S.ui.nk) || {}).concat(['page=' + live.audit.page, 'page_size=50']).join('&')), soft('/auth-failures?page_size=100'), soft('/auth-failures/hourly')]),
     ]);
     // So lieu tong quan
     const hi = (o) => (o && o.high != null ? o.high : null);
@@ -453,9 +468,9 @@
   realAction('quota.clear', null, (v, ds) => act(() => send('DELETE', '/accounts/' + ref(ds.id) + '/quota-override', { reason: v['f-r'].trim() }), (r) => (r && r.result === 'noop' ? 'Không có hạn riêng để xóa.' : 'Đã xóa hạn mức riêng.')));
 
   // Xuat nhat ky: goi API roi tai tep CSV ve may. Viec xuat tu ghi mot dong audit.export o may chu.
-  realAction('audit.export', (cfg) => { cfg.body = '<p>Xuất toàn bộ nhật ký kiểm toán ra tệp CSV. Tệp không chứa secret hay token (chúng không bao giờ được lưu). <b>Việc xuất tự ghi vào nhật ký</b> với mã <code>audit.export</code>.</p>'; },
+  realAction('audit.export', (cfg) => { cfg.body = '<p>Xuất nhật ký kiểm toán theo bộ lọc đang chọn (không chọn gì thì xuất tất cả) ra tệp CSV. Tệp không chứa secret hay token (chúng không bao giờ được lưu). <b>Việc xuất tự ghi vào nhật ký</b> với mã <code>audit.export</code>.</p>'; },
     () => act(async () => {
-      const r = await send('POST', '/audit/export', { format: 'csv', filters: {} });
+      const r = await send('POST', '/audit/export', { format: 'csv', filters: live.auditFilters(S.ui.nk || {}) });
       const blob = await r.blob(); const a = document.createElement('a');
       a.href = URL.createObjectURL(blob); a.download = 'audit.csv'; document.body.appendChild(a); a.click(); a.remove();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
