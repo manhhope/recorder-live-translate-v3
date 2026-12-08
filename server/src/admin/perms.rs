@@ -301,6 +301,24 @@ pub fn validate_routes(routes: &[RouteDef]) -> Result<(), String> {
     Ok(())
 }
 
+/// Giai ma `%XX` trong mot doan duong dan (id lease co dau `:` nen trinh duyet gui `%3A`). Chuoi hong giu nguyen.
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = |c: u8| (c as char).to_digit(16);
+        if b[i] == b'%' && i + 2 < b.len() && hex(b[i + 1]).is_some() && hex(b[i + 2]).is_some() {
+            out.push((hex(b[i + 1]).unwrap() * 16 + hex(b[i + 2]).unwrap()) as u8);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).unwrap_or_else(|_| s.to_string())
+}
+
 /// Khop `pattern` voi `path`; tra danh sach tham so (`:ten`) neu khop.
 pub fn match_pattern(pattern: &str, path: &str) -> Option<Vec<(String, String)>> {
     let (mut ps, mut xs) = (pattern.split('/'), path.split('/'));
@@ -308,7 +326,7 @@ pub fn match_pattern(pattern: &str, path: &str) -> Option<Vec<(String, String)>>
     loop {
         match (ps.next(), xs.next()) {
             (None, None) => return Some(params),
-            (Some(p), Some(x)) if p.starts_with(':') && !x.is_empty() => params.push((p[1..].to_string(), x.to_string())),
+            (Some(p), Some(x)) if p.starts_with(':') && !x.is_empty() => params.push((p[1..].to_string(), percent_decode(x))),
             (Some(p), Some(x)) if p == x => {}
             _ => return None,
         }
@@ -325,6 +343,14 @@ mod tests {
 
     fn route(perm: PermSpec, kind: Kind, audit: Option<AuditAction>) -> RouteDef {
         RouteDef { code: "T", method: if kind == Kind::Write { "POST" } else { "GET" }, pattern: "/t", perm, kind, audit, handler: dummy }
+    }
+
+    #[test]
+    fn tham_so_duong_dan_duoc_giai_ma_phan_tram() {
+        let p = match_pattern("/leases/:lease_id/terminate", "/leases/ref_ab%3Acd12/terminate").unwrap();
+        assert_eq!(p, vec![("lease_id".to_string(), "ref_ab:cd12".to_string())]);
+        let p = match_pattern("/leases/:lease_id/terminate", "/leases/a%zz%3/terminate").unwrap();
+        assert_eq!(p[0].1, "a%zz%3");
     }
 
     #[test]
