@@ -1,8 +1,0 @@
-# npm run scan:i18n
-
-> recorder-live-translate-v3@3.0.5 scan:i18n
-> node scripts/scan-hardcoded.mjs src
-
-Quet 149 tep trong src/ (bo qua locales, i18n)
-So chuoi cung tim thay: 0
-exit=0
