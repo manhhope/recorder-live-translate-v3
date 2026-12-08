@@ -71,6 +71,52 @@
   /* ---------- Màn hình ---------- */
   function noteEst() { return '<p class="note-est"><span class="tag est">ƯỚC TÍNH</span> Mọi số tiền là ước tính, không phải hóa đơn; giây tính gồm cả khoảng im lặng. Doanh thu ƯỚC TÍNH = số khách trả phí × giá kịch bản gói tháng ÷ 30 (giá đang đặt: ' + (R.isNum(X.rev.price_usd) ? usd(X.rev.price_usd) : 'chưa đặt') + '). <b>Thanh toán còn hoãn</b>, chưa có hóa đơn hay đối soát. Chi phí tính theo đơn giá cao ' + n(D.budget.price_high_usd_per_hour, 2) + ' USD mỗi giờ.</p>'; }
 
+
+  /* AC-AD09.2: so lan bi tu choi vi day trong 24 gio; tu 8 lan tro len co chu va bieu tuong canh bao. */
+  const CAP_FULL_WARN = 8;
+  function capFullText() {
+    const x = TODAY.capacity_full_24h;
+    if (!R.isNum(x)) return 'chưa đo được';
+    return n(x) + ' lần trong 24 giờ' + (x >= CAP_FULL_WARN ? ': nhiều, người dùng đang bị từ chối vì máy chủ đầy luồng, cân nhắc nâng trần luồng' : '');
+  }
+  function capFullChip() {
+    const x = TODAY.capacity_full_24h;
+    if (!R.isNum(x)) return '';
+    const hi = x >= CAP_FULL_WARN;
+    return '<span class="chip' + (hi ? ' warn' : '') + '" id="capfull">' + (hi ? ic('alert') : ic('pulse')) + 'Bị từ chối vì đầy (24 giờ): <b>' + n(x) + '</b>' + (hi ? ' (nhiều)' : '') + '</span>';
+  }
+  /* AC-AD20.5, AD21.3, AD23.7: the phan tich that. Gia tri null la "khong co nguon" (khong phai 0); nguon tron co ty le; cu hon 120 giay la du lieu cu. */
+  const AN_STALE_SECONDS = 120;
+  function anMetricText(m) {
+    if (!m || m.value === null || m.value === undefined) return 'không có nguồn';
+    return n(m.value);
+  }
+  function anSourceText(m) {
+    if (!m) return '';
+    const x = m.source_mix;
+    if (x) return 'gồm nhiều nguồn: ' + x.reconciled_pct + '% reconciled, ' + x.reported_pct + '% reported, ' + x.observed_pct + '% observed';
+    return m.source_label ? 'nguồn ' + m.source_label : '';
+  }
+  function anBlock() {
+    const lv = window.RLT_LIVE, a = lv && lv.an;
+    if (!a) return '<p class="cs" id="an-card">Chưa tải được số liệu phân tích.</p>';
+    const by = {}; (a.metrics || []).forEach((m) => { by[m.key] = m; });
+    const age = Math.round((Date.now() - lv.anAt) / 1000);
+    const stale = age > AN_STALE_SECONDS;
+    const at = String(a.computed_at || '').slice(11, 19);
+    return '<div id="an-card"><dl class="kv"><div><dt>' + L('Giây dùng hôm nay', 'seconds_eff') + '</dt><dd id="an-sec">' + esc(anMetricText(by.seconds_eff)) + ' <span class="pc" id="an-src">' + esc(anSourceText(by.seconds_eff)) + '</span></dd></div>' +
+      '<div><dt>' + L('Tài khoản đã xóa (M-08b)', 'accounts_deleted') + '</dt><dd id="an-del">' + esc(anMetricText(by.accounts_deleted)) + '</dd></div></dl>' +
+      '<p class="cs" id="an-age">Tính lúc ' + esc(at) + ' UTC, ' + age + ' giây trước' + (stale ? ' <span class="chip warn" id="an-stale">' + ic('alert') + 'dữ liệu cũ</span>' : '') + '.</p></div>';
+  }
+  R.anBlock = anBlock; R.anMetricText = anMetricText; R.anSourceText = anSourceText;
+
+
+  /* AC-AD13.2: khoi suc khoe + phan tich cua Tong quan; tach rieng de 15 giay cap nhat lai DUNG khoi nay, khong ve lai ca man hinh. */
+  function homeHealthHtml() {
+    return '<div id="hv-box">' + '<dl class="kv">' + [['lease_streams_active', 'Luồng đồng thời', TODAY.lease_streams_active + ' trên ' + TODAY.lease_cap], ['capacity_full_24h', 'Bị từ chối vì đầy luồng', capFullText()], ['service_pause_level', 'Dừng toàn bộ', 'mức ' + D.pause.level], ['backend_mode', 'Chế độ máy chủ', X.backend === 'real' ? 'thật' : 'mô phỏng'], ['errors_5xx_15m', 'Lỗi 5xx 15 phút', hv('errors_5xx_15m', 'chưa đo được')], ['db_writable', 'Ghi cơ sở dữ liệu', hv('db_writable', 'chưa đo được')], ['disk_free_percent', 'Đĩa trống', hv('disk_free', 'chưa đo được')], ['last_backup_at', 'Sao lưu gần nhất', hv('backup_last', 'chưa có kịch bản sao lưu')]].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl><p class="cs">' + hv('_age', '') + '</p>' + anBlock() + '</div>';
+  }
+  R.homeHealthHtml = homeHealthHtml;
+
   // Giá trị sức khỏe lấy từ /health thật; null hoặc thiếu thì ghi rõ là chưa đo, không bịa số.
   function hv(key, na) {
     const h = (window.RLT_LIVE && window.RLT_LIVE.health) || null;
@@ -100,7 +146,7 @@
       '<article class="card"><h2>' + L('Doanh thu ước tính theo ngày, 14 ngày', 'est_revenue_usd_day') + ' <span class="tag est">ƯỚC TÍNH</span></h2>' + (gate ? gateBox(gate) : lineChart('est_revenue_usd_day', { max: 12, dec: 0 }) + legend('')) + '</article></section>' +
       '<section class="grid g21"><article class="card"><h2>So sánh hôm nay với N-1 và N-7</h2><div class="tscroll" tabindex="0" role="region" aria-label="Bảng so sánh, cuộn ngang được"><table class="t"><caption class="sr">So sánh sáu chỉ số của hôm nay (N) với hôm qua (N-1) và bảy ngày trước (N-7), kèm chênh tuyệt đối, phần trăm và đánh giá</caption><thead><tr><th scope="col">Chỉ số</th><th scope="col" class="num">N 07/12</th><th scope="col" class="num">N-1 06/12</th><th scope="col" class="num">So N-1 (tuyệt đối, %)</th><th scope="col" class="num">N-7 30/11</th><th scope="col" class="num">So N-7 (tuyệt đối, %)</th><th scope="col">Đánh giá</th><th scope="col">14 ngày</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + noteEst() + '</article>' +
       '<article class="card"><h2>Trần chi và hệ thống</h2><div class="cap2"><div><p class="cl">' + L('Chi hôm nay', 'est_cost_today_usd') + '</p><p class="cv">' + usd(TODAY.cost) + ' <small>/ ' + usd(D.budget.budget_day_usd) + '</small></p>' + bar(dayP, pctCls(dayP)) + '<p class="cs">' + n(dayP, 1) + '% , còn ' + usd(D.budget.budget_day_usd - TODAY.cost) + '</p></div><div><p class="cl">' + L('Chi tháng 12', 'est_cost_month_usd') + '</p><p class="cv">' + usd(TODAY.month_cost) + ' <small>/ ' + usd(D.budget.budget_month_usd) + '</small></p>' + bar(monP, pctCls(monP)) + '<p class="cs">' + n(monP, 1) + '%</p></div></div>' +
-      '<dl class="kv">' + [['lease_streams_active', 'Luồng đồng thời', TODAY.lease_streams_active + ' trên ' + TODAY.lease_cap], ['service_pause_level', 'Dừng toàn bộ', 'mức ' + D.pause.level], ['backend_mode', 'Chế độ máy chủ', X.backend === 'real' ? 'thật' : 'mô phỏng'], ['errors_5xx_15m', 'Lỗi 5xx 15 phút', hv('errors_5xx_15m', 'chưa đo được')], ['db_writable', 'Ghi cơ sở dữ liệu', hv('db_writable', 'chưa đo được')], ['disk_free_percent', 'Đĩa trống', hv('disk_free', 'chưa đo được')], ['last_backup_at', 'Sao lưu gần nhất', hv('backup_last', 'chưa có kịch bản sao lưu')]].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl><p class="cs">' + hv('_age', '') + '</p><p class="cs">Bảng điều khiển chạy cùng máy với máy chủ nên không tự báo được khi cả máy hoặc tiến trình chết. Cần một nơi giám sát bên ngoài.</p></article></section>';
+      homeHealthHtml() + '<p class="cs">Bảng điều khiển chạy cùng máy với máy chủ nên không tự báo được khi cả máy hoặc tiến trình chết. Cần một nơi giám sát bên ngoài.</p></article></section>';
     const skel = '<section class="grid g6">' + [1, 2, 3, 4, 5, 6].map(() => '<article class="kpi">' + sk(92) + '</article>').join('') + '</section><section class="grid g2"><article class="card">' + sk(260) + '</article><article class="card">' + sk(260) + '</article></section>';
     return { code: 'AD-S02', body: R.stateWrap({ ok, skeleton: skel, emptyTitle: 'Chưa có số liệu để tổng hợp', emptyHint: 'Dịch vụ chưa cấp lease nào. Số khách, giây dùng, chi và doanh thu ước tính xuất hiện sau lease đầu tiên.' }), banner: true };
   }
@@ -117,7 +163,7 @@
     const sT = acc.reduce((s, a) => s + a.used_seconds_today, 0), sM = acc.reduce((s, a) => s + a.used_seconds_month, 0);
     const ok = '<div class="toolbar"><label class="fl"><span>Tìm email hoặc mã</span><input id="q" type="search" class="fld" autocomplete="off" placeholder="vd lan.pham"></label>' +
       '<label class="fl"><span>Trạng thái</span><select id="fst" class="fld"><option value="">Tất cả</option><option value="active">Hoạt động</option><option value="locked">Đã khóa</option><option value="deleted">Đã xóa</option></select></label>' +
-      '<label class="ck"><input id="f80" type="checkbox"><span>Từ 80% hạn mức ngày (' + n(CAP) + ' giây)</span></label><span class="cnt" aria-live="polite" id="cnt">' + acc.length + ' trên ' + accTotal + ' tài khoản' + (acc.length < accTotal ? ' (đã tải ' + acc.length + ' mới nhất)' : '') + '</span>' +
+      '<label class="ck"><input id="f80" type="checkbox"' + (window.RLT_LIVE && window.RLT_LIVE.f80 ? ' checked' : '') + '><span>Từ 80% hạn mức ngày (' + n(CAP) + ' giây)</span></label><span class="cnt" aria-live="polite" id="cnt">' + acc.length + ' trên ' + accTotal + ' tài khoản' + (acc.length < accTotal ? ' (đã tải ' + acc.length + ' mới nhất)' : '') + '</span>' +
       '<span class="sp"></span>' + R.actBtn('sessions.revoke_all', 'Thu hồi mọi phiên', 'data-act="sessions.revoke_all"', 'sm', 'stop') + '</div>' +
       '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng tài khoản, cuộn ngang được"><table class="t" id="acct"><caption class="sr">Danh sách tài khoản, mười ba dòng đầu theo giây dùng hôm nay, gồm một tài khoản đã xóa</caption><thead><tr>' + [['account_ref', 'Mã'], ['email', 'Email'], ['plan', 'Gói'], ['status', 'Trạng thái'], ['created_at', 'Tạo'], ['last_seen_at', 'Thấy lần cuối'], ['device_count', 'Máy'], ['has_active_lease', 'Lease'], ['used_seconds_today', 'Hôm nay (giây)'], ['used_seconds_month', 'Tháng (giây)'], ['in_allowlist', 'Allowlist']].map((c, i) => '<th scope="col"' + (i === 6 || i === 8 || i === 9 ? ' class="num"' : '') + '>' + L(c[1], c[0]) + '</th>').join('') + '<th scope="col">Thao tác</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><th scope="row" colspan="8">Cộng 13 dòng đang hiện (34 tài khoản còn lại: 0 giây hôm nay, dữ liệu mẫu)</th><td class="num">' + n(sT) + '</td><td class="num">' + n(sM) + '</td><td colspan="2"></td></tr></tfoot></table></div>' +
       '<p class="mut sm">Hạn mức ngày mặc định ' + n(CAP) + ' giây (' + Math.round(CAP / 36) / 100 + ' giờ). Tổng hôm nay khớp ' + n(TODAY.used) + ' giây ở màn Tổng quan, tổng tháng khớp ' + n(TODAY.month_used) + ' giây.</p>';
@@ -132,19 +178,27 @@
     }).join('');
     const body = L0.length === 0 && S.state === 'ok' ? '<div class="st st-empty"><svg class="ic" aria-hidden="true" viewBox="0 0 24 24"><use href="#i-inbox"/></svg><div><p class="st-t">Không có lease nào đang chạy</p><p class="st-h">Mọi lease đã kết thúc hoặc bị ngắt. Lease mới xuất hiện khi người dùng bắt đầu ghi âm.</p></div></div>' :
       R.stateWrap({
-        ok: '<div class="chips"><span class="chip">' + ic('pulse') + L('Luồng đang chạy', 'lease_streams_active') + ': <b>' + L0.length + ' trên ' + TODAY.lease_cap + '</b></span><span class="chip">Đã ngắt trong phiên mockup: <b>' + D.ended.length + '</b></span><span class="chip warn">' + ic('alert') + 'Ngắt lease không đảm bảo cắt WebSocket tới Soniox (tới khoảng 61 phút)</span></div>' +
+        ok: '<div class="chips"><span class="chip">' + ic('pulse') + L('Luồng đang chạy', 'lease_streams_active') + ': <b>' + L0.length + ' trên ' + TODAY.lease_cap + '</b></span>' + capFullChip() + '<span class="chip">Đã ngắt trong phiên mockup: <b>' + D.ended.length + '</b></span><span class="chip warn">' + ic('alert') + 'Ngắt lease không đảm bảo cắt WebSocket tới Soniox (tới khoảng 61 phút)</span></div>' +
           '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng lease, cuộn ngang được"><table class="t"><caption class="sr">Lease đang chạy kèm nút ngắt khẩn cấp</caption><thead><tr>' + [['lease_id', 'Lease'], ['account_ref', 'Tài khoản'], ['email', 'Email'], ['device_name', 'Thiết bị'], ['started_at', 'Bắt đầu'], ['elapsed_seconds', 'Đã chạy'], ['reported_seconds', 'Giây báo cáo (nguồn)'], ['reserved_seconds', 'Giữ chỗ (giây)'], ['heartbeat_age_seconds', 'Tuổi nhịp tim'], ['renew_count', 'Gia hạn']].map((c, i) => '<th scope="col"' + (i >= 5 ? ' class="num"' : '') + '>' + L(c[1], c[0]) + '</th>').join('') + '<th scope="col">Thao tác</th></tr></thead><tbody>' + rows + '</tbody></table></div>',
         skeleton: [1, 2, 3, 4].map(() => sk(28)).join(''), emptyTitle: 'Không có lease nào đang chạy', emptyHint: 'Lease mới xuất hiện khi người dùng bắt đầu ghi âm.',
       });
     return { code: 'AD-S06', body };
   }
 
+  function balText(k) {
+    const b = D.budget.balance;
+    if (!b) return k === 'usd' ? 'chưa nhập' : 'n/a';
+    if (k === 'usd') return usd(b.usd) + ' (nhập tay)';
+    if (k === 'at') return b.noted_at;
+    return usd(b.est_remaining_usd) + ' (ước tính: số nhập tay trừ chi tiêu ước tính từ lúc nhập, không phải số dư thật)';
+  }
+
   function sTranChi() {
     const dayP = ratio(TODAY.cost, D.budget.budget_day_usd), monP = ratio(TODAY.month_cost, D.budget.budget_month_usd), lv = D.pause.level;
     const LV = [['0', 'Chạy bình thường', 'Lease mới cấp được.'], ['1', 'Dừng mức 1', 'Chặn lease mới (503 service_paused).'], ['2', 'Dừng mức 2', 'Chặn lease mới và gia hạn.'], ['3', 'Dừng mức 3', 'Ngắt mọi lease đang chạy.']];
     const ok = '<section class="grid g2"><article class="card"><h2>Chi so với trần</h2><div class="cap2"><div><p class="cl">' + L('Hôm nay', 'budget_day_usd') + '</p><p class="cv">' + usd(TODAY.cost) + ' <small>/ ' + usd(D.budget.budget_day_usd) + '</small></p>' + bar(dayP, pctCls(dayP)) + '<p class="cs">' + n(dayP, 1) + '%, còn ' + usd(D.budget.budget_day_usd - TODAY.cost) + ' trước khi tự bật dừng mức 1 (R-07)</p></div><div><p class="cl">' + L('Tháng 12', 'budget_month_usd') + '</p><p class="cv">' + usd(TODAY.month_cost) + ' <small>/ ' + usd(D.budget.budget_month_usd) + '</small></p>' + bar(monP, pctCls(monP)) + '<p class="cs">' + n(monP, 1) + '%</p></div></div>' +
-      '<dl class="kv">' + [['price_low_usd_per_hour', 'Đơn giá thấp', n(D.budget.price_low_usd_per_hour, 2) + ' USD/giờ (theo bảng giá, chưa kiểm lại)'], ['price_high_usd_per_hour', 'Đơn giá cao', n(D.budget.price_high_usd_per_hour, 2) + ' USD/giờ (ước tính nội bộ, chưa đo)'], ['soniox_balance_usd', 'Số dư Soniox nhập tay', 'chưa nhập'], ['soniox_balance_noted_at', 'Ngày nhập số dư', 'n/a'], ['soniox_real_spend_usd', 'Chi thật theo Soniox', 'chưa có dữ liệu (chờ đối soát F17, không điền số ước tính vào đây)']].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl>' +
-      '<div class="row">' + R.actBtn('budget.edit', 'Đổi trần chi', 'data-act="budget.edit"', 'sm', 'wallet') + '</div></article>' +
+      '<dl class="kv">' + [['price_low_usd_per_hour', 'Đơn giá thấp', n(D.budget.price_low_usd_per_hour, 2) + ' USD/giờ (theo bảng giá, chưa kiểm lại)'], ['price_high_usd_per_hour', 'Đơn giá cao', n(D.budget.price_high_usd_per_hour, 2) + ' USD/giờ (ước tính nội bộ, chưa đo)'], ['soniox_balance_usd', 'Số dư Soniox nhập tay', balText('usd')], ['soniox_balance_noted_at', 'Ngày nhập số dư', balText('at')], ['soniox_balance_est_remaining_usd', 'Còn lại ước tính', balText('est')], ['soniox_real_spend_usd', 'Chi thật theo Soniox', 'chưa có dữ liệu (chờ đối soát F17, không điền số ước tính vào đây)']].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl>' +
+      '<div class="row">' + R.actBtn('budget.edit', 'Đổi trần chi', 'data-act="budget.edit"', 'sm', 'wallet') + R.actBtn('balance.edit', 'Nhập số dư Soniox', 'data-act="balance.edit"', 'sm', 'wallet') + '</div></article>' +
       '<article class="card' + (lv > 0 ? ' alert' : '') + '"><h2>' + L('Dừng toàn bộ', 'service_pause_level') + '</h2><p class="lvbig" role="status"><span class="led ' + (lv > 0 ? 'bad' : 'ok') + '" aria-hidden="true"></span>Mức ' + lv + ': ' + LV[lv][1] + '</p>' +
       '<ol class="lvs">' + LV.map((r) => '<li class="' + (+r[0] === lv ? 'cur' : '') + '"' + (+r[0] === lv ? ' aria-current="true"' : '') + '><b>Mức ' + r[0] + '</b> ' + r[2] + '</li>').join('') + '</ol>' +
       '<div class="row">' + R.actBtn('pause.12', 'Dừng mức 1 hoặc 2', 'data-act="pause.12"', 'sm danger', 'stop') + R.actBtn('pause.3', 'Dừng mức 3: ngắt mọi lease', 'data-act="pause.3"', 'sm danger', 'alert') + R.actBtn('resume', 'Mở lại dịch vụ', 'data-act="resume"', 'sm', 'check') + '</div>' +
@@ -227,7 +281,7 @@
         const tot = (window.RLT_LIVE && window.RLT_LIVE.accountsTotal != null) ? window.RLT_LIVE.accountsTotal : D.accounts.length;
         document.getElementById('cnt').textContent = c + ' trên ' + tot + ' tài khoản' + (D.accounts.length < tot ? ' (lọc trong ' + D.accounts.length + ' đã tải)' : '');
       };
-      q.addEventListener('input', apply); document.getElementById('fst').addEventListener('change', apply); document.getElementById('f80').addEventListener('change', apply);
+      q.addEventListener('input', apply); document.getElementById('fst').addEventListener('change', apply); document.getElementById('f80').addEventListener('change', (ev) => { const lv = window.RLT_LIVE; if (lv && lv.queryAccounts) lv.queryAccounts(ev.target.checked); else apply(); });
     }
   }
 

@@ -197,6 +197,17 @@
   }
   // Bo loc man dang nhap that bai (M9, AC-AD17): loc theo ma loi va noi xay ra o MAY CHU, khong cat bot 100 dong dau o trinh duyet.
   const failQs = (F) => ['page_size=100'].concat(F.src ? ['place=' + encodeURIComponent(F.src)] : [], F.code ? ['code=' + encodeURIComponent(F.code)] : []).join('&');
+  // AC-AD14.7: loc "tu 80% han muc" o MAY CHU (khong chi 100 dong da tai).
+  live.f80 = false;
+  live.queryAccounts = async function (on) {
+    live.f80 = !!on;
+    try {
+      const acc = await get('/accounts?page_size=100&sort=created_at&dir=desc' + (on ? '&used_ge_pct=80' : ''));
+      const del = on ? null : await soft('/accounts?status=deleted&page_size=100');
+      fillAccounts(acc, del); live.accountsTotal = acc.total;
+    } catch (e) { R.toast('Không tải được danh sách, thử lại.'); }
+    R.rerender();
+  };
   live.queryFailures = async function (F) {
     try { fillFailures(await get('/auth-failures?' + failQs(F))); live.fails.error = null; } catch (e) { live.fails.error = 'Không tải được danh sách, thử lại.'; }
     R.rerender();
@@ -242,6 +253,11 @@
     live.revMonth = mon;
   }
 
+  // AC-AD23.7: so lieu phan tich giu computed_at cua may chu; tai that bai thi giu so cu (anAt khong doi) de giao dien bao "du lieu cu" sau 120 giay.
+  async function loadAnalytics() {
+    try { const a = await soft('/analytics/summary?keys=seconds_eff,accounts_deleted'); if (a) { live.an = a; live.anAt = Date.now(); } } catch (e) { /* giu so cu */ }
+  }
+
   async function loadAll() {
     const role = (live.me && live.me.role) || S.role;
     const [ov, bud, svc, qd, acc, accDel, ls, rules, rcp, rst, al, vers, feats, blk, health, usage35, audit, fails, failsH] = await Promise.all([
@@ -254,16 +270,19 @@
     TODAY.used = ov.usage_today_seconds; TODAY.month_used = ov.usage_month_seconds;
     TODAY.cost = hi(ov.est_cost_today_usd); TODAY.month_cost = hi(ov.est_cost_month_usd);
     TODAY.lease_streams_active = ov.leases_active; TODAY.lease_cap = ov.leases_capacity;
+    TODAY.capacity_full_24h = typeof ov.capacity_full_24h === 'number' ? ov.capacity_full_24h : null;
     D.pause.level = ov.service ? ov.service.level : 0; D.pause.reason = (ov.service && ov.service.source) || '';
     X.blocked_v1 = !!(ov.blocked_v1 && ov.blocked_v1.effective);
     X.env_block = !!(ov.blocked_v1 && ov.blocked_v1.env);
     X.backend = ov.backend === 'real' ? 'real' : 'simulated';
     live.overview = ov; live.health = health; live.healthAt = Date.now();
+    await loadAnalytics();
     live.notMeasured = (health && health.not_measured) || [];
     if (bud) {
       live.budgetVersion = bud.version;
       D.budget.budget_day_usd = bud.day_usd; D.budget.budget_month_usd = bud.month_usd;
       D.budget.price_low_usd_per_hour = bud.pricing.low_usd_per_hour; D.budget.price_high_usd_per_hour = bud.pricing.high_usd_per_hour;
+      D.budget.balance = bud.balance_note ? { usd: bud.balance_note.usd, noted_at: fDMHM(bud.balance_note.noted_at), est_remaining_usd: bud.balance_note.est_remaining_usd } : null;
     } else if (ov.budget) { D.budget.budget_day_usd = ov.budget.day_usd; D.budget.budget_month_usd = ov.budget.month_usd; }
     if (qd) live.quotaVersion = qd.version;
     if (qd) X.quota_default = { cap_day_seconds: qd.cap_day_seconds, cap_month_seconds: qd.cap_month_seconds, cap_warn_ratio: qd.cap_warn_ratio, H_trial: qd.trial_seconds, admin_quota_multiplier: qd.admin_quota_multiplier };
@@ -403,6 +422,11 @@
   const ref = (x) => encodeURIComponent(x);
   const money = (v) => { const t = String(v).trim().replace(/\s/g, ''); return t.indexOf(',') >= 0 ? t.replace(/\./g, '').replace(',', '.') : t; };
   const noteFor = (v) => (v['f-n'] ? { note: v['f-n'].trim() } : {});
+
+  realAction('balance.edit', null, (v) => {
+    const t = new Date(); const asOf = new Date(t.getTime() - 1000).toISOString().replace(/\.\d+Z$/, 'Z');
+    return act(() => send('PUT', '/balance-note', Object.assign({ balance_usd: money(v['f-b']), as_of: asOf }, noteFor(v))), 'Đã lưu số dư Soniox nhập tay.');
+  });
 
   realAction('lease.terminate', (cfg) => {
     cfg.fields = [
@@ -707,4 +731,14 @@
   window.addEventListener('hashchange', () => { if (live.me && route() !== 'dang-nhap') refresh(false); });
   function route() { return R.route(); }
   refresh(true);
+  // AC-AD13.2: giao dien tu lam moi suc khoe (va so lieu phan tich) moi 15 giay tren man Tong quan, khong can bam.
+  live.healthMs = 15000;
+  setInterval(async () => {
+    if (!live.me || busy || document.hidden || route() !== 'tong-quan') return;
+    try { const h = await soft('/health'); if (h) { live.health = h; live.healthAt = Date.now(); live.notMeasured = h.not_measured || []; } } catch (e) { /* giu so cu: nhan "du lieu cu" tu hien */ }
+    await loadAnalytics();
+    // Chi thay khoi suc khoe + phan tich, khong ve lai ca man hinh (giu nguyen tieu diem, cuon, o dang nhap).
+    const box = document.getElementById('hv-box');
+    if (box && route() === 'tong-quan') box.outerHTML = R.homeHealthHtml();
+  }, live.healthMs);
 })();

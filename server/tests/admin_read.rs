@@ -753,6 +753,7 @@ fn xuat_du_lieu_that_cho_kiem_giao_dien() {
         "/config/revenue",
         "/revenue-entries?page_size=100",
         "/analytics/revenue",
+        "/analytics/summary?keys=seconds_eff,accounts_deleted",
         "/auth-failures?page_size=100",
         "/auth-failures/hourly",
     ]

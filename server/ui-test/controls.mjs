@@ -111,6 +111,7 @@ async function audit(c, route, tabKey) {
         const before = await snap(c); const was = await loc.isChecked();
         await loc.setChecked(!was, { force: true }); await c.page.waitForTimeout(250); const after = await snap(c);
         await loc.setChecked(was, { force: true }).catch(() => {});
+        await c.page.waitForTimeout(800); // loc o may chu (AD14.7): doi danh sach tai lai truoc khi di tiep
         add(c.role, route, 'input', label, before !== after ? 'OK' : 'GIA', before !== after ? 'loc doi bang' : 'tich ma khong doi gi');
         continue;
       }

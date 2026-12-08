@@ -126,6 +126,22 @@ fn may_chu_dashboard_that_cho_playwright() {
         }
     });
 
+    // M11a: 9 lan bi tu choi vi day trong 24 gio (AD09.2, X>=8 hien chu canh bao) va 3 lease da ket thuc dung ba nguon giay khac nhau trong ngay (AD21.3: tron nguon).
+    svc.with_db(|c| {
+        for i in 0..9 {
+            c.execute("INSERT INTO capacity_event (at) VALUES (?1)", [now - 60 - i]).unwrap();
+        }
+        let day0 = now - now % 86_400;
+        for (i, (prov, rep, obs)) in [(600i64, 0i64, 0i64), (0, 200, 0), (0, 0, 200)].into_iter().enumerate() {
+            c.execute(
+                "INSERT INTO lease (id, account_id, device_id, reserved_seconds, charged_seconds, provider_seconds, provisional_seconds, reported_seconds, reconnect_count, state, backend, key_prefix, started_at, ended_at)
+                 VALUES (?1, NULL, NULL, 3600, 0, ?2, 0, ?3, 0, 'ended', 'simulated', 'k', ?4, ?5)",
+                rusqlite::params![format!("m11a-{i}"), prov, rep, day0 + 5 + i as i64, day0 + 5 + i as i64 + prov.max(rep).max(obs)],
+            )
+            .unwrap();
+        }
+    });
+
     // Tai khoan app THAT (dang nhap nha cung cap gia) va lease THAT qua dich vu: tao day du hang, ca chu ky han muc.
     let mut refs = serde_json::Map::new();
     let mut lease_a4 = String::new();
@@ -140,6 +156,19 @@ fn may_chu_dashboard_that_cho_playwright() {
             lease_a4 = r["lease_id"].as_str().unwrap().to_string();
         }
     }
+
+    // M11a (AD14.7): tai khoan a2 da dung 85% han muc ngay hom nay (lease da ket thuc, giay do nha cung cap), a1 va a4 chua dung.
+    svc.with_db(|c| {
+        let cap: i64 = c.query_row("SELECT cap_day_seconds FROM quota_default WHERE id = 1", [], |r| r.get(0)).unwrap();
+        let acct: String = c.query_row("SELECT id FROM account WHERE opaque_ref = ?1", [refs["a2"].as_str().unwrap()], |r| r.get(0)).unwrap();
+        let day0 = now - now % 86_400;
+        c.execute(
+            "INSERT INTO lease (id, account_id, device_id, reserved_seconds, charged_seconds, provider_seconds, provisional_seconds, reported_seconds, reconnect_count, state, backend, key_prefix, started_at, ended_at)
+             VALUES ('m11a-q', ?1, NULL, 36000, 0, ?2, 0, 0, 0, 'ended', 'simulated', 'k', ?3, ?4)",
+            rusqlite::params![acct, cap * 85 / 100, day0 + 9, day0 + 9 + cap * 85 / 100],
+        )
+        .unwrap();
+    });
 
     let h = rlt_account_server::http::serve_admin(admin.clone(), &format!("127.0.0.1:{port}"), None).expect("mo cong dashboard");
     std::fs::write(

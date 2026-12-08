@@ -144,6 +144,7 @@
     'pause.3': ['owner', 'admin'],
     'resume': ['owner', 'admin'],
     'budget.edit': ['owner'],
+    'balance.edit': ['owner'],
     'alert.edit': ['owner'],
     'alert.snooze': ['owner', 'admin'],
   };
@@ -380,6 +381,18 @@
           { id: 'f-r', type: 'textarea', label: 'Lý do', field: 'reason', req: 'Nhập lý do (từ 5 ký tự)', minlen: 5 }],
         confirm: 'Lưu trần chi',
         onConfirm(v) { const d = num(v['f-d']), m = num(v['f-m']); if (d > 0) D.budget.budget_day_usd = d; if (m > 0) D.budget.budget_month_usd = m; rerender('h1'); toast('Đã lưu trần chi (mô phỏng).'); },
+      }, el);
+    },
+    'balance.edit'(ds, el) {
+      const num = (v) => { const x = parseFloat(String(v).replace(',', '.')); return isFinite(x) ? x : NaN; };
+      window.RLT.openDialog({
+        title: 'Nhập số dư Soniox', icon: 'wallet',
+        body: '<p>Số dư do bạn đọc ở trang Soniox rồi nhập tay, tính tại thời điểm bấm lưu. Dashboard chỉ trừ chi tiêu ước tính từ lúc đó để ra số còn lại ước tính; đây không phải số dư thật. Mọi lần nhập đều ghi nhật ký.</p>',
+        fields: [
+          { id: 'f-b', type: 'text', mode: 'decimal', label: 'Số dư (USD)', field: 'balance_usd', req: 'Số dư là số không âm', validate: (v) => (num(v) >= 0 ? '' : 'Nhập số không âm') },
+          { id: 'f-n', type: 'textarea', label: 'Ghi chú (tùy chọn)', field: 'note' }],
+        confirm: 'Lưu số dư',
+        onConfirm() { window.RLT.toast('Đã lưu số dư (mô phỏng).'); },
       }, el);
     },
     'alert.snooze'(ds, el) {
