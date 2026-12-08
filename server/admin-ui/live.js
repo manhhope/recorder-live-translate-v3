@@ -9,7 +9,7 @@
   'use strict';
   const R = RLT, X = R.X, D = R.D, S = R.S, TODAY = R.TODAY, SEED = R.SEED, SERIES = R.SERIES, esc = R.esc;
   const API = '/admin/api/v1';
-  const live = { me: null, detail: {}, notMeasured: [], error: null, ready: false, audit: { total: 0, page: 1, size: 50, actors: {}, error: null } };
+  const live = { me: null, detail: {}, notMeasured: [], error: null, ready: false, audit: { total: 0, page: 1, size: 50, actors: {}, error: null }, fails: { total: 0, hourly: [], error: null } };
   window.RLT_LIVE = live;
 
   /* ---------- Goi API ---------- */
@@ -192,11 +192,15 @@
   function fillFailures(f, h) {
     const rows = (f ? f.items : []).map((x) => ({ occurred_at: fISOLocal(x.last_at), source: x.place, error_code: x.code, email: x.email, client_origin: x.source || 'không rõ, sau proxy', count: x.count }));
     SEED.FAILED.splice(0, SEED.FAILED.length, ...rows);
-    if (h && SEED.FAIL_HOURLY) {
-      const v = (h.items || []).map((i) => (i.app || 0) + (i.dashboard || 0));
-      SEED.FAIL_HOURLY.splice(0, SEED.FAIL_HOURLY.length, ...v);
-    }
+    live.fails.total = f ? f.total : 0;
+    if (h) live.fails.hourly = h.items || [];
   }
+  // Bo loc man dang nhap that bai (M9, AC-AD17): loc theo ma loi va noi xay ra o MAY CHU, khong cat bot 100 dong dau o trinh duyet.
+  const failQs = (F) => ['page_size=100'].concat(F.src ? ['place=' + encodeURIComponent(F.src)] : [], F.code ? ['code=' + encodeURIComponent(F.code)] : []).join('&');
+  live.queryFailures = async function (F) {
+    try { fillFailures(await get('/auth-failures?' + failQs(F))); live.fails.error = null; } catch (e) { live.fails.error = 'Không tải được danh sách, thử lại.'; }
+    R.rerender();
+  };
 
   function fillTrend(usage35, priceHigh) {
     // Chuoi ngay UTC lien tuc, ngay khong co lease = 0 giay that (khong phai thieu so lieu).
@@ -243,7 +247,7 @@
     const [ov, bud, svc, qd, acc, accDel, ls, rules, rcp, rst, al, vers, feats, blk, health, usage35, audit, fails, failsH] = await Promise.all([
       get('/overview'), soft('/budget'), soft('/service'), soft('/config/quota-defaults'), get('/accounts?page_size=100&sort=created_at&dir=desc'), soft('/accounts?status=deleted&page_size=100'),
       get('/leases?state=active&page_size=100'), soft('/alerts/rules'), soft('/alerts/recipients'), soft('/alerts/settings'), soft('/allowlist'), soft('/app-versions'), soft('/features'), soft('/blocked-v1'), soft('/health'),
-      get('/usage?by=day&from=' + ymdUtc(-34) + '&to=' + ymdUtc(0)), ...(role === 'viewer' ? [null, null, null] : [soft('/audit?' + auditQs((S.ui && S.ui.nk) || {}).concat(['page=' + live.audit.page, 'page_size=50']).join('&')), soft('/auth-failures?page_size=100'), soft('/auth-failures/hourly')]),
+      get('/usage?by=day&from=' + ymdUtc(-34) + '&to=' + ymdUtc(0)), ...(role === 'viewer' ? [null, null, null] : [soft('/audit?' + auditQs((S.ui && S.ui.nk) || {}).concat(['page=' + live.audit.page, 'page_size=50']).join('&')), soft('/auth-failures?' + failQs((S.ui && S.ui.fl) || {})), soft('/auth-failures/hourly')]),
     ]);
     // So lieu tong quan
     const hi = (o) => (o && o.high != null ? o.high : null);

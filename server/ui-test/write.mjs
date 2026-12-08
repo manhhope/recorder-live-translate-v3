@@ -23,10 +23,12 @@ const child = spawn('cargo', ['test', '--test', 'admin_ui_live', '--', '--nocapt
 let childLog = '';
 child.stdout.on('data', (d) => { childLog += d; });
 child.stderr.on('data', (d) => { childLog += d; });
-const childExit = new Promise((r) => child.on('exit', r));
+let childDead = false;
+const childExit = new Promise((r) => child.on('exit', (code) => { childDead = true; r(code); }));
 const live = await (async () => {
   for (let i = 0; i < 600; i++) {
     if (fs.existsSync(path.join(dir, 'live.json'))) return JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8'));
+    if (childDead) { console.error(childLog.slice(-3000)); throw new Error('may chu that thoat truoc khi len'); }
     await new Promise((r) => setTimeout(r, 500));
   }
   console.error(childLog.slice(-3000)); throw new Error('may chu that khong len sau 5 phut');

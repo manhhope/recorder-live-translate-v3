@@ -176,7 +176,7 @@
   const hashParts = () => (location.hash || '').replace(/^#\/?/, '').split('?')[0].split('/');
   const route = () => { const r = hashParts()[0]; return ROUTES.indexOf(r) >= 0 ? r : 'tong-quan'; };
   const param = () => decodeURIComponent(hashParts()[1] || '');
-  const UTCNOTE = '00:00 UTC = 02:00 giờ của bạn (Maputo, UTC+2, mô phỏng)';
+  const UTCNOTE = '00:00 UTC = 02:00 giờ của bạn (Maputo, UTC+2)';
 
 
   const ICONS = {

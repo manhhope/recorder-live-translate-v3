@@ -115,6 +115,15 @@ fn may_chu_dashboard_that_cho_playwright() {
         c.execute("INSERT INTO alert_recipient (id, display_name, channel, address, min_level, active, created_at, updated_at) VALUES ('rc1', 'Chu', 'email', 'chu@example.test', 'T', 1, 1, 1)", []).unwrap();
         c.execute("INSERT INTO app_version_policy (platform, latest_version, recommended_min_version, required_min_version, latest_key, recommended_min_key, required_min_key, updated_at) VALUES ('windows', '3.1.0', '3.0.0', '2.9.0', 3001000, 3000000, 2009000, 1)", []).unwrap();
         c.execute("INSERT INTO feature_flag (feature_key, enabled, reason, updated_at) VALUES ('drive_sync', 0, 'tam tat', 5)", []).unwrap();
+        // Dang nhap that bai mau (app va dashboard) trong 24 gio gan nhat de man AD-S12 co du lieu that de loc.
+        for (i, (scope, code, email, secs)) in [("app", "invalid_token", None, 600), ("app", "invalid_token", None, 4000), ("dashboard", "admin_not_allowed", Some("la@example.test"), 7300), ("app", "rate_limited", Some("u1@example.test"), 100)].into_iter().enumerate() {
+            let at = now - secs;
+            c.execute(
+                "INSERT INTO admin_login_failure (scope, code, email, email_key, source, minute_bucket, count, first_at, last_at) VALUES (?1, ?2, ?3, ?4, '', ?5, ?6, ?7, ?7)",
+                rusqlite::params![scope, code, email, email.unwrap_or(""), at - at % 60 + i as i64 * 60, (i as i64) + 1, at],
+            )
+            .unwrap();
+        }
     });
 
     // Tai khoan app THAT (dang nhap nha cung cap gia) va lease THAT qua dich vu: tao day du hang, ca chu ky han muc.

@@ -247,26 +247,28 @@
   SC['dang-nhap-loi'] = function () {
     if (!R.can('failure.view')) return { code: 'AD-S12', body: H.gateBox({ why: 'role', title: 'Chỉ chủ và quản trị xem nhật ký đăng nhập thất bại', hint: 'Vai viewer bị từ chối (AC-AD17.6). Nhờ owner hoặc admin.' }) };
     const F = S.ui.fl = S.ui.fl || {};
-    const base = SEED.FAILED, list = base.filter((r) => (!F.code || r.error_code === F.code) && (!F.src || r.source === F.src));
-    // 24 giờ gần nhất: ô 0 = 19:00 hôm qua, ô 23 = 18:00 hôm nay (giờ Maputo). Đếm từ chính các dòng đã gộp để biểu đồ và bảng luôn khớp.
-    const hours = new Array(24).fill(0);
-    list.forEach((r) => { const d = +r.occurred_at.slice(8, 10), h = +r.occurred_at.slice(11, 13); const idx = d === 7 ? h + 5 : h - 19; if (idx >= 0 && idx < 24) hours[idx] += r.count; });
+    const LV = window.RLT_LIVE, FL = LV && LV.fails ? LV.fails : { total: 0, hourly: [], error: null };
+    const list = SEED.FAILED; // may chu da loc theo ma loi va noi xay ra
+    // 24 giờ gần nhất từ máy chủ (/auth-failures/hourly, giờ UTC), đổi sang giờ Maputo (UTC+2). Biểu đồ lọc được theo nơi xảy ra, không lọc theo mã lỗi (API không gộp theo mã).
+    const hrs = FL.hourly.slice(-24);
+    const hours = hrs.length ? hrs.map((x) => (F.src === 'app' ? x.app : F.src === 'dashboard' ? x.dashboard : x.app + x.dashboard)) : new Array(24).fill(0);
+    const hlab = hrs.map((x) => p2((+x.hour_start.slice(11, 13) + 2) % 24) + ':00');
     const tot = hours.reduce((s, v) => s + v, 0), mx = Math.max(4, Math.ceil(Math.max.apply(null, hours) / 4) * 4);
-    const lab = (i) => p2((19 + i) % 24) + ':00';
-    const chart = H.bars(hours, { max: mx, yfmt: (v) => n(v), tip: (i, v) => lab(i) + ' đến ' + p2((20 + i) % 24) + ':00: ' + v + ' lần thất bại', ticks: (i) => (i % 3 === 0 ? lab(i) : ''), today: 23, alt: 'Biểu đồ cột số lần đăng nhập thất bại theo giờ trong 24 giờ gần nhất, tổng ' + tot + ' lần. Cột giờ hiện tại vẽ nét đứt vì chưa trọn giờ. Đọc số liệu chi tiết ở bảng bên dưới.' });
+    const lab = (i) => hlab[i] || '';
+    const chart = H.bars(hours, { max: mx, yfmt: (v) => n(v), tip: (i, v) => lab(i) + ' đến ' + p2(((+lab(i).slice(0, 2)) + 1) % 24) + ':00: ' + v + ' lần thất bại', ticks: (i) => (i % 3 === 0 ? lab(i) : ''), today: 23, alt: 'Biểu đồ cột số lần đăng nhập thất bại theo giờ trong 24 giờ gần nhất, tổng ' + tot + ' lần. Cột giờ hiện tại vẽ nét đứt vì chưa trọn giờ. Đọc số liệu chi tiết ở bảng bên dưới.' });
     const opt = (list2, cur, fmt) => list2.map((v) => '<option value="' + v + '"' + (cur === v ? ' selected' : '') + '>' + esc(fmt ? fmt(v) : v) + '</option>').join('');
     const rows = list.map((r) => '<tr><td class="mono nw">' + r.occurred_at.slice(8, 10) + '/' + r.occurred_at.slice(5, 7) + ' ' + r.occurred_at.slice(11) + '</td><td><span class="chip">' + (r.source === 'app' ? 'app' : 'dashboard') + '</span></td><td class="mono">' + r.error_code + '<br><span class="mut sm">' + esc(ERR[r.error_code] || '') + '</span></td><td>' + (r.email ? esc(r.email) : '<span class="mut">không có (id_token chưa qua kiểm chữ ký)</span>') + '</td><td class="mut">' + esc(r.client_origin) + '</td><td class="num">' + (r.count > 1 ? n(r.count) + ' lần gộp' : '1 lần') + '</td></tr>').join('');
     const ok = '<section class="grid g21"><article class="card"><h2>' + L('Thất bại theo giờ, 24 giờ gần nhất', 'failed_login_hourly') + '</h2>' + chart +
-      '<p class="mut sm">Giờ Maputo (UTC+2). Tổng <b>' + tot + '</b> lần trong 24 giờ' + (F.code || F.src ? ' (đã lọc)' : '') + '. Cột nét đứt là giờ chưa trọn (đến 18:27). Trục tung bắt đầu từ 0.</p></article>' +
+      '<p class="mut sm">Giờ Maputo (UTC+2). Tổng <b>' + tot + '</b> lần trong 24 giờ' + (F.src ? ' (đã lọc theo nơi xảy ra)' : '') + '. Cột nét đứt là giờ hiện tại, chưa trọn giờ.' + (F.code ? ' Biểu đồ không lọc theo mã lỗi.' : '') + ' Trục tung bắt đầu từ 0.</p></article>' +
       '<article class="card"><h2>Quy tắc ghi</h2><ul class="bul"><li><b>Gộp:</b> cùng (nơi, mã lỗi, email) trong cùng một phút thành một dòng có bộ đếm.</li><li><b>Giữ:</b> 30 ngày và tối đa 10.000 dòng, vượt thì xóa dòng cũ nhất.</li><li><b>Nỗ lực tốt nhất:</b> ghi lỗi thì không đổi kết quả đăng nhập (khác với nhật ký kiểm toán).</li><li><b>Không lưu</b> id_token, mã, nonce. Email chỉ hiện khi token đã qua kiểm chữ ký.</li><li>Luật R-20 đến R-22 dùng dữ liệu này (<a class="lk" href="#/canh-bao">xem cảnh báo</a>).</li></ul></article></section>' +
-      '<section class="card"><div class="toolbar"><label class="fl"><span>Mã lỗi</span><select id="fl-code" class="fld"><option value="">Tất cả mã</option>' + opt(Object.keys(ERR), F.code) + '</select></label><label class="fl"><span>Nơi xảy ra</span><select id="fl-src" class="fld"><option value="">App và dashboard</option>' + opt(['app', 'dashboard'], F.src) + '</select></label><span class="cnt" aria-live="polite">' + list.length + ' dòng gộp</span></div>' +
+      '<section class="card"><div class="toolbar"><label class="fl"><span>Mã lỗi</span><select id="fl-code" class="fld"><option value="">Tất cả mã</option>' + opt(Object.keys(ERR), F.code) + '</select></label><label class="fl"><span>Nơi xảy ra</span><select id="fl-src" class="fld"><option value="">App và dashboard</option>' + opt(['app', 'dashboard'], F.src) + '</select></label><span class="cnt" aria-live="polite">' + FL.total + ' dòng gộp' + (list.length < FL.total ? ' (đang xem ' + list.length + ' dòng mới nhất)' : '') + '</span></div>' + (FL.error ? '<p class="err sm" role="alert">' + esc(FL.error) + '</p>' : '') +
       '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng đăng nhập thất bại, cuộn ngang được"><table class="t"><caption class="sr">Đăng nhập thất bại đã gộp theo phút, mới nhất trước</caption><thead><tr>' + [['occurred_at', 'Thời điểm (Maputo)'], ['source', 'Nơi'], ['error_code', 'Mã lỗi'], ['email', 'Email'], ['client_origin', 'Nguồn kết nối'], ['count', 'Số lần']].map((c) => '<th scope="col">' + L(c[1], c[0]) + '</th>').join('') + '</tr></thead><tbody>' + (rows || '<tr><td colspan="6" class="mut">Không có lần thất bại nào khớp bộ lọc.</td></tr>') + '</tbody></table></div>' +
       '<p class="mut sm"><span class="tag est">ĐỀ XUẤT</span> Nguồn kết nối ghi "không rõ, sau proxy" cho đến khi có IP thật (F20). <span class="tag mo">MÔ PHỎNG</span></p></section>';
     return {
       code: 'AD-S12', body: R.stateWrap({ ok, skeleton: '<section class="grid g21"><article class="card">' + sk(220) + '</article><article class="card">' + sk(220) + '</article></section>', emptyTitle: 'Chưa có lần đăng nhập thất bại nào', emptyHint: 'Trong 30 ngày qua không ai đăng nhập sai. Dòng đầu tiên sẽ hiện ở đây khi có lỗi.' }),
       after(app) {
         const c = app.querySelector('#fl-code'), s = app.querySelector('#fl-src'); if (!c) return;
-        c.addEventListener('change', () => { F.code = c.value; R.rerender(null, '#fl-code'); }); s.addEventListener('change', () => { F.src = s.value; R.rerender(null, '#fl-src'); });
+        c.addEventListener('change', () => { F.code = c.value; LV.queryFailures(F).then(() => { const e = document.getElementById('fl-code'); if (e) e.focus(); }); }); s.addEventListener('change', () => { F.src = s.value; LV.queryFailures(F).then(() => { const e = document.getElementById('fl-src'); if (e) e.focus(); }); });
       },
     };
   };

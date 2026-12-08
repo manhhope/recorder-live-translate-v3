@@ -86,7 +86,7 @@
     }).join('');
     const dayP = ratio(TODAY.cost, D.budget.budget_day_usd), monP = ratio(TODAY.month_cost, D.budget.budget_month_usd);
     const ok = '<section class="grid g6" aria-label="Chỉ số chính, so sánh N-1 và N-7">' + tiles + '</section>' +
-      '<p class="note-est wide"><span class="tag mo">MÔ PHỎNG</span> N là hôm nay <b>tính đến 18:27, chưa hết ngày</b>, nên so với N-1 và N-7 (đủ ngày) thường lệch lên. Mốc so sánh bằng 0 hiện <b>mới</b> hoặc <b>n/a</b>. Chi phí tăng là <span class="t-bad">xấu</span>, doanh thu và khách hàng tăng là <span class="t-good">tốt</span>, giây dùng trung tính.</p>' +
+      '<p class="note-est wide"><span class="tag mo">MÔ PHỎNG</span> N là hôm nay <b>tính đến ' + new Date(Date.now() + 2 * 3600 * 1000).toISOString().slice(11, 16) + ' (UTC+2), chưa hết ngày</b>, nên so với N-1 và N-7 (đủ ngày) thường lệch lên. Mốc so sánh bằng 0 hiện <b>mới</b> hoặc <b>n/a</b>. Chi phí tăng là <span class="t-bad">xấu</span>, doanh thu và khách hàng tăng là <span class="t-good">tốt</span>, giây dùng trung tính.</p>' +
       '<section class="grid g2"><article class="card"><h2>' + L('Giây dùng theo ngày, 14 ngày', 'used_seconds_day') + '</h2>' + lineChart('used_seconds_day', { max: 48000, cap: Math.round((D.budget.budget_day_usd / D.budget.price_high_usd_per_hour) * 3600), capLabel: 'trần ngày ' + n(Math.round((D.budget.budget_day_usd / D.budget.price_high_usd_per_hour) * 3600)) + ' giây' }) + legend('trần chi ngày quy ra giây') + '</article>' +
       '<article class="card"><h2>' + L('Doanh thu ước tính theo ngày, 14 ngày', 'est_revenue_usd_day') + ' <span class="tag est">ƯỚC TÍNH</span></h2>' + (gate ? gateBox(gate) : lineChart('est_revenue_usd_day', { max: 12, dec: 0 }) + legend('')) + '</article></section>' +
       '<section class="grid g21"><article class="card"><h2>So sánh hôm nay với N-1 và N-7</h2><div class="tscroll" tabindex="0" role="region" aria-label="Bảng so sánh, cuộn ngang được"><table class="t"><caption class="sr">So sánh sáu chỉ số của hôm nay (N) với hôm qua (N-1) và bảy ngày trước (N-7), kèm chênh tuyệt đối, phần trăm và đánh giá</caption><thead><tr><th scope="col">Chỉ số</th><th scope="col" class="num">N 07/12</th><th scope="col" class="num">N-1 06/12</th><th scope="col" class="num">So N-1 (tuyệt đối, %)</th><th scope="col" class="num">N-7 30/11</th><th scope="col" class="num">So N-7 (tuyệt đối, %)</th><th scope="col">Đánh giá</th><th scope="col">14 ngày</th></tr></thead><tbody>' + rows + '</tbody></table></div>' + noteEst() + '</article>' +
@@ -97,7 +97,8 @@
   }
 
   function sTaiKhoan() {
-    const acc = D.accounts, CAP = 10800;
+    const acc = D.accounts, CAP = (X.quota_default && X.quota_default.cap_day_seconds) || 10800;
+    const accTotal = (window.RLT_LIVE && window.RLT_LIVE.accountsTotal != null) ? window.RLT_LIVE.accountsTotal : acc.length;
     const rows = acc.map((a) => {
       const p = ratio(a.used_seconds_today, CAP), del = a.status === 'deleted';
       const stChip = del ? '<span class="chip">' + ic('trash') + 'Đã xóa</span>' : '<span class="chip ' + (a.status === 'locked' ? 'bad' : 'ok') + '">' + ic(a.status === 'locked' ? 'lock' : 'check') + (a.status === 'locked' ? 'Đã khóa' : 'Hoạt động') + '</span>';
@@ -107,10 +108,10 @@
     const sT = acc.reduce((s, a) => s + a.used_seconds_today, 0), sM = acc.reduce((s, a) => s + a.used_seconds_month, 0);
     const ok = '<div class="toolbar"><label class="fl"><span>Tìm email hoặc mã</span><input id="q" type="search" class="fld" autocomplete="off" placeholder="vd lan.pham"></label>' +
       '<label class="fl"><span>Trạng thái</span><select id="fst" class="fld"><option value="">Tất cả</option><option value="active">Hoạt động</option><option value="locked">Đã khóa</option><option value="deleted">Đã xóa</option></select></label>' +
-      '<label class="ck"><input id="f80" type="checkbox"><span>Từ 80% hạn mức ngày (' + n(CAP) + ' giây)</span></label><span class="cnt" aria-live="polite" id="cnt">' + acc.length + ' trên 47 tài khoản</span>' +
+      '<label class="ck"><input id="f80" type="checkbox"><span>Từ 80% hạn mức ngày (' + n(CAP) + ' giây)</span></label><span class="cnt" aria-live="polite" id="cnt">' + acc.length + ' trên ' + accTotal + ' tài khoản' + (acc.length < accTotal ? ' (đã tải ' + acc.length + ' mới nhất)' : '') + '</span>' +
       '<span class="sp"></span>' + R.actBtn('sessions.revoke_all', 'Thu hồi mọi phiên', 'data-act="sessions.revoke_all"', 'sm', 'stop') + '</div>' +
       '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng tài khoản, cuộn ngang được"><table class="t" id="acct"><caption class="sr">Danh sách tài khoản, mười ba dòng đầu theo giây dùng hôm nay, gồm một tài khoản đã xóa</caption><thead><tr>' + [['account_ref', 'Mã'], ['email', 'Email'], ['plan', 'Gói'], ['status', 'Trạng thái'], ['created_at', 'Tạo'], ['last_seen_at', 'Thấy lần cuối'], ['device_count', 'Máy'], ['has_active_lease', 'Lease'], ['used_seconds_today', 'Hôm nay (giây)'], ['used_seconds_month', 'Tháng (giây)'], ['in_allowlist', 'Allowlist']].map((c, i) => '<th scope="col"' + (i === 6 || i === 8 || i === 9 ? ' class="num"' : '') + '>' + L(c[1], c[0]) + '</th>').join('') + '<th scope="col">Thao tác</th></tr></thead><tbody>' + rows + '</tbody><tfoot><tr><th scope="row" colspan="8">Cộng 13 dòng đang hiện (34 tài khoản còn lại: 0 giây hôm nay, dữ liệu mẫu)</th><td class="num">' + n(sT) + '</td><td class="num">' + n(sM) + '</td><td colspan="2"></td></tr></tfoot></table></div>' +
-      '<p class="mut sm">MÔ PHỎNG. Hạn mức ngày mặc định 3 giờ (10.800 giây). Tổng hôm nay khớp ' + n(TODAY.used) + ' giây ở màn Tổng quan, tổng tháng khớp ' + n(TODAY.month_used) + ' giây.</p>';
+      '<p class="mut sm">Hạn mức ngày mặc định ' + n(CAP) + ' giây (' + Math.round(CAP / 36) / 100 + ' giờ). Tổng hôm nay khớp ' + n(TODAY.used) + ' giây ở màn Tổng quan, tổng tháng khớp ' + n(TODAY.month_used) + ' giây.</p>';
     return { code: 'AD-S03', body: R.stateWrap({ ok, skeleton: [1, 2, 3, 4, 5, 6, 7, 8].map(() => sk(26)).join(''), emptyTitle: 'Chưa có tài khoản nào', emptyHint: 'Thêm email vào allowlist rồi mời người dùng đăng nhập bằng Google.' }) };
   }
 
@@ -153,8 +154,7 @@
         const sw = R.can('alert.edit') ? '<button type="button" role="switch" class="sw" aria-checked="' + r.enabled + '" aria-label="Bật luật ' + r.rule_id + '" data-act="rule.toggle" data-id="' + r.rule_id + '"><i></i></button>' : '<button type="button" role="switch" class="sw is-locked" aria-checked="' + r.enabled + '" aria-disabled="true" aria-label="Bật luật ' + r.rule_id + ' (khóa)" data-deny="' + esc(R.denyWhy('alert.edit')) + '"><i></i></button>';
         return '<tr><td class="mono">' + r.rule_id + '</td><td>' + esc(r.rule_name) + '</td><td class="mono">' + esc(r.threshold) + '</td><td><span class="chip lv-' + r.level + '">' + r.level + ' ' + LVN[r.level] + '</span></td><td>' + sw + ' <span class="mut sm">' + (r.enabled ? 'bật' : 'tắt') + '</span></td><td>' + (r.snoozed ? '<span class="chip warn">im lặng ' + r.snoozed + ' giờ</span> ' : '') + R.actBtn('alert.snooze', 'Tạm im lặng', 'data-act="alert.snooze" data-id="' + r.rule_id + '"', 'sm', 'bell-off') + '</td></tr>';
       }).join('');
-      panel = '<div class="banner err" role="alert">' + ic('alert') + '<div><b>Lỗi gửi cảnh báo mẫu:</b> gửi thử Zalo qua Javis tới Quản trị viên A thất bại lúc 06/12 22:10 (MÔ PHỎNG). Kiểm tra kết nối Javis ở tab Người nhận.</div></div>' +
-        '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng luật, cuộn ngang được"><table class="t"><caption class="sr">Luật cảnh báo</caption><thead><tr>' + [['rule_id', 'Mã'], ['rule_name', 'Tên luật'], ['threshold', 'Ngưỡng'], ['level', 'Mức'], ['enabled', 'Bật']].map((c) => '<th scope="col">' + L(c[1], c[0]) + '</th>').join('') + '<th scope="col">' + L('Tạm im lặng', 'snooze_hours') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
+      panel = '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng luật, cuộn ngang được"><table class="t"><caption class="sr">Luật cảnh báo</caption><thead><tr>' + [['rule_id', 'Mã'], ['rule_name', 'Tên luật'], ['threshold', 'Ngưỡng'], ['level', 'Mức'], ['enabled', 'Bật']].map((c) => '<th scope="col">' + L(c[1], c[0]) + '</th>').join('') + '<th scope="col">' + L('Tạm im lặng', 'snooze_hours') + '</th></tr></thead><tbody>' + rows + '</tbody></table></div>' +
         '<p class="mut sm">Sự kiện luôn báo tới owner, không tắt được: dừng toàn bộ bật, đăng nhập admin lạ, đổi trần chi, thu hồi mọi phiên.</p>';
     } else if (tab === 'nhan') {
       panel = '<div class="tscroll" tabindex="0" role="region" aria-label="Bảng người nhận"><table class="t"><caption class="sr">Người nhận cảnh báo</caption><thead><tr>' + [['recipient_name', 'Người nhận'], ['channel', 'Kênh'], ['address', 'Địa chỉ'], ['min_level', 'Mức tối thiểu']].map((c) => '<th scope="col">' + L(c[1], c[0]) + '</th>').join('') + '</tr></thead><tbody>' + R.RECIPIENTS.map((r) => '<tr><td>' + esc(r.recipient_name) + '</td><td>' + esc(r.channel) + '</td><td class="mono">' + esc(r.address) + '</td><td><span class="chip lv-' + r.min_level + '">' + r.min_level + ' ' + LVN[r.min_level] + '</span></td></tr>').join('') + '</tbody></table></div><div class="row">' + R.actBtn('alert.edit', 'Thêm người nhận', 'data-act="reset"', 'sm') + '</div>';
@@ -215,7 +215,8 @@
       const apply = () => {
         const t = q.value.trim().toLowerCase(), st = document.getElementById('fst').value, h = document.getElementById('f80').checked; let c = 0;
         document.querySelectorAll('#acct tbody tr').forEach((tr) => { const show = (!t || tr.dataset.text.indexOf(t) >= 0) && (!st || tr.dataset.st === st) && (!h || +tr.dataset.p >= 80); tr.hidden = !show; if (show) c++; });
-        document.getElementById('cnt').textContent = c + ' trên 47 tài khoản (đang hiện ' + c + ' dòng)';
+        const tot = (window.RLT_LIVE && window.RLT_LIVE.accountsTotal != null) ? window.RLT_LIVE.accountsTotal : D.accounts.length;
+        document.getElementById('cnt').textContent = c + ' trên ' + tot + ' tài khoản' + (D.accounts.length < tot ? ' (lọc trong ' + D.accounts.length + ' đã tải)' : '');
       };
       q.addEventListener('input', apply); document.getElementById('fst').addEventListener('change', apply); document.getElementById('f80').addEventListener('change', apply);
     }

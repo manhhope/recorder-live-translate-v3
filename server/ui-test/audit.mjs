@@ -17,10 +17,12 @@ const child = spawn('cargo', ['test', '--test', 'admin_ui_live', '--', '--nocapt
 let childLog = '';
 child.stdout.on('data', (d) => { childLog += d; });
 child.stderr.on('data', (d) => { childLog += d; });
-const childExit = new Promise((r) => child.on('exit', r));
+let childDead = false;
+const childExit = new Promise((r) => child.on('exit', (code) => { childDead = true; r(code); }));
 const live = await (async () => {
   for (let i = 0; i < 1200; i++) {
     if (fs.existsSync(path.join(dir, 'live.json'))) return JSON.parse(fs.readFileSync(path.join(dir, 'live.json'), 'utf8'));
+    if (childDead) { console.error(childLog.slice(-3000)); throw new Error('may chu that thoat truoc khi len'); }
     await new Promise((r) => setTimeout(r, 500));
   }
   console.error(childLog.slice(-3000)); throw new Error('may chu that khong len');
@@ -104,6 +106,27 @@ const settle = (c) => c.page.waitForTimeout(700);
   const lines = fs.readFileSync(file, 'utf8').split('\r\n').filter((l) => l);
   check('owner', 'xuat CSV chi chua dong dang loc (khong xuat het)', lines.length - 1 === want && want >= 1 && want < 60, `csv ${lines.length - 1} dong, may chu loc ${want}`);
   check('owner', 'khong loi JS trong trang', c.errs.length === 0, c.errs.join(' | '));
+  await c.ctx.close();
+}
+{
+  // AD-S12 (AC-AD17): loc theo ma loi va noi xay ra o may chu; bieu do theo gio la du lieu that.
+  const c = await open('admin');
+  await go(c, 'dang-nhap-loi');
+  const total = (await api(c, 'GET', '/auth-failures?page_size=1')).body.total;
+  const rowsF = () => c.page.locator('section.card table.t tbody tr').count();
+  const cntF = () => c.page.locator('section.card .toolbar .cnt').first().innerText();
+  check('admin', 'dang nhap that bai: dem khop tong cua may chu', (await cntF()).startsWith(total + ' dòng gộp') && total === 4, await cntF());
+  await c.page.selectOption('#fl-code', 'invalid_token'); await c.page.waitForTimeout(600);
+  const w1 = (await api(c, 'GET', '/auth-failures?code=invalid_token')).body.total;
+  check('admin', 'loc theo ma loi: may chu loc (invalid_token = 2 dong)', w1 === 2 && (await rowsF()) === 2 && (await cntF()).startsWith('2 dòng'), (await cntF()) + ' rows=' + (await rowsF()));
+  await c.page.selectOption('#fl-code', ''); await c.page.selectOption('#fl-src', 'dashboard'); await c.page.waitForTimeout(600);
+  check('admin', 'loc theo noi xay ra: dashboard = 1 dong', (await rowsF()) === 1 && (await cntF()).startsWith('1 dòng'), await cntF());
+  const sum = await c.page.evaluate(() => (document.querySelector('section.grid .card p.mut') || {}).textContent || '');
+  check('admin', 'bieu do theo gio dung so that (dong dashboard mau co count 3) va khong con chu "18:27" gia', sum.includes('Tổng 3 lần') && !sum.includes('18:27'), sum);
+  await c.page.selectOption('#fl-src', ''); await c.page.waitForTimeout(600);
+  const sumAll = await c.page.evaluate(() => (document.querySelector('section.grid .card p.mut') || {}).textContent || '');
+  check('admin', 'bieu do tong = tong "count" that (1+2+3+4 = 10 lan)', sumAll.includes('Tổng 10 lần'), sumAll);
+  check('admin', 'khong loi JS trong trang', c.errs.length === 0, c.errs.join(' | '));
   await c.ctx.close();
 }
 {
