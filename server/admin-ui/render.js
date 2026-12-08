@@ -97,6 +97,21 @@
     if (x) return 'gồm nhiều nguồn: ' + x.reconciled_pct + '% reconciled, ' + x.reported_pct + '% reported, ' + x.observed_pct + '% observed';
     return m.source_label ? 'nguồn ' + m.source_label : '';
   }
+  // AD23.4/AD23.5: so voi hom qua, mui ten + dau bang chu, mau theo polarity; so chua tron/tai dung thi mo (muted) kem nhan.
+  function anDelta(m, id) {
+    if (!m) return '';
+    const micro = m.unit === 'micro_usd', d = micro ? m.delta_1d_micro_usd : m.delta_1d;
+    if (d === null || d === undefined) return '<span class="mut" id="' + id + '">so hôm qua: n/a</span>';
+    const dir = d > 0 ? 1 : d < 0 ? -1 : 0, pol = m.polarity;
+    const tone = dir === 0 || pol === 'neutral' || pol === 'caution' ? 'flat' : ((pol === 'up_bad') === (dir > 0) ? 'bad' : 'good');
+    const full = !m.ref_1d || m.ref_1d.data_status === 'complete';
+    const mag = micro ? usd(Math.abs(d) / 1e6) : n(Math.abs(d));
+    const word = dir > 0 ? '▲ tăng ' : dir < 0 ? '▼ giảm ' : '= không đổi ';
+    const pct = m.pct_1d !== null && m.pct_1d !== undefined ? ' (' + (dir > 0 ? '+' : dir < 0 ? '-' : '') + n(Math.abs(m.pct_1d), 1) + '%)' : '';
+    const judge = tone === 'bad' ? 'bất lợi' : tone === 'good' ? 'có lợi' : 'trung tính';
+    return '<span class="dl t-' + (full ? tone : 'na') + (full ? '' : ' muted') + '" id="' + id + '">so hôm qua ' + word + esc(mag) + esc(pct) + ', ' + judge + '</span>' +
+      (full ? '' : ' <span class="chip" id="' + id + '-lbl">so với ngày chưa trọn hoặc số tái dựng</span>');
+  }
   function anBlock() {
     const lv = window.RLT_LIVE, a = lv && lv.an;
     if (!a) return '<p class="cs" id="an-card">Chưa tải được số liệu phân tích.</p>';
@@ -105,15 +120,46 @@
     const stale = age > AN_STALE_SECONDS;
     const at = String(a.computed_at || '').slice(11, 19);
     return '<div id="an-card"><dl class="kv"><div><dt>' + L('Giây dùng hôm nay', 'seconds_eff') + '</dt><dd id="an-sec">' + esc(anMetricText(by.seconds_eff)) + ' <span class="pc" id="an-src">' + esc(anSourceText(by.seconds_eff)) + '</span></dd></div>' +
+      '<div><dt>Giây dùng so hôm qua</dt><dd>' + anDelta(by.seconds_eff, 'an-d-sec') + '</dd></div><div><dt>Chi ước tính (đơn giá cao)</dt><dd>' + anDelta(by.cost_micro_usd, 'an-d-cost') + '</dd></div>' +
       '<div><dt>' + L('Tài khoản đã xóa (M-08b)', 'accounts_deleted') + '</dt><dd id="an-del">' + esc(anMetricText(by.accounts_deleted)) + '</dd></div></dl>' +
       '<p class="cs" id="an-age">Tính lúc ' + esc(at) + ' UTC, ' + age + ' giây trước' + (stale ? ' <span class="chip warn" id="an-stale">' + ic('alert') + 'dữ liệu cũ</span>' : '') + '.</p></div>';
   }
   R.anBlock = anBlock; R.anMetricText = anMetricText; R.anSourceText = anSourceText;
 
 
+  // AD13.1: 11 chi bao suc khoe (a den k), moi chi bao co trang thai bang chu (Tot, Chu y, Loi) + bieu tuong + gio cap nhat. Khong do duoc thi "Chu y, chua do duoc", khong bia so.
+  function healthIndicators() {
+    const h = (window.RLT_LIVE && window.RLT_LIVE.health) || null;
+    if (!h) return '';
+    const at = 'cập nhật ' + String(h.computed_at || '').slice(11, 19) + ' UTC';
+    const miss = (v) => v === null || v === undefined;
+    const ST = { tot: ['Tốt', 'check', 'good'], chuy: ['Chú ý', 'alert', 'warn'], loi: ['Lỗi', 'stop', 'bad'] };
+    const sec = h.secrets_status || {}, secMissing = Object.keys(sec).filter((k) => sec[k] !== 'set');
+    const ls = h.lease_streams || {}, lsP = ls.max > 0 ? (ls.used / ls.max) * 100 : 0;
+    const warns = h.config_warnings || [];
+    const kb = (b) => (b >= 1048576 ? n(b / 1048576, 1) + ' MB' : n(Math.round(b / 1024)) + ' KB');
+    const rows = [
+      ['a', 'Máy chủ', h.server_up === true ? 'tot' : 'loi', h.server_up === true ? 'đang chạy' : 'không phản hồi'],
+      ['b', 'Ghi cơ sở dữ liệu', h.db_writable === true ? 'tot' : 'loi', h.db_writable === true ? 'ghi được' : 'không ghi được'],
+      ['c', 'Bộ quét lần chạy gần nhất', miss(h.sweeper_last_run) ? 'chuy' : 'tot', miss(h.sweeper_last_run) ? 'chưa đo được' : String(h.sweeper_last_run)],
+      ['d', 'Luồng đồng thời', lsP >= 100 ? 'loi' : lsP >= 80 ? 'chuy' : 'tot', n(ls.used) + ' trên ' + n(ls.max)],
+      ['e', 'Đĩa trống', miss(h.disk_free) ? 'chuy' : 'tot', miss(h.disk_free) ? 'chưa đo được' : String(h.disk_free)],
+      ['f', 'Kích thước cơ sở dữ liệu', miss(h.db_size) ? 'chuy' : 'tot', miss(h.db_size) ? 'chưa đo được' : kb(h.db_size)],
+      ['g', 'Kích thước nhật ký', miss(h.log_size) ? 'chuy' : 'tot', miss(h.log_size) ? 'chưa đo được' : String(h.log_size)],
+      ['h', 'Lỗi 5xx trong 15 phút', miss(h.errors_5xx_15m) ? 'chuy' : (h.errors_5xx_15m > 0 ? 'chuy' : 'tot'), miss(h.errors_5xx_15m) ? 'chưa đo được' : String(h.errors_5xx_15m)],
+      ['i', 'Chế độ và phiên bản', 'tot', (h.mode === 'real' ? 'thật' : 'mô phỏng') + ', ' + String(h.version || '')],
+      ['j', 'Sao lưu gần nhất', miss(h.backup_last) ? 'chuy' : 'tot', miss(h.backup_last) ? 'chưa có kịch bản sao lưu' : String(h.backup_last)],
+      ['k', 'Bí mật và cấu hình', secMissing.length ? 'loi' : (warnings_len(warns) || h.admin_list_ok === false) ? 'chuy' : 'tot', secMissing.length ? 'thiếu: ' + secMissing.join(', ') : warnings_len(warns) ? warnings_len(warns) + ' cảnh báo cấu hình' : (h.admin_list_ok === false ? 'danh sách quản trị có vấn đề' : 'đủ, không có cảnh báo')],
+    ];
+    function warnings_len(w) { return Array.isArray(w) ? w.length : 0; }
+    return '<ul class="hind" id="hv-ind" aria-label="Chỉ báo sức khỏe máy chủ">' + rows.map((r) => {
+      const st = ST[r[2]];
+      return '<li data-hi="' + r[0] + '" class="hi-' + st[2] + '"><span class="hi-k">' + r[0] + '</span> <b>' + esc(r[1]) + '</b>: <span class="chip hi-chip">' + ic(st[1]) + '<span class="hi-st">' + st[0] + '</span></span> <span class="hi-v">' + esc(r[3]) + '</span> <span class="mut sm hi-at">' + esc(at) + '</span></li>';
+    }).join('') + '</ul>';
+  }
   /* AC-AD13.2: khoi suc khoe + phan tich cua Tong quan; tach rieng de 15 giay cap nhat lai DUNG khoi nay, khong ve lai ca man hinh. */
   function homeHealthHtml() {
-    return '<div id="hv-box">' + '<dl class="kv">' + [['lease_streams_active', 'Luồng đồng thời', TODAY.lease_streams_active + ' trên ' + TODAY.lease_cap], ['capacity_full_24h', 'Bị từ chối vì đầy luồng', capFullText()], ['service_pause_level', 'Dừng toàn bộ', 'mức ' + D.pause.level], ['backend_mode', 'Chế độ máy chủ', X.backend === 'real' ? 'thật' : 'mô phỏng'], ['errors_5xx_15m', 'Lỗi 5xx 15 phút', hv('errors_5xx_15m', 'chưa đo được')], ['db_writable', 'Ghi cơ sở dữ liệu', hv('db_writable', 'chưa đo được')], ['disk_free_percent', 'Đĩa trống', hv('disk_free', 'chưa đo được')], ['last_backup_at', 'Sao lưu gần nhất', hv('backup_last', 'chưa có kịch bản sao lưu')]].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl><p class="cs">' + hv('_age', '') + '</p>' + anBlock() + '</div>';
+    return '<div id="hv-box">' + '<dl class="kv">' + [['lease_streams_active', 'Luồng đồng thời', TODAY.lease_streams_active + ' trên ' + TODAY.lease_cap], ['capacity_full_24h', 'Bị từ chối vì đầy luồng', capFullText()], ['service_pause_level', 'Dừng toàn bộ', 'mức ' + D.pause.level], ['backend_mode', 'Chế độ máy chủ', X.backend === 'real' ? 'thật' : 'mô phỏng'], ['errors_5xx_15m', 'Lỗi 5xx 15 phút', hv('errors_5xx_15m', 'chưa đo được')], ['db_writable', 'Ghi cơ sở dữ liệu', hv('db_writable', 'chưa đo được')], ['disk_free_percent', 'Đĩa trống', hv('disk_free', 'chưa đo được')], ['last_backup_at', 'Sao lưu gần nhất', hv('backup_last', 'chưa có kịch bản sao lưu')]].map((r) => '<div><dt>' + L(r[1], r[0]) + '</dt><dd>' + esc(r[2]) + '</dd></div>').join('') + '</dl>' + healthIndicators() + '<p class="cs">' + hv('_age', '') + '</p>' + anBlock() + '</div>';
   }
   R.homeHealthHtml = homeHealthHtml;
 

@@ -166,7 +166,8 @@ for (const role of (process.env.CTL_ROLES || 'owner,admin,viewer,anon').split(',
    try {
     await go(c, route);
     // "may chu mo phong" la TRANG THAI THAT cua backend_mode (khong phai nhan mockup): bo ra truoc khi tim chu sot.
-    const mo = await c.page.evaluate(() => { const t = (document.getElementById('app') || document.body).innerText.replace(/(chế độ máy chủ|máy chủ đang)\s+(mô phỏng|MÔ PHỎNG)/gi, '').replace(/backend_mode\s*=\s*simulated/gi, ''); const m = /mô phỏng|MÔ PHỎNG/i.exec(t); return m ? t.slice(Math.max(0, m.index - 40), m.index + 60).replace(/\s+/g, ' ') : ''; });
+    // M11b (AD10.7): nhan MO PHONG la DUNG khi backend dang gia lap; chi coi la nhan gia khi backend THAT ma van con chu mo phong.
+    const mo = await c.page.evaluate(() => { if (!(window.RLT && window.RLT.X && window.RLT.X.backend === 'real')) return ''; const t = (document.getElementById('app') || document.body).innerText.replace(/(chế độ máy chủ|máy chủ đang)\s+(mô phỏng|MÔ PHỎNG)/gi, '').replace(/backend_mode\s*=\s*simulated/gi, ''); const m = /mô phỏng|MÔ PHỎNG/i.exec(t); return m ? t.slice(Math.max(0, m.index - 40), m.index + 60).replace(/\s+/g, ' ') : ''; });
     if (mo) add(role, route, 'nhan', 'chu "MÔ PHỎNG" con sot tren man hinh', 'GIA', 'nhan mo phong con hien: ...' + mo + '...');
     const reset = await c.page.locator('#app [data-act="reset"]').count();
     if (reset) add(role, route, 'nut', 'data-act="reset" (Dat lai du lieu mau cua mockup)', 'GIA', reset + ' nut');

@@ -221,12 +221,15 @@
     const days = []; for (let i = 34; i >= 0; i--) days.push(new Date(base - i * 86400000));
     const key = (d) => d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1) + '-' + p2(d.getUTCDate());
     const lab = (d) => p2(d.getUTCDate()) + '/' + p2(d.getUTCMonth() + 1);
-    const used = days.map((d) => (map[key(d)] != null ? map[key(d)] : 0));
-    const cost = used.map((s) => Math.round((s / 3600) * priceHigh * 100) / 100);
+    // AD22.2/AD22.4: ngay truoc ngay co du lieu dau tien de TRONG (null), khong dien 0.
+    const firstKey = ((usage35 && usage35.rows) || []).length ? usage35.rows[0].key : null;
+    const used = days.map((d) => (firstKey && key(d) < firstKey ? null : (map[key(d)] != null ? map[key(d)] : 0)));
+    const cost = used.map((s) => (s === null ? null : Math.round((s / 3600) * priceHigh * 100) / 100));
     const nulls = days.map(() => null);
     const T = SEED.TREND;
     T.labels.splice(0, T.labels.length, ...days.map(lab));
     const rows = (usage35 && usage35.rows) || [];
+    T.first_idx = firstKey ? Math.max(0, days.findIndex((d) => key(d) >= firstKey)) : 35;
     T.first_data_day = rows.length ? rows[0].key.split('-').reverse().join('/') : null;
     T.metrics.used_seconds_day.vals = used;
     T.metrics.est_cost_usd_day.vals = cost;
@@ -255,7 +258,7 @@
 
   // AC-AD23.7: so lieu phan tich giu computed_at cua may chu; tai that bai thi giu so cu (anAt khong doi) de giao dien bao "du lieu cu" sau 120 giay.
   async function loadAnalytics() {
-    try { const a = await soft('/analytics/summary?keys=seconds_eff,accounts_deleted'); if (a) { live.an = a; live.anAt = Date.now(); } } catch (e) { /* giu so cu */ }
+    try { const a = await soft('/analytics/summary?keys=seconds_eff,cost_micro_usd,accounts_deleted'); if (a) { live.an = a; live.anAt = Date.now(); } } catch (e) { /* giu so cu */ }
   }
 
   async function loadAll() {
@@ -276,6 +279,7 @@
     X.env_block = !!(ov.blocked_v1 && ov.blocked_v1.env);
     X.backend = ov.backend === 'real' ? 'real' : 'simulated';
     live.overview = ov; live.health = health; live.healthAt = Date.now();
+    try { live.events = await soft('/alerts/events?active=true&page_size=50'); } catch (e) { live.events = live.events || null; }
     await loadAnalytics();
     live.notMeasured = (health && health.not_measured) || [];
     if (bud) {
@@ -677,15 +681,32 @@
   /* ---------- Ve lai co sua nhan MO PHONG -> THAT ---------- */
   function polish() {
     const app = document.getElementById('app'); if (!app) return;
-    app.querySelectorAll('.tag.mo').forEach((t) => { t.textContent = 'DỮ LIỆU THẬT'; t.classList.remove('mo'); });
-    app.querySelectorAll('.tz').forEach((t) => { t.textContent = t.textContent.replace(', mô phỏng)', ')'); });
+    const simulated = X.backend !== 'real';
+    // AD10.7/AD21.7: nhan theo dung nguon. Mo phong giu nhan MO PHONG, that moi ghi DU LIEU THAT.
+    if (simulated) {
+      app.querySelectorAll('.tag').forEach((t) => { if (/DỮ LIỆU THẬT/.test(t.textContent)) { t.textContent = 'MÔ PHỎNG'; t.classList.add('mo'); } });
+    } else {
+      app.querySelectorAll('.tag.mo').forEach((t) => { t.textContent = 'DỮ LIỆU THẬT'; t.classList.remove('mo'); });
+      app.querySelectorAll('.tz').forEach((t) => { t.textContent = t.textContent.replace(', mô phỏng)', ')'); });
+    }
     app.querySelectorAll('.strip li').forEach((li) => { const sl = li.querySelector('.sl'); if (sl && sl.textContent === 'Cập nhật') { const v = li.querySelector('.sv'); if (v) v.textContent = fDMHM(new Date().toISOString()) + ' (UTC+2)'; } });
     const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT); let tn;
-    while ((tn = walker.nextNode())) { if (/mô phỏng/i.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/, mô phỏng\)/g, ')').replace(/ \(mô phỏng\)/g, ''); }
+    while (!simulated && (tn = walker.nextNode())) { if (/mô phỏng/i.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/, mô phỏng\)/g, ')').replace(/ \(mô phỏng\)/g, ''); }
     // Viewer chi doc: go moi nut ghi va moi phan tu khoa, khong de nut mo hop thoai roi moi bi tu choi.
     if (live.me && live.me.role === 'viewer') {
       app.querySelectorAll('button[data-act]').forEach((b) => { if (REAL[b.dataset.act]) b.remove(); });
       app.querySelectorAll('button.btn.is-locked').forEach((b) => b.remove());
+    }
+    // AD06.4/AD15.11/AD15.6: banner toan cuc (chi dat 1 lan, tren moi man hinh): su co Khan/Canh bao dang mo, blocked_v1 dang bat, khong gui duoc canh bao.
+    if (S.state === 'ok' && !app.querySelector('#gbanner') && !app.querySelector('main.bare')) {
+      const items = (live.events && live.events.items) || [];
+      const k = items.filter((e) => e.level === 'K'), c = items.filter((e) => e.level === 'C'), fail = items.filter((e) => e.delivery_failed);
+      let h = '';
+      if (k.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Khẩn: ' + k.length + ' sự cố đang mở.</b> ' + k.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
+      if (c.length) h += '<div class="banner warn" role="status">' + R.ic('alert') + '<div><b>Cảnh báo: ' + c.length + ' sự cố đang mở.</b> ' + c.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
+      if (fail.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Không gửi được cảnh báo.</b> ' + fail.length + ' sự cố chưa tới người nhận qua mọi kênh; kiểm tra ở màn Cảnh báo.</div></div>';
+      if (X.blocked_v1) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>blocked_v1 đang bật.</b> ' + (X.backend === 'real' ? 'Máy chủ thật đang chặn bản app cũ.' : 'Đang chặn bản app cũ (nguồn mô phỏng).') + '</div></div>';
+      if (h) { const ph = app.querySelector('main .ph'); if (ph) ph.insertAdjacentHTML('afterend', '<div id="gbanner">' + h + '</div>'); }
     }
     const who = app.querySelector('.who');
     if (who && live.me && !who.querySelector('[data-act="dash.logout_all"]')) {

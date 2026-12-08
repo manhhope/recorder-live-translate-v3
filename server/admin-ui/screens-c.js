@@ -102,7 +102,7 @@
     let body;
     if (view === 'chart') {
       body = '<section class="grid g2">' + TREND.order.map((key) => {
-        const m = TREND.metrics[key], win = idx.map((i) => (i < 0 ? undefined : m.vals[i]));
+        const m = TREND.metrics[key], win = idx.map((i) => (i < 0 || i < (TREND.first_idx || 0) ? undefined : m.vals[i]));
         const have = idx.filter((i) => i >= 0 && R.isNum(m.vals[i]));
         const mx0 = Math.max.apply(null, have.map((i) => m.vals[i]));
         const step = m.axis === 'minutes' ? 3600 : m.unit === 'USD' ? 0.5 : 2;
@@ -114,14 +114,14 @@
         const prevHave = prevIdx.filter((i) => i >= 0 && R.isNum(m.vals[i]));
         const enough = prevHave.length >= Math.ceil(range * 0.8);
         const pv = enough ? avg(prevHave.map((i) => m.vals[i])) : NaN, d = R.delta(cur, pv, m.kind, (v) => fmtVal(m, v));
-        const chart = H.bars(win, { max, yfmt: (v) => (m.axis === 'minutes' ? n(Math.round(v / 60)) : m.unit === 'USD' ? n(v, 1) : n(v)), today: range - 1, noDataText: 'chưa có dữ liệu (mới có từ ' + TREND.first_data_day + ' UTC)', tip: (k, v) => lab[idx[k]] + ' UTC: ' + (v === null ? 'không có dữ liệu' : fmtVal(m, v)) + (k === range - 1 ? ' (chưa trọn ngày, đến 16:27 UTC)' : ''), ticks: (k) => (k === range - 1 || (k % everyN === 0 && range - 1 - k >= Math.ceil(everyN / 2)) ? lab[idx[k]] : ''), alt: m.label + ', ' + range + ' ngày gần nhất, giờ UTC. Trung bình mỗi ngày trọn: ' + (R.isNum(cur) ? fmtVal(m, cur) : 'n/a') + '. Số chi tiết có trong chế độ Bảng số.' });
-        const gaps = idx.filter((i) => i >= 0 && m.vals[i] === null).length;
+        const chart = H.bars(win, { max, yfmt: (v) => (m.axis === 'minutes' ? n(Math.round(v / 60)) : m.unit === 'USD' ? n(v, 1) : n(v)), today: range - 1, noDataText: 'chưa có dữ liệu (mới có từ ' + TREND.first_data_day + ' UTC)', tip: (k, v) => lab[idx[k]] + ' UTC: ' + (v === null ? 'không có dữ liệu' : fmtVal(m, v)) + (k === range - 1 ? ' (chưa trọn ngày, đến ' + new Date().toISOString().slice(11, 16) + ' UTC)' : ''), ticks: (k) => (k === range - 1 || (k % everyN === 0 && range - 1 - k >= Math.ceil(everyN / 2)) ? lab[idx[k]] : ''), alt: m.label + ', ' + range + ' ngày gần nhất, giờ UTC. Trung bình mỗi ngày trọn: ' + (R.isNum(cur) ? fmtVal(m, cur) : 'n/a') + '. Số chi tiết có trong chế độ Bảng số.' });
+        const gaps = idx.filter((i) => i >= (TREND.first_idx || 0) && m.vals[i] === null).length;
         return '<article class="card"><h2>' + L(m.label, m.field) + '</h2><div class="kpi-line"><b class="big">' + (R.isNum(cur) ? esc(fmtVal(m, cur)) : 'n/a') + '</b><span class="mut sm"> trung bình mỗi ngày trọn (không tính hôm nay)</span></div>' +
           '<p class="cmp">' + (enough ? 'So với ' + range + ' ngày trước đó: ' + H.dB(d) : '<span class="mut">So với ' + range + ' ngày trước đó: n/a, chưa đủ ' + range + ' ngày trước (dữ liệu bắt đầu ' + TREND.first_data_day + ')</span>') + '</p>' + chart +
           '<p class="mut sm">' + (gaps ? gaps + ' ngày thiếu dữ liệu, để trống (không vẽ thành 0). ' : '') + 'Cột nét đứt là hôm nay, chưa trọn ngày.</p></article>';
       }).join('') + '</section>' +
-        (range === 90 ? '<div class="note">' + ic('info') + 'Hệ thống mới có dữ liệu từ <b>' + TREND.first_data_day + ' (UTC)</b>, nên khung 90 ngày chỉ có 35 ngày, phần trước đó để trống, không điền 0.</div>' : '') +
-        (range === 30 ? '<div class="note">' + ic('info') + 'Khung 30 ngày: chỉ có 4 ngày trước kỳ này nên so sánh với 30 ngày trước hiện n/a. Khi đủ dữ liệu sẽ tự hiện.</div>' : '');
+        (range === 90 ? '<div class="note">' + ic('info') + 'Hệ thống mới có dữ liệu từ <b>' + TREND.first_data_day + ' (UTC)</b>, nên khung 90 ngày chỉ có ' + idx.filter((i) => i >= 0 && R.isNum(TREND.metrics.used_seconds_day.vals[i])).length + ' ngày, phần trước đó để trống, không điền 0.</div>' : '') +
+        (range === 30 ? '<div class="note">' + ic('info') + 'Khung 30 ngày: chỉ có ' + Math.max(0, TREND.metrics.used_seconds_day.vals.slice(0, TODAY_I - 29).filter((v) => R.isNum(v)).length) + ' ngày trước kỳ này nên so sánh với 30 ngày trước hiện n/a khi chưa đủ 80%. Khi đủ dữ liệu sẽ tự hiện.</div>' : '');
     } else {
       const rows = idx.slice().reverse().map((i) => '<tr><th scope="row" class="mono">' + (i < 0 ? '-' : lab[i]) + (i === TODAY_I ? ' <span class="chip warn">chưa trọn</span>' : '') + '</th>' + TREND.order.map((k) => { const m = TREND.metrics[k]; const v = i < 0 ? undefined : m.vals[i]; return '<td class="num">' + (v === undefined ? '<span class="mut">chưa có dữ liệu</span>' : v === null ? '<span class="mut">không có dữ liệu</span>' : esc(fmtVal(m, v))) + '</td>'; }).join('') + '</tr>').join('');
       body = '<div class="tscroll tall" tabindex="0" role="region" aria-label="Bảng số xu hướng, cuộn được"><table class="t"><caption class="sr">Xu hướng ' + range + ' ngày, giờ UTC, mới nhất trước</caption><thead><tr><th scope="col">Ngày (UTC)</th>' + TREND.order.map((k) => '<th scope="col">' + L(TREND.metrics[k].label, TREND.metrics[k].field) + '</th>').join('') + '</tr></thead><tbody>' + rows + '</tbody></table></div>';
