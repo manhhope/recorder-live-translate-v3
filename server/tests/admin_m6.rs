@@ -785,6 +785,45 @@ fn ghi_de_han_muc_dat_han_se_het_hieu_luc_dung_thoi_diem_va_quay_ve_mac_dinh() {
     assert_eq!(d["quota"]["cap_day_seconds"], 10_800, "{d}");
 }
 
+#[test]
+fn trigger_chan_ghi_de_han_muc_co_expires_at_khong_sau_updated_at_ca_insert_lan_update() {
+    let rig = rig();
+    let u = app_user(&rig, 1);
+    let admin_id: String = rig.svc.with_db(|c| c.query_row("SELECT id FROM admin_user ORDER BY id LIMIT 1", [], |r| r.get(0)).unwrap());
+    let ins = |id: &str, exp: &str, upd: i64| {
+        rig.svc.with_db(|c| {
+            c.execute(
+                &format!("INSERT INTO quota_override (account_id, cap_day_seconds, expires_at, set_by, set_by_role, reason, created_at, updated_at) VALUES (?1, 600, {exp}, ?2, 'owner', 'thu trigger han', 1, ?3)"),
+                rusqlite::params![id, admin_id, upd],
+            )
+        })
+    };
+    // INSERT: expires_at == updated_at va expires_at < updated_at deu bi chan.
+    for exp in ["1000", "999"] {
+        let e = rig.svc.with_db(|c| {
+            c.execute(
+                &format!("INSERT INTO quota_override (account_id, cap_day_seconds, expires_at, set_by, set_by_role, reason, created_at, updated_at) VALUES (?1, 600, {exp}, ?2, 'owner', 'thu trigger han', 1, 1000)"),
+                rusqlite::params![u.ctx.account_id, admin_id],
+            )
+            .unwrap_err()
+        });
+        assert!(format!("{e}").contains("expires_at phai sau updated_at"), "{exp}: {e}");
+    }
+    assert_eq!(q1(&rig, "SELECT COUNT(*) FROM quota_override"), 0, "khong dong nao lot qua");
+    // expires_at = updated_at + 1 la hop le; expires_at NULL (khong het han) cung hop le.
+    ins(&u.ctx.account_id, "1001", 1000).unwrap();
+    assert_eq!(q1(&rig, "SELECT COUNT(*) FROM quota_override"), 1);
+    // UPDATE: dat expires_at lui ve <= updated_at bi chan, dong cu khong doi.
+    for set in ["expires_at = updated_at", "expires_at = updated_at - 1", "updated_at = expires_at"] {
+        let e = rig.svc.with_db(|c| c.execute(&format!("UPDATE quota_override SET {set}"), []).unwrap_err());
+        assert!(format!("{e}").contains("expires_at phai sau updated_at"), "{set}: {e}");
+    }
+    assert_eq!(q1(&rig, "SELECT expires_at FROM quota_override"), 1001);
+    assert_eq!(q1(&rig, "SELECT updated_at FROM quota_override"), 1000);
+    rig.svc.with_db(|c| c.execute("UPDATE quota_override SET expires_at = NULL", []).unwrap());
+    assert_eq!(q1(&rig, "SELECT COUNT(*) FROM quota_override WHERE expires_at IS NULL"), 1, "NULL = khong het han, hop le");
+}
+
 // ---------- R96 ghi nhan xoay khoa ----------
 
 #[test]

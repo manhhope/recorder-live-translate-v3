@@ -46,6 +46,8 @@ fs.mkdirSync(path.join(out, 'shots'), { recursive: true });
 
 for (const role of ['owner', 'admin', 'viewer']) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // Dong bang dong ho trinh duyet o ngay cua du lieu xuat (fx.now_utc): khoa /usage?from&to phu thuoc ngay hom nay.
+  await ctx.clock.setFixedTime(new Date(fx.now_utc * 1000));
   await ctx.addCookies([{ name: 'rlt_admin', value: role, url: base }]);
   const page = await ctx.newPage();
   const errs = [];

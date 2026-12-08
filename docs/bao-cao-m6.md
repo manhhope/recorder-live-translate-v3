@@ -9,7 +9,8 @@ Commit M6: 02156a0 (R93, R91, R42, R19, R96), 9798b1d (app đọc cấu hình, 4
 - 426 `app_update_required` chỉ chặn **lease mới**; lease đang chạy và gia hạn không bị cắt (ADR 14.8). App cũ chưa gửi phiên bản không bao giờ bị chặn.
 - **R91 cho cả Owner và Admin** (theo ADR và test cũ), khác câu "chỉ owner" trong đề bài. Xem mục 3. Cờ nguy hiểm `lease_issue` tắt cần cụm từ `TẮT CẤP LEASE`.
 - Hạn mức R42 ghi vào `quota_default` và phản chiếu vào `cap_config` nên có hiệu lực ngay ở phía app. **Riêng `trial_seconds` ghi được nhưng `create_account` vẫn dùng `cfg.trial_seconds`, tôi không đổi chỗ đó.**
-- Tôi **không** chạy Playwright: không có bộ Playwright cho giao diện admin (xem mục 4).
+- **Playwright 3 vai đã chạy** bằng `server/ui-test/smoke.mjs` (owner, admin, viewer, cộng một lượt chưa đăng nhập): **52 lần mở, 0 lần có vấn đề** (mục 6). Bản trước của báo cáo này nói sai là không có bộ Playwright. Đã sửa bộ này một lỗi cũ: đóng băng đồng hồ trình duyệt theo `now_utc` của dữ liệu xuất, vì khoá `/usage?from&to` phụ thuộc ngày hôm nay.
+- **Test trigger `expires_at <= updated_at`** đã có (`M::trigger_chan_ghi_de_han_muc_co_expires_at_khong_sau_updated_at_ca_insert_lan_update`, mục 6).
 - Bảng AC: 187 AC của US-AD01..25, **115 đã có test, 32 một phần, 40 chưa có test**. Phần lớn "chưa có test" là hành vi nằm ở giao diện tĩnh hoặc mốc [CHƯA ĐO].
 
 ## 2. Đã làm
@@ -61,7 +62,7 @@ Commit M6: 02156a0 (R93, R91, R42, R19, R96), 9798b1d (app đọc cấu hình, 4
 ## 4. Việc chưa đo, chưa kiểm hoặc còn thiếu
 
 - `[CHƯA ĐO]` **App chưa gửi `app_version`.** Chỉ kiểm phía máy chủ bằng yêu cầu giả. Cần một việc riêng sửa client (tôi không đụng crate client).
-- `[CHƯA ĐO]` **Playwright cho giao diện admin với 3 vai: chưa chạy.** Không có bộ nào để chạy: `test/e2e` là bộ của app desktop, không tham chiếu admin hay cổng 8788. Giao diện admin là tĩnh (`server/admin-ui/*.js`), đã đọc `/app-versions` và `/features` nhưng **chưa có nút ghi M6**. Việc viết giao diện ghi M6 và bộ Playwright là việc riêng.
+- `[CHƯA ĐO]` **Giao diện ghi của M6 chưa có.** Bộ Playwright `server/ui-test/smoke.mjs` chạy được và xanh, nhưng chỉ kiểm các màn **đọc** (17 màn x 3 vai, không NaN/undefined/null, viewer không thấy số doanh thu, chưa đăng nhập về màn đăng nhập) trên dữ liệu thật xuất từ handler Rust. Màn `phien-ban` và `tinh-nang` mới đọc `/app-versions` và `/features`, **chưa có nút ghi R93/R91**, nên thao tác ghi chỉ được kiểm qua test Rust. `test/e2e` ở gốc là bộ của app desktop, không liên quan admin.
 - `[CHƯA ĐO]` Thử tay giao diện trên tailnet với tài khoản Google thật: chưa làm.
 - `[CHƯA ĐO]` Độ trễ hiệu lực 15 phút của cờ phạm vi app khi app thật hỏi cấu hình: chưa đo bằng app thật.
 - `trial_seconds`: R42 ghi được nhưng `create_account` vẫn dùng `cfg.trial_seconds` (chưa nối). Việc nối là việc riêng.
@@ -75,15 +76,16 @@ Commit M6: 02156a0 (R93, R91, R42, R19, R96), 9798b1d (app đọc cấu hình, 4
 2. Chốt R91 là Owner+Admin hay chỉ Owner (mục 3, điểm 1).
 3. Merge `feat/admin-dashboard` vào main và gắn tag (tôi không làm).
 4. Mở việc riêng để **app gửi `app_version` và `platform`**, và (nếu cần) nối `trial_seconds` vào `create_account`.
-5. Mở việc riêng cho giao diện ghi M6 và bộ Playwright 3 vai.
+5. Mở việc riêng cho giao diện ghi M6 (nút R93, R91, R42, R19) và mở rộng bộ Playwright cho thao tác ghi.
 6. Thử tay trên tailnet với tài khoản Google thật.
 
 ## 6. Kết quả chạy thật
 
 Lệnh: `cargo test --workspace` (gốc workspace `rlt-admin-dashboard`).
 
-- Toàn workspace: **2160 passed, 0 failed, 6 ignored** (M5 là 2137; thêm 23: 21 ở `admin_m6.rs` và 2 unit test ở `config_api.rs`).
-- `cargo test -p rlt-account-server --test admin_m6`: **21 passed, 0 failed**.
+- Toàn workspace (chạy lại sau lượt sửa): **2161 passed, 0 failed, 6 ignored** (M5 là 2137; thêm 24: 22 ở `admin_m6.rs` và 2 unit test ở `config_api.rs`). Output: `/tmp/rlt-ui/cargo-test-m6b.txt`.
+- `cargo test -p rlt-account-server --test admin_m6`: **22 passed, 0 failed**.
+- `cargo clippy --workspace --all-targets`: exit 0, 0 dòng `warning`/`error` (`/tmp/rlt-ui/clippy-m6b.txt`).
 - Crate `rlt-account-server` (trích từ kết quả thật):
 
 ```
@@ -92,7 +94,7 @@ tests/account.rs                 18 passed
 tests/admin_alerts.rs            33 passed
 tests/admin_analytics.rs         18 passed
 tests/admin_dashboard.rs         31 passed
-tests/admin_m6.rs                21 passed   (mới, M6)
+tests/admin_m6.rs                22 passed   (mới, M6)
 tests/admin_migration.rs          7 passed
 tests/admin_read.rs              19 passed
 tests/admin_write.rs             28 passed
@@ -108,6 +110,25 @@ tests/lease.rs                   18 passed
 
 - `cargo clippy --workspace --all-targets`: không cảnh báo (kết thúc `Finished dev profile`). Một hàm trợ giúp test có nhiều tham số được gắn `#[allow(clippy::too_many_arguments)]` (d7f700d).
 - Chỉ sửa file trong `server/` (`git diff 5f6ebfd --stat`: 12 file, +1539, -16). Crate client không đổi.
+
+### Playwright 3 vai (đã chạy)
+
+Lệnh (từ `server/`):
+
+```
+RLT_UI_FIXTURE_DIR=/tmp/rlt-ui cargo test --test admin_read xuat_du_lieu_that_cho_kiem_giao_dien   # 1 passed
+PLAYWRIGHT_DIR=/Volumes/Node/rlt-qt-client node ui-test/smoke.mjs /tmp/rlt-ui                      # Playwright 1.65.1, chromium
+```
+
+Kết quả: `Tong: 52 lan mo, 0 lan co van de` (17 màn x owner, admin, viewer = 51, cộng 1 lượt chưa đăng nhập về `#/dang-nhap`), exit 0. Output nguyên văn: `/tmp/rlt-ui/playwright-m6.txt`; ảnh: `/tmp/rlt-ui/shots/`.
+Lần chạy đầu (trước khi sửa) ra 51/52 lần có vấn đề, đều là `404 /admin/api/v1/usage?by=day&from=2026-11-04&to=2026-12-08`: dữ liệu xuất đóng băng ở 2026-12-07 còn trình duyệt dùng ngày thật 2026-12-08. Sửa trong `smoke.mjs` bằng `ctx.clock.setFixedTime(fx.now_utc)`, không đụng giao diện hay test Rust.
+
+### Test trigger `expires_at`
+
+`M::trigger_chan_ghi_de_han_muc_co_expires_at_khong_sau_updated_at_ca_insert_lan_update`: INSERT với `expires_at = updated_at` và `expires_at < updated_at` bị chặn (`expires_at phai sau updated_at`), không lọt dòng nào; `updated_at + 1` và `NULL` hợp lệ; UPDATE lùi `expires_at` về `<= updated_at` (3 cách) bị chặn và dòng cũ không đổi.
+
+### Về mã lỗi 2x + 1 giây
+Đề bài ghi `forbidden_role`; ADR (AC-AD14.6) và code dùng **HTTP 403 `quota_above_admin_limit`** kèm `limit` và `requested`. Test `W::han_muc_ghi_de_admin_toi_da_gap_doi_mac_dinh` và `M::r19_admin_toi_da_gap_doi_han_muc_thang_trong_mot_thang_owner_khong_gioi_han` kiểm đúng 2x được, 2x + 1 bị 403, owner vượt được, `0` chặn dùng. `forbidden_role` là mã của lỗi sai vai, một việc khác. Tôi giữ mã của ADR.
 
 ### Bảng phủ AC theo US
 
@@ -247,7 +268,7 @@ Tổng: **187 AC, 115 đã có test, 32 một phần, 40 chưa có test.**
 | AC-AD13.9 | Cả ba vai xem được. viewer không thấy đường dẫn file bí mật (chỉ trạng thái). | Một phần | `R::ma_tran_quyen_3_vai_tren_tung_route_doc` | đường dẫn file bí mật ẩn với viewer chưa có test |
 | AC-AD14.1 | owner chỉnh giá trị mặc định: cap_day_seconds (10.800), cap_month_seconds (72.000), cap_wa... | Đã có test | `M::r42_kiem_tra_dau_vao_409_va_chi_owner_ghi`<br>`M::r42_co_hieu_luc_ngay_o_phia_app_va_audit_co_truoc_sau` | trial_seconds ghi được nhưng create_account vẫn dùng cfg.trial_seconds |
 | AC-AD14.2 | Ràng buộc: số nguyên, cap_day_seconds <= 86.400, cap_month_seconds >= cap_day_seconds và <... | Đã có test | `M::r42_kiem_tra_dau_vao_409_va_chi_owner_ghi` |  |
-| AC-AD14.3 | owner và admin đặt ghi đè theo người cho cap_day_seconds, cap_month_seconds và dùng thử (A... | Đã có test | `W::han_muc_ghi_de_admin_toi_da_gap_doi_mac_dinh`<br>`W::ghi_de_han_muc_co_hieu_luc_o_phia_app_va_xoa_thi_het`<br>`M::ghi_de_han_muc_dat_han_se_het_hieu_luc_dung_thoi_diem_va_quay_ve_mac_dinh` |  |
+| AC-AD14.3 | owner và admin đặt ghi đè theo người cho cap_day_seconds, cap_month_seconds và dùng thử (A... | Đã có test | `W::han_muc_ghi_de_admin_toi_da_gap_doi_mac_dinh`<br>`W::ghi_de_han_muc_co_hieu_luc_o_phia_app_va_xoa_thi_het`<br>`M::ghi_de_han_muc_dat_han_se_het_hieu_luc_dung_thoi_diem_va_quay_ve_mac_dinh`<br>`M::trigger_chan_ghi_de_han_muc_co_expires_at_khong_sau_updated_at_ca_insert_lan_update` |  |
 | AC-AD14.4 | Given hạ hạn mức xuống dưới mức đã dùng, Then nhịp tim kế tiếp trả remaining_seconds <= 0 ... | Đã có test | `M::r42_co_hieu_luc_ngay_o_phia_app_va_audit_co_truoc_sau`<br>`W::ghi_de_han_muc_co_hieu_luc_o_phia_app_va_xoa_thi_het` | mốc 60 giây của app chưa đo |
 | AC-AD14.5 | Cộng hoặc trừ giờ cho một người (hỗ trợ vận hành): lý do bắt buộc (>= 10 ký tự), ghi vào s... | Đã có test | `M::r19_cong_tru_gio_luon_mang_account_id_ly_do_bat_buoc_va_doi_tong_gio_cua_ky`<br>`M::so_cai_dieu_chinh_tay_thieu_account_id_bi_csdl_chan_va_xoa_tai_khoan_an_danh_so_cai` |  |
 | AC-AD14.6 | (v1.1, theo Q-AD3 = B): Given admin đặt ghi đè hạn mức theo người, Then server so từng giá... | Đã có test | `W::han_muc_ghi_de_admin_toi_da_gap_doi_mac_dinh`<br>`M::r19_admin_toi_da_gap_doi_han_muc_thang_trong_mot_thang_owner_khong_gioi_han` |  |
