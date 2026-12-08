@@ -8,7 +8,7 @@
   import { APP_AUTHOR } from "../lib/author.ts";
   import LicencesDialog from "../lib/LicencesDialog.svelte";
   import ReportDialog from "../lib/ReportDialog.svelte";
-  import { SUPPORT } from "../lib/support.ts";
+  import { SHOW_LEGAL_LINKS, SUPPORT } from "../lib/support.ts";
 
   const h = (k: string, v?: Record<string, string | number>) => $_("h1." + k, v ? { values: v } : undefined);
   let licOpen = $state(false);
@@ -47,8 +47,10 @@
 
 <div class="card ab-sec">
   <h4>{h("ab.legal")}</h4>
-  <div class="rw"><b>{h("ab.eula")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-eula" onclick={() => openDoc(SUPPORT.eulaUrl)}>{h("g.view")}</button></div></div>
-  <div class="rw"><b>{h("ab.priv")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-privacy" onclick={() => openDoc(SUPPORT.privacyUrl)}>{h("g.view")}</button></div></div>
+  {#if SHOW_LEGAL_LINKS}
+    <div class="rw"><b>{h("ab.eula")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-eula" onclick={() => openDoc(SUPPORT.eulaUrl)}>{h("g.view")}</button></div></div>
+    <div class="rw"><b>{h("ab.priv")}</b><div class="rr"><button type="button" class="btn sm" data-testid="about-privacy" onclick={() => openDoc(SUPPORT.privacyUrl)}>{h("g.view")}</button></div></div>
+  {/if}
   <div class="rw"><div><b>{h("ab.lic")}</b><small>{h("ab.lic.d")}</small></div><div class="rr"><button type="button" class="btn sm" data-testid="lic-open" onclick={() => (licOpen = true)}>{h("g.view")}</button></div></div>
   {#if linkErr}<div class="rw"><span class="bd rec" role="alert" data-testid="about-link-err"><Icon name="warn" />{h("ab.link.err")}</span></div>{/if}
 </div>

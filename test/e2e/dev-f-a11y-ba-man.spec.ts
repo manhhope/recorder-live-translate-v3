@@ -4,6 +4,7 @@
 import AxeBuilder from "@axe-core/playwright";
 import type { Page, TestInfo } from "@playwright/test";
 import { test, expect, type Rlt } from "./fixtures.ts";
+import { SHOW_LEGAL_LINKS } from "../../src/lib/support.ts";
 
 const LOCALES = ["en", "pt-PT"] as const;
 const TAGS = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "best-practice"];
@@ -108,23 +109,29 @@ test.describe("DEV-F focus ban phim", () => {
     expect(ring2 && (ring2.outline || ring2.shadow), `tab dang focus khong co vong focus: ${JSON.stringify(ring2)}`).toBeTruthy();
   });
 
-  test("man Gioi thieu: Tab toi lien ket phap ly, vong focus nhin thay, Enter goi open_external", async ({ page, rlt }) => {
+  test("man Gioi thieu: Tab toi nut dau tien cua the phap ly, vong focus nhin thay (EULA goi open_external khi bat co; con an thi la Giay phep ben thu ba mo hop thoai)", async ({ page, rlt }) => {
     await page.addInitScript(() => localStorage.setItem("rlt.ui.permWelcomeOff", "1"));
     await rlt.open({ locale: "en", whatsNewSeen: "999.0.0" });
     await openAbout(page, rlt);
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    const FIRST = SHOW_LEGAL_LINKS ? "about-eula" : "lic-open"; // hai hang EULA/PRIVACY dang an: nut dau tien cua the la Giay phep ben thu ba
     let ring: Awaited<ReturnType<typeof focusRing>> = null;
     for (let i = 0; i < 80; i++) {
       await page.keyboard.press("Tab");
-      if ((await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))) === "about-eula") { ring = await focusRing(page); break; }
+      if ((await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))) === FIRST) { ring = await focusRing(page); break; }
     }
-    expect(ring, "Tab khong toi duoc lien ket EULA").not.toBeNull();
+    expect(ring, `Tab khong toi duoc ${FIRST}`).not.toBeNull();
     expect(ring!.outline || ring!.shadow, `lien ket khong co vong focus: ${JSON.stringify(ring)}`).toBeTruthy();
     await page.keyboard.press("Enter");
-    const ext = await rlt.calls("open_external");
-    expect(ext.length).toBeGreaterThanOrEqual(1);
-    await page.keyboard.press("Tab");
-    const next = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid"));
-    expect(next).toBe("about-privacy");
+    if (SHOW_LEGAL_LINKS) {
+      const ext = await rlt.calls("open_external");
+      expect(ext.length).toBeGreaterThanOrEqual(1);
+      await page.keyboard.press("Tab");
+      const next = await page.evaluate(() => (document.activeElement as HTMLElement | null)?.getAttribute("data-testid"));
+      expect(next).toBe("about-privacy");
+    } else {
+      await expect(page.getByTestId("licences-dialog")).toBeVisible();
+      expect((await rlt.calls("open_external")).length).toBe(0);
+    }
   });
 });

@@ -7,6 +7,9 @@ export const SUPPORT = {
   eulaUrl: `${RELEASE_DOCS}/EULA.md`, // thoa thuan cap phep
   privacyUrl: `${RELEASE_DOCS}/PRIVACY.md`, // chinh sach quyen rieng tu
 };
+/** Hai hang Thoa thuan cap phep va Chinh sach quyen rieng tu o Gioi thieu. Tam an vi chua co ban chinh thuc; dat true de bat lai
+ *  (ma, RELEASE_DOCS, allowlist open_external va ban nhap docs/release-repo/ van giu nguyen). */
+export const SHOW_LEGAL_LINKS = false;
 /** Khung "Goi cho mo hinh B": chi la khung, an cho den khi mo hinh tra phi duoc go chan (D8). Khong goi may chu. */
 export const PLAN_SLOT_VISIBLE = false;
 export const hasSupportEmail = () => SUPPORT.email.trim() !== "";

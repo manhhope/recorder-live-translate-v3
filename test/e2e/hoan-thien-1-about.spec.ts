@@ -1,7 +1,9 @@
 // Hoan-thien-1 muc 4 va 6: Gioi thieu (phien ban, giay phep ben thu ba, ho tro, xuat nhat ky, bao loi) va the Du lieu va sao luu.
-// Ban quyen (Nome), hai lien ket phap ly (repo phat hanh) va email ho tro da co noi dung that; khong con o gach dut.
+// Ban quyen (Nome), hang Giay phep ben thu ba va email ho tro da co noi dung that; khong con o gach dut.
+// Hai hang EULA va PRIVACY dang an sau co SHOW_LEGAL_LINKS (src/lib/support.ts) vi chua co ban chinh thuc; bat co thi test tu kiem lai hai lien ket.
 import { test, expect } from "./fixtures.ts";
 import type { Page } from "@playwright/test";
+import { SHOW_LEGAL_LINKS } from "../../src/lib/support.ts";
 
 const openTab = async (page: Page, rlt: any, key: string) => {
   await rlt.nav("nav.settings").click();
@@ -13,17 +15,26 @@ const tid = (page: Page, id: string) => page.getByTestId(id);
 
 const REPO_DOCS = "https://github.com/manhhope/recorder-live-translate-releases/blob/main";
 for (const loc of ["vi", "en", "pt-PT"] as const) {
-  test(`gioi thieu: ban quyen Nome, hai lien ket phap ly mo bang trinh duyet, email ho tro la mailto ${loc}`, async ({ page, rlt }) => {
+  test(`gioi thieu: ban quyen Nome, hang EULA va PRIVACY theo co SHOW_LEGAL_LINKS, giay phep ben thu ba con hien, email ho tro la mailto ${loc}`, async ({ page, rlt }) => {
     await rlt.open({ locale: loc, whatsNewSeen: "999.0.0" });
     await openAbout(page, rlt);
     await expect(tid(page, "about-copy")).toHaveText(rlt.t("h1.ab.copy"));
     await expect(tid(page, "about-copy")).toContainText("© 2026 Nome.");
     await expect(page.locator(".ab-ph")).toHaveCount(0); // het cho giu cho gach dut
     await expect(page.getByText(/\[.*\]/)).toHaveCount(0);
-    await tid(page, "about-eula").click();
-    await tid(page, "about-privacy").click();
-    const ext = await rlt.calls("open_external");
-    expect(ext.map((c: any) => c.args.url)).toEqual([`${REPO_DOCS}/EULA.md`, `${REPO_DOCS}/PRIVACY.md`]);
+    await expect(tid(page, "lic-open")).toBeVisible(); // hang Giay phep ben thu ba luon hien
+    if (SHOW_LEGAL_LINKS) {
+      await tid(page, "about-eula").click();
+      await tid(page, "about-privacy").click();
+      const ext = await rlt.calls("open_external");
+      expect(ext.map((c: any) => c.args.url)).toEqual([`${REPO_DOCS}/EULA.md`, `${REPO_DOCS}/PRIVACY.md`]);
+    } else {
+      await expect(tid(page, "about-eula")).toHaveCount(0);
+      await expect(tid(page, "about-privacy")).toHaveCount(0);
+      await expect(page.getByText(rlt.t("h1.ab.eula"), { exact: true })).toHaveCount(0);
+      await expect(page.getByText(rlt.t("h1.ab.priv"), { exact: true })).toHaveCount(0);
+      expect((await rlt.calls("open_external")).length).toBe(0);
+    }
     await expect(tid(page, "about-link-err")).toHaveCount(0);
     await expect(tid(page, "about-support")).toHaveAttribute("href", "mailto:nguyenmanh.ktpm@gmail.com");
     await expect(tid(page, "about-support")).toHaveText("nguyenmanh.ktpm@gmail.com");
@@ -31,6 +42,7 @@ for (const loc of ["vi", "en", "pt-PT"] as const) {
 }
 
 test("gioi thieu: mo lien ket phap ly loi thi bao loi, khong im lang", async ({ page, rlt }) => {
+  test.skip(!SHOW_LEGAL_LINKS, "hai hang EULA/PRIVACY dang an (SHOW_LEGAL_LINKS=false)");
   await rlt.open({ whatsNewSeen: "999.0.0" });
   await openAbout(page, rlt);
   await rlt.setFail("open_external", "open_failed");
