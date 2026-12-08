@@ -64,6 +64,8 @@ pub struct AdminConfig {
     pub throttle_lock_secs: i64,
     /// So thao tac ghi toi da moi phien moi phut.
     pub writes_per_minute: u32,
+    /// Tep bi mat cua tien trinh (ten bien moi truong, duong dan) de `/health` canh bao khi quyen khac 600 (AC-AD13.3). Duong dan KHONG ra JSON.
+    pub secret_files: Vec<(String, PathBuf)>,
 }
 
 impl Default for AdminConfig {
@@ -83,6 +85,7 @@ impl Default for AdminConfig {
             throttle_window_secs: 600,
             throttle_lock_secs: 600,
             writes_per_minute: 60,
+            secret_files: Vec::new(),
         }
     }
 }
@@ -109,6 +112,11 @@ impl AdminConfig {
             c.client_id = i;
         }
         c.client_secret = crate::config::read_secret_env("RLT_ADMIN_GOOGLE_CLIENT_SECRET", "RLT_ADMIN_GOOGLE_CLIENT_SECRET_FILE")?;
+        for var in ["RLT_ACCOUNT_PEPPER_FILE", "RLT_GOOGLE_CLIENT_SECRET_FILE", "RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", "RLT_SONIOX_API_KEY_FILE", "RLT_ADMIN_GOOGLE_CLIENT_SECRET_FILE"] {
+            if let Some(p) = env(var) {
+                c.secret_files.push((var.to_string(), p.into()));
+            }
+        }
         Ok(Some(c))
     }
 

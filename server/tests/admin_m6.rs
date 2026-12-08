@@ -97,6 +97,11 @@ fn rig_with(cfg: Config, flag_dir: Option<PathBuf>) -> Rig {
 
 /// Dung rig tren mot `Service` co san (vd CSDL dang tep de mo phong khoi dong lai).
 fn rig_on(svc: Arc<Service>, clock: Clock) -> Rig {
+    rig_on_files(svc, clock, Vec::new())
+}
+
+/// Nhu `rig_on`, kem danh sach tep bi mat de `/health` kiem quyen (AC-AD13.3).
+fn rig_on_files(svc: Arc<Service>, clock: Clock, secret_files: Vec<(String, PathBuf)>) -> Rig {
     let g = start();
     let dir = std::env::temp_dir().join(format!("rlt-admin-write-{}-{}", std::process::id(), rlt_account_server::util::random_hex::<4>()));
     std::fs::create_dir_all(&dir).unwrap();
@@ -111,6 +116,7 @@ fn rig_on(svc: Arc<Service>, clock: Clock) -> Rig {
         client_secret: Secret::new(ADMIN_SECRET),
         admins_file: Some(file),
         token_url: g.url.clone(),
+        secret_files,
         ..AdminConfig::default()
     };
     let admin = AdminService::new(svc.clone(), acfg).unwrap();
@@ -1156,6 +1162,32 @@ fn y04_suc_khoe_canh_bao_cau_hinh_nguy_hiem_khi_chay_duong_that() {
     codes.sort();
     assert_eq!(codes, ["blocked_v1_off", "fake_idp_on"], "{h}");
     assert!(h["config_warnings"].as_array().unwrap().iter().all(|w| w["level"] == "error"), "{h}");
+}
+
+/// AC-AD13.3 (M9): backend that, tep bi mat de quyen 644 thi `/health` bao `secret_file_mode` (do, co chu), doi sang 600 thi het.
+/// Viewer doc duoc canh bao nhung KHONG thay duong dan tep (AC-AD13.9).
+#[test]
+fn m9_suc_khoe_canh_bao_tep_bi_mat_khong_chmod_600() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = std::env::temp_dir().join(format!("rlt-m9-secret-{}-{}", std::process::id(), rlt_account_server::util::random_hex::<4>()));
+    std::fs::write(&f, b"mat-khau-gia-cho-test-0123456789").unwrap();
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let cfg = Config { lease_backend: rlt_account_server::config::LeaseBackend::Real, fake_provider: true, blocked_v1: true, ..app_cfg() };
+    let clock = Clock::frozen(NOON);
+    let svc = Arc::new(Service::in_memory(cfg, clock.clone()).with_jwks(mock_google::jwks()));
+    let rig = rig_on_files(svc, clock, vec![("RLT_SONIOX_API_KEY_FILE".to_string(), f.clone())]);
+    let h = read(&rig, &rig.v, "/health");
+    // Dang nhap dashboard trong test can IdP gia, nen `fake_idp_on` luon di kem (xem y04): chi xet `secret_file_mode`.
+    let mut codes = warning_codes(&h);
+    codes.sort();
+    assert_eq!(codes, ["fake_idp_on", "secret_file_mode"], "{h}");
+    let w = h["config_warnings"].as_array().unwrap().iter().find(|w| w["code"] == "secret_file_mode").unwrap();
+    assert_eq!(w["level"], "error");
+    assert!(w["text"].as_str().unwrap().contains("600") && w["text"].as_str().unwrap().contains("RLT_SONIOX_API_KEY_FILE"), "{h}");
+    assert!(!h.to_string().contains(&f.to_string_lossy().to_string()), "viewer thay duong dan tep bi mat: {h}");
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+    assert_eq!(warning_codes(&read(&rig, &rig.o, "/health")), ["fake_idp_on"], "chmod 600 thi het canh bao tep");
+    let _ = std::fs::remove_file(&f);
 }
 
 /// GET khong tham so duong dan ma vai viewer doc duoc.

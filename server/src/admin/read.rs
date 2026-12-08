@@ -640,6 +640,35 @@ pub fn spend(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
 
 // ---------- R24 suc khoe ----------
 
+/// AC-AD13.3: chay backend THAT ma (IdP gia bat, hoac `blocked_v1` tat, hoac pepper thieu, hoac tep bi mat de quyen khac 600)
+/// thi chi bao `Loi` do kem chu. Gia lap thi khong bao gi. Khong dua duong dan tep vao ket qua (AC-AD13.9): chi ten bien.
+pub(crate) fn config_warnings(real: bool, fake_idp: bool, blocked_v1_effective: bool, pepper_len: usize, secret_files: &[(String, std::path::PathBuf)]) -> Vec<Value> {
+    use std::os::unix::fs::PermissionsExt;
+    let mut w: Vec<Value> = Vec::new();
+    if !real {
+        return w;
+    }
+    if fake_idp {
+        w.push(json!({"code": "fake_idp_on", "level": "error", "text": "Backend that nhung dang bat dang nhap gia lap"}));
+    }
+    if !blocked_v1_effective {
+        w.push(json!({"code": "blocked_v1_off", "level": "error", "text": "Backend that nhung blocked_v1 dang tat"}));
+    }
+    if pepper_len < 16 {
+        w.push(json!({"code": "pepper_missing", "level": "error", "text": "Backend that nhung pepper thieu hoac ngan hon 16 ky tu"}));
+    }
+    for (var, path) in secret_files {
+        match std::fs::metadata(path) {
+            Ok(m) if m.permissions().mode() & 0o077 != 0 => {
+                w.push(json!({"code": "secret_file_mode", "level": "error", "var": var, "text": format!("Tep bi mat cua {var} khong co quyen 600 (nhom hoac nguoi khac doc duoc)")}));
+            }
+            Ok(_) => {}
+            Err(_) => w.push(json!({"code": "secret_file_unreadable", "level": "error", "var": var, "text": format!("Khong kiem tra duoc quyen cua tep bi mat {var}")})),
+        }
+    }
+    w
+}
+
 pub fn health(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let cfg = &a.svc.cfg;
     let v = a.svc.with_db(|c| -> ApiResult<Value> {
@@ -655,16 +684,10 @@ pub fn health(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> 
             "drive_client_secret": set(cfg.drive_client_secret.is_some()),
             "soniox_key": set(cfg.soniox_api_key.is_some()),
         });
-        // AC-AD13.3: chay duong that ma con cau hinh dev/thieu bi mat thi bao loi ro rang. Pepper ngan khong can o day (dashboard tu choi khoi dong). Chua kiem quyen tep bi mat (con thieu).
-        let mut warnings: Vec<Value> = Vec::new();
-        if cfg.lease_backend == LeaseBackend::Real {
-            if cfg.fake_idp_active() {
-                warnings.push(json!({"code": "fake_idp_on", "level": "error", "text": "Backend that nhung dang bat dang nhap gia lap"}));
-            }
-            if !crate::switches::blocked_v1(c, cfg).effective() {
-                warnings.push(json!({"code": "blocked_v1_off", "level": "error", "text": "Backend that nhung blocked_v1 dang tat"}));
-            }
-        }
+        // AC-AD13.3: chay duong that ma con cau hinh dev/thieu bi mat/tep bi mat de quyen rong thi bao `Loi` ro rang.
+        let real = cfg.lease_backend == LeaseBackend::Real;
+        let blocked_effective = crate::switches::blocked_v1(c, cfg).effective();
+        let warnings = config_warnings(real, cfg.fake_idp_active(), blocked_effective, cfg.pepper.len(), &a.cfg.secret_files);
         Ok(json!({
             "config_warnings": warnings,
             "server_up": true, "db_writable": writable, "sweeper_last_run": Value::Null,
@@ -1128,5 +1151,59 @@ mod tests {
     #[test]
     fn like_thoat_ky_tu_dac_biet() {
         assert_eq!(like("a%b_c\\"), "%a\\%b\\_c\\\\%");
+    }
+
+    fn tep_tam(name: &str, mode: u32) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = std::env::temp_dir().join(format!("rlt-m9-{}-{}-{name}", std::process::id(), mode));
+        std::fs::write(&p, b"khong-phai-bi-mat-that").unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+        p
+    }
+
+    fn codes(w: &[Value]) -> Vec<String> {
+        let mut c: Vec<String> = w.iter().map(|x| x["code"].as_str().unwrap().to_string()).collect();
+        c.sort();
+        c
+    }
+
+    /// AC-AD13.3: backend that + tep bi mat co quyen khac 600 thi bao `Loi` do; 600 thi khong bao; gia lap thi khong bao gi.
+    #[test]
+    fn canh_bao_tep_bi_mat_khong_chmod_600() {
+        let ok = tep_tam("ok", 0o600);
+        let nhom = tep_tam("nhom", 0o640);
+        let moi = tep_tam("moi", 0o644);
+        let ro_nhom = tep_tam("rw-nhom", 0o660);
+        let files = |v: Vec<(&str, &std::path::Path)>| v.into_iter().map(|(n, p)| (n.to_string(), p.to_path_buf())).collect::<Vec<_>>();
+        let sach = config_warnings(true, false, true, 32, &files(vec![("RLT_ACCOUNT_PEPPER_FILE", &ok)]));
+        assert!(sach.is_empty(), "{sach:?}");
+        let w = config_warnings(true, false, true, 32, &files(vec![("RLT_ACCOUNT_PEPPER_FILE", &ok), ("RLT_SONIOX_API_KEY_FILE", &nhom), ("RLT_GOOGLE_CLIENT_SECRET_FILE", &moi), ("RLT_DRIVE_OAUTH_CLIENT_SECRET_FILE", &ro_nhom)]));
+        assert_eq!(codes(&w), ["secret_file_mode", "secret_file_mode", "secret_file_mode"], "{w:?}");
+        assert!(w.iter().all(|x| x["level"] == "error"));
+        // Loi ten bien de nguoi van hanh biet tep nao, nhung KHONG lo duong dan tep (AC-AD13.9).
+        let txt = serde_json::to_string(&w).unwrap();
+        assert!(txt.contains("RLT_SONIOX_API_KEY_FILE") && txt.contains("600"), "{txt}");
+        assert!(!txt.contains(&std::env::temp_dir().to_string_lossy().to_string()), "lo duong dan: {txt}");
+        // Gia lap thi khong bao.
+        assert!(config_warnings(false, false, true, 32, &files(vec![("RLT_SONIOX_API_KEY_FILE", &nhom)])).is_empty());
+        for p in [ok, nhom, moi, ro_nhom] {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+
+    /// AC-AD13.3: pepper thieu hoac ngan o backend that bao `Loi`; day du thi khong.
+    #[test]
+    fn canh_bao_pepper_thieu_o_backend_that() {
+        assert_eq!(codes(&config_warnings(true, false, true, 0, &[])), ["pepper_missing"]);
+        assert_eq!(codes(&config_warnings(true, false, true, 15, &[])), ["pepper_missing"]);
+        assert!(config_warnings(true, false, true, 16, &[]).is_empty());
+        assert!(config_warnings(false, false, true, 0, &[]).is_empty(), "gia lap khong can pepper that");
+    }
+
+    /// Tep khong doc duoc (khong ton tai) khong lam `/health` hong va khong bi coi la 600.
+    #[test]
+    fn tep_bi_mat_khong_ton_tai_thi_bao_khong_doc_duoc() {
+        let w = config_warnings(true, false, true, 32, &[("RLT_ACCOUNT_PEPPER_FILE".to_string(), std::path::PathBuf::from("/khong/ton/tai/rlt-m9"))]);
+        assert_eq!(codes(&w), ["secret_file_unreadable"], "{w:?}");
     }
 }
