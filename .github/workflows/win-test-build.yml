@@ -1,8 +1,8 @@
 name: win-test-build
 
-# Ban cai Windows THU (ban thu 2), KHONG phat hanh: khong tag, khong Release, khong ky, khong dang len repo releases.
+# Ban cai Windows THU (ban thu 3), KHONG phat hanh: khong tag, khong Release, khong ky, khong dang len repo releases.
 # Chi build NSIS tu commit cua nhanh test/ban-thu-* va upload artifact (giu 7 ngay).
-# Chua qua reviewer: nhanh nay gom feat/noi-lease. KHONG gop nhanh nay vao main.
+# Chua qua reviewer: nhanh nay gom feat/noi-lease (da bo ready, sua RV-L1..L3). KHONG gop nhanh nay vao main.
 on:
   workflow_dispatch:
 
@@ -48,7 +48,7 @@ jobs:
           if [ "$N" -lt 1 ]; then echo "URL server KHONG nam trong binary" >&2; exit 1; fi
       - uses: actions/upload-artifact@v4
         with:
-          name: win-ban-thu-2
+          name: win-ban-thu-3
           path: |
             out/*-setup.exe
             out/url-embedded.txt
