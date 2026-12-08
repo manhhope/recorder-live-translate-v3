@@ -4,6 +4,7 @@
 
 pub mod adminlist;
 pub mod alerts;
+pub mod analytics;
 pub mod alerts_api;
 pub mod audit;
 pub mod cli;
@@ -12,6 +13,7 @@ pub mod handlers;
 pub mod money;
 pub mod perms;
 pub mod read;
+pub mod revenue;
 pub mod server;
 pub mod ui;
 pub mod write;
@@ -462,6 +464,8 @@ impl AdminService {
         let _ = write::evaluate_budget(&self.svc);
         // M4: danh gia 23 luat canh bao, xep hang doi gui tin, don hang doi het han.
         self.alerts_tick();
+        // M5: chot cac ngay UTC da qua vao bang tong hop (chay lai khong doi gi).
+        self.analytics_tick();
     }
 
     // ---------- gioi han thu dang nhap (SEC-10): theo EMAIL, khong theo IP ----------

@@ -171,6 +171,8 @@ pub fn admin_routes() -> Vec<RouteDef> {
     use super::read as r;
     use super::write as w;
     use super::alerts_api as aa;
+    use super::analytics as an;
+    use super::revenue as rv;
     vec![
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
@@ -224,6 +226,15 @@ pub fn admin_routes() -> Vec<RouteDef> {
         RouteDef { code: "R85", method: "POST", pattern: "/alerts/rules/:rule_code/snooze", perm: PermSpec::Perm(Perm::AlertSnooze), kind: Kind::Write, audit: Some(AuditAction::AlertSnooze), handler: aa::rule_snooze },
         RouteDef { code: "R86", method: "POST", pattern: "/alerts/test", perm: PermSpec::Perm(Perm::AlertTest), kind: Kind::Write, audit: Some(AuditAction::AlertTestSend), handler: aa::test_send },
         RouteDef { code: "R86b", method: "GET", pattern: "/alerts/test/:outbox_id", perm: PermSpec::Perm(Perm::AlertTest), kind: Kind::Read, audit: None, handler: aa::test_result },
+        RouteDef { code: "R100", method: "GET", pattern: "/analytics/summary", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: an::summary },
+        RouteDef { code: "R101", method: "GET", pattern: "/analytics/timeseries", perm: PermSpec::Perm(Perm::ViewCore), kind: Kind::Read, audit: None, handler: an::timeseries },
+        RouteDef { code: "R102", method: "GET", pattern: "/analytics/revenue", perm: PermSpec::Perm(Perm::ViewRevenue), kind: Kind::Read, audit: None, handler: rv::month_revenue },
+        RouteDef { code: "R103", method: "GET", pattern: "/analytics/revenue/by-account", perm: PermSpec::Perm(Perm::ViewRevenueDetail), kind: Kind::Read, audit: None, handler: rv::by_account },
+        RouteDef { code: "R104", method: "GET", pattern: "/config/revenue", perm: PermSpec::Perm(Perm::ViewRevenue), kind: Kind::Read, audit: None, handler: rv::config_get },
+        RouteDef { code: "R105", method: "PUT", pattern: "/config/revenue", perm: PermSpec::Perm(Perm::RevenueWrite), kind: Kind::Write, audit: Some(AuditAction::RevenueScenarioUpdate), handler: rv::config_put },
+        RouteDef { code: "R106", method: "GET", pattern: "/revenue-entries", perm: PermSpec::Perm(Perm::ViewRevenue), kind: Kind::Read, audit: None, handler: rv::entries_list },
+        RouteDef { code: "R107", method: "POST", pattern: "/revenue-entries", perm: PermSpec::Perm(Perm::RevenueWrite), kind: Kind::Write, audit: Some(AuditAction::RevenueEntryAdd), handler: rv::entry_add },
+        RouteDef { code: "R108", method: "POST", pattern: "/revenue-entries/:entry_id/void", perm: PermSpec::Perm(Perm::RevenueWrite), kind: Kind::Write, audit: Some(AuditAction::RevenueEntryVoid), handler: rv::entry_void },
         // R87/R88: Javis keo hang doi va bao ket qua (ADR gui Zalo qua Javis). Xac thuc bang token dich vu, KHONG co phien/CSRF/Origin;
         // khai la Kind::Read de khong di qua duong ghi cua nguoi dung (khong co nguoi lam de ghi nhat ky).
         RouteDef { code: "R87", method: "GET", pattern: "/alerts/outbox", perm: PermSpec::ServiceToken, kind: Kind::Read, audit: None, handler: aa::outbox_pull },

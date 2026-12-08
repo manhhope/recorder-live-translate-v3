@@ -193,6 +193,7 @@ pub fn usd_text(micro: i64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use serde_json::json;
 
     #[test]
     fn cong_thuc_co_ban_va_lam_tron_mot_so_le() {
@@ -252,17 +253,17 @@ mod tests {
         assert_eq!((v, r), (Some(3_000), Some(1_000)));
         let c = compare_ratio(v, r);
         assert_eq!((c.delta, c.pct, c.state), (Some(2_000), None, "na"));
-        assert_eq!(pp_json(c.delta).as_f64(), Some(20.0));
-        assert_eq!(ratio_json(v).as_f64(), Some(0.3));
+        assert_eq!(pp_json(c.delta), json!(20.0));
+        assert_eq!(ratio_json(v), json!(0.3));
         assert_eq!(stickiness_bp(Some(3), Some(0)), None);
         assert_eq!(stickiness_bp(None, Some(3)), None);
     }
 
     #[test]
     fn dinh_dang_so_thap_phan_khong_qua_so_thuc() {
-        assert_eq!(dec(-125, 1).as_f64(), Some(-12.5));
-        assert_eq!(dec(5, 1).as_f64(), Some(0.5));
-        assert_eq!(dec(-5, 1).as_f64(), Some(-0.5));
+        assert_eq!(dec(-125, 1), json!(-12.5));
+        assert_eq!(dec(5, 1), json!(0.5));
+        assert_eq!(dec(-5, 1), json!(-0.5));
         assert_eq!(pct_json(None), Value::Null);
     }
 

@@ -213,7 +213,7 @@ fn read_routes() -> Vec<(&'static str, String, Role)> {
     admin_routes()
         .into_iter()
         // R86b (ket qua gui thu) can mot ma hang doi co that: duoc kiem trong admin_alerts.rs.
-        .filter(|r| r.kind == Kind::Read && r.method == "GET" && matches!(r.perm, PermSpec::Perm(_)) && r.code != "R86b")
+        .filter(|r| r.kind == Kind::Read && r.method == "GET" && matches!(r.perm, PermSpec::Perm(_)) && r.code != "R86b" && !M5_ROUTES.contains(&r.code))
         .map(|r| {
             let min = [Role::Viewer, Role::Admin, Role::Owner]
                 .into_iter()
@@ -225,6 +225,9 @@ fn read_routes() -> Vec<(&'static str, String, Role)> {
 }
 
 // ---------- bang route ----------
+
+/// Route cua M5 (phan tich, doanh thu): can tham so rieng va co bo kiem thu rieng o `admin_analytics.rs`.
+const M5_ROUTES: [&str; 9] = ["R100", "R101", "R102", "R103", "R104", "R105", "R106", "R107", "R108"];
 
 #[test]
 fn co_dung_25_route_doc_cua_m2() {
@@ -241,9 +244,9 @@ fn co_dung_25_route_doc_cua_m2() {
     let m4_read = ["R86b", "R87", "R88"];
     for r in admin_routes() {
         if r.kind == Kind::Write {
-            assert!(["R01b", "R02"].contains(&r.code) || m3.contains(&r.code) || m4_write.contains(&r.code), "route ghi la: {}", r.code);
+            assert!(["R01b", "R02"].contains(&r.code) || m3.contains(&r.code) || m4_write.contains(&r.code) || M5_ROUTES.contains(&r.code), "route ghi la: {}", r.code);
         } else {
-            assert!(want.contains(&r.code) || ["R01", "R03"].contains(&r.code) || m4_read.contains(&r.code), "route doc la: {}", r.code);
+            assert!(want.contains(&r.code) || ["R01", "R03"].contains(&r.code) || m4_read.contains(&r.code) || M5_ROUTES.contains(&r.code), "route doc la: {}", r.code);
         }
     }
 }
