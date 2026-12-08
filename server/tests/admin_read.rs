@@ -749,6 +749,10 @@ fn xuat_du_lieu_that_cho_kiem_giao_dien() {
         "/blocked-v1",
         "/health",
         "/audit?page_size=100",
+        "/audit?page=1&page_size=50",
+        "/config/revenue",
+        "/revenue-entries?page_size=100",
+        "/analytics/revenue",
         "/auth-failures?page_size=100",
         "/auth-failures/hourly",
     ]

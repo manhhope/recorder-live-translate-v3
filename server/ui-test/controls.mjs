@@ -91,31 +91,40 @@ async function audit(c, route, tabKey) {
     try {
       if (process.env.CTL_TRACE) console.log('  >', c.role, route, label);
       // dieu khien an khong the bam: bo qua
-      const loc = await nth(c, k.i);
+      const loc = k.id && k.tag !== 'a' ? c.page.locator('#main #' + k.id).first() : await nth(c, k.i);
       if (!(await loc.isVisible())) { add(c.role, route, k.tag, label, 'AN', 'khong hien'); continue; }
       if (k.href && k.href.startsWith('#/')) { add(c.role, route, 'a', label, 'OK', 'lien ket noi bo'); continue; }
       if (k.href) { add(c.role, route, 'a', label, 'OK', 'lien ket ngoai/tep'); continue; }
       if (k.tag === 'input' && (k.type === 'search' || k.type === 'text' || k.type === 'date')) {
         const before = await snap(c);
+        const orig = await loc.inputValue();
         if (k.type === 'date') await loc.fill('2026-01-01'); else await loc.fill('zzz-khong-co');
-        await c.page.waitForTimeout(150);
+        await c.page.waitForTimeout(900); // o tim co tre 350ms roi hoi may chu
         const after = await snap(c);
-        await loc.fill('');
+        const back = k.id ? c.page.locator('#main #' + k.id).first() : loc;
+        await back.fill(orig).catch(() => {});
+        await c.page.waitForTimeout(900);
         add(c.role, route, 'input', label, before !== after ? 'OK' : 'GIA', before !== after ? 'loc doi bang' : 'go chu ma khong doi gi');
         continue;
       }
       if (k.tag === 'input' && k.type === 'checkbox') {
-        const before = await snap(c); await loc.click(); await c.page.waitForTimeout(150); const after = await snap(c); await loc.click().catch(() => {});
+        const before = await snap(c); const was = await loc.isChecked();
+        await loc.setChecked(!was, { force: true }); await c.page.waitForTimeout(250); const after = await snap(c);
+        await loc.setChecked(was, { force: true }).catch(() => {});
         add(c.role, route, 'input', label, before !== after ? 'OK' : 'GIA', before !== after ? 'loc doi bang' : 'tich ma khong doi gi');
         continue;
       }
       if (k.tag === 'select') {
         const opts = await loc.evaluate((e) => Array.from(e.options).map((o) => o.value));
+        const orig = await loc.inputValue();
         const before = await snap(c);
-        const pick = opts.filter((v) => v !== '').pop();
+        const pick = opts.filter((v) => v !== '' && v !== orig).pop();
         if (pick === undefined) { add(c.role, route, 'select', label, 'OK', 'khong co lua chon (du lieu rong)'); continue; }
-        await loc.selectOption(pick); await c.page.waitForTimeout(150);
+        await loc.selectOption(pick); await c.page.waitForTimeout(600);
         const after = await snap(c);
+        const back = k.id ? c.page.locator('#main #' + k.id).first() : loc;
+        await back.selectOption(orig).catch(() => {});
+        await c.page.waitForTimeout(600);
         add(c.role, route, 'select', label, before !== after ? 'OK' : 'GIA', before !== after ? 'loc doi bang' : 'chon ma khong doi gi (co the do loc khong khop hang nao)');
         continue;
       }
@@ -141,7 +150,9 @@ async function audit(c, route, tabKey) {
         add(c.role, route, 'nut', label, before !== (await snap(c)) || (await toast(c)) ? 'OK' : 'GIA', 'nut khong co data-act');
       }
     } catch (e) {
-      add(c.role, route, k.tag, label, 'HONG', String(e.message).split('\n')[0].slice(0, 160));
+      // Nut dang nhap that dieu huong sang /auth/google/start: trang bi huy la bang chung no chay.
+      if (/Execution context was destroyed/.test(e.message) && /login\.go/.test(label)) add(c.role, route, k.tag, label, 'OK', 'dieu huong sang Google (trang bi thay)');
+      else add(c.role, route, k.tag, label, 'HONG', String(e.message).split('\n')[0].slice(0, 160));
     }
   }
   return 'DONE';
@@ -153,8 +164,9 @@ for (const role of (process.env.CTL_ROLES || 'owner,admin,viewer,anon').split(',
   for (const route of routes) {
    try {
     await go(c, route);
-    const mo = await c.page.evaluate(() => /mô phỏng|MÔ PHỎNG/i.test((document.getElementById('app') || document.body).innerText));
-    if (mo) add(role, route, 'nhan', 'chu "MÔ PHỎNG" con sot tren man hinh', 'GIA', 'nhan mo phong con hien');
+    // "may chu mo phong" la TRANG THAI THAT cua backend_mode (khong phai nhan mockup): bo ra truoc khi tim chu sot.
+    const mo = await c.page.evaluate(() => { const t = (document.getElementById('app') || document.body).innerText.replace(/(chế độ máy chủ|máy chủ đang)\s+(mô phỏng|MÔ PHỎNG)/gi, '').replace(/backend_mode\s*=\s*simulated/gi, ''); const m = /mô phỏng|MÔ PHỎNG/i.exec(t); return m ? t.slice(Math.max(0, m.index - 40), m.index + 60).replace(/\s+/g, ' ') : ''; });
+    if (mo) add(role, route, 'nhan', 'chu "MÔ PHỎNG" con sot tren man hinh', 'GIA', 'nhan mo phong con hien: ...' + mo + '...');
     const reset = await c.page.locator('#app [data-act="reset"]').count();
     if (reset) add(role, route, 'nut', 'data-act="reset" (Dat lai du lieu mau cua mockup)', 'GIA', reset + ' nut');
     // Moi lan audit co the ve lai trang (tab): lap toi khi xong, toi da 3 lan, moi lan chi tinh phan chua audit do nut co dinh chi so.

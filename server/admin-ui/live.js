@@ -258,7 +258,7 @@
     X.blocked_v1 = !!(ov.blocked_v1 && ov.blocked_v1.effective);
     X.env_block = !!(ov.blocked_v1 && ov.blocked_v1.env);
     X.backend = ov.backend === 'real' ? 'real' : 'simulated';
-    live.overview = ov; live.health = health;
+    live.overview = ov; live.health = health; live.healthAt = Date.now();
     live.notMeasured = (health && health.not_measured) || [];
     if (bud) {
       live.budgetVersion = bud.version;
