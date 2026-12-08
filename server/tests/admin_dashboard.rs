@@ -759,12 +759,13 @@ fn giao_dien_tinh_chi_goi_api_quan_tri_gui_csrf_va_chan_thao_tac_m4_m5() {
     // Chi goi API quan tri (/admin/api/v1), khong goi cong app, khong dung CF-Connecting-IP.
     assert!(live.contains("/admin/api/v1"));
     assert!(!live.contains("/v1/lease") && !live.contains("8787") && !live.to_ascii_lowercase().contains("cf-connecting-ip"));
-    // M3: thao tac ghi goi API that kem X-CSRF-Token; moi thao tac con lai (M4, M5) van bi vo hieu thanh thong bao.
+    // M3: thao tac ghi goi API that kem X-CSRF-Token; thao tac chua noi (neu con) bi vo hieu thanh thong bao.
     assert!(live.contains("x-csrf-token") && live.contains("csrf_token"));
-    assert!(live.contains("Object.keys(R.A)") && live.contains("M4 hoặc M5"));
-    for act in ["lease.terminate", "account.lock", "session.revoke", "sessions.revoke_all", "pause.12", "pause.3", "resume", "budget.edit", "blocked.on", "blocked.off", "allow.add", "allow.remove", "quota.override", "quota.clear", "audit.export"] {
+    assert!(live.contains("Object.keys(R.A)") && live.contains("chưa nối với máy chủ"));
+    for act in ["lease.terminate", "account.lock", "session.revoke", "sessions.revoke_all", "pause.12", "pause.3", "resume", "budget.edit", "blocked.on", "blocked.off", "allow.add", "allow.remove", "quota.override", "quota.clear", "audit.export", "usage.adjust", "quota.default", "version.edit", "feature.toggle", "rev.price", "rev.add", "rev.void", "rule.edit", "alert.snooze", "recipient.add", "recipient.remove", "alert.test", "antispam.edit"] {
         assert!(live.contains(&format!("realAction('{act}'")), "thieu thao tac ghi that: {act}");
     }
+    assert!(live.contains("REAL['rule.toggle'] = true"), "thieu thao tac ghi that: rule.toggle");
     // Khong con thao tac nao dung thong bao "chi doc o M2".
     assert!(!live.contains("giao diện chỉ đọc"));
     // Khong con ma dat lai du lieu mau hay thanh mockup.
