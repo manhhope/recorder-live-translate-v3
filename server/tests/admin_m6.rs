@@ -239,6 +239,7 @@ fn app_err(r: &rlt_account_server::http::Response) -> String {
     app_json(r)["error"].as_str().unwrap_or("").to_string()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn put_policy(rig: &Rig, tok: &str, platform: &str, latest: &str, rec: &str, req_min: &str, expected: i64, extra: Value) -> AdminResponse {
     // Mac dinh luon kem cum tu (nang `required_min` tu 0.0.0 cung la nang); truyen {"confirm_phrase": null} de bo.
     let mut b = json!({"latest_version": latest, "recommended_min_version": rec, "required_min_version": req_min, "expected_version": expected, "reason": "chinh sach thu nghiem", "confirm_phrase": RAISE});
