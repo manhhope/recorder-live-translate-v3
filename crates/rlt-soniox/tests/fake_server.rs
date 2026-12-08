@@ -770,3 +770,193 @@ async fn scenario_handshake_400_with_context_also_backs_off() {
     );
     assert!(matches!(next(&mut run).await, Event::Connected { .. }));
 }
+
+/// Q-M2: nhu `start` nhung bat bo dem gui bu (`cap` byte) va cho nối lai `wait_ms` de kip dua khung vao luc mat luong.
+fn start_catchup(url: &str, cap: usize, wait_ms: u64) -> Run {
+    let (audio, arx) = mpsc::channel(64);
+    let (etx, events) = mpsc::channel(64);
+    let mut s = settings_diar(url, false);
+    s.catchup_cap_bytes = cap;
+    s.reconnect.initial = Duration::from_millis(wait_ms);
+    s.reconnect.max = Duration::from_millis(wait_ms);
+    let task = tokio::spawn(run_session(s, Auth::new(FAKE_KEY), arx, etx));
+    Run {
+        audio,
+        events,
+        task,
+    }
+}
+
+/// Q-M2: mat luong, nguoi dung van noi 5 khung (500 ms); noi lai thi gui bu du 5 khung TRUOC khung song, moc thoi gian khong lech.
+#[tokio::test]
+async fn catchup_replays_audio_buffered_while_disconnected() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, rlt_soniox::CATCHUP_CAP_BYTES, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    // 100 ms da di qua luong cu; khong khung nao bi bo nen luong moi bat dau o 100 ms.
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 100
+        }
+    );
+    assert_eq!(
+        next(&mut run).await,
+        Event::CatchupStarted {
+            replay_ms: 500,
+            lost_ms: 0
+        }
+    );
+    // Phan hoi cua Soniox gia cho khung dau tien o luong moi (la khung bu), gom thanh Segment.
+    let Event::Segment { offset_ms, .. } = next(&mut run).await else {
+        panic!("can Segment cho phan gui bu")
+    };
+    assert_eq!(offset_ms, Some(100));
+    end_audio(&mut run);
+    assert_eq!(next(&mut run).await, Event::Finished);
+    let seen = server.seen.lock().unwrap();
+    assert_eq!(
+        seen.binary_frames,
+        vec![FRAME; 6],
+        "1 khung truoc khi cat + 5 khung gui bu"
+    );
+}
+
+/// Q-M2: bo dem day thi bo phan CU NHAT va bao khoang trong phu de (`lost_ms`); moc thoi gian bu dung khoang mat.
+#[tokio::test]
+async fn catchup_overflow_drops_oldest_and_reports_gap() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, 3 * FRAME, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    // 100 ms luong cu + 200 ms bi mat = 300 ms.
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 300
+        }
+    );
+    assert_eq!(
+        next(&mut run).await,
+        Event::CatchupStarted {
+            replay_ms: 300,
+            lost_ms: 200
+        }
+    );
+    end_audio(&mut run);
+    loop {
+        if next(&mut run).await == Event::Finished {
+            break;
+        }
+    }
+    assert_eq!(server.seen.lock().unwrap().binary_frames, vec![FRAME; 4]);
+}
+
+/// Q-M2 / A-QT11: khong bat bo dem (BYOK) thi hanh vi cu: khung trong luc mat luong bi bo, khong co `CatchupStarted`.
+#[tokio::test]
+async fn catchup_off_keeps_old_drop_behaviour() {
+    let server = spawn_server(vec![Script::Cut, Script::Tokens]).await;
+    let mut run = start_catchup(&server.url, 0, 300);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    assert!(matches!(next(&mut run).await, Event::Connected { .. }));
+    assert!(matches!(next(&mut run).await, Event::Segment { .. }));
+    assert!(matches!(
+        next(&mut run).await,
+        Event::Reconnecting { .. }
+    ));
+    for _ in 0..5 {
+        run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    }
+    assert_eq!(
+        next(&mut run).await,
+        Event::Connected {
+            stream_offset_ms: 600
+        }
+    );
+    end_audio(&mut run);
+    assert_eq!(next(&mut run).await, Event::Finished);
+    assert_eq!(server.seen.lock().unwrap().binary_frames, vec![FRAME]);
+}
+
+/// Khoa tam het han giua phien: luong KHONG chet neu `Auth` doi duoc khoa; audio giu trong bo dem, noi lai bang khoa MOI.
+#[tokio::test]
+async fn refreshable_key_survives_temp_key_expiry_and_reconnects_with_new_key() {
+    let server = spawn_server(vec![
+        Script::Error(403, "temp_api_key_session_expired"),
+        Script::Tokens,
+    ])
+    .await;
+    let (audio, arx) = mpsc::channel(64);
+    let (etx, events) = mpsc::channel(64);
+    let mut s = settings_diar(&server.url, false);
+    s.catchup_cap_bytes = rlt_soniox::CATCHUP_CAP_BYTES;
+    s.reconnect.initial = Duration::from_millis(400);
+    s.reconnect.max = Duration::from_millis(400);
+    let (auth, handle) = Auth::refreshable("TEMP-KEY-OLD");
+    let task = tokio::spawn(run_session(s, auth, arx, etx));
+    let mut run = Run { audio, events, task };
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    // luong dau bi tu choi vi khoa het han: khong Failed, ma Reconnecting
+    loop {
+        match next_any(&mut run).await {
+            Event::Reconnecting { error, .. } => {
+                assert_eq!(error, rlt_soniox::SonioxError::TempKeySessionExpired);
+                break;
+            }
+            Event::Failed(e) => panic!("khong duoc chet: {e}"),
+            _ => {}
+        }
+    }
+    handle.set("TEMP-KEY-NEW"); // runner da gia han xong
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    loop {
+        if matches!(next_any(&mut run).await, Event::Connected { .. }) {
+            break;
+        }
+    }
+    end_audio(&mut run);
+    loop {
+        if matches!(next_any(&mut run).await, Event::Finished) {
+            break;
+        }
+    }
+    let seen = server.seen.lock().unwrap();
+    assert_eq!(seen.auth.len(), 2);
+    assert_eq!(seen.auth[0].as_deref(), Some("Bearer TEMP-KEY-OLD"));
+    assert_eq!(seen.auth[1].as_deref(), Some("Bearer TEMP-KEY-NEW"), "noi lai bang khoa moi");
+}
+
+/// BYOK (`Auth::new`): khoa het han van la loi dut khoat, khong thu lai (hanh vi cu giu nguyen).
+#[tokio::test]
+async fn static_key_expiry_is_still_a_final_failure() {
+    let server = spawn_server(vec![Script::Error(403, "temp_api_key_session_expired")]).await;
+    let mut run = start(&server.url);
+    run.audio.send(vec![0u8; FRAME]).await.unwrap();
+    loop {
+        match next_any(&mut run).await {
+            Event::Failed(e) => {
+                assert_eq!(e, rlt_soniox::SonioxError::TempKeySessionExpired);
+                break;
+            }
+            Event::Reconnecting { .. } => panic!("BYOK khong duoc thu lai"),
+            _ => {}
+        }
+    }
+}

@@ -544,6 +544,31 @@ struct Active {
     shown: Arc<Mutex<Vec<LineDto>>>,
 }
 
+/// Khoa tam va dia chi luong cua mot lease (che do tai khoan). `auth` la `Auth::refreshable`: chu cua `KeyHandle` doi khoa
+/// khi gia han, luong tu noi lai bang khoa moi.
+pub struct LeaseStart {
+    pub auth: Auth,
+    pub ws_url: Option<String>,
+}
+
+/// `wss://` toi mien `soniox.com`. Khoa tam chi duoc gui toi day.
+/// Phan tich bang parser URL chuan (cung quy tac voi duong ket noi that) roi so host CHINH XAC; tu choi userinfo,
+/// fragment va cong la (RV-L2: `wss://evil.example#.soniox.com/x` truoc day lot qua vi tach host bang `split`).
+pub fn is_soniox_ws_url(u: &str) -> bool {
+    let Ok(url) = url::Url::parse(u) else {
+        return false;
+    };
+    if url.scheme() != "wss"
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+        || url.port().is_some()
+    {
+        return false;
+    }
+    matches!(url.host(), Some(url::Host::Domain(h)) if h == "soniox.com" || h.ends_with(".soniox.com"))
+}
+
 pub struct SessionService {
     pub store: Arc<Mutex<Store>>,
     secrets: Arc<dyn SecretStore>,
@@ -899,6 +924,17 @@ impl SessionService {
     }
 
     pub async fn start(&self, p: StartParams, sink: UiSink) -> Result<String, String> {
+        self.start_with(p, sink, None).await
+    }
+
+    /// `lease` = phien chay bang khoa tam cua dich vu (che do tai khoan): dung khoa do thay vi khoa Soniox trong
+    /// Keychain, bat bo dem gui bu Q-M2 va (neu hop le) ket noi toi `ws_url` cua lease. `None` = BYOK, khong doi gi.
+    pub async fn start_with(
+        &self,
+        p: StartParams,
+        sink: UiSink,
+        lease: Option<LeaseStart>,
+    ) -> Result<String, String> {
         if self
             .active
             .lock()
@@ -910,7 +946,10 @@ impl SessionService {
         if !self.consent_accepted() {
             return Err("consent_required".into());
         }
-        let auth = self.read_key()?;
+        let auth = match &lease {
+            Some(l) => l.auth.clone(),
+            None => self.read_key()?,
+        };
         let level_sink = sink.clone();
         let on_level: LevelFn = Arc::new(move |l| level_sink(UiEvent::Level { level: l }));
         let (source, kind, label, activity, notice, mask) =
@@ -947,7 +986,19 @@ impl SessionService {
             &id,
             title,
             &p.target_lang,
-            self.soniox_settings(&p.target_lang, &p.listen_langs, context, speaker_labels),
+            {
+                let mut st = self.soniox_settings(&p.target_lang, &p.listen_langs, context, speaker_labels);
+                if let Some(l) = &lease {
+                    st.catchup_cap_bytes = rlt_soniox::CATCHUP_CAP_BYTES;
+                    // Bo qua ghi de URL cua test; con lai chi nhan dia chi Soniox that (khong de may chu khac nhan khoa tam).
+                    if self.soniox_url.is_none() {
+                        if let Some(u) = l.ws_url.as_deref().filter(|u| is_soniox_ws_url(u)) {
+                            st.config.url = u.to_string();
+                        }
+                    }
+                }
+                st
+            },
             auth,
         );
         cfg.speaker_labels = speaker_labels;
@@ -1241,6 +1292,24 @@ async fn pump(
                     code: "context_reduced",
                 });
             }
+            CoreEvent::CatchupStarted { replay_ms, lost_ms } => {
+                // Q-M2: chi ghi so, khong co noi dung. `catchup_gap` = bo dem day, mat khoang cu nhat cua phu de.
+                log_event(
+                    "catchup_started",
+                    &[
+                        ("session", session_id.clone()),
+                        ("replay_ms", replay_ms.to_string()),
+                        ("lost_ms", lost_ms.to_string()),
+                    ],
+                );
+                sink(UiEvent::Notice {
+                    code: if lost_ms > 0 {
+                        "catchup_gap"
+                    } else {
+                        "catchup_replay"
+                    },
+                });
+            }
             CoreEvent::Device(DeviceEvent::PermissionRevoked) => {
                 crate::diag::log("device", "permission_revoked");
                 errs.raise(ErrKind::Permission);
@@ -1378,6 +1447,37 @@ fn connection_test_settings(url: Option<&str>) -> SessionSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_real_soniox_hosts_receive_the_temp_key() {
+        assert!(is_soniox_ws_url("wss://stt-rt.soniox.com/transcribe-websocket"));
+        assert!(is_soniox_ws_url("wss://soniox.com/x"));
+        assert!(is_soniox_ws_url("wss://STT-RT.Soniox.com/transcribe-websocket?x=1"));
+        for bad in [
+            "ws://stt-rt.soniox.com/x",
+            "wss://evil.example/stt-rt.soniox.com",
+            "wss://soniox.com.evil.example/x",
+            "wss://notsoniox.com/x",
+            // RV-L2: host that la evil.example, phan sau `#` chi la fragment
+            "wss://evil.example#.soniox.com/x",
+            "wss://evil.example?.soniox.com/x",
+            "wss://evil.example\\@stt-rt.soniox.com/x",
+            "wss://stt-rt.soniox.com@evil.example/x",
+            "wss://evil.example@stt-rt.soniox.com/x",
+            "wss://user:pw@stt-rt.soniox.com/x",
+            "wss://stt-rt.soniox.com:8443/x",
+            "wss://stt-rt.soniox.com/x#frag",
+            "wss://stt-rt.soniox.com./x",
+            "wss://evil.example/#@stt-rt.soniox.com/x",
+            "wss://[::1]/x",
+            "wss://127.0.0.1/x",
+            "wss://x.invalid/v1/stream",
+            "https://stt-rt.soniox.com/",
+            "",
+        ] {
+            assert!(!is_soniox_ws_url(bad), "{bad}");
+        }
+    }
 
     #[test]
     fn test_connection_never_enables_speaker_diarization() {

@@ -17,6 +17,8 @@
   import GuardDialog from "./lib/GuardDialog.svelte";
   import { refreshGuard, onGuardChanged } from "./lib/guard.svelte.ts";
   import { GUARD_EVENT } from "./lib/guard.ts";
+  import { onLeaseChanged } from "./lib/lease.svelte.ts";
+  import { LEASE_EVENT } from "./lib/lease.ts";
   import { refreshMeeting, onMeetingChanged, openLegal } from "./lib/meeting.svelte.ts";
   import { upgradeDone, evaluateUpgradeDone } from "./lib/upgrade-done.svelte.ts";
   import { firstRun, evaluateFirstRun } from "./lib/first-run.svelte.ts";
@@ -68,6 +70,7 @@
       // record_toggle (ADR-22 QD-4): dang ghi thi dung; chua ghi thi sang man Ghi va yeu cau bat dau (man Ghi lo phan con lai).
       listen<api.MeetingView>("meeting://changed", e => onMeetingChanged(e.payload)),
       listen<api.GuardView>(GUARD_EVENT, e => onGuardChanged(e.payload)),
+      listen<api.LeaseView>(LEASE_EVENT, e => onLeaseChanged(e.payload)),
       listen<string>("meeting://open-card", () => { void refreshMeeting(); }),
       listen<null>("meeting://need-legal", () => openLegal()),
       listen<string>("shell://shortcut", e => { if (e.payload === "record_toggle") void recordToggle(); }),

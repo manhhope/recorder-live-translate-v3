@@ -54,6 +54,11 @@ impl AccountApp {
         self.client().is_some_and(|c| c.state() == AccountState::SignedIn)
     }
 
+    /// Client lease cho phien che do tai khoan. `None` khi chua cau hinh dich vu.
+    pub fn lease_api(&self) -> Option<Arc<dyn rlt_account::LeaseApi>> {
+        self.client().map(|c| c as Arc<dyn rlt_account::LeaseApi>)
+    }
+
     pub(crate) fn api_base() -> Option<String> {
         let compiled = option_env!("RLT_ACCOUNT_API_BASE").map(str::to_string);
         let runtime = if cfg!(debug_assertions) { std::env::var("RLT_ACCOUNT_API_BASE").ok() } else { None };

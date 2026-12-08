@@ -3929,9 +3929,12 @@ dependencies = [
  "reqwest",
  "ring",
  "rlt-account-server",
+ "rlt-guard",
  "rlt-secrets",
+ "rlt-soniox",
  "serde_json",
  "sha2",
+ "tokio",
  "url",
 ]
 
@@ -4009,6 +4012,7 @@ dependencies = [
  "tauri-plugin-updater",
  "tokio",
  "tokio-tungstenite",
+ "url",
  "windows",
 ]
 

@@ -130,6 +130,9 @@ pub enum CoreEvent {
         delay: Duration,
     },
     Device(DeviceEvent),
+    /// Q-M2: luồng Soniox mới nối lại và đang gửi bù `replay_ms` âm thanh giữ lại lúc mất luồng; `lost_ms` > 0 là phần
+    /// cũ nhất đã mất vì bộ đệm đầy (khoảng trống phụ đề).
+    CatchupStarted { replay_ms: i64, lost_ms: i64 },
     /// Soniox báo thuật ngữ quá dài; phiên được nối lại với `percent_kept`% danh sách (AC-N7.9.4).
     ContextReduced {
         percent_kept: u8,
@@ -884,6 +887,10 @@ impl Actor {
                     terms_kept,
                 })
                 .await;
+            }
+            Event::CatchupStarted { replay_ms, lost_ms } => {
+                self.emit(CoreEvent::CatchupStarted { replay_ms, lost_ms })
+                    .await;
             }
             Event::Connected { .. } | Event::Finished | Event::Failed(_) => {}
         }
