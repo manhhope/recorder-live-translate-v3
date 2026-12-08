@@ -19,7 +19,7 @@ pub use audio::{
 pub use mix::{ActivityLog, ActivitySource, LineSource};
 pub use session::{
     start_session, AuthFuture, AuthProvider, CoreError, CoreEvent, PartialLine, PauseLedger,
-    SessionConfig, SessionHandle, SpeakerInfo, StoredLine,
+    SessionConfig, SessionHandle, SourceMask, SpeakerInfo, StoredLine,
 };
 pub use state::{InvalidTransition, SessionState, Transition};
 

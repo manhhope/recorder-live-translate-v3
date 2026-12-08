@@ -557,10 +557,20 @@ export function installTauriMock(seed: MockSeed): void {
       state.channelId = Number(String(a.onEvent.id ?? a.onEvent));
       state.channelIndex = 0; state.lineCount = 0; state.lineIds = new Set<number>(); state.lines = []; state.liveSpeakers = {};
       // Rust phat su kien sau khi lenh tra ve; hoan lai de giong thu tu that.
+      state.src = { sys: a.params.mode !== "mic", mic: a.params.mode !== "system" }; state.autoPaused = false;
       queueMicrotask(() => emitState("recording"));
       return "sess-live";
     },
     session_pause: () => { if (state.run !== "recording") throw "invalid_state"; queueMicrotask(() => emitState("paused")); },
+    // Cong tac nguon giua phien (khop Rust): tat het -> Tam dung tu dong; bat lai mot nguon -> ghi tiep; thieu quyen -> ma loi.
+    session_set_source: (a) => {
+      if (state.run !== "recording" && state.run !== "paused") throw "not_recording";
+      const k = a.kind === "mic" ? "mic" : a.kind === "system" ? "sys" : null;
+      if (!k || typeof a.on !== "boolean") throw "invalid_state";
+      state.src[k] = a.on;
+      if (!state.src.sys && !state.src.mic && state.run === "recording") { state.autoPaused = true; queueMicrotask(() => emitState("paused")); }
+      else if ((state.src.sys || state.src.mic) && state.run === "paused" && state.autoPaused) { state.autoPaused = false; queueMicrotask(() => emitState("recording")); }
+    },
     session_stop: () => {
       if (state.run === "idle") throw "not_recording";
       queueMicrotask(() => {
@@ -707,7 +717,7 @@ export function installTauriMock(seed: MockSeed): void {
       const f = state.disk.freeBytes;
       return { freeBytes: f, dir: "/Users/a/Library/Application Support/com.mmola.recorderlivetranslate", warnBelowBytes: 500_000_000, resumeAtBytes: 200_000_000, pauseBelowBytes: 50_000_000, low: f !== null && f < 500_000_000, canResume: f !== null && f >= 200_000_000 };
     },
-    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; if (state.disk.freeBytes !== null && state.disk.freeBytes < 200_000_000) throw "disk_low"; queueMicrotask(() => emitState("recording")); },
+    session_resume: () => { if (state.run !== "paused") throw "invalid_state"; if (state.src && !state.src.sys && !state.src.mic) throw "no_source"; if (state.disk.freeBytes !== null && state.disk.freeBytes < 200_000_000) throw "disk_low"; queueMicrotask(() => emitState("recording")); },
     upgrade_report: () => clone(state.upgrade),
     data_info: () => clone(state.dataInfo),
     data_delete_backups: () => { const n = state.dataInfo.backups.length; state.dataInfo.backups = []; return n; },

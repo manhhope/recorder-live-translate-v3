@@ -13,6 +13,8 @@ pub mod usage_soniox;
 
 #[cfg(test)]
 mod integration_tests;
+#[cfg(test)]
+mod source_toggle_tests;
 
 use glossary_api::*;
 use records::*;
@@ -28,6 +30,7 @@ pub const SESSION_COMMANDS: &[&str] = &[
     "session_start",
     "session_pause",
     "session_resume",
+    "session_set_source",
     "session_stop",
     "session_new",
     "session_state",
@@ -181,6 +184,39 @@ pub fn session_resume(
     }
     s.svc.resume()?;
     d.on_resumed();
+    Ok(())
+}
+
+/// Nguon am thanh ma cong tac giua phien dieu khien (`mic` = Micro, `system` = Am thanh he thong).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SourceKindArg {
+    Mic,
+    System,
+}
+
+/// Cong tac Micro / Am thanh he thong GIUA PHIEN. Bat = mo thu va dua khung vao luong; tat = ngung thu va ngung gui.
+/// Tat het hai nguon = Tam dung (dong luong Soniox, khong tinh tien); bat lai mot nguon = mo luong Soniox moi, nen khi do
+/// cung phai qua cua `disk_low` nhu Tiep tuc. Thieu quyen macOS: tra `permission_mic` / `permission_screen`, khong doi gi.
+#[tauri::command]
+pub async fn session_set_source(
+    s: State<'_, SessionState>,
+    d: State<'_, crate::diskwatch::DiskState>,
+    kind: SourceKindArg,
+    on: bool,
+) -> Res<()> {
+    let kind = match kind {
+        SourceKindArg::Mic => rlt_core::AudioSourceKind::Microphone,
+        SourceKindArg::System => rlt_core::AudioSourceKind::System,
+    };
+    let was_paused = s.svc.state() == rlt_core::SessionState::Paused;
+    if on && was_paused {
+        d.check_resume()?;
+    }
+    s.svc.set_source(kind, on).await?;
+    if was_paused && s.svc.state() == rlt_core::SessionState::Recording {
+        d.on_resumed();
+    }
     Ok(())
 }
 

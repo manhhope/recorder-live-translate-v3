@@ -294,6 +294,7 @@ fn main() {
             session::session_start,
             session::session_pause,
             session::session_resume,
+            session::session_set_source,
             session::session_stop,
             session::session_new,
             session::session_state,
