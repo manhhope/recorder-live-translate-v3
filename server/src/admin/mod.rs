@@ -8,6 +8,7 @@ pub mod analytics;
 pub mod alerts_api;
 pub mod audit;
 pub mod cli;
+pub mod config_api;
 pub mod delta;
 pub mod handlers;
 pub mod money;

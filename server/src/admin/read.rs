@@ -1023,7 +1023,7 @@ pub fn app_versions(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResp
 
 /// Danh muc tinh nang khai bao trong ma (ADR-27 AC-AD19): khoa, mo ta, mac dinh, xu ly khi loi, pham vi.
 /// Bon tinh nang cot loi (`local_recording`, `byok`, `history_view`, `data_export`) khong bao gio tat tu xa.
-const FEATURES: [(&str, &str, bool, &str, &str); 5] = [
+pub(super) const FEATURES: [(&str, &str, bool, &str, &str); 5] = [
     ("ask_ai_javis", "Hoi AI qua Javis trong app", true, "off", "app"),
     ("drive_sync", "Dong bo ban ghi sang Google Drive", true, "keep_last", "app"),
     ("meeting_detect", "Tu nhan biet cuoc hop", true, "keep_last", "app"),

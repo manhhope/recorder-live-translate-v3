@@ -173,6 +173,7 @@ pub fn admin_routes() -> Vec<RouteDef> {
     use super::alerts_api as aa;
     use super::analytics as an;
     use super::revenue as rv;
+    use super::config_api as cf;
     vec![
         RouteDef { code: "R01", method: "GET", pattern: "/auth/google/start", perm: PermSpec::Public, kind: Kind::Read, audit: None, handler: h::google_start },
         RouteDef { code: "R01b", method: "GET", pattern: "/auth/google/callback", perm: PermSpec::Public, kind: Kind::Write, audit: Some(AuditAction::AdminLogin), handler: h::google_callback },
@@ -209,6 +210,11 @@ pub fn admin_routes() -> Vec<RouteDef> {
         RouteDef { code: "R17", method: "POST", pattern: "/sessions/revoke-all", perm: PermSpec::Perm(Perm::SessionRevokeAll), kind: Kind::Write, audit: Some(AuditAction::SessionRevokeAll), handler: w::sessions_revoke_all },
         RouteDef { code: "R18", method: "PUT", pattern: "/accounts/:account_ref/quota-override", perm: PermSpec::Perm(Perm::QuotaOverride), kind: Kind::Write, audit: Some(AuditAction::QuotaOverrideSet), handler: w::quota_override_set },
         RouteDef { code: "R18b", method: "DELETE", pattern: "/accounts/:account_ref/quota-override", perm: PermSpec::Perm(Perm::QuotaOverride), kind: Kind::Write, audit: Some(AuditAction::QuotaOverrideClear), handler: w::quota_override_clear },
+        RouteDef { code: "R19", method: "POST", pattern: "/accounts/:account_ref/usage-adjustments", perm: PermSpec::Perm(Perm::QuotaOverride), kind: Kind::Write, audit: Some(AuditAction::QuotaAdjust), handler: cf::usage_adjust },
+        RouteDef { code: "R42", method: "PUT", pattern: "/config/quota-defaults", perm: PermSpec::Perm(Perm::QuotaDefault), kind: Kind::Write, audit: Some(AuditAction::QuotaDefaultUpdate), handler: cf::quota_defaults_put },
+        RouteDef { code: "R91", method: "PUT", pattern: "/features/:key", perm: PermSpec::Perm(Perm::FeatureSet), kind: Kind::Write, audit: Some(AuditAction::FeatureSet), handler: cf::feature_set },
+        RouteDef { code: "R93", method: "PUT", pattern: "/app-versions/:platform", perm: PermSpec::Perm(Perm::AppverWrite), kind: Kind::Write, audit: Some(AuditAction::AppVersionUpdate), handler: cf::app_version_put },
+        RouteDef { code: "R96", method: "POST", pattern: "/secrets/:name/rotation-noted", perm: PermSpec::Perm(Perm::SecretNote), kind: Kind::Write, audit: Some(AuditAction::SecretRotationNoted), handler: cf::secret_rotation_noted },
         RouteDef { code: "R21", method: "POST", pattern: "/leases/:lease_id/terminate", perm: PermSpec::Perm(Perm::LeaseTerminate), kind: Kind::Write, audit: Some(AuditAction::LeaseTerminate), handler: w::lease_terminate },
         RouteDef { code: "R32", method: "POST", pattern: "/service/pause", perm: PermSpec::Perm(Perm::ServicePauseSoft), kind: Kind::Write, audit: Some(AuditAction::ServicePause), handler: w::service_pause },
         RouteDef { code: "R33", method: "POST", pattern: "/service/resume", perm: PermSpec::Perm(Perm::ServiceResume), kind: Kind::Write, audit: Some(AuditAction::ServiceResume), handler: w::service_resume },

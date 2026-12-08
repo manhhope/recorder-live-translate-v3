@@ -37,8 +37,8 @@ pub(super) const REASON_MIN: usize = 5;
 const REASON_MAX: usize = 500;
 const AUDIT_LEASE_LIST_MAX: usize = 50;
 const EXPORT_ROWS_MAX: i64 = 50_000;
-const TECH_DAY_MAX: i64 = 86_400;
-const TECH_MONTH_MAX: i64 = 2_678_400;
+pub(super) const TECH_DAY_MAX: i64 = 86_400;
+pub(super) const TECH_MONTH_MAX: i64 = 2_678_400;
 
 // ---------- tien ich ----------
 
@@ -94,7 +94,7 @@ pub(super) fn reason(m: &Map<String, Value>, min: usize) -> ApiResult<String> {
     }
 }
 
-fn require_phrase(m: &Map<String, Value>, expected: &str) -> ApiResult<()> {
+pub(super) fn require_phrase(m: &Map<String, Value>, expected: &str) -> ApiResult<()> {
     match m.get("confirm_phrase") {
         Some(Value::String(s)) if s.trim() == expected => Ok(()),
         _ => Err(ApiError::new(400, "confirm_phrase_mismatch", "cum tu xac nhan khong khop").with(json!({"expected_length": expected.chars().count()}))),
@@ -146,7 +146,7 @@ fn parse_iso_utc(s: &str) -> Option<i64> {
 }
 
 /// `YYYY-MM-DD` -> dau ngay UTC.
-fn parse_day(s: &str) -> Option<i64> {
+pub(super) fn parse_day(s: &str) -> Option<i64> {
     let b = s.as_bytes();
     if b.len() != 10 || b[4] != b'-' || b[7] != b'-' {
         return None;
@@ -171,7 +171,7 @@ pub(super) fn system_actor() -> Actor {
 }
 
 /// Doi `account_ref` (opaque_ref) -> id noi bo. Khong co -> 404.
-fn account_id(tx: &Transaction, aref: &str) -> ApiResult<(String, String)> {
+pub(super) fn account_id(tx: &Transaction, aref: &str) -> ApiResult<(String, String)> {
     tx.query_row("SELECT id, status FROM account WHERE opaque_ref = ?1", params![aref], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()?
         .ok_or_else(not_found)
@@ -300,14 +300,14 @@ pub fn sessions_revoke_all(a: &AdminService, req: &AdminRequest) -> ApiResult<Ad
 
 // ---------- R18 / R18b han muc ghi de theo nguoi ----------
 
-struct QuotaDefault {
-    day: i64,
-    month: i64,
-    trial: i64,
-    version: i64,
+pub(super) struct QuotaDefault {
+    pub(super) day: i64,
+    pub(super) month: i64,
+    pub(super) trial: i64,
+    pub(super) version: i64,
 }
 
-fn quota_default_row(c: &Connection) -> ApiResult<QuotaDefault> {
+pub(super) fn quota_default_row(c: &Connection) -> ApiResult<QuotaDefault> {
     Ok(c.query_row("SELECT cap_day_seconds, cap_month_seconds, h_trial_seconds, version FROM quota_default WHERE id = 1", [], |r| {
         Ok(QuotaDefault { day: r.get(0)?, month: r.get(1)?, trial: r.get(2)?, version: r.get(3)? })
     })?)
