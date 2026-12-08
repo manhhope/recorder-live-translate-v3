@@ -82,6 +82,16 @@ const settle = (c) => c.page.waitForTimeout(700);
   await c.page.click('#nk-prev'); await settle(c);
   check('owner', 'Trang truoc quay ve trang 1', (await text(c, '#nk-page')).startsWith('Trang 1 trên'));
 
+  // AC-AD16.6: chon mui gio hien thi. Maputo la UTC+2 nen doi sang UTC phai lui dung 2 gio, tieu de cot doi nhan.
+  const t0 = await c.page.locator('#nk tbody tr[data-code] time').first().innerText();
+  const iso0 = await c.page.locator('#nk tbody tr[data-code] time').first().getAttribute('datetime');
+  await c.page.click('button[data-act="nk.tz"][data-v="utc"]'); await settle(c);
+  const t1 = await c.page.locator('#nk tbody tr[data-code] time').first().innerText();
+  const th1 = await text(c, '#nk thead th:first-child');
+  check('owner', 'AD16.6: chon UTC doi gio hien thi lui 2 gio va doi nhan cot', t0 !== t1 && th1.includes('UTC') && iso0.endsWith('Z') && t1.includes(iso0.slice(11, 16)), t0 + ' -> ' + t1 + ' | ' + th1 + ' | ' + iso0);
+  await c.page.click('button[data-act="nk.tz"][data-v="local"]'); await settle(c);
+  check('owner', 'AD16.6: chon lai Maputo tra ve gio ban dau', (await c.page.locator('#nk tbody tr[data-code] time').first().innerText()) === t0);
+
   // Loc o may chu: ma hanh dong, o tim, ket qua.
   await c.page.selectOption('#nk-code', 'allowlist.add'); await settle(c);
   const cnt = await text(c, '#nk-cnt');
