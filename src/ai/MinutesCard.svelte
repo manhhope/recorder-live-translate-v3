@@ -11,10 +11,13 @@
   import * as sm from "./summary.ts";
   import * as mn from "./minutes.ts";
   import type { Provider } from "./api.ts";
+  import { javisErrKey, javisSettingsErrKey } from "./javis-ui.ts";
+  import type { MinutesGate, MinutesProvider } from "./minutes-gate.ts";
   import type { SummaryPlan, SummaryProgress, TargetLang } from "./summary.ts";
 
-  let { sessionId, provider, lang, canRun, onBack }: {
-    sessionId: string; provider: Provider | null; lang: TargetLang; canRun: boolean; onBack: () => void;
+  // `canRun`, `notice`, `runWith` do AskAiPopup tinh (minutes-gate.ts): `runWith` la nguon thuc su goi ("javis" khi o chon la Javis).
+  let { sessionId, provider, runWith, lang, canRun, notice = null, onBack }: {
+    sessionId: string; provider: Provider | null; runWith: MinutesProvider | null; lang: TargetLang; canRun: boolean; notice?: MinutesGate["notice"]; onBack: () => void;
   } = $props();
 
   let loading = $state(true);
@@ -55,7 +58,9 @@
   const unreviewed = $derived(doc ? mn.unreviewedCount(doc) : 0);
   const otherLang = $derived(sm.translateTarget(docLang));
   const langName = (l: string) => $_(l === "pt-PT" ? "lang.pt" : "lang.en");
-  const errText = (c: string) => $_(mn.minErrKey(c) ?? api.errKey(c, provider));
+  // Loi cua Javis (ma `javis_*` va vai ma chung nhu "het han cho") co cau rieng; ma khac (vd `consent_required`, `minutes_parse`) dung bang chung.
+  const jvErrKey = (c: string) => javisErrKey(c) ?? (c.startsWith("javis_") ? javisSettingsErrKey(c) : null);
+  const errText = (c: string) => $_(mn.minErrKey(c) ?? (runWith === "javis" ? jvErrKey(c) : null) ?? api.errKey(c, provider));
   const args = (): mn.ExportArgs => ({ template: prefs.template, format: prefs.format, footer: prefs.footer, content: prefs.content, attachTranscript: attach, withSpeakers: prefs.withSpeakers, labelLang });
 
   async function loadPlan() {
@@ -97,7 +102,7 @@
     if (!(await flush())) return;
     busy = "draft"; errCode = null; cancelled = false; progress = null;
     try {
-      const out = await mn.draftMinutes(sessionId, lang, provider, p => (progress = p));
+      const out = await mn.draftMinutes(sessionId, lang, runWith, p => (progress = p));
       if (out.status === "completed" && out.minutes) setMinutes(out.minutes);
       else if (out.status === "cancelled") cancelled = true;
       else errCode = out.errorCode ?? "minutes_parse";
@@ -119,7 +124,7 @@
     if (busy || !canRun || !mo) return;
     if (!(await flush())) return;
     busy = "translate"; errCode = null; cancelled = false;
-    try { setMinutes(await mn.translateMinutes(sessionId, docLang, provider)); }
+    try { setMinutes(await mn.translateMinutes(sessionId, docLang, runWith)); }
     catch (e) { const c = mn.errCode(e); if (c === "provider_cancelled") cancelled = true; else errCode = c; }
     finally { busy = ""; }
   }
@@ -185,7 +190,7 @@
       <button type="button" class="btn sm" disabled={!canRun} onclick={runDraft} data-testid="min-spk-regen">{$_("spk.minutes.regen")}</button>
     </div>
   {/if}
-  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_("min.draft.offline")}</p>{/if}
+  {#if !canRun && !busy}<p class="hint" data-testid="min-offline">{$_(notice === "javis_setup" ? "min.draft.javis_none" : "min.draft.offline")}</p>{/if}
 
   {#if loading}
     <p class="hint">{$_("common.loading")}</p>
