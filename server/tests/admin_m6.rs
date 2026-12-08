@@ -1190,6 +1190,86 @@ fn m9_suc_khoe_canh_bao_tep_bi_mat_khong_chmod_600() {
     let _ = std::fs::remove_file(&f);
 }
 
+/// AC-AD03.3 (M9): dat chuoi moi (pepper, khoa Soniox, bi mat Google/Drive/dashboard, token app, cookie phien) roi chay mot loat thao tac
+/// ghi va moi route doc: 0 lan xuat hien trong MOI bang CSDL (gom bang audit), trong moi phan hoi API va trong dau ra loi.
+#[test]
+fn m9_quet_chuoi_moi_khong_ro_ri_o_audit_phan_hoi_va_csdl() {
+    const C_PEPPER: &str = "MOI-PEPPER-5f3a9c1d7e2b4a60-khong-duoc-lo";
+    const C_SONIOX: &str = "MOI-SONIOX-KEY-81c4d9e0a7b3-khong-duoc-lo";
+    const C_GOOGLE: &str = "MOI-GOOGLE-SECRET-3b7d1f9a5c2e-khong-duoc-lo";
+    const C_DRIVE: &str = "MOI-DRIVE-SECRET-6e0a4c8b2d9f-khong-duoc-lo";
+    let mut cfg = app_cfg();
+    cfg.pepper = C_PEPPER.as_bytes().to_vec();
+    cfg.soniox_api_key = Secret::new(C_SONIOX);
+    cfg.google_client_secret = Secret::new(C_GOOGLE);
+    cfg.drive_client_secret = Secret::new(C_DRIVE);
+    let rig = rig_with(cfg, None);
+    let u = app_user(&rig, 1);
+    let mut out: Vec<String> = Vec::new();
+    // Thao tac ghi dai dien (thanh cong va that bai) cua ca ba vai.
+    let p_lock = format!("/accounts/{}/lock", u.aref);
+    let p_unlock = format!("/accounts/{}/unlock", u.aref);
+    let p_adj = format!("/accounts/{}/usage-adjustments", u.aref);
+    let writes: Vec<(&str, &str, &str, Value)> = vec![
+        ("a", "POST", &p_lock, json!({"reason": "Khoa de kiem tra ro ri"})),
+        ("a", "POST", &p_unlock, json!({"reason": "Mo khoa de kiem tra ro ri"})),
+        ("a", "POST", &p_adj, json!({"delta_seconds": 120, "reason": "Bu su co de kiem tra ro ri"})),
+        ("a", "POST", "/service/pause", json!({"level": 1, "reason": "Dung de kiem tra ro ri"})),
+        ("a", "POST", "/service/resume", json!({"reason": "Mo lai de kiem tra ro ri"})),
+        ("o", "POST", "/allowlist", json!({"email": "moi@example.test"})),
+        ("v", "POST", "/service/pause", json!({"level": 1, "reason": "Viewer khong co quyen ghi"})),
+        ("a", "POST", "/service/pause", json!({"level": 1})),
+    ];
+    for (who, m, p, b) in &writes {
+        let tok = match *who { "o" => &rig.o, "a" => &rig.a, _ => &rig.v };
+        let r = send(&rig, tok, m, p, b.clone());
+        out.push(format!("{m} {p} -> {} {}", r.status, r.body));
+    }
+    // Moi route doc khong tham so, ba vai.
+    for tok in [&rig.o, &rig.a, &rig.v] {
+        for r in admin_routes().into_iter().filter(|r| r.kind == Kind::Read && r.method == "GET" && !r.pattern.contains(':')) {
+            let path = if r.pattern == "/analytics/timeseries" { format!("{}?keys=seconds_eff&range=7", r.pattern) } else { r.pattern.to_string() };
+            let mut q = get(&path);
+            q.cookies.push(("rlt_admin".into(), tok.to_string()));
+            let resp = rig.admin.handle(q);
+            out.push(format!("GET {path} -> {} {}", resp.status, resp.body));
+        }
+    }
+    // Moi bang CSDL, moi cot.
+    let dump: Vec<String> = rig.svc.with_db(|c| {
+        let tables: Vec<String> = c.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").unwrap().query_map([], |r| r.get(0)).unwrap().map(|x| x.unwrap()).collect();
+        let mut rows = Vec::new();
+        for t in tables {
+            let mut st = c.prepare(&format!("SELECT * FROM \"{t}\"")).unwrap();
+            let n = st.column_count();
+            let mut q = st.query([]).unwrap();
+            while let Some(r) = q.next().unwrap() {
+                let mut line = format!("{t}:");
+                for i in 0..n {
+                    match r.get_ref(i).unwrap() {
+                        rusqlite::types::ValueRef::Text(b) | rusqlite::types::ValueRef::Blob(b) => line.push_str(&String::from_utf8_lossy(b)),
+                        rusqlite::types::ValueRef::Integer(x) => line.push_str(&x.to_string()),
+                        rusqlite::types::ValueRef::Real(x) => line.push_str(&x.to_string()),
+                        rusqlite::types::ValueRef::Null => {}
+                    }
+                    line.push('|');
+                }
+                rows.push(line);
+            }
+        }
+        rows
+    });
+    assert!(dump.iter().any(|l| l.starts_with("admin_audit_log:")), "phai co dong audit de quet");
+    let mut canaries: Vec<(&str, String)> = vec![("pepper", C_PEPPER.into()), ("soniox", C_SONIOX.into()), ("google", C_GOOGLE.into()), ("drive", C_DRIVE.into()), ("app_token", u.token.clone()), ("cookie_owner", rig.o.clone()), ("cookie_admin", rig.a.clone()), ("cookie_viewer", rig.v.clone()), ("admin_client_secret", ADMIN_SECRET.into())];
+    canaries.retain(|(_, v)| v.len() >= 12);
+    for (name, v) in &canaries {
+        for line in out.iter().chain(dump.iter()) {
+            assert!(!line.contains(v.as_str()), "chuoi moi `{name}` lo ra: {}", &line[..line.len().min(200)]);
+        }
+    }
+    assert!(out.len() > 40, "phai quet du route: {}", out.len());
+}
+
 /// GET khong tham so duong dan ma vai viewer doc duoc.
 fn viewer_paths() -> Vec<String> {
     admin_routes()
