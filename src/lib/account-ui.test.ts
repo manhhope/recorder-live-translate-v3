@@ -17,6 +17,10 @@ test("error codes map to the spec 7.1 keys", () => {
   assert.equal(accountErrKey("account_wrong_account"), "auth.delete.wrongAccount");
 });
 
+test("server refusal for an email outside the test list gets its own message, not the generic one", () => {
+  assert.equal(accountErrKey("account_server_email_not_allowed"), "err.account.notAllowed");
+});
+
 test("unknown and server-specific codes fall back to a generic account message", () => {
   assert.equal(accountErrKey("account_server_nonce_used"), "err.account.generic");
   assert.equal(accountErrKey("whatever"), "err.account.generic");
