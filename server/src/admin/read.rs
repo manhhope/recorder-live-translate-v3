@@ -431,22 +431,22 @@ pub fn accounts_list(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRes
 
 fn effective_quota(c: &Connection, account_id: &str, now: i64) -> ApiResult<(Value, Value, Value)> {
     let (dd, dm, dt): (i64, i64, i64) = c.query_row("SELECT cap_day_seconds, cap_month_seconds, h_trial_seconds FROM quota_default WHERE id = 1", [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?;
-    type Ov = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, String, String, i64);
+    type Ov = (Option<i64>, Option<i64>, Option<i64>, String, String, i64);
     let ov: Option<Ov> = c
         .query_row(
-            "SELECT cap_day_seconds, cap_month_seconds, trial_seconds, expires_at, set_by_role, reason, updated_at FROM quota_override WHERE account_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)",
+            "SELECT cap_day_seconds, cap_month_seconds, expires_at, set_by_role, reason, updated_at FROM quota_override WHERE account_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)",
             params![account_id, now],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?, r.get(6)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
         )
         .optional()?;
     let effective = json!({
         "cap_day_seconds": ov.as_ref().and_then(|o| o.0).unwrap_or(dd),
         "cap_month_seconds": ov.as_ref().and_then(|o| o.1).unwrap_or(dm),
-        "trial_seconds": ov.as_ref().and_then(|o| o.2).unwrap_or(dt),
+        "trial_seconds": dt, // S-01: gio dung thu chi la mac dinh chung (R42), khong ghi de theo nguoi
         "source": if ov.is_some() { "override" } else { "default" },
     });
     let override_v = match &ov {
-        Some(o) => json!({"cap_day_seconds": o.0, "cap_month_seconds": o.1, "trial_seconds": o.2, "expires_at": opt_iso(o.3), "set_by_role": o.4, "reason": o.5, "updated_at": iso_utc(o.6)}),
+        Some(o) => json!({"cap_day_seconds": o.0, "cap_month_seconds": o.1, "expires_at": opt_iso(o.2), "set_by_role": o.3, "reason": o.4, "updated_at": iso_utc(o.5)}),
         None => Value::Null,
     };
     let admin_limit = json!({"cap_day_seconds": dd * 2, "cap_month_seconds": dm * 2, "trial_seconds": dt * 2});

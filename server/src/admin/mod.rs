@@ -73,6 +73,8 @@ pub struct AdminConfig {
     /// C1: tin `CF-Connecting-IP` tren cong dashboard (chi khi ket noi den tu loopback). Mac dinh TAT.
     /// Rieng voi co cua cong app 8787 de bat 8788 khong keo theo 8787.
     pub trust_cf_connecting_ip: bool,
+    /// S-02: mac dinh cong khai ma khong tin `CF-Connecting-IP` la LOI KHOI DONG. Chi bat co nay (`RLT_ADMIN_ALLOW_PUBLIC_WITHOUT_CF_IP`) khi chu chap nhan ro rang.
+    pub allow_public_without_cf_ip: bool,
     /// C2: so yeu cau toi da moi phut moi IP cho `auth/google/start` va `auth/google/callback` (chung mot xo).
     pub login_req_per_min: usize,
     /// C2: so lan dang nhap SAI toi da trong `login_fail_window_secs` moi IP (thap hon han muc yeu cau).
@@ -148,6 +150,7 @@ impl Default for AdminConfig {
             writes_per_minute: 60,
             secret_files: Vec::new(),
             trust_cf_connecting_ip: false,
+            allow_public_without_cf_ip: false,
             login_req_per_min: 10,
             login_fail_max: 5,
             login_fail_window_secs: 600,
@@ -178,6 +181,7 @@ impl AdminConfig {
             c.client_id = i;
         }
         c.trust_cf_connecting_ip = env("RLT_ADMIN_TRUST_CF_CONNECTING_IP").is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
+        c.allow_public_without_cf_ip = env("RLT_ADMIN_ALLOW_PUBLIC_WITHOUT_CF_IP").is_some_and(|v| matches!(v.to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on"));
         let secs = |k: &str| -> Result<Option<i64>, String> { env(k).map(|v| v.parse::<i64>().map_err(|_| format!("{k} phai la so giay nguyen"))).transpose() };
         let public = is_public_origin(&c.origin);
         c.idle_secs = secs("RLT_ADMIN_IDLE_SECS")?.unwrap_or(if public { PUBLIC_IDLE_SECS } else { c.idle_secs });
@@ -243,6 +247,9 @@ impl AdminConfig {
             use std::os::unix::fs::PermissionsExt;
             if !self.secure_cookie {
                 return Err("che do cong khai bat buoc cookie Secure".into());
+            }
+            if !self.trust_cf_connecting_ip && !self.allow_public_without_cf_ip {
+                return Err("che do cong khai bat buoc RLT_ADMIN_TRUST_CF_CONNECTING_IP=1 (neu khong, moi khach nhin nhu mot IP loopback va gioi han theo IP thanh gioi han chung); chi khi chu chap nhan ro rang moi dat RLT_ADMIN_ALLOW_PUBLIC_WITHOUT_CF_IP=1".into());
             }
             let Some(f) = self.admins_file.as_deref() else { return Err("che do cong khai can RLT_ADMIN_USERS_FILE".into()) };
             match std::fs::metadata(f) {

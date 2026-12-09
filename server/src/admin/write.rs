@@ -313,20 +313,20 @@ pub(super) fn quota_default_row(c: &Connection) -> ApiResult<QuotaDefault> {
     })?)
 }
 
-type OverrideRow = (Option<i64>, Option<i64>, Option<i64>, Option<i64>, String, i64);
+type OverrideRow = (Option<i64>, Option<i64>, Option<i64>, String, i64);
 
 fn override_json(c: &Connection, account: &str) -> ApiResult<Value> {
     let r: Option<OverrideRow> = c
         .query_row(
-            "SELECT cap_day_seconds, cap_month_seconds, trial_seconds, expires_at, reason, raised FROM quota_override WHERE account_id = ?1",
+            "SELECT cap_day_seconds, cap_month_seconds, expires_at, reason, raised FROM quota_override WHERE account_id = ?1",
             params![account],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
         )
         .optional()?;
     Ok(match r {
         None => Value::Null,
-        Some((d, mo, t, e, why, raised)) => json!({
-            "cap_day_seconds": d, "cap_month_seconds": mo, "trial_seconds": t, "expires_at": e.map(iso_utc), "reason": why, "raised": raised != 0,
+        Some((d, mo, e, why, raised)) => json!({
+            "cap_day_seconds": d, "cap_month_seconds": mo, "expires_at": e.map(iso_utc), "reason": why, "raised": raised != 0,
         }),
     })
 }
@@ -334,21 +334,21 @@ fn override_json(c: &Connection, account: &str) -> ApiResult<Value> {
 pub fn quota_override_set(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
     let p = principal(req)?;
     let m = body(req)?;
+    // S-01: gio dung thu chi la mac dinh chung (R42), khong co gia tri theo tung nguoi. Truong la (ke ca `trial_seconds` cu) bi tu choi.
+    if let Some(k) = m.keys().find(|k| !matches!(k.as_str(), "cap_day_seconds" | "cap_month_seconds" | "expires_at" | "reason")) {
+        return Err(invalid(k, "truong khong duoc ho tro (gio dung thu chi dat o mac dinh chung R42)"));
+    }
     let why = reason(&m, REASON_MIN)?;
     let day = int(&m, "cap_day_seconds")?;
     let month = int(&m, "cap_month_seconds")?;
-    let trial = int(&m, "trial_seconds")?;
-    if day.is_none() && month.is_none() && trial.is_none() {
-        return Err(invalid("cap_day_seconds", "can it nhat mot trong cap_day_seconds, cap_month_seconds, trial_seconds"));
+    if day.is_none() && month.is_none() {
+        return Err(invalid("cap_day_seconds", "can it nhat mot trong cap_day_seconds, cap_month_seconds"));
     }
     if day.is_some_and(|v| !(0..=TECH_DAY_MAX).contains(&v)) {
         return Err(invalid("cap_day_seconds", "ngoai khoang ky thuat 0 den 86400"));
     }
     if month.is_some_and(|v| !(0..=TECH_MONTH_MAX).contains(&v)) {
         return Err(invalid("cap_month_seconds", "ngoai khoang ky thuat 0 den 2678400"));
-    }
-    if trial.is_some_and(|v| v < 0) {
-        return Err(invalid("trial_seconds", "khong duoc am"));
     }
     if let (Some(d), Some(mo)) = (day, month) {
         if mo < d {
@@ -374,7 +374,7 @@ pub fn quota_override_set(a: &AdminService, req: &AdminRequest) -> ApiResult<Adm
         let def = quota_default_row(tx)?;
         // Admin toi da gap doi mac dinh (Q-AD3 = B). Vuot thi KHONG doi gi va ghi `denied`.
         if is_admin {
-            for (field, value, base) in [("cap_day_seconds", day, def.day), ("cap_month_seconds", month, def.month), ("trial_seconds", trial, def.trial)] {
+            for (field, value, base) in [("cap_day_seconds", day, def.day), ("cap_month_seconds", month, def.month)] {
                 let limit = base * ADMIN_QUOTA_MULTIPLIER;
                 if let Some(v) = value.filter(|v| *v > limit) {
                     return Err(ApiError::new(403, "quota_above_admin_limit", "admin chi duoc nang toi da gap doi han muc mac dinh")
@@ -382,17 +382,17 @@ pub fn quota_override_set(a: &AdminService, req: &AdminRequest) -> ApiResult<Adm
                 }
             }
         }
-        let raised = day.is_some_and(|v| v > def.day) || month.is_some_and(|v| v > def.month) || trial.is_some_and(|v| v > def.trial);
+        let raised = day.is_some_and(|v| v > def.day) || month.is_some_and(|v| v > def.month);
         let before = override_json(tx, &id)?;
         tx.execute(
-            "INSERT INTO quota_override (account_id, cap_day_seconds, cap_month_seconds, trial_seconds, expires_at, raised, raised_by, raised_by_role, raised_at, set_by, set_by_role, reason, created_at, updated_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?13)
+            "INSERT INTO quota_override (account_id, cap_day_seconds, cap_month_seconds, expires_at, raised, raised_by, raised_by_role, raised_at, set_by, set_by_role, reason, created_at, updated_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?12)
              ON CONFLICT(account_id) DO UPDATE SET cap_day_seconds = excluded.cap_day_seconds, cap_month_seconds = excluded.cap_month_seconds,
-               trial_seconds = excluded.trial_seconds, expires_at = excluded.expires_at, raised = excluded.raised, raised_by = excluded.raised_by,
+               expires_at = excluded.expires_at, raised = excluded.raised, raised_by = excluded.raised_by,
                raised_by_role = excluded.raised_by_role, raised_at = excluded.raised_at, set_by = excluded.set_by, set_by_role = excluded.set_by_role,
                reason = excluded.reason, updated_at = excluded.updated_at",
             params![
-                id, day, month, trial, expires, raised as i64,
+                id, day, month, expires, raised as i64,
                 raised.then(|| p.admin_id.clone()), raised.then_some(role_text), raised.then_some(now),
                 p.admin_id, role_text, why, now
             ],

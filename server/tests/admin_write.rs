@@ -495,18 +495,18 @@ fn han_muc_ghi_de_admin_toi_da_gap_doi_mac_dinh() {
     let trial = q1(&rig, "SELECT h_trial_seconds FROM quota_default WHERE id = 1");
     assert_eq!((day, month, trial), (10_800, 72_000, 3_600));
     // Dung 2x thi duoc.
-    let r = send(&rig, &rig.a, "PUT", &path, json!({"cap_day_seconds": 2 * day, "cap_month_seconds": 2 * month, "trial_seconds": 2 * trial, "reason": "khach quan trong"}));
+    let r = send(&rig, &rig.a, "PUT", &path, json!({"cap_day_seconds": 2 * day, "cap_month_seconds": 2 * month, "reason": "khach quan trong"}));
     assert_eq!(r.status, 200, "{}", r.body);
     assert_eq!(json_of(&r)["override"]["cap_day_seconds"], 2 * day);
     assert_eq!(q1(&rig, "SELECT set_by_role = 'admin' FROM quota_override"), 1);
     // 2x + 1 thi bi tu choi o tung truong, khong doi dong da co, ghi dong `denied`.
-    for (field, v, limit) in [("cap_day_seconds", 2 * day + 1, 2 * day), ("cap_month_seconds", 2 * month + 1, 2 * month), ("trial_seconds", 2 * trial + 1, 2 * trial)] {
+    for (field, v, limit) in [("cap_day_seconds", 2 * day + 1, 2 * day), ("cap_month_seconds", 2 * month + 1, 2 * month)] {
         let r = send(&rig, &rig.a, "PUT", &path, json!({field: v, "reason": "thu vuot tran"}));
         assert_eq!((r.status, err_code(&r).as_str()), (403, "quota_above_admin_limit"), "{field}: {}", r.body);
         let j = json_of(&r);
         assert_eq!((j["field"].as_str(), j["limit"].as_i64(), j["requested"].as_i64()), (Some(field), Some(limit), Some(v)));
     }
-    assert_eq!(audit_n(&rig, "quota.override_set", "denied"), 3);
+    assert_eq!(audit_n(&rig, "quota.override_set", "denied"), 2);
     assert_eq!(q1(&rig, "SELECT cap_day_seconds FROM quota_override"), 2 * day);
     assert_eq!(q1(&rig, "SELECT cap_month_seconds FROM quota_override"), 2 * month);
     // Ha xuong thi duoc.

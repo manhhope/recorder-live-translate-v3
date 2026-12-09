@@ -59,6 +59,8 @@ fn try_rig(origin: &str, tweak: impl FnOnce(&mut AdminConfig), file_mode: u32) -
         client_secret: Secret::new(ADMIN_SECRET),
         admins_file: Some(file),
         token_url: g.url.clone(),
+        // S-02: cac test M10 do hanh vi khi KHONG tin CF-Connecting-IP, nen bat co cho phep ro rang; viec tu choi khoi dong nam o admin_m11c (s02).
+        allow_public_without_cf_ip: true,
         ..AdminConfig::default()
     };
     tweak(&mut cfg);

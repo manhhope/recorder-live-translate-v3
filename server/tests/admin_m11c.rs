@@ -444,3 +444,61 @@ fn r3_05_ad15_6_gui_that_bai_het_luot_ghi_dung_mot_dong_nhat_ky_van_hanh_khong_l
     assert_eq!(audit_total(&rig), audit_before, "khong ghi vao nhat ky kiem toan");
     assert_eq!(q1(&rig, "SELECT COUNT(*) FROM admin_login_failure"), fails_before, "khong ghi vao log dang nhap that bai");
 }
+
+// ---------- S-01: R18 khong con truong gio dung thu theo nguoi, truong la bi tu choi ----------
+
+#[test]
+fn s01_r18_tu_choi_truong_la_va_trial_seconds_cu_khong_con_hien_thanh_hieu_luc() {
+    let rig = rig();
+    let u = app_user(&rig, 1);
+    let path = format!("/accounts/{}/quota-override", u.aref);
+    for bad in [json!({"trial_seconds": 7200, "cap_day_seconds": 600, "reason": "thu truong cu"}), json!({"cap_day_seconds": 600, "truong_la": 1, "reason": "thu truong la"})] {
+        let r = send(&rig, &rig.o, "PUT", &path, bad.clone());
+        assert_eq!((r.status, err_code(&r).as_str()), (400, "invalid_field"), "{bad}: {}", r.body);
+    }
+    assert_eq!(q1(&rig, "SELECT COUNT(*) FROM quota_override"), 0, "tu choi thi khong ghi gi");
+    // Chi co trial_seconds thi cung bi tu choi (khong co gi hop le de ghi).
+    assert_eq!(send(&rig, &rig.o, "PUT", &path, json!({"trial_seconds": 1, "reason": "chi co trial"})).status, 400);
+    // Ghi hop le: ban ghi override khong co trial; hieu luc doc ra van la mac dinh chung.
+    let r = send(&rig, &rig.o, "PUT", &path, json!({"cap_day_seconds": 600, "reason": "ghi hop le"}));
+    assert_eq!(r.status, 200, "{}", r.body);
+    assert!(json_of(&r)["override"].get("trial_seconds").is_none());
+    let d = send(&rig, &rig.o, "GET", &format!("/accounts/{}", u.aref), Value::Null);
+    let q = &json_of(&d)["quota"];
+    assert_eq!(q["trial_seconds"], 3600);
+    assert!(q["override"].get("trial_seconds").is_none(), "{q}");
+}
+
+// ---------- S-02: cong khai ma khong tin CF-Connecting-IP la LOI KHOI DONG, tru khi chu bat co ro rang ----------
+
+#[test]
+fn s02_cong_khai_khong_tin_cf_connecting_ip_la_loi_khoi_dong_tru_khi_co_co_cho_phep() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = std::env::temp_dir().join(format!("rlt-s02-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let f = dir.join("admins.json");
+    std::fs::write(&f, r#"{"admins":[]}"#).unwrap();
+    std::fs::set_permissions(&f, std::fs::Permissions::from_mode(0o600)).unwrap();
+    let public = || AdminConfig { origin: "https://ad.tapmenow.online".into(), admins_file: Some(f.clone()), ..AdminConfig::default() };
+    // Thieu co tin: loi, thong bao nhac dung ten bien.
+    let e = public().validate().unwrap_err();
+    assert!(e.contains("RLT_ADMIN_TRUST_CF_CONNECTING_IP"), "{e}");
+    // Tin CF-Connecting-IP: qua.
+    assert!(AdminConfig { trust_cf_connecting_ip: true, ..public() }.validate().is_ok());
+    // Co cho phep ro rang: qua (van con canh bao o /health).
+    let c = AdminConfig { allow_public_without_cf_ip: true, ..public() };
+    assert!(c.validate().is_ok());
+    assert!(c.public_warnings().iter().any(|w| w["code"] == "cf_ip_not_trusted"));
+    // Khong cong khai (tailnet/loopback): khong bi buoc.
+    assert!(AdminConfig { origin: "http://127.0.0.1:8788".into(), admins_file: Some(f.clone()), ..AdminConfig::default() }.validate().is_ok());
+    // Doc tu moi truong: bien cho phep duoc doc.
+    std::env::set_var("RLT_ADMIN_USERS_FILE", &f);
+    std::env::set_var("RLT_ADMIN_ORIGIN", "https://ad.tapmenow.online");
+    std::env::remove_var("RLT_ADMIN_TRUST_CF_CONNECTING_IP");
+    std::env::set_var("RLT_ADMIN_ALLOW_PUBLIC_WITHOUT_CF_IP", "1");
+    let c = AdminConfig::from_env().unwrap().unwrap();
+    assert!(c.allow_public_without_cf_ip && !c.trust_cf_connecting_ip);
+    std::env::remove_var("RLT_ADMIN_ALLOW_PUBLIC_WITHOUT_CF_IP");
+    std::env::remove_var("RLT_ADMIN_ORIGIN");
+    std::env::remove_var("RLT_ADMIN_USERS_FILE");
+}

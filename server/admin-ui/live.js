@@ -304,7 +304,7 @@
     const quotas = role === 'viewer' || !qd ? [] : await Promise.all(refs.map((r) => soft('/accounts/' + encodeURIComponent(r) + '/quota').catch(() => null)));
     const ovs = [];
     quotas.forEach((q, i) => {
-      if (q && q.override) { const o = q.override; const a = D.accounts.find((x) => x.account_ref === refs[i]); ovs.push({ account_ref: refs[i], email: a ? a.email : '', cap_day_seconds: o.cap_day_seconds, cap_month_seconds: o.cap_month_seconds, trial_seconds: o.trial_seconds, expires_at: o.expires_at ? fDMY(o.expires_at) : '', set_by: o.set_by_role || '', set_at: fDMHM(o.updated_at), reason: o.reason || '' }); }
+      if (q && q.override) { const o = q.override; const a = D.accounts.find((x) => x.account_ref === refs[i]); ovs.push({ account_ref: refs[i], email: a ? a.email : '', cap_day_seconds: o.cap_day_seconds, cap_month_seconds: o.cap_month_seconds, expires_at: o.expires_at ? fDMY(o.expires_at) : '', set_by: o.set_by_role || '', set_at: fDMHM(o.updated_at), reason: o.reason || '' }); }
     });
     X.overrides.splice(0, X.overrides.length, ...ovs);
     X.adjustments.splice(0, X.adjustments.length);
