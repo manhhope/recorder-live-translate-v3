@@ -789,3 +789,28 @@ fn doanh_thu_theo_nguoi_chi_owner_tong_cac_dong_cong_khong_phan_bo_bang_tong_tha
     assert_eq!((v["page_size"].clone(), v["items"].as_array().unwrap().len()), (json!(1), 1));
     assert_eq!(call(&rig, &rig.o, "/analytics/revenue/by-account?sort=nope").status, 400);
 }
+
+// ---------- R3-09 / AC-AD20.5: M-08b (da xoa) chua co nguon (cot NULL) -> null ("khong co nguon"), khong phai 0; co nguon thi la so that ----------
+
+#[test]
+fn r3_09_ad20_5_cot_da_xoa_khong_co_nguon_la_null_khong_phai_0_va_co_nguon_la_so_that() {
+    let rig = rig();
+    let (d1, d2) = (iso(&rig, D - DAY), iso(&rig, D - 2 * DAY));
+    rig.svc.with_db(|c| {
+        c.execute("UPDATE metric_daily SET accounts_deleted = NULL WHERE day_start = ?1", [D - DAY]).unwrap();
+        c.execute("UPDATE metric_daily SET accounts_deleted = 3 WHERE day_start = ?1", [D - 2 * DAY]).unwrap();
+    });
+    // Ngay chua co nguon: null, khong dien 0, khong co delta.
+    let m1 = read(&rig, &rig.o, &format!("/analytics/summary?date={d1}&keys=accounts_deleted"));
+    let m = metric(&m1, "accounts_deleted");
+    assert_eq!(m["value"], Value::Null, "{m}");
+    assert_ne!(m["value"], json!(0));
+    assert_eq!(m["delta_1d"], Value::Null, "tham chieu N-1 co so, hom nay khong co nguon -> khong tinh delta: {m}");
+    assert_eq!(m["trend_1d"], Value::Null);
+    // Ngay co nguon: so that (3), ke ca khi tham chieu cua no la null.
+    let m2 = read(&rig, &rig.o, &format!("/analytics/summary?date={d2}&keys=accounts_deleted"));
+    assert_eq!(metric(&m2, "accounts_deleted")["value"], 3);
+    // Hom nay: lay tu bang tombstone that, luon la so.
+    let today = read(&rig, &rig.o, "/analytics/summary?keys=accounts_deleted");
+    assert!(metric(&today, "accounts_deleted")["value"].is_i64(), "{}", metric(&today, "accounts_deleted"));
+}

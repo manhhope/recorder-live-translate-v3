@@ -288,6 +288,7 @@
       D.budget.price_low_usd_per_hour = bud.pricing.low_usd_per_hour; D.budget.price_high_usd_per_hour = bud.pricing.high_usd_per_hour;
       D.budget.balance = bud.balance_note ? { usd: bud.balance_note.usd, noted_at: fDMHM(bud.balance_note.noted_at), est_remaining_usd: bud.balance_note.est_remaining_usd } : null;
     } else if (ov.budget) { D.budget.budget_day_usd = ov.budget.day_usd; D.budget.budget_month_usd = ov.budget.month_usd; }
+    live.noQuota = !qd; // AD10.5: khong doc duoc han muc mac dinh (F9) thi giao dien ghi "chua co han muc", khong dung tran gia cua du lieu mau
     if (qd) live.quotaVersion = qd.version;
     if (qd) X.quota_default = { cap_day_seconds: qd.cap_day_seconds, cap_month_seconds: qd.cap_month_seconds, cap_warn_ratio: qd.cap_warn_ratio, H_trial: qd.trial_seconds, admin_quota_multiplier: qd.admin_quota_multiplier };
     fillAccounts(acc, accDel);

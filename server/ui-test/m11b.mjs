@@ -185,8 +185,8 @@ for (const role of ['owner', 'admin', 'viewer']) {
   const fakeSummary = (cost1d, secs1d, status) => c.page.route('**/admin/api/v1/analytics/summary*', async (route) => {
     const r = await route.fetch(); const j = await r.json();
     for (const m of j.metrics) {
-      if (m.key === 'cost_micro_usd') { m.delta_1d_micro_usd = cost1d; m.pct_1d = cost1d > 0 ? 25.0 : -25.0; m.polarity = 'up_bad'; m.ref_1d = { ...(m.ref_1d || {}), data_status: status }; }
-      if (m.key === 'seconds_eff') { m.delta_1d = secs1d; m.pct_1d = 10.0; m.polarity = 'caution'; m.ref_1d = { ...(m.ref_1d || {}), data_status: status }; }
+      if (m.key === 'cost_micro_usd') { m.delta_1d_micro_usd = cost1d; m.pct_1d = cost1d > 0 ? 25.0 : -25.0; m.trend_1d = cost1d > 0 ? 'up' : 'down'; m.polarity = 'up_bad'; m.ref_1d = { ...(m.ref_1d || {}), data_status: status }; }
+      if (m.key === 'seconds_eff') { m.delta_1d = secs1d; m.pct_1d = 10.0; m.trend_1d = secs1d > 0 ? 'up' : 'down'; m.polarity = 'caution'; m.ref_1d = { ...(m.ref_1d || {}), data_status: status }; }
     }
     await route.fulfill({ response: r, json: j });
   });
