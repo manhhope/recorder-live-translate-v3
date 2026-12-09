@@ -534,6 +534,9 @@ fn put_value(o: &mut serde_json::Map<String, Value>, def: &KeyDef, v: &Vals) {
     }
 }
 
+/// Nguong 5% (don vi phan muoi): duoi nguong nay mui ten la "▬ khong doi" (AC-AD23.4).
+pub const FLAT_PCT_TENTHS: i64 = 50;
+
 fn delta_json(def: &KeyDef, c: &Cmp) -> Value {
     match def.unit {
         Unit::Ratio => pp_json(c.delta),
@@ -561,6 +564,17 @@ fn metric_json(def: &KeyDef, cur: &Vals, is_today: bool, r1: &RefV, r7: &RefV, p
     o.insert(dname("7d"), delta_json(def, &c7));
     o.insert("pct_1d".into(), pct_json(c1.pct));
     o.insert("pct_7d".into(), pct_json(c7.pct));
+    // AC-AD23.4 (R3-03): |pct| < 5% -> "flat" (mui ten trung tinh "▬"); tu 5% tro len moi la up/down. Khong co % (mau nho, ti le...) -> null.
+    let trend = |c: &Cmp| -> Value {
+        match (c.pct, c.delta) {
+            (Some(p), _) if p.abs() < FLAT_PCT_TENTHS => json!("flat"),
+            (Some(p), _) if p > 0 => json!("up"),
+            (Some(_), _) => json!("down"),
+            _ => Value::Null,
+        }
+    };
+    o.insert("trend_1d".into(), trend(&c1));
+    o.insert("trend_7d".into(), trend(&c7));
     o.insert("pct_state_1d".into(), json!(c1.state));
     o.insert("pct_state_7d".into(), json!(c7.state));
     o.insert("polarity".into(), json!(def.polarity));
@@ -568,6 +582,13 @@ fn metric_json(def: &KeyDef, cur: &Vals, is_today: bool, r1: &RefV, r7: &RefV, p
     o.insert("small_sample_min".into(), json!(SMALL_SAMPLE_MIN));
     if def.unit == Unit::MicroUsd {
         o.insert("delta_basis".into(), json!("high"));
+        // AC-AD21.4 (R3-04): dau THAP cua khoang delta (cung dau thap cua hom nay va tham chieu), vd +0,06 USD canh +0,12 USD.
+        let lowd = |r: &RefV| match (cur.cost_low, r.v.cost_low) {
+            (Some(a), Some(b)) => json!(a - b),
+            _ => Value::Null,
+        };
+        o.insert("delta_low_1d_micro_usd".into(), lowd(r1));
+        o.insert("delta_low_7d_micro_usd".into(), lowd(r7));
     }
     o.insert("partial".into(), if is_today && !def.instant { partial.unwrap_or(Value::Null) } else { Value::Null });
     let seconds_based = matches!(def.key, "seconds_eff" | "session_median_seconds" | "cost_micro_usd");

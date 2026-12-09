@@ -555,6 +555,12 @@ fn eval_rule(a: &AdminService, c: &Connection, now: i64, r: &Rule, tel: &dyn Tel
             if cfg.fake_idp_active() && (!blocked || real) {
                 out.push(hit("system", "K", json!({"fake_idp": true, "blocked_v1": blocked, "backend_real": real})));
             }
+            // AC-AD06.4 (R3-01): backend THAT ma blocked_v1 TAT = ban app cu duoc phep goi lease that (ton tien Soniox). Day la
+            // trang thai BEN VUNG: Khan cho toi khi bat lai (hoac backend khong con that), khong chi mot tin luc tat.
+            // Co BAT (an toan) thi khong phat gi.
+            if real && !blocked {
+                out.push(hit("blocked_v1_off", "K", json!({"blocked_v1": false, "backend_real": true})));
+            }
             // AC-AD05.5: kho danh sach quan tri doc loi o lan dang nhap/goi API gan nhat: dang nhap bi tu choi (fail closed)
             // va canh bao Khan nay mo ra (GD1: banner). Het loi o lan doc sau thi tu dong dong su co.
             if a.admin_store_failed() {
@@ -1009,7 +1015,29 @@ pub(super) fn finish_failed(c: &Connection, id: &str, _kind: &str, _ev: Option<&
         "INSERT INTO alert_delivery (event_id, recipient_id, kind, channel, status, attempt, error_code, created_at) SELECT event_id, recipient_id, kind, ?1, 'failed', ?2, ?3, ?4 FROM alert_outbox WHERE id = ?5",
         params![channel, attempts.clamp(1, MAX_ATTEMPTS), error_code, now, id],
     )?;
+    // AC-AD15.6 (R3-05): het luot (kenh chinh + phu) van loi -> ghi MOT dong vao nhat ky van hanh (stderr + vong dem de test),
+    // khong vao log dang nhap that bai va khong vao nhat ky kiem toan. Chi co ma, khong dia chi nhan, khong noi dung tin.
+    let ev: Option<String> = c.query_row("SELECT event_id FROM alert_outbox WHERE id = ?1", params![id], |x| x.get(0)).ok().flatten();
+    ops_log(&format!("[alert] khong gui duoc canh bao: outbox={id} event={} kenh={channel} ma={error_code} so_lan={}", ev.as_deref().unwrap_or("-"), attempts.clamp(1, MAX_ATTEMPTS)));
     Ok(())
+}
+
+static OPS_LOG: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// Nhat ky van hanh: mot dong ra stderr (nhu cac dong `[internal]`), giu 200 dong gan nhat trong bo nho de kiem tra.
+pub fn ops_log(line: &str) {
+    eprintln!("{line}");
+    if let Ok(mut g) = OPS_LOG.lock() {
+        if g.len() >= 200 {
+            g.remove(0);
+        }
+        g.push(line.to_string());
+    }
+}
+
+/// Cac dong nhat ky van hanh gan day (dung cho test).
+pub fn ops_log_recent() -> Vec<String> {
+    OPS_LOG.lock().map(|g| g.clone()).unwrap_or_default()
 }
 
 // ---------- su kien luon bao, tom tat ngay, tin gop ----------

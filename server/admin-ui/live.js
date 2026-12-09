@@ -679,6 +679,26 @@
   R.A['login.go'] = function () { location.href = API + '/auth/google/start'; };
 
   /* ---------- Ve lai co sua nhan MO PHONG -> THAT ---------- */
+  /* Banner toan cuc (R3-01, R3-08). AD06.4: backend THAT ma blocked_v1 TAT = ban app cu duoc goi may chu that (ton tien Soniox):
+     banner Khan hien o MOI man hinh, ben vung toi khi bat lai. Co BAT (an toan) thi KHONG hien gi ve blocked_v1. */
+  function gbannerHtml() {
+    const items = (live.events && live.events.items) || [];
+    const off = X.backend === 'real' && !X.blocked_v1;
+    const k = items.filter((e) => e.level === 'K' && !(off && e.subject_key === 'blocked_v1_off')), c = items.filter((e) => e.level === 'C'), fail = items.filter((e) => e.delivery_failed);
+    let h = '';
+    if (off) h += '<div class="banner err" id="bn-blocked-off" role="alert">' + R.ic('stop') + '<div><b>Khẩn: blocked_v1 đang TẮT trên máy chủ thật.</b> Bản app cũ đang được phép gọi máy chủ thật (tốn chi phí Soniox) cho tới khi bật lại blocked_v1.</div></div>';
+    if (k.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Khẩn: ' + k.length + ' sự cố đang mở.</b> ' + k.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
+    if (c.length) h += '<div class="banner warn" role="status">' + R.ic('alert') + '<div><b>Cảnh báo: ' + c.length + ' sự cố đang mở.</b> ' + c.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
+    if (fail.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Không gửi được cảnh báo.</b> ' + fail.length + ' sự cố chưa tới người nhận qua mọi kênh; kiểm tra ở màn Cảnh báo.</div></div>';
+    return h;
+  }
+  /* Dung lai banner tai cho (khong ve lai ca man hinh) sau khi lam moi su co/co. */
+  function refreshBanner() {
+    const app = document.getElementById('app'); if (!app || S.state !== 'ok' || app.querySelector('main.bare')) return;
+    const h = gbannerHtml(), box = app.querySelector('#gbanner');
+    if (box) { if (h) { if (box.innerHTML !== h) box.innerHTML = h; } else box.remove(); }
+    else if (h) { const ph = app.querySelector('main .ph'); if (ph) ph.insertAdjacentHTML('afterend', '<div id="gbanner">' + h + '</div>'); }
+  }
   function polish() {
     const app = document.getElementById('app'); if (!app) return;
     const simulated = X.backend !== 'real';
@@ -689,7 +709,7 @@
       app.querySelectorAll('.tag.mo').forEach((t) => { t.textContent = 'DỮ LIỆU THẬT'; t.classList.remove('mo'); });
       app.querySelectorAll('.tz').forEach((t) => { t.textContent = t.textContent.replace(', mô phỏng)', ')'); });
     }
-    app.querySelectorAll('.strip li').forEach((li) => { const sl = li.querySelector('.sl'); if (sl && sl.textContent === 'Cập nhật') { const v = li.querySelector('.sv'); if (v) v.textContent = fDMHM(new Date().toISOString()) + ' (UTC+2)'; } });
+    app.querySelectorAll('.strip li').forEach((li) => { const sl = li.querySelector('.sl'); if (sl && sl.textContent === 'Cập nhật') { const v = li.querySelector('.sv'); if (v) v.textContent = R.stampNow(); } });
     const walker = document.createTreeWalker(app, NodeFilter.SHOW_TEXT); let tn;
     while (!simulated && (tn = walker.nextNode())) { if (/mô phỏng/i.test(tn.nodeValue)) tn.nodeValue = tn.nodeValue.replace(/, mô phỏng\)/g, ')').replace(/ \(mô phỏng\)/g, ''); }
     // Viewer chi doc: go moi nut ghi va moi phan tu khoa, khong de nut mo hop thoai roi moi bi tu choi.
@@ -697,15 +717,9 @@
       app.querySelectorAll('button[data-act]').forEach((b) => { if (REAL[b.dataset.act]) b.remove(); });
       app.querySelectorAll('button.btn.is-locked').forEach((b) => b.remove());
     }
-    // AD06.4/AD15.11/AD15.6: banner toan cuc (chi dat 1 lan, tren moi man hinh): su co Khan/Canh bao dang mo, blocked_v1 dang bat, khong gui duoc canh bao.
+    // AD06.4/AD15.11/AD15.6: banner toan cuc (chi dat 1 lan, tren moi man hinh): su co Khan/Canh bao dang mo, backend that ma blocked_v1 TAT, khong gui duoc canh bao.
     if (S.state === 'ok' && !app.querySelector('#gbanner') && !app.querySelector('main.bare')) {
-      const items = (live.events && live.events.items) || [];
-      const k = items.filter((e) => e.level === 'K'), c = items.filter((e) => e.level === 'C'), fail = items.filter((e) => e.delivery_failed);
-      let h = '';
-      if (k.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Khẩn: ' + k.length + ' sự cố đang mở.</b> ' + k.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
-      if (c.length) h += '<div class="banner warn" role="status">' + R.ic('alert') + '<div><b>Cảnh báo: ' + c.length + ' sự cố đang mở.</b> ' + c.slice(0, 3).map((e) => esc(e.rule_code + ' ' + e.title)).join('; ') + '</div></div>';
-      if (fail.length) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>Không gửi được cảnh báo.</b> ' + fail.length + ' sự cố chưa tới người nhận qua mọi kênh; kiểm tra ở màn Cảnh báo.</div></div>';
-      if (X.blocked_v1) h += '<div class="banner err" role="alert">' + R.ic('stop') + '<div><b>blocked_v1 đang bật.</b> ' + (X.backend === 'real' ? 'Máy chủ thật đang chặn bản app cũ.' : 'Đang chặn bản app cũ (nguồn mô phỏng).') + '</div></div>';
+      const h = gbannerHtml();
       if (h) { const ph = app.querySelector('main .ph'); if (ph) ph.insertAdjacentHTML('afterend', '<div id="gbanner">' + h + '</div>'); }
     }
     const who = app.querySelector('.who');
@@ -755,7 +769,15 @@
   // AC-AD13.2: giao dien tu lam moi suc khoe (va so lieu phan tich) moi 15 giay tren man Tong quan, khong can bam.
   live.healthMs = 15000;
   setInterval(async () => {
-    if (!live.me || busy || document.hidden || route() !== 'tong-quan') return;
+    if (!live.me || busy || document.hidden) return;
+    // R3-08/AD06.4: banner toan cuc tu cap nhat o MOI man hinh (su co moi, co blocked_v1/backend doi) theo cung nhip 15 giay.
+    try {
+      const [ev, ov] = await Promise.all([soft('/alerts/events?active=true&page_size=50'), soft('/overview')]);
+      if (ev) live.events = ev;
+      if (ov) { X.blocked_v1 = !!(ov.blocked_v1 && ov.blocked_v1.effective); X.env_block = !!(ov.blocked_v1 && ov.blocked_v1.env); X.backend = ov.backend === 'real' ? 'real' : 'simulated'; live.overview = ov; }
+      refreshBanner();
+    } catch (e) { /* giu banner cu */ }
+    if (route() !== 'tong-quan') return;
     try { const h = await soft('/health'); if (h) { live.health = h; live.healthAt = Date.now(); live.notMeasured = h.not_measured || []; } } catch (e) { /* giu so cu: nhan "du lieu cu" tu hien */ }
     await loadAnalytics();
     // Chi thay khoi suc khoe + phan tich, khong ve lai ca man hinh (giu nguyen tieu diem, cuon, o dang nhap).

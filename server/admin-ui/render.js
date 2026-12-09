@@ -61,7 +61,11 @@
     return '<div class="chart" tabindex="0" role="group" data-key="' + key + '" data-pl="' + pl + '" data-pr="' + pr + '" aria-label="Biểu đồ đường ' + esc(ser.label) + ' 14 ngày. Dùng mũi tên trái phải để đọc từng ngày, Home và End để nhảy tới đầu hoặc cuối."><svg viewBox="0 0 ' + W + ' ' + H + '" role="presentation">' + g + '</svg></div>' +
       '<p class="readout" id="ro-' + key + '" aria-live="polite"></p>';
   }
-  const legend = (cap) => '<ul class="legend"><li><svg class="lgs" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" class="mk m0"/></svg>N hôm nay (07/12, đến 18:27)</li><li><svg class="lgs" viewBox="0 0 16 16"><path class="mk m1" d="M8 2l6 6-6 6-6-6z"/></svg>N-1 (06/12)</li><li><svg class="lgs" viewBox="0 0 16 16"><path class="mk m7" d="M8 2l7 12H1z"/></svg>N-7 (30/11)</li>' + (cap ? '<li><svg class="lgs" viewBox="0 0 16 16"><path class="cap" d="M0 8h16"/></svg>' + cap + '</li>' : '') + '</ul>';
+  // R3-07: gio/ngay that cua trinh duyet (khong chuoi go cung); do lech UTC tinh tu may nguoi dung.
+  const p2 = (v) => String(v).padStart(2, '0');
+  const hmNow = () => { const d = new Date(); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const stampNow = () => { const d = new Date(), o = -d.getTimezoneOffset(), a = Math.abs(o); return p2(d.getDate()) + '/' + p2(d.getMonth() + 1) + ' ' + hmNow() + ' (UTC' + (o < 0 ? '-' : '+') + Math.floor(a / 60) + (a % 60 ? ':' + p2(a % 60) : '') + ')'; };
+  const legend = (cap) => '<ul class="legend"><li><svg class="lgs" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5" class="mk m0"/></svg>N hôm nay (' + DAY_LABELS[NOW] + ', đến ' + hmNow() + ')</li><li><svg class="lgs" viewBox="0 0 16 16"><path class="mk m1" d="M8 2l6 6-6 6-6-6z"/></svg>N-1 (' + DAY_LABELS[NOW - 1] + ')</li><li><svg class="lgs" viewBox="0 0 16 16"><path class="mk m7" d="M8 2l7 12H1z"/></svg>N-7 (' + DAY_LABELS[NOW - 7] + ')</li>' + (cap ? '<li><svg class="lgs" viewBox="0 0 16 16"><path class="cap" d="M0 8h16"/></svg>' + cap + '</li>' : '') + '</ul>';
   const readoutHtml = (key, i) => {
     const ser = SERIES[key]; const a = i >= 1 ? delta(ser.vals[i], ser.vals[i - 1], ser.kind, ser.fmt) : null, b = i >= 7 ? delta(ser.vals[i], ser.vals[i - 7], ser.kind, ser.fmt) : null;
     return '<b class="rd-d">' + DAY_LABELS[i] + (i === NOW ? ' (N)' : i === NOW - 1 ? ' (N-1)' : i === NOW - 7 ? ' (N-7)' : '') + '</b> <b class="rd-v">' + esc(ser.fmt(ser.vals[i])) + '</b>' +
@@ -102,12 +106,17 @@
     if (!m) return '';
     const micro = m.unit === 'micro_usd', d = micro ? m.delta_1d_micro_usd : m.delta_1d;
     if (d === null || d === undefined) return '<span class="mut" id="' + id + '">so hôm qua: n/a</span>';
-    const dir = d > 0 ? 1 : d < 0 ? -1 : 0, pol = m.polarity;
+    // AD23.4: |pct| < 5% (may chu tra trend 'flat') -> '▬ khong doi', trung tinh; khong dung dau cua d.
+    const flat5 = m.trend_1d === 'flat';
+    const dir = flat5 ? 0 : d > 0 ? 1 : d < 0 ? -1 : 0, pol = m.polarity;
     const tone = dir === 0 || pol === 'neutral' || pol === 'caution' ? 'flat' : ((pol === 'up_bad') === (dir > 0) ? 'bad' : 'good');
     const full = !m.ref_1d || m.ref_1d.data_status === 'complete';
-    const mag = micro ? usd(Math.abs(d) / 1e6) : n(Math.abs(d));
-    const word = dir > 0 ? '▲ tăng ' : dir < 0 ? '▼ giảm ' : '= không đổi ';
-    const pct = m.pct_1d !== null && m.pct_1d !== undefined ? ' (' + (dir > 0 ? '+' : dir < 0 ? '-' : '') + n(Math.abs(m.pct_1d), 1) + '%)' : '';
+    // AD21.4: delta chi phi la KHOANG (dau thap den dau cao), vd +0,06 den +0,12 USD.
+    const dl = micro && typeof m.delta_low_1d_micro_usd === 'number' ? m.delta_low_1d_micro_usd : null;
+    const sg = (v) => (v > 0 ? '+' : v < 0 ? '-' : '');
+    const mag = micro ? (dl !== null ? sg(dl) + usd(Math.abs(dl) / 1e6) + ' đến ' + sg(d) + usd(Math.abs(d) / 1e6) : usd(Math.abs(d) / 1e6)) : n(Math.abs(d));
+    const word = dir > 0 ? '▲ tăng ' : dir < 0 ? '▼ giảm ' : '▬ không đổi ';
+    const pct = m.pct_1d !== null && m.pct_1d !== undefined ? ' (' + (m.pct_1d > 0 ? '+' : m.pct_1d < 0 ? '-' : '') + n(Math.abs(m.pct_1d), 1) + '%)' : '';
     const judge = tone === 'bad' ? 'bất lợi' : tone === 'good' ? 'có lợi' : 'trung tính';
     return '<span class="dl t-' + (full ? tone : 'na') + (full ? '' : ' muted') + '" id="' + id + '">so hôm qua ' + word + esc(mag) + esc(pct) + ', ' + judge + '</span>' +
       (full ? '' : ' <span class="chip" id="' + id + '-lbl">so với ngày chưa trọn hoặc số tái dựng</span>');
@@ -124,7 +133,7 @@
       '<div><dt>' + L('Tài khoản đã xóa (M-08b)', 'accounts_deleted') + '</dt><dd id="an-del">' + esc(anMetricText(by.accounts_deleted)) + '</dd></div></dl>' +
       '<p class="cs" id="an-age">Tính lúc ' + esc(at) + ' UTC, ' + age + ' giây trước' + (stale ? ' <span class="chip warn" id="an-stale">' + ic('alert') + 'dữ liệu cũ</span>' : '') + '.</p></div>';
   }
-  R.anBlock = anBlock; R.anMetricText = anMetricText; R.anSourceText = anSourceText;
+  R.stampNow = stampNow; R.anBlock = anBlock; R.anMetricText = anMetricText; R.anSourceText = anSourceText;
 
 
   // AD13.1: 11 chi bao suc khoe (a den k), moi chi bao co trang thai bang chu (Tot, Chu y, Loi) + bieu tuong + gio cap nhat. Khong do duoc thi "Chu y, chua do duoc", khong bia so.
@@ -287,7 +296,7 @@
       ['Chi tháng', mask(usd(TODAY.month_cost) + ' / ' + usd(D.budget.budget_month_usd) + ' · <b>' + n(monP, 1) + '%</b>'), bad || ld ? '' : pctCls(monP)],
       ['Luồng', mask(D.leases.length + ' / ' + TODAY.lease_cap), ''],
       ['blocked_v1', X.blocked_v1 ? 'bật' : 'TẮT', X.blocked_v1 ? '' : 'warn'],
-      ['Cập nhật', '07/12 18:27 (UTC+2)', ''],
+      ['Cập nhật', stampNow(), ''],
     ].map((s) => '<li class="' + s[2] + '"><span class="sl">' + s[0] + '</span> <span class="sv">' + s[1] + '</span></li>').join('');
     return '<header class="top"><div class="brand"><span class="logo" aria-hidden="true">S</span><b>Sayboth</b><span class="env">OPS v3a đầy đủ</span></div>' +
       '<nav aria-label="Nhóm màn hình"><ul>' + GROUPS.map((g, i) => '<li><a href="#/' + g[3][0][0] + '"' + (grp === g ? ' aria-current="true"' : '') + '><span class="no">0' + (i + 1) + '</span>' + ic(g[2]) + g[1] + '</a></li>').join('') + '</ul></nav>' +

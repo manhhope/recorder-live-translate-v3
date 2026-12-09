@@ -112,9 +112,9 @@ for (const role of ['owner', 'admin', 'viewer']) {
   await reload(c, 'canh-bao');
   check(role, 'AD15.6 gui duoc thi khong co banner "Khong gui duoc"', (await c.page.locator('#gbanner', { hasText: 'Không gửi được cảnh báo' }).count()) === 0);
   await c.page.unroute('**/admin/api/v1/alerts/events*');
-  // blocked_v1 dang bat THAT tren may chu thu (mac dinh), banner hien o moi man
+  // R3-01: blocked_v1 dang BAT tren may chu thu (mo phong): trang thai an toan, KHONG co banner nao ve blocked_v1 (viet lai theo spec AD06.4; ban cu khang dinh nguoc).
   await reload(c, 'tai-khoan');
-  check(role, 'AD06.4 blocked_v1 dang bat that: banner hien, noi ro dang chan ban app cu', (await c.page.locator('#gbanner .banner.err', { hasText: 'blocked_v1 đang bật' }).count()) === 1);
+  check(role, 'AD06.4 co blocked_v1 BAT: KHONG co banner blocked_v1 (an toan, khong bao dong)', (await c.page.locator('#gbanner', { hasText: 'blocked_v1' }).count()) === 0 && (await c.page.locator('#gbanner .banner.err').count()) === 0, await text(c, '#gbanner'));
 
   // ---- Nhan MO PHONG / DU LIEU THAT (AD10.7, AD21.7)
   await reload(c, 'tong-quan');
@@ -125,7 +125,7 @@ for (const role of ['owner', 'admin', 'viewer']) {
   await reload(c, 'tong-quan');
   const tags2 = await c.page.evaluate(() => [...document.querySelectorAll('#app .tag')].map((t) => t.textContent.trim()));
   check(role, 'AD10.7 backend that (gia lap phan hoi overview): hien "DU LIEU THAT", het nhan MO PHONG', tags2.includes('DỮ LIỆU THẬT') && !tags2.includes('MÔ PHỎNG'), tags2.join('|'));
-  check(role, 'AD21.7 backend that: banner blocked_v1 noi "may chu that"', /Máy chủ thật đang chặn/.test(await text(c, '#gbanner')), await text(c, '#gbanner'));
+  check(role, 'AD21.7/AD06.4 backend that + co BAT (gia lap overview.backend): khong banner blocked_v1 (chi hien khi co TAT)', !/blocked_v1/.test(await text(c, '#gbanner')), await text(c, '#gbanner'));
   await c.page.unroute('**/admin/api/v1/overview');
 
   // ---- Banner 80% tran chi (AD12.2)
