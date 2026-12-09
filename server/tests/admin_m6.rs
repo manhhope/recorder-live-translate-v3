@@ -1326,8 +1326,8 @@ fn y04_viewer_khong_thay_duong_dan_tep_bi_mat_o_bat_ky_route_doc() {
 fn y01_khoa_so_tien_trong_phan_hoi_viewer_chi_nam_trong_danh_sach_cho_phep() {
     const MONEY_HINTS: [&str; 14] = ["usd", "cost", "price", "amount", "money", "balance", "budget", "income", "gross", "earn", "spend", "sales", "profit", "vnd"];
     const REVENUE_HINTS: [&str; 7] = ["revenue", "doanh_thu", "mrr", "arpu", "paying", "paid_customers", "income"];
-    const ALLOW: [&str; 19] = [
-        "balance_note", "budget", "cost", "day_usd", "delta_1d_micro_usd", "delta_7d_micro_usd", "est_cost_month_usd", "est_cost_today_usd", "high_micro_usd", "high_usd_per_hour", "low_micro_usd", "low_usd_per_hour",
+    const ALLOW: [&str; 21] = [
+        "balance_note", "budget", "cost", "day_usd", "delta_1d_micro_usd", "delta_7d_micro_usd", "delta_low_1d_micro_usd", "delta_low_7d_micro_usd", "est_cost_month_usd", "est_cost_today_usd", "high_micro_usd", "high_usd_per_hour", "low_micro_usd", "low_usd_per_hour",
         "month_usd", "spend_month", "spend_today", "urgent_below_micro_usd", "usd_high", "usd_low", "warn_below_micro_usd",
     ];
     let rig = rig();
