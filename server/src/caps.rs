@@ -24,7 +24,7 @@ pub fn next_day_start(ts: i64) -> i64 {
 }
 
 /// So ngay ke tu 1970-01-01 cua ngay `y-m-d` (lich Gregorian, thuat toan "days_from_civil").
-fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
+pub(crate) fn days_from_civil(y: i64, m: i64, d: i64) -> i64 {
     let y = if m <= 2 { y - 1 } else { y };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -60,6 +60,13 @@ pub fn next_month_start(ts: i64) -> i64 {
     month_bounds_days(ts).1 * DAY
 }
 
+/// Gio dung thu cap cho tai khoan MOI: gia tri dashboard dat o R42 (`cap_config.h_trial_seconds`, ghi cung giao dich voi
+/// `quota_default`), roi ve `Config::trial_seconds`. Gia tri khong hop le (khong phai so nguyen >= 0) bi bo qua.
+/// Chi ap cho tai khoan tao sau thoi diem doi (AC-B04.5); tai khoan co san khong bi doi hoi to.
+pub(crate) fn trial_seconds_default(conn: &Connection, cfg: &Config) -> i64 {
+    config_value(conn, "h_trial_seconds").and_then(|v| v.trim().parse::<i64>().ok()).filter(|v| *v >= 0).unwrap_or(cfg.trial_seconds)
+}
+
 /// Han muc hieu luc cua mot tai khoan.
 #[derive(Debug, Clone, Copy)]
 pub struct Caps {
@@ -74,13 +81,25 @@ fn config_value(conn: &Connection, key: &str) -> Option<String> {
 
 /// Han muc hieu luc: ghi de theo tai khoan, roi bang cau hinh nong, roi mac dinh trong `Config`.
 /// Gia tri khong hop le o tung tang bi bo qua va roi xuong tang duoi (cuoi cung la mac dinh).
-pub(crate) fn caps_for(conn: &Connection, cfg: &Config, account_id: &str) -> Caps {
+pub(crate) fn caps_for(conn: &Connection, cfg: &Config, account_id: &str, now: i64) -> Caps {
+    // Tang tren cung: ghi de cua dashboard (`quota_override`), con han. Hang tu nhien NULL roi xuong tang duoi.
+    let dash: (Option<i64>, Option<i64>) = conn
+        .query_row(
+            "SELECT cap_day_seconds, cap_month_seconds FROM quota_override WHERE account_id = ?1 AND (expires_at IS NULL OR expires_at > ?2)",
+            params![account_id, now],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .ok()
+        .flatten()
+        .unwrap_or((None, None));
     let ov: (Option<i64>, Option<i64>) = conn
         .query_row("SELECT cap_day_seconds, cap_month_seconds FROM cap_override WHERE account_id = ?1", params![account_id], |r| Ok((r.get(0)?, r.get(1)?)))
         .optional()
         .ok()
         .flatten()
         .unwrap_or((None, None));
+    let ov = (dash.0.or(ov.0), dash.1.or(ov.1));
     // han muc rieng cho tai khoan noi bo: chi doc file danh sach khi co cau hinh va tai khoan co the thuoc che do noi bo
     let (int_day, int_month) = if (cfg.internal_cap_day_seconds.is_some() || cfg.internal_cap_month_seconds.is_some()) && crate::internal::account_is_internal(conn, cfg, account_id) {
         (cfg.internal_cap_day_seconds, cfg.internal_cap_month_seconds)
@@ -145,7 +164,7 @@ pub(crate) fn limits(conn: &Connection, cfg: &Config, account_id: &str, now: i64
     let plan: String = conn.query_row("SELECT plan FROM account WHERE id = ?1", params![account_id], |r| r.get(0))?;
     let (own_reserved, own_used) = own.unwrap_or((0, 0));
     let plan_used = used + (reserved - own_reserved).max(0) + own_used;
-    let caps = caps_for(conn, cfg, account_id);
+    let caps = caps_for(conn, cfg, account_id, now);
     let day = day_of(now);
     let used_day: i64 = conn
         .query_row("SELECT seconds FROM usage_day WHERE account_id = ?1 AND day = ?2", params![account_id, day], |r| r.get(0))
@@ -200,7 +219,7 @@ pub(crate) fn status_fields(lim: &Limits) -> Value {
 }
 
 fn effective_text(conn: &Connection, cfg: &Config, key: &str) -> String {
-    let c = caps_for(conn, cfg, "");
+    let c = caps_for(conn, cfg, "", 0);
     match key {
         "cap_day_seconds" => c.day.to_string(),
         "cap_month_seconds" => c.month.to_string(),
@@ -279,7 +298,7 @@ impl Service {
             .query_row("SELECT opaque_ref FROM account WHERE id = ?1", params![account_id], |r| r.get(0))
             .optional()?
             .ok_or_else(|| ApiError::new(404, "not_found", "khong co tai khoan"))?;
-        let old = caps_for(&tx, &self.cfg, account_id);
+        let old = caps_for(&tx, &self.cfg, account_id, now);
         if day.is_none() && month.is_none() {
             tx.execute("DELETE FROM cap_override WHERE account_id = ?1", params![account_id])?;
         } else {
@@ -289,7 +308,7 @@ impl Service {
                 params![account_id, day, month, now],
             )?;
         }
-        let new = caps_for(&tx, &self.cfg, account_id);
+        let new = caps_for(&tx, &self.cfg, account_id, now);
         for (key, o, n) in [("cap_day_seconds", old.day, new.day), ("cap_month_seconds", old.month, new.month)] {
             if o != n {
                 tx.execute(

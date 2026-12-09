@@ -98,7 +98,13 @@ impl Service {
     /// POST mot form toi diem token cua Google va tra JSON (da kiem trang thai 200). Dung chung cho dang nhap va Drive.
     /// `also_redact`: cac gia tri khac cua yeu cau (code, refresh token) cung bi che neu Google lap lai trong loi.
     pub(crate) fn google_token_form(&self, secret: &Secret, pairs: &[(&str, &str)], also_redact: &[&str]) -> ApiResult<Value> {
-        if !token_url_ok(&self.cfg.google_token_url) {
+        google_token_post(&self.cfg.google_token_url, secret, pairs, also_redact)
+    }
+}
+
+/// Nhu `Service::google_token_form` nhung diem token do nguoi goi chon (dashboard co bien rieng, khong dung chung cau hinh app).
+pub(crate) fn google_token_post(token_url: &str, secret: &Secret, pairs: &[(&str, &str)], also_redact: &[&str]) -> ApiResult<Value> {
+        if !token_url_ok(token_url) {
             return Err(ApiError::new(503, "idp_not_configured", "diem doi token khong hop le"));
         }
         let client = reqwest::blocking::Client::builder()
@@ -113,7 +119,7 @@ impl Service {
         }
         form.append_pair("client_secret", secret.expose());
         let resp = client
-            .post(&self.cfg.google_token_url)
+            .post(token_url)
             .header("Content-Type", "application/x-www-form-urlencoded")
             .body(form.finish())
             .send()
@@ -132,8 +138,9 @@ impl Service {
             return Err(e);
         }
         serde_json::from_str(&body).map_err(|_| ApiError::new(502, "idp_error", "tra loi cua Google khong phai JSON"))
-    }
+}
 
+impl Service {
     /// Gui `code` + `code_verifier` + `redirect_uri` kem `client_id` va bi mat toi Google, tra ve ID token (chua xac minh).
     fn google_token_call(&self, secret: &Secret, req: &ExchangeReq) -> ApiResult<String> {
         let v = self.google_token_form(

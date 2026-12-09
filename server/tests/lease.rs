@@ -281,6 +281,7 @@ fn even_with_flag_off_real_backend_is_not_implemented() {
     cf.lease_backend = LeaseBackend::Real;
     cf.blocked_v1 = false;
     let (s, _) = svc_with(cf);
+    unblock_v1_in_db(&s);
     let c = ctx(&s, "sub-1", "a@example.test", "dev-1");
     let e = s.start_lease(&c).unwrap_err();
     assert_eq!((e.status, e.code), (501, "real_backend_not_implemented"));

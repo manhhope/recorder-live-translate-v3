@@ -43,6 +43,12 @@ pub fn fake_claims(cfg: &Config, sub: &str, email: &str, verified: bool, nonce: 
 const MAX_TOKEN_LEN: usize = 8192;
 
 pub fn verify(token: &str, cfg: &Config, now: i64, expected_nonce: &str, jwks: &JwksCache) -> Result<IdClaims, ApiError> {
+    verify_aud(token, cfg, now, expected_nonce, jwks, &cfg.google_client_id)
+}
+
+/// Nhu `verify` nhung `aud` phai bang `expected_aud` (dashboard dung client Web rieng, app dung client Desktop).
+/// Khong bao gio nho `aud` thanh danh sach chung: moi noi goi chi chap nhan DUNG client cua minh.
+pub fn verify_aud(token: &str, cfg: &Config, now: i64, expected_nonce: &str, jwks: &JwksCache, expected_aud: &str) -> Result<IdClaims, ApiError> {
     let parts: Vec<&str> = token.split('.').collect();
     if parts.len() != 3 || token.len() > MAX_TOKEN_LEN {
         return Err(bad("dinh dang token sai"));
@@ -81,11 +87,11 @@ pub fn verify(token: &str, cfg: &Config, now: i64, expected_nonce: &str, jwks: &
         return Err(bad("iss sai"));
     }
     let aud_ok = match claims.get("aud") {
-        Some(Value::String(a)) => *a == cfg.google_client_id,
-        Some(Value::Array(a)) => a.iter().any(|x| x.as_str() == Some(cfg.google_client_id.as_str())),
+        Some(Value::String(a)) => a == expected_aud,
+        Some(Value::Array(a)) => a.iter().any(|x| x.as_str() == Some(expected_aud)),
         _ => false,
     };
-    if cfg.google_client_id.is_empty() || !aud_ok {
+    if expected_aud.is_empty() || !aud_ok {
         return Err(bad("aud sai"));
     }
     match claims.get("exp").and_then(Value::as_i64) {

@@ -154,7 +154,13 @@ fn route(svc: &Service, r: &Request) -> ApiResult<Response> {
         ("POST", "/v1/lease") => {
             let ctx = auth(svc, r)?;
             let b = parse_json_or_empty(&r.body);
-            ok(svc.start_lease_with(&ctx, b.get("request_id").and_then(Value::as_str))?)
+            ok(svc.start_lease_client(&ctx, b.get("request_id").and_then(Value::as_str), b.get("platform").and_then(Value::as_str), b.get("app_version").and_then(Value::as_str))?)
+        }
+        ("GET", "/v1/app/config") => {
+            let ctx = auth(svc, r)?;
+            let q = |k: &str| r.query.iter().find(|(n, _)| n == k).map(|(_, v)| v.as_str());
+            let now = svc.clock.now();
+            ok(svc.with_db(|c| crate::appconfig::view(c, &svc.cfg, &ctx.device_row_id, q("platform"), q("app_version"), now)))
         }
         ("POST", "/v1/lease/heartbeat") => {
             let ctx = auth(svc, r)?;
@@ -268,6 +274,7 @@ fn write_response(mut stream: TcpStream, r: &Response) {
         403 => "Forbidden",
         404 => "Not Found",
         409 => "Conflict",
+        426 => "Upgrade Required",
         410 => "Gone",
         422 => "Unprocessable Entity",
         429 => "Too Many Requests",
@@ -334,6 +341,19 @@ pub fn serve(svc: Arc<Service>, bind: &str, log: Option<LogSink>) -> std::io::Re
             });
         }
     });
+    Ok(ServerHandle { addr, stop, thread: Some(thread) })
+}
+
+/// Cong rieng cua dashboard quan tri (mac dinh 127.0.0.1:8788): router rieng, cookie rieng, khong chung xac thuc voi `serve`.
+/// CHI nhan dia chi loopback. Duong cong khai (ADR-27 muc 26) di qua cloudflared cung may toi cong nay: ket noi den
+/// tu loopback, IP that cua khach nam trong `CF-Connecting-IP` (chi tin khi `RLT_ADMIN_TRUST_CF_CONNECTING_IP` bat).
+pub fn serve_admin(admin: Arc<crate::admin::AdminService>, bind: &str, log: Option<LogSink>) -> std::io::Result<ServerHandle> {
+    let addr: SocketAddr = bind.parse().map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidInput, "dia chi nghe cua dashboard khong hop le"))?;
+    if !addr.ip().is_loopback() {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidInput, "dashboard chi duoc nghe tren loopback"));
+    }
+    let listener = TcpListener::bind(addr)?;
+    let (addr, stop, thread) = crate::admin::server::spawn(admin, listener, log)?;
     Ok(ServerHandle { addr, stop, thread: Some(thread) })
 }
 

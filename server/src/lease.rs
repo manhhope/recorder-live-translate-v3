@@ -197,9 +197,25 @@ impl Service {
     fn gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
         match self.cfg.lease_backend {
             LeaseBackend::Simulated => Ok(Mode::Simulated),
-            LeaseBackend::Real if !self.cfg.blocked_v1 => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
+            LeaseBackend::Real if !self.blocked_v1_effective() => Err(ApiError::new(501, "real_backend_not_implemented", "duong cap lease that chua duoc cai dat")),
             LeaseBackend::Real => self.internal_gate(ctx, log),
         }
+    }
+
+    /// `blocked_v1` hieu luc = bien moi truong HOAC cong tac CSDL HOAC tep co (khong doc duoc thi coi la bat).
+    pub(crate) fn blocked_v1_effective(&self) -> bool {
+        let db = self.db.lock().unwrap();
+        crate::switches::blocked_v1(&db, &self.cfg).effective()
+    }
+
+    /// Chan khi cong tac dung toan bo da dat tu muc `min_level` tro len (M1 chan lease moi, M2 chan them gia han).
+    /// Doc TRONG giao dich/khoa CSDL cua nguoi goi de khong lot qua giua luc admin bam dung (ADR-27 muc 12.6).
+    fn check_paused(conn: &Connection, cfg: &Config, min_level: i64) -> ApiResult<()> {
+        if crate::switches::pause_level(conn, cfg) >= min_level {
+            return Err(ApiError::new(503, "service_paused", "dich vu tam dung nhan phien moi, thu lai sau")
+                .with(json!({"retry_after_seconds": 60, "retry_after": 60})));
+        }
+        Ok(())
     }
 
     fn internal_gate(&self, ctx: &AuthCtx, log: bool) -> ApiResult<Mode> {
@@ -351,7 +367,16 @@ impl Service {
 
     /// Xin lease moi. `request_id` (neu co) lam viec xin lai cung khoa khi phan hoi bi mat (idempotent).
     pub fn start_lease_with(&self, ctx: &AuthCtx, request_id: Option<&str>) -> ApiResult<Value> {
+        self.start_lease_client(ctx, request_id, None, None)
+    }
+
+    /// Nhu `start_lease_with`, them nen tang va phien ban app (neu app gui) de ghi nhan thiet bi va chan duoi `required_min` (M6).
+    pub fn start_lease_client(&self, ctx: &AuthCtx, request_id: Option<&str>, platform: Option<&str>, app_version: Option<&str>) -> ApiResult<Value> {
         let mode = self.gate(ctx, true)?;
+        {
+            let db = self.db.lock().unwrap();
+            crate::appconfig::check_new_lease(&db, &ctx.device_row_id, platform, app_version, self.clock.now())?;
+        }
         let rid = check_request_id(request_id)?;
         self.api_rate(&ctx.account_id)?;
         self.expire_stale()?;
@@ -364,6 +389,10 @@ impl Service {
     /// (de ghi duoc `cap_hit`).
     fn create_lease(&self, conn: &mut Connection, ctx: &AuthCtx, now: i64, rid: Option<&str>, resume_of: Option<&str>, mode: Mode) -> ApiResult<Value> {
         let tx = conn.transaction()?;
+        Self::check_paused(&tx, &self.cfg, 1)?;
+        if !crate::appconfig::feature_enabled(&tx, "lease_issue") {
+            return Err(ApiError::new(503, "feature_disabled", "cap lease moi dang tat tam thoi").with(json!({"retry_after_seconds": 60, "retry_after": 60, "feature": "lease_issue"})));
+        }
         if let Some(rid) = rid {
             let prev: Option<String> = tx
                 .query_row("SELECT lease_id FROM lease_request WHERE account_id = ?1 AND request_id = ?2", params![ctx.account_id, rid], |r| r.get(0))
@@ -406,6 +435,10 @@ impl Service {
         // tran dong thoi toan he thong: cap khi dang < tran - 1 (ADR muc 5, tran 10, cap o 9)
         let live: i64 = tx.query_row("SELECT COUNT(*) FROM lease WHERE state = 'active'", [], |r| r.get(0))?;
         if live >= self.cfg.stream_cap - 1 {
+            // AC-AD09.2: ghi MOT dong thoi diem (khong tai khoan) de dashboard dem 24 gio; giu 30 ngay.
+            tx.execute("DELETE FROM capacity_event WHERE at < ?1", params![now - 30 * 86_400])?;
+            tx.execute("INSERT INTO capacity_event (at) VALUES (?1)", params![now])?;
+            tx.commit()?;
             return Err(ApiError::new(503, "capacity_full", "he thong dang day, thu lai sau").with(json!({"retry_after": 30})));
         }
         if mode == Mode::Internal {
@@ -544,6 +577,7 @@ impl Service {
         self.expire_stale()?;
         let now = self.clock.now();
         let mut g = self.db.lock().unwrap();
+        Self::check_paused(&g, &self.cfg, 2)?;
 
         // gui lai cung request_id: tra cung khoa, khong giu cho them (ADR muc 19.1)
         if let Some(rid) = rid {

@@ -21,6 +21,9 @@ pub struct ClientConfig {
     pub api_base: String,
     pub device_id: String,
     pub device_name: String,
+    /// Nen tang (`windows` / `macos`) va phien ban app gui kem moi lease moi de may chu ap `required_min` (R93, 426).
+    pub platform: String,
+    pub app_version: String,
     /// Cho Google goi lai toi da (AC-B18.3: 5 phut).
     pub login_timeout: Duration,
     /// Thu lai khi dich vu tra 503 sau khi Google da chap nhan (AC-B22.3: 2, 4, 8 giay).
@@ -33,6 +36,8 @@ impl ClientConfig {
             api_base: api_base.trim_end_matches('/').into(),
             device_id: device_id.into(),
             device_name: device_name.into(),
+            platform: if cfg!(target_os = "macos") { "macos" } else if cfg!(target_os = "windows") { "windows" } else { "other" }.into(),
+            app_version: env!("CARGO_PKG_VERSION").into(),
             login_timeout: Duration::from_secs(300),
             retry_delays: vec![Duration::from_secs(2), Duration::from_secs(4), Duration::from_secs(8)],
         }
@@ -356,6 +361,15 @@ impl AccountClient {
                 None => return Err(AccountError::ServiceDown),
             }
         }
+    }
+
+    // ------------------------------------------------------------ lease
+
+    /// Xin lease moi. Luon gui `platform` + `app_version` de may chu chan duoi `required_min` bang
+    /// `426 app_update_required` (loi tra ve la `AccountError::Server { status: 426, .. }`).
+    pub fn start_lease(&self, request_id: &str) -> Result<Value, AccountError> {
+        let body = json!({"request_id": request_id, "platform": self.cfg.platform, "app_version": self.cfg.app_version});
+        self.authed("POST", "/v1/lease", Some(body))
     }
 
     // ------------------------------------------------------------ phien

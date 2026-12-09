@@ -93,6 +93,11 @@ impl HttpJwks {
     pub fn google() -> Self {
         HttpJwks { url: GOOGLE_JWKS_URL.into() }
     }
+
+    /// Nguon khoa khac (vd `https://<nhom>.cloudflareaccess.com/cdn-cgi/access/certs`); van chi HTTPS.
+    pub fn with_url(url: &str) -> Self {
+        HttpJwks { url: url.into() }
+    }
 }
 
 impl JwksSource for HttpJwks {

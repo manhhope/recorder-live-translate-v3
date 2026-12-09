@@ -1,0 +1,266 @@
+{
+ "at": "2026-12-08T02:40:26.016Z",
+ "base": "http://127.0.0.1:59254",
+ "total": 43,
+ "failed": 0,
+ "results": [
+  {
+   "role": "owner",
+   "name": "/me tra vai owner va csrf_token",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "rev.price: dat gia kich ban 12,50 USD",
+   "ok": true,
+   "detail": "Đã lưu giá kịch bản. Doanh thu ước tính tính lại ở máy chủ."
+  },
+  {
+   "role": "owner",
+   "name": "rev.price: man hinh hien gia that tu may chu",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "rev.add: ghi khoan thu thu cong",
+   "ok": true,
+   "detail": "Đã ghi khoản thu rev_db3613a95c4ef866."
+  },
+  {
+   "role": "owner",
+   "name": "rev.add: khoan thu co trong so cai o may chu (25 USD = 25000000 micro)",
+   "ok": true,
+   "detail": "{\"include_voided\":true,\"items\":[{\"account_ref\":\"c38800c84ca5f103c3bad9fa2b5bcfb8\",\"account_state\":\"active\",\"actor_email\":\"chu@example.test\",\"amount_micro_usd\":25000000,\"created_at\":\"2026-12-08T02:39:4"
+  },
+  {
+   "role": "owner",
+   "name": "rev.void: huy bang but toan dao",
+   "ok": true,
+   "detail": "Đã hủy rev_db3613a95c4ef866 bằng bút toán đảo."
+  },
+  {
+   "role": "owner",
+   "name": "chuan bi xung dot: PUT /config/revenue thanh cong qua API",
+   "ok": true,
+   "detail": "{\"status\":200,\"body\":{\"currency\":\"USD\",\"plan_price_micro_usd_per_month\":14000000,\"result\":\"ok\",\"updated_at\":\"2026-12-08T02:39:44Z\",\"updated_by\":\"chu@example.test\",\"version\":2}}"
+  },
+  {
+   "role": "owner",
+   "name": "loi tieng Viet: version_conflict hien thanh thong bao dung ngon ngu",
+   "ok": true,
+   "detail": "Cấu hình vừa bị người khác đổi. Đã tải lại, hãy kiểm tra rồi thử lại."
+  },
+  {
+   "role": "owner",
+   "name": "doanh-thu: man hinh doanh thu that khong cho cho viewer, owner thay the tag uoc tinh",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "version.edit: nang ban bat buoc hien hop thoai cum tu xac nhan",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "cum tu sai: nut xac nhan van bi khoa",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "cum tu dung: nut xac nhan mo",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "owner",
+   "name": "version.edit: luu phien ban sau khi nhap dung cum tu",
+   "ok": true,
+   "detail": "Đã lưu phiên bản windows."
+  },
+  {
+   "role": "owner",
+   "name": "version.edit: may chu da luu required_min_version = 3.0.0",
+   "ok": true,
+   "detail": "{\"devices_by_version\":null,\"devices_reporting\":0,\"devices_total\":3,\"distribution\":[],\"policies\":[{\"download_url\":\"https://example.test/tai\",\"latest_version\":\"3.1.0\",\"note\":\"Nang ban toi thieu\",\"platform\":\"windows\",\"recommended_min_version\":\"3.0.0\",\"required_min_version\":\"3.0.0\",\"updated_at\":\"2026-12"
+  },
+  {
+   "role": "owner",
+   "name": "may chu: cum tu sai tra 400 confirm_phrase_mismatch, khong lo cum tu",
+   "ok": true,
+   "detail": "{\"status\":400,\"body\":{\"error\":\"confirm_phrase_mismatch\",\"expected_length\":18,\"message\":\"cum tu xac nhan khong khop\",\"request_id\":\"req_1b52ed4f3536\"}}"
+  },
+  {
+   "role": "owner",
+   "name": "feature.toggle: tat lease_issue qua cum tu xac nhan",
+   "ok": true,
+   "detail": "Đã tắt lease_issue."
+  },
+  {
+   "role": "owner",
+   "name": "feature.toggle: bat lai lease_issue",
+   "ok": true,
+   "detail": "Đã bật lease_issue."
+  },
+  {
+   "role": "owner",
+   "name": "quota.default: luu han muc mac dinh (gui expected_version that)",
+   "ok": true,
+   "detail": "Đã lưu hạn mức mặc định."
+  },
+  {
+   "role": "owner",
+   "name": "usage.adjust: cong 600 giay cho tai khoan a2",
+   "ok": true,
+   "detail": "Đã ghi điều chỉnh +600 giây cho b636dda0e1e0cabb37e6e27169d046e8."
+  },
+  {
+   "role": "owner",
+   "name": "rule.edit: luu luat R-01",
+   "ok": true,
+   "detail": "Đã lưu luật R-01."
+  },
+  {
+   "role": "owner",
+   "name": "rule.toggle: tat luat R-02",
+   "ok": true,
+   "detail": "Luật R-02 đã tắt."
+  },
+  {
+   "role": "owner",
+   "name": "recipient.add: them nguoi nhan email",
+   "ok": true,
+   "detail": "Đã thêm Ke toan."
+  },
+  {
+   "role": "owner",
+   "name": "recipient.add: may chu co nguoi nhan moi",
+   "ok": true,
+   "detail": "{\"items\":[{\"active\":true,\"address\":\"chu@example.test\",\"address_masked\":false,\"channel\":\"email\",\"display_name\":\"Chu\",\"fallback_address\":null,\"fallback_channel\":null,\"id\":\"rc1\",\"min_level\":\"T\",\"version\""
+  },
+  {
+   "role": "owner",
+   "name": "antispam.edit: luu chong spam",
+   "ok": true,
+   "detail": "Đã lưu chống spam."
+  },
+  {
+   "role": "owner",
+   "name": "allow.add (M3) van chay",
+   "ok": true,
+   "detail": "Đã thêm moi@example.test."
+  },
+  {
+   "role": "owner",
+   "name": "owner: khong co loi JS trong trang",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "khong thay nut owner-only (phien ban, allowlist, gia, tran chi)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "phien-ban: khong co nut sua, chi nut khoa",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "gia-kich-ban: khong co nut dat gia va ghi thu",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "feature.toggle: admin bat drive_sync (khong can cum tu)",
+   "ok": true,
+   "detail": "Đã bật drive_sync."
+  },
+  {
+   "role": "admin",
+   "name": "usage.adjust: admin hoan 300 giay",
+   "ok": true,
+   "detail": "Đã ghi điều chỉnh -300 giây cho c38800c84ca5f103c3bad9fa2b5bcfb8."
+  },
+  {
+   "role": "admin",
+   "name": "alert.snooze: admin cho luat R-03 im lang 1 gio",
+   "ok": true,
+   "detail": "Luật R-03 im lặng 1 giờ."
+  },
+  {
+   "role": "admin",
+   "name": "canh-bao: khong co nut Sua luat (chi owner)",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "lease.terminate: admin ngat lease cua tai khoan a4",
+   "ok": true,
+   "detail": "Đã ngắt lease ở máy chủ. Ngắt ở server; luồng Soniox đã cấp tự hết hạn tối đa khoảng 61 phút sau lúc cấp."
+  },
+  {
+   "role": "admin",
+   "name": "account.lock: admin khoa tai khoan a2",
+   "ok": true,
+   "detail": "Đã khóa b636dda0e1e0cabb37e6e27169d046e8 (phiên thu hồi: 1, lease ngắt: 1)."
+  },
+  {
+   "role": "admin",
+   "name": "may chu: admin dat gia kich ban bi 403",
+   "ok": true,
+   "detail": "{\"status\":403,\"body\":{\"detail\":\"revenue_write_owner_only\",\"error\":\"forbidden_role\",\"message\":\"vai hien tai khong du quyen\",\"request_id\":\"req_348443d1e12f\"}}"
+  },
+  {
+   "role": "admin",
+   "name": "admin: khong co loi JS trong trang",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "viewer",
+   "name": "viewer khong thay nut ghi (button[data-act]) o 17 man hinh",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "viewer",
+   "name": "gia-kich-ban: viewer thay thong bao chi chu va quan tri xem",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "viewer",
+   "name": "may chu: viewer ghi bi 403 forbidden",
+   "ok": true,
+   "detail": "{\"status\":403,\"body\":{\"detail\":\"session.revoke_all\",\"error\":\"forbidden_role\",\"message\":\"vai hien tai khong du quyen\",\"request_id\":\"req_ec8a7e54e28e\"}}"
+  },
+  {
+   "role": "viewer",
+   "name": "viewer: khong co loi JS trong trang",
+   "ok": true,
+   "detail": ""
+  },
+  {
+   "role": "admin",
+   "name": "CSRF: ghi khong co X-CSRF-Token bi 403",
+   "ok": true,
+   "detail": "{\"status\":403,\"body\":{\"error\":\"csrf_invalid\",\"message\":\"thieu hoac sai ma CSRF\",\"request_id\":\"req_8422b098d915\"}}"
+  },
+  {
+   "role": "admin",
+   "name": "CSRF: giao dien gui token sai thi nhan thong bao tieng Viet, khong thanh cong",
+   "ok": true,
+   "detail": "Phiên làm việc đã đổi, hãy tải lại trang rồi thử lại."
+  }
+ ]
+}
