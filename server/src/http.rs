@@ -197,9 +197,22 @@ pub fn client_ip(peer: Option<std::net::IpAddr>, cf_header: Option<&str>, trust_
     peer
 }
 
+/// Khoa gioi han tan suat tu IP: IPv4-mapped IPv6 ve IPv4; IPv6 gop theo /64 (mot nguoi dung thuong co ca khoi /64,
+/// doi duoc 2^64 dia chi de ne gioi han neu khong gop).
+pub fn rate_key_ip(ip: std::net::IpAddr) -> std::net::IpAddr {
+    match ip {
+        std::net::IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => std::net::IpAddr::V4(v4),
+            None => std::net::IpAddr::V6(std::net::Ipv6Addr::from(u128::from(v6) & (!0u128 << 64))),
+        },
+        v4 => v4,
+    }
+}
+
 fn read_request(stream: &TcpStream, trust_cf: bool) -> Option<Request> {
     let real_peer = stream.peer_addr().ok().map(|a| a.ip());
     let mut cf_header: Option<String> = None;
+    let mut cf_count = 0usize;
     let mut rd = BufReader::new(stream.try_clone().ok()?);
     let mut line = String::new();
     rd.read_line(&mut line).ok()?;
@@ -219,6 +232,7 @@ fn read_request(stream: &TcpStream, trust_cf: bool) -> Option<Request> {
             } else if k == "authorization" {
                 bearer = v.strip_prefix("Bearer ").map(String::from);
             } else if k == "cf-connecting-ip" {
+                cf_count += 1;
                 cf_header = Some(v.to_string());
             }
         }
@@ -226,7 +240,11 @@ fn read_request(stream: &TcpStream, trust_cf: bool) -> Option<Request> {
     if len > 64 * 1024 {
         return None;
     }
-    let peer = client_ip(real_peer, cf_header.as_deref(), trust_cf);
+    // Tieu de lap (hon 1 dong CF-Connecting-IP) la dau hieu gia mao: bo, roi ve dia chi ket noi.
+    if cf_count > 1 {
+        cf_header = None;
+    }
+    let peer = client_ip(real_peer, cf_header.as_deref(), trust_cf).map(rate_key_ip);
     let mut body = vec![0u8; len];
     rd.read_exact(&mut body).ok()?;
     let url = url::Url::parse(&format!("http://local{target}")).ok()?;
@@ -346,5 +364,15 @@ mod client_ip_tests {
             assert_eq!(client_ip(Some(ip("127.0.0.1")), h, true), Some(ip("127.0.0.1")), "{h:?}");
         }
         assert_eq!(client_ip(None, Some("203.0.113.9"), true), None);
+    }
+
+    #[test]
+    fn rate_key_groups_ipv6_by_64_and_unmaps_v4() {
+        use super::rate_key_ip;
+        assert_eq!(rate_key_ip(ip("2001:db8:1:2:aaaa:bbbb:cccc:dddd")), ip("2001:db8:1:2::"));
+        assert_eq!(rate_key_ip(ip("2001:db8:1:2:1::9")), ip("2001:db8:1:2::"));
+        assert_ne!(rate_key_ip(ip("2001:db8:1:3::1")), ip("2001:db8:1:2::"));
+        assert_eq!(rate_key_ip(ip("::ffff:203.0.113.9")), ip("203.0.113.9"));
+        assert_eq!(rate_key_ip(ip("203.0.113.9")), ip("203.0.113.9"));
     }
 }
