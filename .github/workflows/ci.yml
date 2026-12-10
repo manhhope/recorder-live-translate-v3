@@ -72,8 +72,10 @@ jobs:
       - run: npm run test:i18n
       - run: npm run test:unit
       - run: npm run build
-      - run: cargo test --workspace
-      - run: cargo clippy --workspace --all-targets -- -D warnings
+      # rlt-account-server chay tren may chu Unix (kiem bit quyen tep 600, nhieu test dung std::os::unix) nen khong build duoc
+      # tren Windows: loai khoi job nay, job rust (macOS) van test no.
+      - run: cargo test --workspace --exclude rlt-account-server
+      - run: cargo clippy --workspace --exclude rlt-account-server --all-targets -- -D warnings
       # Playwright: project `chromium-win` (test/e2e/windows.spec.ts) la phan dac thu Windows; project `chromium`
       # ghim UA Mac nen chay duoc o moi host.
       - run: npx playwright install chromium
