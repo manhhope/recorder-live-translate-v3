@@ -54,7 +54,7 @@ Ket qua tho nam o `docs/n5-kiem-chung/` (moi tep co dong `exit=`):
 ```
 cargo test --workspace                     tong 1590 passed, 0 failed (cargo-test.txt)
 cargo clippy --workspace --all-targets     0 canh bao, exit=0 (clippy.txt)
-npm run test:unit                          tests 247, pass 247, fail 0 (test:unit.txt; meeting.test.ts 10 test)
+npm run test:unit                          tests 247, pass 247, fail 0 (test-unit.txt; meeting.test.ts 10 test)
 npm run test:i18n                          tests 7, pass 7, fail 0
 npm run test:api                           tests 12, pass 12, fail 0
 npm run check:caps                         exit=0

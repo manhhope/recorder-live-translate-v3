@@ -6,6 +6,13 @@ on:
   pull_request:
 
 jobs:
+  # Chan ten file khong hop le tren Windows (dau ':' va cac ky tu cam khac) ngay tu PR, de job windows khong chet o checkout.
+  ten-file:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash scripts/check-windows-filenames.sh
+
   web:
     runs-on: macos-latest
     steps:

@@ -87,7 +87,7 @@ Run `ci` 47969924090, da chay lai job loi (attempt 2), van do.
 | Job | Ket qua | Ghi chu |
 |---|---|---|
 | web | success | |
-| windows | failure | Loi o buoc checkout: `invalid path 'docs/n2-kiem-chung/check:caps.txt'` (ten file co dau `:` khong hop le tren Windows). File nay (va `docs/n5-kiem-chung/check:caps.txt`) da co san trong `cdb5f80`, khong thuoc dot gop nay. Job nay co `continue-on-error: true` va ghi chu "CHUA TUNG CHAY". |
+| windows | failure | Loi o buoc checkout: `invalid path 'docs/n2-kiem-chung/check<dau hai cham>caps.txt'` (ten file co dau `:` khong hop le tren Windows). File nay (va `docs/n5-kiem-chung/check<dau hai cham>caps.txt`) da co san trong `cdb5f80`, khong thuoc dot gop nay. Job nay co `continue-on-error: true` va ghi chu "CHUA TUNG CHAY". |
 | rust | failure | `cargo test --workspace`: 368 passed, **1 failed**, o ca 2 lan chay (khac test moi lan) |
 
 Test hong cua job rust (cung nhom `session::source_toggle_tests`, panic o `src-tauri/src/session/source_toggle_tests.rs:322`):
