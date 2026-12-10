@@ -7,3 +7,5 @@ crates/**/tests/fixtures/** text eol=lf
 docs/schema-v3.sql text eol=lf
 *.json text eol=lf
 *.sql text eol=lf
+# NOTICE duoc test (notice-npm.test.ts) doc va tach theo "\n"; CRLF cua Windows autocrlf lam vo.
+NOTICE text eol=lf
