@@ -67,6 +67,18 @@ fn mode_ok(_: &Path) -> Result<(), String> {
     Ok(())
 }
 
+/// Nhom hoac nguoi khac co quyen tren tep nay khong. Windows khong co bit quyen kieu Unix nen coi nhu khong (cung quy uoc voi `mode_ok`).
+#[cfg(unix)]
+pub(crate) fn others_have_access(meta: &std::fs::Metadata) -> bool {
+    use std::os::unix::fs::PermissionsExt;
+    meta.permissions().mode() & 0o077 != 0
+}
+
+#[cfg(not(unix))]
+pub(crate) fn others_have_access(_: &std::fs::Metadata) -> bool {
+    false
+}
+
 pub fn load(path: &Path) -> Result<AdminList, String> {
     mode_ok(path)?;
     let meta = std::fs::metadata(path).map_err(|_| "khong doc duoc tep danh sach quan tri".to_string())?;

@@ -673,7 +673,6 @@ pub fn spend(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminResponse> {
 /// AC-AD13.3: chay backend THAT ma (IdP gia bat, hoac `blocked_v1` tat, hoac pepper thieu, hoac tep bi mat de quyen khac 600)
 /// thi chi bao `Loi` do kem chu. Gia lap thi khong bao gi. Khong dua duong dan tep vao ket qua (AC-AD13.9): chi ten bien.
 pub(crate) fn config_warnings(real: bool, fake_idp: bool, blocked_v1_effective: bool, pepper_len: usize, secret_files: &[(String, std::path::PathBuf)]) -> Vec<Value> {
-    use std::os::unix::fs::PermissionsExt;
     let mut w: Vec<Value> = Vec::new();
     if !real {
         return w;
@@ -689,7 +688,7 @@ pub(crate) fn config_warnings(real: bool, fake_idp: bool, blocked_v1_effective: 
     }
     for (var, path) in secret_files {
         match std::fs::metadata(path) {
-            Ok(m) if m.permissions().mode() & 0o077 != 0 => {
+            Ok(m) if super::adminlist::others_have_access(&m) => {
                 w.push(json!({"code": "secret_file_mode", "level": "error", "var": var, "text": format!("Tep bi mat cua {var} khong co quyen 600 (nhom hoac nguoi khac doc duoc)")}));
             }
             Ok(_) => {}
@@ -1136,7 +1135,7 @@ pub fn secrets_status(a: &AdminService, req: &AdminRequest) -> ApiResult<AdminRe
             let rot: Option<i64> = c.query_row("SELECT MAX(rotated_on) FROM secret_rotation_note WHERE secret_name = ?1", params![name], |r| r.get(0))?;
             // AC-AD13.5: chi quyen tep dung/sai va ngay sua tep; khong bao gio gia tri, do dai hay bam. Bi mat khong tu tep thi la null.
             let meta = a.cfg.secret_files.iter().find(|(v, _)| v == var).and_then(|(_, p)| std::fs::metadata(p).ok());
-            let mode_ok = meta.as_ref().map(|m| std::os::unix::fs::PermissionsExt::mode(&m.permissions()) & 0o077 == 0);
+            let mode_ok = meta.as_ref().map(|m| !super::adminlist::others_have_access(m));
             let modified = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok()).map(|d| d.as_secs() as i64);
             items.push(json!({
                 "secret_name": name, "status": if set { "set" } else { "missing" },

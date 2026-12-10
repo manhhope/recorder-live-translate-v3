@@ -60,7 +60,7 @@ npm run scan:i18n              Quet 144 tep trong src/; So chuoi cung tim thay: 
 npm run build                  vite build: built in 551ms
 ```
 
-Dau ra tho (nguyen van, ca dong `exit=` cuoi file) da chay lai tai HEAD `e493bf4` va commit trong repo, khong con o /tmp: thu muc `docs/n2-kiem-chung/` gom `cargo-test.txt`, `clippy.txt`, `test:unit.txt`, `test:i18n.txt`, `test:api.txt`, `check:caps.txt`, `scan:i18n.txt`, `build.txt`. Ca 8 lenh deu `exit=0`. So lieu tong hop o bang tren khop voi cac file nay (cargo: 62 suite, 1535 pass, 0 fail).
+Dau ra tho (nguyen van, ca dong `exit=` cuoi file) da chay lai tai HEAD `e493bf4` va commit trong repo, khong con o /tmp: thu muc `docs/n2-kiem-chung/` gom `cargo-test.txt`, `clippy.txt`, `test-unit.txt`, `test-i18n.txt`, `test-api.txt`, `check-caps.txt`, `scan-i18n.txt`, `build.txt`. Ca 8 lenh deu `exit=0`. So lieu tong hop o bang tren khop voi cac file nay (cargo: 62 suite, 1535 pass, 0 fail).
 
 ## Danh sach file da doi
 

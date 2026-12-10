@@ -244,7 +244,6 @@ impl AdminConfig {
             return Err("gioi han dang nhap theo IP khong hop le".into());
         }
         if self.is_public() {
-            use std::os::unix::fs::PermissionsExt;
             if !self.secure_cookie {
                 return Err("che do cong khai bat buoc cookie Secure".into());
             }
@@ -253,7 +252,7 @@ impl AdminConfig {
             }
             let Some(f) = self.admins_file.as_deref() else { return Err("che do cong khai can RLT_ADMIN_USERS_FILE".into()) };
             match std::fs::metadata(f) {
-                Ok(m) if m.permissions().mode() & 0o077 == 0 => {}
+                Ok(m) if !adminlist::others_have_access(&m) => {}
                 Ok(_) => return Err("tep danh sach quan tri phai co quyen 600 trong che do cong khai".into()),
                 Err(_) => return Err("khong doc duoc tep danh sach quan tri trong che do cong khai".into()),
             }
