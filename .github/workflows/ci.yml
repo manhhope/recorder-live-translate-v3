@@ -74,9 +74,13 @@ jobs:
       - run: npm run build
       # rlt-account-server chay tren may chu Unix (kiem bit quyen tep 600, nhieu test dung std::os::unix) nen khong build duoc
       # tren Windows: loai khoi job nay, job rust (macOS) van test no.
-      - run: cargo test --workspace --exclude rlt-account-server
-      - run: cargo clippy --workspace --exclude rlt-account-server --all-targets -- -D warnings
+      # --no-fail-fast va `if: !cancelled()`: job nay chua chan merge, can thay HET loi Windows trong mot lan chay.
+      - run: cargo test --workspace --exclude rlt-account-server --no-fail-fast
+      - if: ${{ !cancelled() }}
+        run: cargo clippy --workspace --exclude rlt-account-server --all-targets -- -D warnings
       # Playwright: project `chromium-win` (test/e2e/windows.spec.ts) la phan dac thu Windows; project `chromium`
       # ghim UA Mac nen chay duoc o moi host.
-      - run: npx playwright install chromium
-      - run: npx playwright test
+      - if: ${{ !cancelled() }}
+        run: npx playwright install chromium
+      - if: ${{ !cancelled() }}
+        run: npx playwright test
